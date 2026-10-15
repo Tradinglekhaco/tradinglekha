@@ -1,0 +1,78 @@
+model Strategy {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  rules       String[]
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades Trade[]
+  setups Setup[]
+
+  @@index([userId])
+  @@map("strategies")
+}
+
+model Setup {
+  id          String  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  strategyId  String?  @map("strategy_id") @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  name        String  @db.VarChar(100)
+  nameNormalized String? @map("name_normalized") @db.VarChar(100)
+  description String? @db.Text
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  strategy Strategy? @relation(fields: [strategyId], references: [id], onDelete: SetNull)
+  trades   Trade[]
+
+  @@unique([userId, nameNormalized])
+  @@map("setups")
+}
+
+model Tag {
+  id     String  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId String  @map("user_id") @db.Uuid
+  name   String  @db.VarChar(50)
+  color  String? @db.VarChar(20)
+
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades TradeTag[]
+
+  @@map("tags")
+}
+
+model Mistake {
+  id          String  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  name        String  @db.VarChar(100)
+  description String? @db.Text
+  severity    Int     @default(1)
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades TradeMistake[]
+
+  @@map("mistakes")
+}
+
+model TradeTag {
+  tradeId String @map("trade_id") @db.Uuid
+  tagId   String @map("tag_id") @db.Uuid
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([tradeId, tagId])
+  @@map("trade_tags")
+}
+
+model TradeMistake {
+  tradeId   String @map("trade_id") @db.Uuid
+  mistakeId String @map("mistake_id") @db.Uuid
+
+  trade   Trade   @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  mistake Mistake @relation(fields: [mistakeId], references: [id], onDelete: Cascade)
+
+  @@id([tradeId, mistakeId])
+  @@map("trade_mistakes")
+}

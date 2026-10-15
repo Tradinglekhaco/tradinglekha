@@ -12,7 +12,7 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { fullName, phoneNumber, bio, mailingAddress } = body;
+    const { fullName, phoneNumber, bio, mailingAddress, avatarUrl } = body;
 
     const user = await prisma.user.update({
       where: { id: session.userId as string },
@@ -21,6 +21,7 @@ export async function PATCH(req: Request) {
         phoneNumber,
         bio,
         mailingAddress,
+        avatarUrl,
       },
     });
 

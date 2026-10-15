@@ -76,8 +76,11 @@ export async function getUser() {
       return null;
     }
 
-    // Temporary logic: hardcode isPro to false until subscriptions are fully implemented
-    const isPro = false;
+    const cookieStore = await cookies();
+    const isMockPro = cookieStore.has("mock_pro");
+    
+    // Use the mock cookie for demo purposes
+    const isPro = isMockPro;
 
     return { ...user, isPro };
   } catch (error) {

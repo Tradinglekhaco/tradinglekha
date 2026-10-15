@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, EyeOff, Eye, LogIn, UserPlus, BarChart3, Apple, User } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { LogoLink } from "@/components/logo";
+import { Logo } from "@/components/logo";
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'signup' }) {
@@ -80,8 +80,8 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         throw new Error(data.error || 'Something went wrong');
       }
 
-      // If success, push to dashboard
-      router.push(mode === 'signup' ? '/pricing' : '/dashboard');
+      // If success, push to onboarding/dashboard
+      router.push(mode === 'signup' ? '/onboarding/congrats' : '/dashboard');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -106,7 +106,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       </div>
 
       {/* Top Left Logo */}
-      <div className="absolute top-6 left-6 z-20"><LogoLink /></div>
+      <div className="absolute top-6 left-6 z-20"><Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 block scale-[1.35] origin-left ml-1 w-max"><Logo className="h-7 md:h-9 w-auto" /></Link></div>
 
       {/* Theme Toggle in top right */}
       <div className="absolute top-6 right-6 z-20">

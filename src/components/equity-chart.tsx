@@ -1,92 +1,125 @@
-"use client";
+﻿"use client";
 
 import { useMemo } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 
-export function EquityChart({ timeframe = '90D', trades = [] }: { timeframe?: '90D' | '30D' | '7D', trades?: any[] }) {
+export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }: { timeframe?: '90D' | '30D' | '7D', trades?: any[], currency?: string }) {
   const chartData = useMemo(() => {
     if (!trades || trades.length === 0) return [];
 
     const now = new Date();
+    now.setHours(0, 0, 0, 0);
     const msPerDay = 1000 * 60 * 60 * 24;
     const daysLimit = timeframe === '7D' ? 7 : timeframe === '30D' ? 30 : 90;
-    const cutoffDate = new Date(now.getTime() - daysLimit * msPerDay);
-
-    const validTrades = trades.filter(t => new Date(t.closedAt || t.openedAt) >= cutoffDate);
     
-    // Sort chronologically
-    validTrades.sort((a, b) => new Date(a.closedAt || a.openedAt).getTime() - new Date(b.closedAt || b.openedAt).getTime());
+    const cutoffDate = new Date(now.getTime() - (daysLimit - 1) * msPerDay);
 
-    // Group by day and calculate daily PnL
+    const tradesInRange = trades.filter(t => new Date(t.closedAt || t.openedAt) >= cutoffDate);
+    
     const dailyPnL: Record<string, number> = {};
-    validTrades.forEach(t => {
-      const dateStr = new Date(t.closedAt || t.openedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      if (!dailyPnL[dateStr]) dailyPnL[dateStr] = 0;
-      dailyPnL[dateStr] += Number(t.realizedPnl) || 0;
+    tradesInRange.forEach(t => {
+      const d = new Date(t.closedAt || t.openedAt);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      if (!dailyPnL[key]) dailyPnL[key] = 0;
+      dailyPnL[key] += Number(t.realizedPnl) || 0;
     });
 
     let cumulative = 0;
-    const result = Object.keys(dailyPnL).map(date => {
-      cumulative += dailyPnL[date];
-      return { date, equity: cumulative };
-    });
+    const result: { date: string; equity: number }[] = [];
+
+    for (let i = daysLimit - 1; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * msPerDay);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const displayDate = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      
+      const pnl = dailyPnL[key] || 0;
+      cumulative += pnl;
+      
+      result.push({
+        date: displayDate,
+        equity: Math.round(cumulative * 100) / 100,
+      });
+    }
 
     return result;
   }, [timeframe, trades]);
 
   if (chartData.length === 0) {
-    return <div className="flex items-center justify-center h-full text-sm text-muted-foreground font-medium border border-dashed border-border rounded-xl">Not enough trade data to display chart</div>;
+    return <div className="flex items-center justify-center h-full min-h-[200px] w-full text-sm text-muted-foreground font-medium border border-dashed border-border rounded-xl">Not enough trade data to display chart</div>;
   }
 
+  const formatDollar = (val: number) => {
+    const symbol = currency === 'INR' ? '₹' : '$';
+    const sign = val < 0 ? '-' : '';
+    return `${sign}${symbol}${formatCompactNumber(Math.abs(val), currency)}`;
+  };
+
+  const lastEquity = chartData[chartData.length - 1]?.equity ?? 0;
+  const lineColor = lastEquity >= 0 ? "#10b981" : "#f43f5e";
+  const gradientId = "equityGradient";
+
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <LineChart
-        data={chartData}
-        margin={{
-          top: 5,
-          right: 5,
-          left: -20,
-          bottom: 5,
-        }}
-      >
-        <defs>
-          <linearGradient id="colorEquity" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-        <XAxis 
-          dataKey="date" 
-          axisLine={false}
-          tickLine={false}
-          tick={{ fontSize: 10, fill: '#888888' }}
-          dy={10}
-        />
-        <YAxis 
-          axisLine={false}
-          tickLine={false}
-          tick={{ fontSize: 10, fill: '#888888' }}
-          tickFormatter={(value) => `$${value.toLocaleString()}`}
-        />
-        <Tooltip 
-          contentStyle={{ backgroundColor: 'var(--card)', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '12px', color: 'var(--foreground)' }}
-          itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
-          formatter={(value: any) => [`$${Number(value).toFixed(2)}`, 'Net PnL']}
-        />
-        <Line 
-          type="monotone" 
-          dataKey="equity" 
-          stroke="#10b981" 
-          strokeWidth={3}
-          dot={false}
-          activeDot={{ r: 6, fill: '#10b981', stroke: 'var(--card)', strokeWidth: 2 }}
-          isAnimationActive={true}
-          animationDuration={2000}
-          animationBegin={0}
-          animationEasing="ease-out"
-        />
-      </LineChart>
-    </ResponsiveContainer>
+    <div className="w-full h-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={chartData}
+          margin={{ top: 8, right: 12, left: 8, bottom: 0 }}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={lineColor} stopOpacity={0.2} />
+              <stop offset="95%" stopColor={lineColor} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.06} />
+          <XAxis 
+            dataKey="date" 
+            tick={{ fontSize: 11, fill: '#888888' }}
+            tickLine={false}
+            axisLine={false}
+            interval="preserveStartEnd"
+          />
+          <YAxis 
+            tick={{ fontSize: 11, fill: '#888888' }}
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={formatDollar}
+            width={55}
+          />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'hsl(var(--card))',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '8px',
+              fontSize: '13px',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            }}
+            labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
+            formatter={(value: any) => {
+              const sign = value < 0 ? '-' : '';
+              const symbol = currency === 'INR' ? '₹' : '$';
+              return [`${sign}${symbol}${formatNumberSystem(Math.abs(value), currency)}`, 'Cumulative P&L'];
+            }}
+          />
+          <Area 
+            type="monotone" 
+            dataKey="equity" 
+            stroke={lineColor} 
+            strokeWidth={2} 
+            fill={`url(#${gradientId})`}
+            dot={(props: any) => {
+              const { cx, cy, index } = props;
+              if (index === chartData.length - 1) {
+                return <circle key="last-point" cx={cx} cy={cy} r={4} fill={lineColor} stroke="hsl(var(--card))" strokeWidth={2} />;
+              }
+              return null;
+            }}
+            activeDot={{ r: 4, strokeWidth: 2, fill: 'hsl(var(--card))' }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
+

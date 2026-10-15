@@ -1,4 +1,5 @@
-import React from "react";
+import React from 'react';
+import { motion } from 'framer-motion';
 import {
   Bot,
   Calendar,
@@ -56,7 +57,7 @@ export function BentoFeatures() {
               {/* Subtle Grid Background */}
               <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
 
-              <div className="relative z-10">
+              <div className="relative z-10 pb-56">
                 <h3 className="text-3xl font-bold text-foreground mb-4 leading-tight">
                   Analyze markets <br /> without headaches.
                 </h3>

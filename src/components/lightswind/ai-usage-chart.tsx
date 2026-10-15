@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -99,7 +99,7 @@ export interface AiUsageChartProps {
   onModelChange?: (model: string) => void;
 }
 
-// ── Mock Datasets for 24h, 7d, 30d, 90d ───────────────────────────────────
+// â”€â”€ Mock Datasets for 24h, 7d, 30d, 90d â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const DEFAULT_DATA_24H: AiUsageMetricPoint[] = [
   { date: "00:00", tokens: 28000, cost: 0.42, requests: 520, latencyMs: 240 },
   { date: "04:00", tokens: 14000, cost: 0.21, requests: 290, latencyMs: 220 },
@@ -320,7 +320,7 @@ export const AiUsageChart: React.FC<AiUsageChartProps> = ({
         className
       )}
     >
-      {/* ── 1. Top Header & Title Row ─────────────────────────────────── */}
+      {/* â”€â”€ 1. Top Header & Title Row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/80 dark:border-zinc-800/80 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
@@ -399,7 +399,7 @@ export const AiUsageChart: React.FC<AiUsageChartProps> = ({
         </div>
       </div>
 
-      {/* ── 2. Budget Limit Alert Banner ───────────────────────────────── */}
+      {/* â”€â”€ 2. Budget Limit Alert Banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {showBudgetAlert && (
         <motion.div
           initial={{ opacity: 0, y: -5 }}
@@ -418,7 +418,7 @@ export const AiUsageChart: React.FC<AiUsageChartProps> = ({
         </motion.div>
       )}
 
-      {/* ── 3. Top Metrics Stat Cards ──────────────────────────────────── */}
+      {/* â”€â”€ 3. Top Metrics Stat Cards â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {showMetricsCards && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div
@@ -511,7 +511,7 @@ export const AiUsageChart: React.FC<AiUsageChartProps> = ({
         </div>
       )}
 
-      {/* ── 4. Main SVG Chart Canvas ───────────────────────────────────── */}
+      {/* â”€â”€ 4. Main SVG Chart Canvas â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="relative w-full rounded-2xl border border-border/70 dark:border-zinc-800/70 bg-secondary/40 dark:bg-zinc-900/40 p-4">
         <div className="flex items-center justify-between px-2 pb-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           <span>
@@ -669,7 +669,7 @@ export const AiUsageChart: React.FC<AiUsageChartProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* ── 5. AI Model Breakdown Shares ──────────────────────────────── */}
+      {/* â”€â”€ 5. AI Model Breakdown Shares â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {showModelBreakdown && (
         <div className="space-y-4 pt-2 border-t border-border/80 dark:border-zinc-800/80">
           <div className="flex items-center justify-between">

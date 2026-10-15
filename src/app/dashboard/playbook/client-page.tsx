@@ -1,6 +1,6 @@
 'use client';
 import { useState } from "react";
-import { Plus, Search, FileText, Settings, Target } from "lucide-react";
+import { Plus, Search, FileText, Settings, Target, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
@@ -8,6 +8,12 @@ import { Input } from "@/components/base/input/input";
 
 export function PlaybookClientPage() {
   const [activeTab, setActiveTab] = useState('describe');
+  const [loading, setLoading] = useState(false);
+
+  const fetchPlaybook = () => {
+    setLoading(true);
+    setTimeout(() => setLoading(false), 800);
+  };
 
   return (
     
@@ -19,7 +25,17 @@ export function PlaybookClientPage() {
           <div className="flex justify-between items-start mb-2">
             <div>
               <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Edge Library</h3>
-              <h2 className="text-2xl font-bold text-foreground">Playbook</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-2xl font-bold text-foreground">Playbook</h2>
+                <button 
+                  onClick={fetchPlaybook} 
+                  disabled={loading}
+                  className="p-1 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+                  title="Refresh Data"
+                >
+                  <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+                </button>
+              </div>
               <p className="text-xs text-muted-foreground">Strategies and tags</p>
             </div>
             <Button size="sm" className="flex items-center gap-1.5 font-semibold">
@@ -33,7 +49,7 @@ export function PlaybookClientPage() {
           />
         </div>
         
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className={`flex-1 overflow-y-auto p-4 space-y-3 transition-all duration-300 ${loading ? 'opacity-50 pointer-events-none animate-pulse' : ''}`}>
           
           {/* Active Strategy Card */}
           <div className="border border-indigo-500/50 bg-indigo-500/5 hover:bg-indigo-500/10 transition-colors rounded-xl p-4 cursor-pointer">
@@ -83,7 +99,7 @@ export function PlaybookClientPage() {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto p-8 lg:p-12">
+      <div className={`flex-1 overflow-y-auto p-8 lg:p-12 transition-all duration-300 ${loading ? 'opacity-50 pointer-events-none animate-pulse' : ''}`}>
         <div className="max-w-5xl mx-auto space-y-12 animate-in fade-in zoom-in-95 duration-500">
           
           {/* Header */}

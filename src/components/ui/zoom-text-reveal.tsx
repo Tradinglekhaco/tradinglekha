@@ -5,10 +5,11 @@ import Link from "next/link";
 
 interface ZoomTextRevealProps {
   text: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
 }
 
-export function ZoomTextReveal({ text, children }: ZoomTextRevealProps) {
+export function ZoomTextReveal({ text, children, className }: ZoomTextRevealProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   
   const { scrollYProgress } = useScroll({
@@ -23,7 +24,7 @@ export function ZoomTextReveal({ text, children }: ZoomTextRevealProps) {
   const opacity = useTransform(scrollYProgress, [0.95, 1], [1, 0]);
 
   return (
-    <div ref={containerRef} className="relative h-[300vh] w-full">
+    <div ref={containerRef} className={`relative h-[300vh] w-full ${className || ""}`}>
       <div className="sticky top-0 h-screen w-full overflow-hidden bg-zinc-950">
         
         {/* Revealed Content Underneath */}

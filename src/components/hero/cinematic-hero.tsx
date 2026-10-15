@@ -1,0 +1,152 @@
+'use client';
+
+
+import { motion } from 'framer-motion';
+import Link from 'next/link';
+import Image from 'next/image';
+import { ArrowRight, Play } from 'lucide-react';
+import { MagneticButton } from '@/components/motion/magnetic-button';
+import { PredictiveArc } from '../ui/predictive-arc';
+
+
+// Helper for word-by-word reveal
+const WordReveal = ({ text, delay = 0 }: { text: string; delay?: number }) => {
+  const words = text.split(' ');
+  return (
+    <span className="inline-block">
+      {words.map((word, i) => (
+        <span key={i} className="inline-block overflow-hidden align-bottom pb-2 -mb-2">
+          <motion.span
+            initial={{ y: '100%', opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{
+              duration: 0.8,
+              ease: [0.16, 1, 0.3, 1],
+              delay: delay + i * 0.04,
+            }}
+            className="inline-block mr-[0.25em]"
+          >
+            {word}
+          </motion.span>
+        </span>
+      ))}
+    </span>
+  );
+};
+
+export function CinematicHero({ user }: { user: any }) {
+  return (
+    <div className="relative w-full z-10">
+      {/* Background that stays fixed */}
+      <motion.div 
+        className="fixed inset-0 pointer-events-none z-[-1] bg-[url('/grid.svg')] opacity-20"
+      />
+      <div className="fixed inset-0 pointer-events-none z-[-2]">
+        <PredictiveArc />
+      </div>
+
+      {/* Sticky Text Section (Stays fixed while scrolling) */}
+      <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-start pt-[22vh] pointer-events-none z-0">
+        <motion.section 
+          className="w-full max-w-[1200px] px-6 flex flex-col items-center text-center pointer-events-auto relative"
+        >
+          <h1 className="text-6xl sm:text-7xl md:text-[90px] font-bold tracking-tighter leading-[1.1] text-zinc-900 dark:text-white max-w-5xl mb-8">
+            <WordReveal text="The trading copilot" /> <br className="hidden md:block"/>
+            <span className="relative inline-block mt-2">
+              <motion.span 
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute inset-0 bg-emerald-500/10 dark:bg-emerald-500/20 rounded-xl -z-10 origin-left"
+              />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-400 px-4">
+                <WordReveal text="that never sleeps." delay={0.4} />
+              </span>
+            </span>
+          </h1>
+          
+          <motion.p 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.8, ease: 'easeOut' }}
+            className="text-lg md:text-xl text-zinc-500 dark:text-zinc-400 max-w-2xl mb-12 leading-relaxed font-medium"
+          >
+            Log your trades instantly, discover hidden patterns in your data, and let AI tell you exactly when to step away from the charts.
+          </motion.p>
+          
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.9, ease: 'easeOut' }}
+            className="flex flex-col sm:flex-row items-center gap-4"
+          >
+            <MagneticButton>
+              {user ? (
+                <Link href="/dashboard" className="bg-emerald-500 text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] flex items-center gap-2">
+                  Go to Dashboard <ArrowRight size={16} />
+                </Link>
+              ) : (
+                <Link href="/auth/signup" className="bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-full px-8 py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex items-center gap-2">
+                  Start Trading Free <ArrowRight size={16} />
+                </Link>
+              )}
+            </MagneticButton>
+            <MagneticButton>
+              <button className="bg-transparent text-zinc-900 dark:text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2">
+                <Play size={16} className="fill-current" /> Watch Demo
+              </button>
+            </MagneticButton>
+          </motion.div>
+        </motion.section>
+      </div>
+
+      {/* Dashboard Image (Scrolls normally, overlapping the sticky text) */}
+      <div className="relative z-20 w-full flex flex-col items-center justify-center pointer-events-none mt-[65vh] pb-[10vh]">
+        <motion.div 
+          initial={{ opacity: 0, y: 50 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, delay: 1 }}
+          className="w-full max-w-[1300px] px-6 pointer-events-auto"
+        >
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70%] h-[70%] bg-emerald-500/20 blur-[120px] rounded-full pointer-events-none" />
+          
+          <div className="relative rounded-[2.5rem] border border-black/5 dark:border-white/10 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-2xl p-2 md:p-4 shadow-[0_20px_50px_rgb(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgb(0,0,0,0.3)] aspect-[16/10] mx-auto overflow-hidden">
+            <div className="rounded-[2rem] h-full overflow-hidden border border-black/5 dark:border-white/10 bg-background dark:bg-zinc-950 relative flex flex-col">
+              
+              {/* Browser Header */}
+              <div className="h-10 md:h-12 border-b border-border/50 dark:border-white/10 flex items-center px-4 md:px-6 gap-2 bg-secondary/50 dark:bg-zinc-900/50 shrink-0">
+                <div className="flex gap-1.5">
+                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                </div>
+                <div className="mx-auto flex items-center justify-center bg-background dark:bg-zinc-950 rounded-md px-4 md:px-32 py-1 border border-border/50 dark:border-white/5">
+                  <span className="text-[10px] md:text-[11px] text-muted-foreground font-mono">app.tradinglekha.com</span>
+                </div>
+              </div>
+              
+              {/* Image */}
+              <div className="flex-1 w-full relative">
+                <Image 
+                  src="/images/dashboard-light.png" 
+                  alt="Dashboard Light" 
+                  fill 
+                  className="object-cover object-top dark:hidden"
+                  priority
+                />
+                <Image 
+                  src="/images/dashboard-dark.png" 
+                  alt="Dashboard Dark" 
+                  fill 
+                  className="object-cover object-top hidden dark:block"
+                  priority
+                />
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+

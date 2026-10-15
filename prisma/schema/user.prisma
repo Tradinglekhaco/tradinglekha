@@ -1,0 +1,60 @@
+model User {
+  id                 String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email              String   @unique @db.VarChar(255)
+  passwordHash       String?  @map("password_hash") @db.VarChar(255)
+  fullName           String?  @map("full_name") @db.VarChar(255)
+  phoneNumber        String?  @map("phone_number") @db.VarChar(20)
+  bio                String?  @db.Text
+  mailingAddress     String?  @map("mailing_address") @db.Text
+  role               String?  @default("trader") @db.VarChar(50)
+  disciplineScore    Int?     @default(50) @map("discipline_score")
+  avatarUrl          String?  @map("avatar_url")
+  defaultCurrency    String?  @default("USD") @map("default_currency") @db.VarChar(10)
+  leaderboardPrivacy String?  @default("PUBLIC") @map("leaderboard_privacy") @db.VarChar(20)
+  twoFactorEnabled   Boolean  @default(false) @map("two_factor_enabled")
+  twoFactorSecret    String?  @map("two_factor_secret") @db.VarChar(255)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  subscriptions UserSubscription[]
+  accounts      Account[]
+  strategies    Strategy[]
+  journals      DailyJournal[]
+  trades Trade[]
+    disciplineRules DisciplineRule[]
+  stats         UserStats?
+  setups        Setup[]
+  tags          Tag[]
+  mistakes      Mistake[]
+
+  @@index([disciplineScore(sort: Desc)])
+  @@map("users")
+}
+
+model UserSubscription {
+  id               String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  planType         String    @map("plan_type") @db.VarChar(50)
+  status           String    @db.VarChar(50)
+  trialEndsAt      DateTime? @map("trial_ends_at") @db.Timestamptz
+  currentPeriodEnd DateTime? @map("current_period_end") @db.Timestamptz
+  stripeCustomerId String?   @map("stripe_customer_id") @db.VarChar(255)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_subscriptions")
+}
+
+model UserStats {
+  userId          String   @id @map("user_id") @db.Uuid
+  totalTrades     Int?     @default(0) @map("total_trades")
+  winRate         Decimal? @default(0.00) @map("win_rate") @db.Decimal(5, 2)
+  profitFactor    Decimal? @default(0.00) @map("profit_factor") @db.Decimal(10, 2)
+  monthlyRankTier String?  @default("Unranked") @map("monthly_rank_tier") @db.VarChar(50)
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_stats")
+}

@@ -12,13 +12,38 @@ export function formatCurrency(
   currency = "USD",
   options?: Omit<Intl.NumberFormatOptions, "style" | "currency">
 ) {
-  return new Intl.NumberFormat("en-US", {
+  const locale = currency === "INR" ? "en-IN" : "en-US";
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     ...options,
   }).format(amount);
 }
 
+// Utility function to format numbers with proper Indian or US system
+export function formatNumberSystem(
+  amount: number,
+  currency = "USD",
+  options?: Omit<Intl.NumberFormatOptions, "style" | "currency">
+) {
+  const locale = currency === "INR" ? "en-IN" : "en-US";
+  return new Intl.NumberFormat(locale, options).format(amount);
+}
+
+// Utility function to format large numbers to compact (K/M/B or K/L/Cr)
+export function formatCompactNumber(
+  amount: number,
+  currency = "USD",
+  options?: Omit<Intl.NumberFormatOptions, "style" | "currency">
+) {
+  const locale = currency === "INR" ? "en-IN" : "en-US";
+  return new Intl.NumberFormat(locale, {
+    notation: "compact",
+    compactDisplay: "short",
+    maximumFractionDigits: 1,
+    ...options,
+  }).format(amount);
+}
 // Utility function to generate a unique ID
 export function generateUniqueId(prefix = "id") {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;

@@ -1,0 +1,111 @@
+model Account {
+  id               String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  name             String   @db.VarChar(100)
+  accountType      String   @default("General") @map("account_type") @db.VarChar(50)
+  currency         String   @default("USD") @db.VarChar(10)
+  balance          Decimal? @default(0.00) @db.Decimal(18, 2)
+  isPropFirm       Boolean  @default(false) @map("is_prop_firm")
+  profitTarget     Decimal? @map("profit_target") @db.Decimal(18, 2)
+  maxDailyDrawdown Decimal? @map("max_daily_drawdown") @db.Decimal(18, 2)
+  maxTotalDrawdown Decimal? @map("max_total_drawdown") @db.Decimal(18, 2)
+  accountStatus    String?  @default("ACTIVE") @map("account_status") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades Trade[]
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Trade {
+  id         String  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId     String  @map("user_id") @db.Uuid
+  accountId  String? @map("account_id") @db.Uuid
+  strategyId String? @map("strategy_id") @db.Uuid
+  setupId    String? @map("setup_id") @db.Uuid
+  assetClass String  @default("Equity") @map("asset_class") @db.VarChar(50)
+  symbol     String  @db.VarChar(50)
+  side       String  @db.VarChar(10)
+  currency   String  @default("USD") @db.VarChar(10)
+  status     String  @default("CLOSED") @db.VarChar(20)
+
+  // Aggregate fields
+  size        Decimal? @db.Decimal(18, 8)
+  entryPrice  Decimal? @map("entry_price") @db.Decimal(18, 8)
+  exitPrice   Decimal? @map("exit_price") @db.Decimal(18, 8)
+  realizedPnl Decimal? @map("realized_pnl") @db.Decimal(18, 2)
+  fees        Decimal? @default(0.00) @db.Decimal(18, 2)
+
+  // Risk Management
+  stopLoss   Decimal? @map("stop_loss") @db.Decimal(18, 8)
+  target     Decimal? @db.Decimal(18, 8)
+  riskAmount Decimal? @map("risk_amount") @db.Decimal(18, 2)
+  riskReward Decimal? @map("risk_reward") @db.Decimal(10, 2)
+
+  // Context & Metadata
+  timeframe     String? @db.VarChar(50)
+  entryTime       DateTime? @map("entry_time") @db.Timestamptz
+  exitTime        DateTime? @map("exit_time") @db.Timestamptz
+  emotion         String?   @db.VarChar(50)
+  followedPlan    Boolean?  @map("followed_plan") @default(true)
+    brokenRuleIds   String[]  @map("broken_rule_ids")
+  pnl             Decimal?  @db.Decimal(18, 2)
+  rMultiple       Decimal?  @map("r_multiple") @db.Decimal(10, 2)
+  plannedRr       Decimal?  @map("planned_rr") @db.Decimal(10, 2)
+  hasStop         Boolean?  @map("has_stop") @default(false)
+  hasTarget       Boolean?  @map("has_target") @default(false)
+  holdMinutes     Int?      @map("hold_minutes")
+  prevTradeResult String?   @map("prev_trade_result") @db.VarChar(10)
+  source          String?   @default("manual") @db.VarChar(20)
+  multiplier      Decimal?  @default(1.0) @db.Decimal(10, 4)
+
+  tradeMetadata Json?   @map("trade_metadata")
+
+  // Relational mappings
+  setup         Setup?         @relation(fields: [setupId], references: [id], onDelete: SetNull)
+  tradeTags     TradeTag[]
+  tradeMistakes TradeMistake[]
+
+  // Legacy string array fallback (will be migrated to relations)
+  mistakes    String[]
+  setupLegacy String?  @map("setup") @db.VarChar(100)
+
+  // Journal & Psychology
+  entryReason   String? @map("entry_reason") @db.Text
+  exitReason    String? @map("exit_reason") @db.Text
+  lessonLearned String? @map("lesson_learned") @db.Text
+  psychology    Json?
+
+  screenshotUrl String? @map("screenshot_url")
+  aiAnalysis    String? @map("ai_analysis")
+
+  openedAt  DateTime  @map("opened_at") @db.Timestamptz
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account    Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  strategy   Strategy?   @relation(fields: [strategyId], references: [id], onDelete: SetNull)
+  executions Execution[]
+
+  @@index([userId])
+  @@index([openedAt])
+  @@map("trades")
+}
+
+model Execution {
+  id         String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  tradeId    String   @map("trade_id") @db.Uuid
+  type       String   @db.VarChar(20)
+  price      Decimal  @db.Decimal(18, 8)
+  size       Decimal  @db.Decimal(18, 8)
+  fees       Decimal? @default(0.00) @db.Decimal(18, 2)
+  executedAt DateTime @map("executed_at") @db.Timestamptz
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@index([tradeId])
+  @@map("executions")
+}

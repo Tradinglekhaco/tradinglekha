@@ -145,7 +145,7 @@ const DropdownPopover = (props: DropdownPopoverProps) => {
             {...props}
             className={(state) =>
                 cx(
-                    "w-62 origin-(--trigger-anchor-point) overflow-auto rounded-lg bg-background shadow-lg ring-1 ring-border_alt will-change-transform",
+                    "w-62 max-h-[300px] origin-(--trigger-anchor-point) overflow-y-auto custom-scrollbar rounded-lg bg-background shadow-lg ring-1 ring-border_alt will-change-transform",
                     state.isEntering &&
                         "duration-150 ease-out animate-in fade-in placement-right:slide-in-from-left-0.5 placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5",
                     state.isExiting &&

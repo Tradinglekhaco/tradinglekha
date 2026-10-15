@@ -16,11 +16,7 @@ export default async function CalendarPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight mb-2 text-foreground">Calendar</h1>
-        <p className="text-muted-foreground">View your trades and P&L by day.</p>
-      </div>
-      <CalendarClient trades={trades} />
+      <CalendarClient trades={JSON.parse(JSON.stringify(trades))} />
     </div>
   );
 }

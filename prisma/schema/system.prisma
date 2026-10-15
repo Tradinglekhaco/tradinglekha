@@ -1,0 +1,34 @@
+model Waitlist {
+  id        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email     String   @unique @db.VarChar(255)
+  source    String?  @default("coming-soon-page") @db.VarChar(100)
+  notified  Boolean? @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("waitlist")
+}
+
+model AiExtractionLog {
+  id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  tradeId         String?  @map("trade_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  modelVersion    String   @map("model_version") @db.VarChar(50)
+  originalData    Json     @map("original_data")
+  correctedData   Json?    @map("corrected_data")
+  confidenceScore Decimal? @map("confidence_score") @db.Decimal(5, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("ai_extraction_logs")
+}
+
+model SupportTicket {
+  id             String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  subject        String   @db.VarChar(255)
+  description    String   @db.Text
+  status         String   @default("OPEN") @db.VarChar(50)
+  screenshotUrls String[] @map("screenshot_urls")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("support_tickets")
+}

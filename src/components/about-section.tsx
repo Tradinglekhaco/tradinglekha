@@ -83,10 +83,10 @@ export function AboutSection() {
           
           <div className="flex gap-4 md:gap-6 mt-12 overflow-x-auto pb-4 scrollbar-hide">
             {[
-              { name: 'Vivek', role: 'Founder', seed: 'Felix' },
-              { name: 'Rahul', role: 'Engineering', seed: 'Aneka' },
-              { name: 'Sam', role: 'Design', seed: 'Leo' },
-              { name: 'Alex', role: 'Data', seed: 'Oliver' },
+              { name: 'Vipul', role: 'Founder', seed: 'Felix' },
+              { name: 'Vivek', role: 'Developer', seed: 'Aneka' },
+              { name: 'Aditya', role: 'Financer', seed: 'Leo' },
+              { name: 'Ritik', role: 'DA', seed: 'Oliver' },
             ].map((member, i) => (
               <div key={member.name} className="flex flex-col items-start min-w-[70px]">
                 <div className={`w-16 h-16 rounded-full border border-black/5 dark:border-white/5 mb-3 overflow-hidden flex items-center justify-center shadow-inner

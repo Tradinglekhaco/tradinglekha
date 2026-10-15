@@ -5,26 +5,44 @@ import { Input } from "@/components/base/input/input";
 import { Select } from "@/components/base/select/select";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { Avatar } from "@/components/base/avatar/avatar";
+import { RefreshCw } from "lucide-react";
+
+import { useRouter } from "next/navigation";
 
 export function SettingsClientPage({ user }: { user: any }) {
+  const router = useRouter();
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [mailingAddress, setMailingAddress] = useState(user?.mailingAddress || "");
+  const [avatarSeed, setAvatarSeed] = useState(user?.avatarUrl?.split('seed=')[1]?.split('&')[0] || 'Felix');
+  const [avatarBgColor, setAvatarBgColor] = useState(() => {
+    const match = user?.avatarUrl?.match(/backgroundColor=([^&]+)/);
+    return match ? match[1] : 'transparent';
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
   const [isSaved, setIsSaved] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    router.refresh();
+    setTimeout(() => setIsRefreshing(false), 800);
+  };
 
   const handleSave = async () => {
     setIsLoading(true);
     try {
+      const avatarUrl = `https://api.dicebear.com/7.x/notionists/svg?seed=${avatarSeed}&backgroundColor=${avatarBgColor}`;
       const res = await fetch("/api/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, phoneNumber, bio, mailingAddress })
+        body: JSON.stringify({ fullName, phoneNumber, bio, mailingAddress, avatarUrl })
       });
       if (res.ok) {
         setIsSaved(true);
+        router.refresh();
         setTimeout(() => setIsSaved(false), 2000);
       }
     } finally {
@@ -33,12 +51,22 @@ export function SettingsClientPage({ user }: { user: any }) {
   };
 
   return (
-    <div className="max-w-4xl space-y-8 animate-in fade-in zoom-in-95 duration-500 pb-12">
+    <div className={`max-w-4xl space-y-8 animate-in fade-in zoom-in-95 duration-500 pb-12 transition-all ${isRefreshing ? 'opacity-50 pointer-events-none animate-pulse' : 'opacity-100'}`}>
       
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight mb-2 text-foreground">Settings</h1>
-        <p className="text-muted-foreground">Manage your profile, mailing addresses, connection methods, and active trading accounts.</p>
+      <div className="flex items-center gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight mb-2 text-foreground">Settings</h1>
+          <p className="text-muted-foreground">Manage your profile, mailing addresses, connection methods, and active trading accounts.</p>
+        </div>
+        <button 
+          onClick={handleRefresh} 
+          disabled={isRefreshing}
+          className="p-1.5 ml-2 mt-2 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+          title="Refresh Data"
+        >
+          <RefreshCw size={20} className={isRefreshing ? "animate-spin" : ""} />
+        </button>
       </div>
 
       {/* Tabs */}
@@ -89,11 +117,68 @@ export function SettingsClientPage({ user }: { user: any }) {
             <div className="bg-card rounded-2xl border border-border shadow-sm p-8 space-y-8 relative overflow-hidden">
               
               {/* Avatar Section */}
-              <div className="flex items-center gap-4">
-                <Avatar src={user?.avatarUrl || "https://api.dicebear.com/7.x/notionists/svg?seed=Felix"} initials={user?.fullName?.substring(0,2) || "U"} size="xl" />
+              <div className="flex flex-col gap-6 border-b border-border pb-8">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <Avatar src={`https://api.dicebear.com/7.x/notionists/svg?seed=${avatarSeed}&backgroundColor=${avatarBgColor}`} initials={fullName?.substring(0,2) || "U"} size="xl" />
+                    <div>
+                      <h2 className="text-lg font-bold text-foreground">{fullName || "Trader"}</h2>
+                      <p className="text-sm text-muted-foreground">{user?.email}</p>
+                    </div>
+                  </div>
+                  <button 
+                    onClick={handleSave}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all shrink-0 ${isSaved ? "bg-emerald-500 text-white" : "bg-indigo-600 text-white hover:bg-indigo-500"}`}
+                  >
+                    {isSaved ? "Saved!" : (isLoading ? "Saving..." : "Save Changes")}
+                  </button>
+                </div>
                 <div>
-                  <h2 className="text-lg font-bold text-foreground">{user?.fullName || "Trader"}</h2>
-                  <p className="text-sm text-muted-foreground">{user?.email}</p>
+                  <label className="text-sm font-semibold text-muted-foreground mb-3 block">Choose your avatar</label>
+                  <div className="flex gap-3">
+                    {["Felix", "Aneka", "Leo", "Oliver", "Jack"].map((seed) => (
+                      <button
+                        key={seed}
+                        onClick={() => setAvatarSeed(seed)}
+                        className={`w-14 h-14 rounded-full border-2 transition-all overflow-hidden ${
+                          avatarSeed === seed 
+                            ? "border-emerald-500 bg-emerald-500/10 scale-110 shadow-sm" 
+                            : "border-border bg-secondary hover:border-muted-foreground hover:scale-105"
+                        }`}
+                      >
+                        <img 
+                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${seed}&backgroundColor=${avatarBgColor}`} 
+                          alt={seed} 
+                          className="w-full h-full object-cover mt-1 scale-110 opacity-90" 
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="pt-2">
+                  <label className="text-sm font-semibold text-muted-foreground mb-3 block">Choose background color</label>
+                  <div className="flex gap-3">
+                    {[
+                      { id: 'transparent', hex: 'transparent' },
+                      { id: 'ffe4b5', hex: '#ffe4b5' },
+                      { id: 'dbeafe', hex: '#dbeafe' },
+                      { id: 'd1fae5', hex: '#d1fae5' },
+                      { id: 'f3e8ff', hex: '#f3e8ff' }
+                    ].map((bg) => (
+                      <button
+                        key={bg.id}
+                        onClick={() => setAvatarBgColor(bg.id)}
+                        className={`w-8 h-8 rounded-full border-2 transition-all ` + (
+                          avatarBgColor === bg.id 
+                            ? "border-emerald-500 scale-110 shadow-sm" 
+                            : "border-border hover:scale-105"
+                        )}
+                        style={{ backgroundColor: bg.hex === 'transparent' ? '#f4f4f5' : bg.hex }}
+                      >
+                        {bg.id === 'transparent' && <span className="text-[10px] text-muted-foreground">None</span>}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -166,7 +251,7 @@ export function SettingsClientPage({ user }: { user: any }) {
                   onClick={handleSave}
                   className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${isSaved ? 'bg-emerald-500 text-white' : 'bg-indigo-600 text-white hover:bg-indigo-500'}`}
                 >
-                  {isSaved ? 'Saved!' : '{isLoading ? "Saving..." : "Save Changes"}'}
+                  {isSaved ? 'Saved!' : (isLoading ? 'Saving...' : 'Save Changes')}
                 </button>
               </div>
 

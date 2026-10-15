@@ -1,10 +1,11 @@
-import React from "react";
+﻿import React from "react";
 import {
   CheckCircle2,
   FileSpreadsheet,
   BookOpen,
   Sparkles,
 } from "lucide-react";
+import { Logo } from "./logo";
 
 export function ComparisonSection() {
   const comparisonData = [
@@ -92,11 +93,10 @@ export function ComparisonSection() {
 
                 <th className="py-6 px-6 align-top w-[30%] bg-[#f0f4ff] rounded-t-2xl relative">
                   <div className="absolute inset-0 bg-[#f0f4ff] rounded-t-3xl -z-10 shadow-[0_-10px_40px_rgba(0,0,0,0.03)] dark:shadow-none" />
-                  <Sparkles className="w-5 h-5 text-[#5b6be4] mb-4" />
-                  <h3 className="text-lg font-black text-foreground tracking-wide mb-1 flex items-center gap-2">
-                    TRADINGLEKHA
-                  </h3>
-                  <p className="text-sm text-[#5b6be4] font-semibold">
+                  <div className="mb-0 ">
+                    <Logo className="h-16 w-200" />
+                  </div>
+                  <p className="text-sm text-[#5b6be4] text-center font-semibold mt-2">
                     Your AI trading copilot.
                   </p>
                 </th>

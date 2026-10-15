@@ -7,7 +7,7 @@ import { useTheme } from "next-themes";
 export function MagicCard({
   children,
   className = "",
-  glowColor = "rgba(16, 185, 129, 0.15)", // Default emerald glow
+  glowColor = "transparent", // Glow removed as per user request
 }: {
   children: React.ReactNode;
   className?: string;
@@ -75,3 +75,4 @@ export function MagicCard({
   );
 
 }
+
