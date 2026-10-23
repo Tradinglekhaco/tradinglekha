@@ -4,6 +4,10 @@ import { getUser } from "@/lib/auth";
 
 const prisma = new PrismaClient();
 
+let cachedUsdToInr = 95.0;
+let lastRateFetchTime = 0;
+const RATE_CACHE_TTL_MS = 15 * 60 * 1000;
+
 export async function POST(req: Request) {
   try {
     const user = await getUser();
@@ -12,12 +16,35 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const range = body.range || "10"; // Default: Last 10 trades
+    const period = body.period || "sample"; // "sample" | "monthly" | "weekly" | "daily"
+    const range = body.range || "10"; // Default: Last 10 trades for sample mode
+    const requestedCurrency = (body.currency || user.defaultCurrency || "USD").toUpperCase();
+    const day = body.day; // e.g. "2026-10-22"
+    const month = body.month; // e.g. "2026-10"
 
-    let takeLimit: number | undefined = undefined;
-    if (range === "10") takeLimit = 10;
-    else if (range === "25") takeLimit = 25;
-    else if (range === "50") takeLimit = 50;
+    const now = Date.now();
+    if (now - lastRateFetchTime > RATE_CACHE_TTL_MS) {
+      try {
+        const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", { next: { revalidate: 300 } });
+        if (rateRes.ok) {
+          const rateData = await rateRes.json();
+          if (typeof rateData?.rates?.INR === "number") {
+            cachedUsdToInr = Number(rateData.rates.INR.toFixed(2));
+            lastRateFetchTime = now;
+          }
+        }
+      } catch {}
+    }
+    const USD_TO_INR = cachedUsdToInr;
+
+    const convertCurrency = (val: number, fromCurr: string = "USD", toCurr: string = "USD") => {
+      const from = (fromCurr || "USD").toUpperCase();
+      const to = (toCurr || "USD").toUpperCase();
+      if (from === to) return val;
+      if (from === "USD" && to === "INR") return val * USD_TO_INR;
+      if (from === "INR" && to === "USD") return val / USD_TO_INR;
+      return val;
+    };
 
     // 1. Fetch user rules for checklist correlation
     const userRules = await prisma.disciplineRule.findMany({
@@ -26,12 +53,40 @@ export async function POST(req: Request) {
     });
     const ruleMap = new Map(userRules.map((r) => [r.id, r.text]));
 
-    // 2. Fetch user trades in descending order
-    const trades = await prisma.trade.findMany({
-      where: {
-        userId: user.id,
-        status: "CLOSED",
-      },
+    // 2. Build where filter based on period
+    const whereClause: any = {
+      userId: user.id,
+      status: "CLOSED",
+    };
+
+    let takeLimit: number | undefined = undefined;
+
+    if (period === "daily") {
+      const targetDate = day ? new Date(day) : new Date();
+      const startOfDay = new Date(targetDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(targetDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      whereClause.openedAt = { gte: startOfDay, lte: endOfDay };
+    } else if (period === "weekly") {
+      const currentDate = new Date();
+      const startOfWeek = new Date(currentDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+      whereClause.openedAt = { gte: startOfWeek };
+    } else if (period === "monthly") {
+      const targetDate = month ? new Date(month + "-01") : new Date();
+      const startOfMonth = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+      const endOfMonth = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999);
+      whereClause.openedAt = { gte: startOfMonth, lte: endOfMonth };
+    } else {
+      // Sample mode
+      if (range === "10") takeLimit = 10;
+      else if (range === "25") takeLimit = 25;
+      else if (range === "50") takeLimit = 50;
+    }
+
+    // 3. Fetch user trades
+    const rawTrades = await prisma.trade.findMany({
+      where: whereClause,
       include: {
         setup: true,
       },
@@ -41,14 +96,29 @@ export async function POST(req: Request) {
       take: takeLimit,
     });
 
-    if (trades.length === 0) {
+    if (rawTrades.length === 0) {
       return NextResponse.json({
         hasData: false,
-        message: "No closed trades recorded yet. Log trades to activate behavioral diagnostics.",
+        period,
+        range,
+        message: "No closed trades recorded for this selected time window. Log trades to activate behavioral diagnostics.",
       });
     }
 
-    // 3. Core Math & Aggregations across this specific range
+    // 4. Map trades with normalized currency
+    const trades = rawTrades.map((t) => {
+      const origCurr = (t.currency || "USD").toUpperCase();
+      const rawPnl = Number(t.realizedPnl || 0);
+      const convertedPnl = convertCurrency(rawPnl, origCurr, requestedCurrency);
+      return {
+        ...t,
+        originalCurrency: origCurr,
+        originalPnl: rawPnl,
+        convertedPnl,
+      };
+    });
+
+    // 5. Core Math & Aggregations
     let totalPnl = 0;
     let winCount = 0;
     let lossCount = 0;
@@ -70,9 +140,16 @@ export async function POST(req: Request) {
     const symbolLosses: Record<string, { count: number; lossPnl: number }> = {};
     const brokenRulesFrequency: Record<string, { count: number; text: string; lossPnl: number }> = {};
 
+    // Grouping by day
+    const dayGroups: Record<string, typeof trades> = {};
+
     trades.forEach((trade) => {
-      const pnl = Number(trade.realizedPnl || 0);
+      const pnl = trade.convertedPnl;
       totalPnl += pnl;
+
+      const dateStr = new Date(trade.closedAt || trade.openedAt).toISOString().split("T")[0];
+      if (!dayGroups[dateStr]) dayGroups[dateStr] = [];
+      dayGroups[dateStr].push(trade);
 
       if (pnl > 0) {
         winCount++;
@@ -89,7 +166,6 @@ export async function POST(req: Request) {
           lossHoldTradesCount++;
         }
 
-        // Track loss symbols
         if (!symbolLosses[trade.symbol]) {
           symbolLosses[trade.symbol] = { count: 0, lossPnl: 0 };
         }
@@ -97,7 +173,6 @@ export async function POST(req: Request) {
         symbolLosses[trade.symbol].lossPnl += Math.abs(pnl);
       }
 
-      // Plan discipline tracking
       if (trade.followedPlan === false) {
         brokePlanCount++;
         if (pnl < 0) brokePlanLossPnl += Math.abs(pnl);
@@ -106,7 +181,6 @@ export async function POST(req: Request) {
         if (pnl < 0) followedPlanLossCount++;
       }
 
-      // Broken rules analysis
       if (Array.isArray(trade.brokenRuleIds) && trade.brokenRuleIds.length > 0) {
         trade.brokenRuleIds.forEach((ruleId: string) => {
           const ruleText = ruleMap.get(ruleId) || "Custom Rule";
@@ -118,8 +192,7 @@ export async function POST(req: Request) {
         });
       }
 
-      // Emotion tracking
-      const emotion = trade.emotion || "Unspecified";
+      const emotion = trade.emotion || "Neutral";
       if (!emotionStats[emotion]) {
         emotionStats[emotion] = { count: 0, pnl: 0, wins: 0, losses: 0 };
       }
@@ -128,7 +201,6 @@ export async function POST(req: Request) {
       if (pnl > 0) emotionStats[emotion].wins++;
       else if (pnl < 0) emotionStats[emotion].losses++;
 
-      // Setup tracking
       const setupName = trade.setup?.name || trade.setupLegacy || "Discretionary";
       if (!setupStats[setupName]) {
         setupStats[setupName] = { count: 0, pnl: 0, wins: 0, losses: 0 };
@@ -148,7 +220,9 @@ export async function POST(req: Request) {
     const avgHoldWin = winHoldTradesCount > 0 ? Math.round(totalHoldWinMinutes / winHoldTradesCount) : 0;
     const avgHoldLoss = lossHoldTradesCount > 0 ? Math.round(totalHoldLossMinutes / lossHoldTradesCount) : 0;
 
-    // 4. "WHAT THE AI FOUND IN THESE TRADES" - Root Cause & Pattern Detection
+    const currSym = requestedCurrency === "USD" ? "$" : "₹";
+
+    // 6. "WHAT THE AI FOUND" - Pattern & Anomaly Detection
     const findings: Array<{
       category: "LOSS_CAUSE" | "DISCIPLINE" | "EMOTION" | "EDGE";
       title: string;
@@ -158,17 +232,15 @@ export async function POST(req: Request) {
       severity: "critical" | "warning" | "positive";
     }> = [];
 
-    // Check 1: Constant losses due to the same reason (Setup, Symbol, or Rule)
-    const sortedSymbolLosses = Object.entries(symbolLosses).sort((a, b) => b[1].count - a[1].count);
-    const sortedSetupLosses = Object.entries(setupStats).sort((a, b) => b[1].losses - a[1].losses);
     const sortedBrokenRules = Object.values(brokenRulesFrequency).sort((a, b) => b.count - a.count);
+    const sortedSetupLosses = Object.entries(setupStats).sort((a, b) => b[1].losses - a[1].losses);
 
-    if (brokePlanCount >= 2 && brokePlanLossPnl > 0) {
+    if (brokePlanCount >= 1 && brokePlanLossPnl > 0) {
       findings.push({
         category: "DISCIPLINE",
-        title: "Discipline Erosion in Recent Sample",
-        observation: `In ${brokePlanCount} of your last ${trades.length} trades, your pre-defined trading rules were bypassed.`,
-        impact: `-$${brokePlanLossPnl.toFixed(2)} in unforced losses directly caused by deviations.`,
+        title: "Discipline Erosion & Rule Breaches",
+        observation: `In ${brokePlanCount} of your ${trades.length} trades during this period, predefined rules were bypassed.`,
+        impact: `-${currSym}${brokePlanLossPnl.toFixed(2)} in unforced losses directly caused by deviations.`,
         prescription: "Re-engage mandatory pre-trade rule verification before order transmission.",
         severity: "critical",
       });
@@ -179,81 +251,67 @@ export async function POST(req: Request) {
       findings.push({
         category: "LOSS_CAUSE",
         title: `Repeated Rule Violation: "${topBroken.text}"`,
-        observation: `The rule "${topBroken.text}" was broken ${topBroken.count} times in this sample, directly generating losses.`,
-        impact: `-$${topBroken.lossPnl.toFixed(2)} drained by this single recurring mistake.`,
+        observation: `The rule "${topBroken.text}" was broken ${topBroken.count} times, directly generating losses.`,
+        impact: `-${currSym}${topBroken.lossPnl.toFixed(2)} drained by this single recurring mistake.`,
         prescription: `Make "${topBroken.text}" a non-negotiable hard stop in your execution routine.`,
         severity: "critical",
       });
     }
 
-    // Check 2: User following all rules, but repeatedly losing on a setup or asset
     if (followedPlanLossCount >= 2 && sortedSetupLosses.length > 0 && sortedSetupLosses[0][1].losses >= 2) {
       const [failingSetup, sData] = sortedSetupLosses[0];
       if (sData.pnl < 0) {
         findings.push({
           category: "LOSS_CAUSE",
-          title: `Setup Edge Compression: ${failingSetup}`,
+          title: `Setup Compression: ${failingSetup}`,
           observation: `You followed your plan on these trades, but '${failingSetup}' produced ${sData.losses} losses out of ${sData.count} attempts.`,
-          impact: `Net return of -$${Math.abs(sData.pnl).toFixed(2)}. Execution was disciplined, but the edge is not paying in current market conditions.`,
+          impact: `Net return of -${currSym}${Math.abs(sData.pnl).toFixed(2)}. Execution was disciplined, but the setup is out of sync with current market regime.`,
           prescription: `Temporarily pause trading '${failingSetup}' or require higher confirmation timeframes before entry.`,
           severity: "warning",
         });
       }
-    } else if (sortedSymbolLosses.length > 0 && sortedSymbolLosses[0][1].count >= 3) {
-      const [problemSymbol, pData] = sortedSymbolLosses[0];
-      findings.push({
-        category: "LOSS_CAUSE",
-        title: `Repeated Drawdown Clustered on ${problemSymbol}`,
-        observation: `${pData.count} of your recent losses occurred on ${problemSymbol}.`,
-        impact: `Accounted for -$${pData.lossPnl.toFixed(2)} of recent drawdown.`,
-        prescription: `Check if volatility or spread on ${problemSymbol} is causing premature stop-outs.`,
-        severity: "warning",
-      });
     }
 
-    // Check 3: Holding losers longer than winners (Disparity leak)
     if (avgHoldLoss > avgHoldWin * 1.4 && avgHoldLoss > 15) {
       findings.push({
         category: "DISCIPLINE",
         title: "Asymmetric Hold Duration (Reluctance to Take Loss)",
         observation: `Losing trades are held for an average of ${avgHoldLoss}m, while winners are closed in ${avgHoldWin}m.`,
-        impact: "Indicates waiting for breakeven on underwater positions while taking profits too quickly.",
-        prescription: "Set bracket orders at entry and avoid manual trade intervention while underwater.",
+        impact: "Holding underwater positions hoping for breakeven while cutting winners prematurely.",
+        prescription: "Set bracket orders at entry and avoid manual intervention on losing trades.",
         severity: "warning",
       });
     }
 
-    // Check 4: Emotion correlation
-    const emotionEntries = Object.entries(emotionStats).filter(([name]) => name !== "Unspecified");
+    const emotionEntries = Object.entries(emotionStats).filter(([name]) => name !== "Neutral" && name !== "Unspecified");
     emotionEntries.sort((a, b) => b[1].pnl - a[1].pnl);
     if (emotionEntries.length > 0) {
       const worstEmotion = emotionEntries[emotionEntries.length - 1];
       const bestEmotion = emotionEntries[0];
 
-      if (worstEmotion[1].pnl < 0 && worstEmotion[1].losses >= 2) {
+      if (worstEmotion[1].pnl < 0 && worstEmotion[1].losses >= 1) {
         findings.push({
           category: "EMOTION",
-          title: `State Attribution: ${worstEmotion[0]}`,
-          observation: `Trades tagged with '${worstEmotion[0]}' psychology resulted in ${worstEmotion[1].losses} losses with a win rate of ${Math.round((worstEmotion[1].wins / worstEmotion[1].count) * 100)}%.`,
-          impact: `-$${Math.abs(worstEmotion[1].pnl).toFixed(2)} generated under this mindset.`,
+          title: `Psychological Drag: ${worstEmotion[0]}`,
+          observation: `Trades executed under '${worstEmotion[0]}' psychology produced ${worstEmotion[1].losses} losses with a win rate of ${Math.round((worstEmotion[1].wins / worstEmotion[1].count) * 100)}%.`,
+          impact: `-${currSym}${Math.abs(worstEmotion[1].pnl).toFixed(2)} generated under this state of mind.`,
           prescription: `Institute a mandatory 30-minute terminal disconnect whenever '${worstEmotion[0]}' is identified.`,
           severity: "warning",
         });
       }
 
-      if (bestEmotion[1].pnl > 0 && bestEmotion[1].wins >= 2) {
+      if (bestEmotion[1].pnl > 0 && bestEmotion[1].wins >= 1) {
         findings.push({
           category: "EDGE",
           title: `Optimal Mindset: ${bestEmotion[0]}`,
-          observation: `Trades taken in '${bestEmotion[0]}' state delivered +$${bestEmotion[1].pnl.toFixed(2)} across ${bestEmotion[1].count} executions.`,
-          impact: `${Math.round((bestEmotion[1].wins / bestEmotion[1].count) * 100)}% win rate achieved.`,
+          observation: `Trades taken in '${bestEmotion[0]}' mindset delivered +${currSym}${bestEmotion[1].pnl.toFixed(2)} across ${bestEmotion[1].count} executions.`,
+          impact: `${Math.round((bestEmotion[1].wins / bestEmotion[1].count) * 100)}% win rate achieved in this state.`,
           prescription: "Only engage size when operating in this baseline psychological state.",
           severity: "positive",
         });
       }
     }
 
-    // Check 5: Positive edge setup in this sample
     const positiveSetups = Object.entries(setupStats).filter(([_, d]) => d.pnl > 0);
     positiveSetups.sort((a, b) => b[1].pnl - a[1].pnl);
     if (positiveSetups.length > 0) {
@@ -261,42 +319,105 @@ export async function POST(req: Request) {
       findings.push({
         category: "EDGE",
         title: `Primary Edge Driver: ${edgeSetup}`,
-        observation: `${edgeSetup} delivered ${sData.wins} wins out of ${sData.count} trades in this sample.`,
-        impact: `+$${sData.pnl.toFixed(2)} generated with a ${Math.round((sData.wins / sData.count) * 100)}% win rate.`,
+        observation: `${edgeSetup} delivered ${sData.wins} wins out of ${sData.count} trades in this period.`,
+        impact: `+${currSym}${sData.pnl.toFixed(2)} generated with a ${Math.round((sData.wins / sData.count) * 100)}% win rate.`,
         prescription: "Focus sizing and attention on setups that demonstrate consistent positive expectancy.",
         severity: "positive",
       });
     }
 
-    // 5. Build Individual Trade Item Timeline for Inspection
+    // 7. Per-Day Breakdown
+    const dailyBreakdown = Object.entries(dayGroups)
+      .map(([dateKey, dayTrades]) => {
+        const dPnl = dayTrades.reduce((acc, t) => acc + t.convertedPnl, 0);
+        const dWins = dayTrades.filter((t) => t.convertedPnl > 0).length;
+        const dLosses = dayTrades.filter((t) => t.convertedPnl < 0).length;
+        const dFollowed = dayTrades.filter((t) => t.followedPlan !== false).length;
+        const dWinRate = dayTrades.length > 0 ? Math.round((dWins / dayTrades.length) * 100) : 0;
+        const dAdherence = dayTrades.length > 0 ? Math.round((dFollowed / dayTrades.length) * 100) : 100;
+
+        let verdict = "Disciplined session. Good rule compliance.";
+        if (dAdherence < 70) {
+          verdict = "Discipline alert: Multiple plan bypasses during this session.";
+        } else if (dPnl > 0 && dWinRate >= 70) {
+          verdict = "High-conviction green session. Let winners run.";
+        } else if (dPnl < 0 && dAdherence === 100) {
+          verdict = "Disciplined red day. Rules respected despite negative variance.";
+        }
+
+        const dateObj = new Date(dateKey);
+        const displayDate = dateObj.toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+
+        return {
+          date: dateKey,
+          displayDate,
+          totalPnl: Number(dPnl.toFixed(2)),
+          tradeCount: dayTrades.length,
+          wins: dWins,
+          losses: dLosses,
+          winRate: dWinRate,
+          planAdherenceRate: dAdherence,
+          verdict,
+          tradeIds: dayTrades.map((t) => t.id),
+        };
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    // 8. Enriched Trade-by-Trade Timeline with Anomalies
     const analyzedTrades = trades.map((t) => {
-      const pnlVal = Number(t.realizedPnl || 0);
+      const pnlVal = t.convertedPnl;
       const isWin = pnlVal > 0;
       const followed = t.followedPlan !== false;
 
       let verdict = "Clean Execution";
-      if (!followed && !isWin) verdict = "Rule Deviation Loss";
-      else if (!followed && isWin) verdict = "Undisciplined Win";
-      else if (followed && !isWin) verdict = "Disciplined Loss";
-      else if (followed && isWin) verdict = "Edge Execution";
+      let anomaly: string | null = null;
+
+      if (!followed && !isWin) {
+        verdict = "Rule Deviation Loss";
+        anomaly = "Plan Breach: Order executed bypassing entry checklist";
+      } else if (!followed && isWin) {
+        verdict = "Undisciplined Win";
+        anomaly = "Lucky Deviation: Profit generated despite rule breach (reinforces bad habits)";
+      } else if (followed && !isWin) {
+        verdict = "Disciplined Loss";
+        if (t.holdMinutes && avgHoldWin > 0 && t.holdMinutes > avgHoldWin * 2) {
+          anomaly = `Hold Time Anomaly: Held losing trade ${t.holdMinutes}m (vs ${avgHoldWin}m avg win)`;
+        }
+      } else if (followed && isWin) {
+        verdict = "Edge Execution";
+      }
+
+      if (t.emotion === "FOMO" || t.emotion === "Angry/Revenge" || t.emotion === "Revenge") {
+        anomaly = `State Tilt: Executed under '${t.emotion}' emotional pressure`;
+      }
 
       return {
         id: t.id,
         symbol: t.symbol,
         side: t.side,
-        realizedPnl: pnlVal,
+        realizedPnl: Number(pnlVal.toFixed(2)),
+        originalPnl: t.originalPnl,
+        currency: requestedCurrency,
         openedAt: t.openedAt,
+        closedAt: t.closedAt,
         emotion: t.emotion || "Neutral",
         setup: t.setup?.name || t.setupLegacy || "Discretionary",
         followedPlan: followed,
         holdMinutes: t.holdMinutes || null,
         verdict,
+        anomaly,
+        entryReason: t.entryReason,
+        notes: t.lessonLearned || t.exitReason || t.entryReason || undefined,
       };
     });
 
-    // 6. Overall Performance Assessment & Diagnosis
-    let verdictHeadline = "Disciplined Execution";
-    let verdictSummary = "You are maintaining high process adherence across recent trades.";
+    // 9. Overall Performance Assessment & Diagnosis
+    let verdictHeadline = "Disciplined Execution Baseline";
+    let verdictSummary = "You are maintaining high process adherence across selected trades.";
     let grade = "A";
 
     if (brokePlanCount >= trades.length * 0.4) {
@@ -315,10 +436,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       hasData: true,
+      period,
       range,
+      currency: requestedCurrency,
       analyzedTradesCount: trades.length,
       metrics: {
-        totalPnl,
+        totalPnl: Number(totalPnl.toFixed(2)),
         winRate,
         profitFactor,
         avgWin,
@@ -335,6 +458,7 @@ export async function POST(req: Request) {
       findings,
       emotionBreakdown: emotionStats,
       setupBreakdown: setupStats,
+      dailyBreakdown,
       analyzedTrades,
       analyzedAt: new Date().toISOString(),
     });

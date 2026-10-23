@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
 import { z } from "zod";
@@ -32,8 +32,10 @@ const tradeSchema = z.object({
   exitReason: z.string().optional().nullable(),
   lessonLearned: z.string().optional().nullable(),
   psychology: z.any().optional().nullable(),
+  mistakes: z.array(z.string()).optional(),
   
   accountId: z.string().optional().nullable(),
+  currency: z.string().optional().nullable(),
   tradeMetadata: z.any().optional().nullable(),
   status: z.string().optional().nullable().default("CLOSED"),
   source: z.string().optional().nullable().default("manual")
@@ -43,12 +45,61 @@ export async function GET(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const trades = await prisma.trade.findMany({
-    where: { userId: user.id },
-    orderBy: { openedAt: 'desc' },
+  const [trades, userAccounts] = await Promise.all([
+    prisma.trade.findMany({
+      where: { userId: user.id },
+      include: {
+        account: true,
+        setup: true,
+      },
+      orderBy: { openedAt: "desc" },
+    }),
+    prisma.account.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+
+  const mappedTrades = trades.map((t) => {
+    let cat = "profile_1";
+    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+
+    // 1. Check metadata
+    if (meta.accountCategory) {
+      const mc = String(meta.accountCategory).toLowerCase();
+      if (mc === "profile_2" || mc === "secondary" || mc === "binary") cat = "profile_2";
+      else if (mc === "profile_3" || mc === "additional" || mc === "other") cat = "profile_3";
+      else cat = "profile_1";
+    } else if (meta.accountId) {
+      const ma = String(meta.accountId).toLowerCase();
+      if (ma === "profile_2" || ma === "secondary" || ma === "binary") cat = "profile_2";
+      else if (ma === "profile_3" || ma === "additional" || ma === "other") cat = "profile_3";
+      else cat = "profile_1";
+    }
+    // 2. Check DB account matching
+    else if (userAccounts[1] && t.accountId === userAccounts[1].id) {
+      cat = "profile_2";
+    } else if (userAccounts[2] && t.accountId === userAccounts[2].id) {
+      cat = "profile_3";
+    } else if (userAccounts[0] && t.accountId === userAccounts[0].id) {
+      cat = "profile_1";
+    }
+    // 3. Fallback to asset class / account name indicators
+    else if (t.assetClass === "Binary" || (t.account && t.account.name.toLowerCase().includes("binary"))) {
+      cat = "profile_2";
+    } else if (t.account && (t.account.name.toLowerCase().includes("gold") || t.account.name.toLowerCase().includes("additional") || t.account.name.toLowerCase().includes("commodity"))) {
+      cat = "profile_3";
+    }
+
+    return {
+      ...t,
+      accountCategory: cat,
+      accountCategorySlot: cat,
+      accountName: t.account?.name || (cat === "profile_2" ? "Secondary Account" : cat === "profile_3" ? "Additional Account" : "Primary Account"),
+    };
   });
 
-  return NextResponse.json(trades);
+  return NextResponse.json(mappedTrades);
 }
 
 export async function POST(req: NextRequest) {
@@ -80,10 +131,70 @@ export async function POST(req: NextRequest) {
 
     const data = parsed.data;
 
-    let targetAccountId = data.accountId;
-    if (!targetAccountId) {
-      const account = await prisma.account.findFirst({ where: { userId: user.id } });
-      if (account) targetAccountId = account.id;
+    let rawTarget = data.accountId || (data.tradeMetadata && (data.tradeMetadata as any).accountId) || json.accountCategory || "profile_1";
+    let targetCategory: "profile_1" | "profile_2" | "profile_3" = "profile_1";
+    const rawLower = String(rawTarget).toLowerCase();
+
+    if (rawLower === "profile_2" || rawLower === "secondary" || rawLower === "binary" || data.assetClass === "Binary") {
+      targetCategory = "profile_2";
+    } else if (rawLower === "profile_3" || rawLower === "additional" || rawLower === "other") {
+      targetCategory = "profile_3";
+    } else {
+      targetCategory = "profile_1";
+    }
+
+    const userAccounts = await prisma.account.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+    });
+
+    let targetAccountId: string;
+    let targetAccountName: string;
+
+    if (targetCategory === "profile_1") {
+      if (userAccounts[0]) {
+        targetAccountId = userAccounts[0].id;
+        targetAccountName = userAccounts[0].name;
+      } else {
+        const created = await prisma.account.create({
+          data: { userId: user.id, name: "Primary Account", currency: user.defaultCurrency || "INR" },
+        });
+        targetAccountId = created.id;
+        targetAccountName = created.name;
+      }
+    } else if (targetCategory === "profile_2") {
+      if (userAccounts[1]) {
+        targetAccountId = userAccounts[1].id;
+        targetAccountName = userAccounts[1].name;
+      } else {
+        const created = await prisma.account.create({
+          data: { userId: user.id, name: "Secondary Account", currency: user.defaultCurrency || "USD" },
+        });
+        targetAccountId = created.id;
+        targetAccountName = created.name;
+      }
+    } else {
+      if (userAccounts[2]) {
+        targetAccountId = userAccounts[2].id;
+        targetAccountName = userAccounts[2].name;
+      } else {
+        const created = await prisma.account.create({
+          data: { userId: user.id, name: "Additional Account", currency: user.defaultCurrency || "USD" },
+        });
+        targetAccountId = created.id;
+        targetAccountName = created.name;
+      }
+    }
+
+    // If caller provided a direct matching UUID from userAccounts, preserve that exact account
+    const matchingDirectAccount = userAccounts.find((a) => a.id === data.accountId);
+    if (matchingDirectAccount) {
+      targetAccountId = matchingDirectAccount.id;
+      targetAccountName = matchingDirectAccount.name;
+      const directIndex = userAccounts.findIndex((a) => a.id === matchingDirectAccount.id);
+      if (directIndex === 1) targetCategory = "profile_2";
+      else if (directIndex === 2) targetCategory = "profile_3";
+      else if (directIndex === 0) targetCategory = "profile_1";
     }
 
     // Process Setup
@@ -143,8 +254,8 @@ export async function POST(req: NextRequest) {
       riskAmount = Math.abs(entry - sl) * qty * mult;
     }
     
-    let rMultiple = data.riskReward ?? null;
-    if (pnl !== null && riskAmount !== null && riskAmount > 0 && rMultiple === null) {
+    let rMultiple = null;
+    if (pnl !== null && riskAmount !== null && riskAmount > 0) {
       rMultiple = pnl / riskAmount;
     }
     
@@ -179,6 +290,64 @@ export async function POST(req: NextRequest) {
       prevTradeResult = Number(prevTrade.realizedPnl) >= 0 ? 'win' : 'loss';
     }
 
+    // ==========================================
+    // DEDUPLICATION & RECONCILIATION ENGINE
+    // ==========================================
+    const allowDuplicate = json.allowDuplicate === true;
+    
+    // Check if a trade with matching symbol, side, and nearby entry time already exists
+    const windowStart = new Date(entryTime.getTime() - 3 * 60 * 1000); // -3 minutes
+    const windowEnd = new Date(entryTime.getTime() + 3 * 60 * 1000);   // +3 minutes
+
+    const existingCandidates = await prisma.trade.findMany({
+      where: {
+        userId: user.id,
+        symbol: {
+          equals: data.symbol,
+          mode: 'insensitive'
+        },
+        side: data.side,
+        openedAt: {
+          gte: windowStart,
+          lte: windowEnd,
+        },
+      },
+    });
+
+    // Check if any candidate has the same entry price (within 0.2% tolerance or exact)
+    const duplicateTrade = existingCandidates.find((t) => {
+      if (entry === 0 && !t.entryPrice) return true;
+      if (!t.entryPrice) return false;
+      const existingEntry = Number(t.entryPrice);
+      const diff = Math.abs(existingEntry - entry);
+      return diff <= Math.max(0.01, entry * 0.002);
+    });
+
+    let isCopiedTrade = false;
+    let copiedFromTradeId: string | null = null;
+
+    if (duplicateTrade) {
+      if (duplicateTrade.accountId === targetAccountId && !allowDuplicate) {
+        // Same account: Duplicate rejection
+        return NextResponse.json(
+          {
+            error: `Duplicate trade detected: ${data.symbol} (${data.side}) was already logged at this time.`,
+            duplicateTrade: {
+              id: duplicateTrade.id,
+              symbol: duplicateTrade.symbol,
+              entryPrice: duplicateTrade.entryPrice,
+              openedAt: duplicateTrade.openedAt,
+            },
+          },
+          { status: 409 }
+        );
+      } else if (duplicateTrade.accountId !== targetAccountId) {
+        // Different accounts: Reconciled copied trade across multiple accounts
+        isCopiedTrade = true;
+        copiedFromTradeId = duplicateTrade.id;
+      }
+    }
+
     const trade = await prisma.trade.create({
       data: {
         userId: user.id,
@@ -191,15 +360,22 @@ export async function POST(req: NextRequest) {
         stopLoss: sl,
         target: tp,
         riskAmount: riskAmount,
-        riskReward: rMultiple || null, // storing achieved RR in riskReward if needed, or leave it
+        riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward && data.riskReward > 0 ? data.riskReward : null),
         timeframe: data.timeframe,
         setupLegacy: data.setup ?? null,
         setupId: setupId,
-        tradeMetadata: data.tradeMetadata || {},
+        tradeMetadata: {
+          ...(data.tradeMetadata || {}),
+          accountCategory: targetCategory,
+          accountId: targetCategory,
+          accountName: targetAccountName,
+          ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
+        },
         entryReason: data.entryReason ?? null,
         exitReason: data.exitReason ?? null,
         lessonLearned: data.lessonLearned ?? null,
         psychology: data.psychology,
+        mistakes: data.mistakes || (data.psychology?.behavioralTag ? [data.psychology.behavioralTag] : []),
         
         realizedPnl: pnl,
         pnl: pnl,
@@ -221,7 +397,7 @@ export async function POST(req: NextRequest) {
         closedAt: exitTime,
         status: data.status ?? "CLOSED",
         assetClass: data.assetClass,
-        currency: user.defaultCurrency || 'USD',
+        currency: data.currency || json.currency || user.defaultCurrency || 'USD',
       }
     });
 
@@ -232,7 +408,11 @@ export async function POST(req: NextRequest) {
       headers: { 'Content-Type': 'application/json' }
     }).catch(console.error);
 
-    return NextResponse.json(trade, { status: 201 });
+    return NextResponse.json({
+      ...trade,
+      accountCategory: targetCategory,
+      accountName: targetAccountName,
+    }, { status: 201 });
   } catch (error: any) {
     console.error(error);
     return NextResponse.json({ error: "Internal Server Error", details: error.message || String(error) }, { status: 500 });

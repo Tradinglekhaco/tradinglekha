@@ -1,11 +1,11 @@
-﻿import React from "react";
+import React from "react";
 import {
   CheckCircle2,
   FileSpreadsheet,
   BookOpen,
   Sparkles,
 } from "lucide-react";
-import { Logo } from "./logo";
+import logo from "../../public/images/logo.png";
 
 export function ComparisonSection() {
   const comparisonData = [
@@ -13,36 +13,36 @@ export function ComparisonSection() {
       id: "01",
       title: "Trade Logging",
       col1: "Manual data entry and complex CSV formatting.",
-      col2: "Broker sync, but requires manual trade tagging.",
-      highlight: "Instant API sync with AI auto-tagging.",
+      col2: "Clunky imports with endless manual tag typing.",
+      highlight: "1-Click CSV import with smart rule-based tagging.",
     },
     {
       id: "02",
-      title: "Analytics & Charts",
-      col1: "Build and maintain your own formulas and charts.",
-      col2: "Standard P&L and basic win-rate visualizations.",
-      highlight: "Deep behavioral analytics & interactive charting.",
+      title: "Analytics & P&L",
+      col1: "Build, debug, and maintain broken Excel formulas.",
+      col2: "Standard gross P&L charts with no brokerage breakdown.",
+      highlight: "Net P&L, real fees & charges, and drawdown curves.",
     },
     {
       id: "03",
-      title: "Psychology",
-      col1: "Type raw notes into a cramped cell.",
-      col2: "Basic text fields for emotions and setups.",
-      highlight: "AI sentiment analysis on your journal entries.",
+      title: "Psychology & Tilt",
+      col1: "Type raw emotional notes into a cramped spreadsheet cell.",
+      col2: "Basic unstructured text notes with no tracking.",
+      highlight: "Live Discipline Score (0-100) & Mistake Cost tracker.",
     },
     {
       id: "04",
       title: "Edge Discovery",
-      col1: "Requires complex pivot tables and data mastery.",
-      col2: "Manually filter by tags to find what works.",
-      highlight: "AI automatically highlights profitable setups.",
+      col1: "Requires hours of complex pivot tables and data work.",
+      col2: "Filter tags one-by-one to guess what worked.",
+      highlight: "Playbook analytics with setup win rates & R-multiples.",
     },
     {
       id: "05",
-      title: "Risk Management",
-      col1: "Hard to track dynamically in real-time.",
-      col2: "Basic R-multiple and drawdown tracking.",
-      highlight: "Predictive risk warnings before you tilt.",
+      title: "Tax & Compliance",
+      col1: "Export raw sheets and spend days sorting for CA audit.",
+      col2: "Generic CSV exports missing Indian brokerage breakdown.",
+      highlight: "1-Click CA-ready Tax P&L with turnover & STT reports.",
     },
   ];
 
@@ -53,7 +53,7 @@ export function ComparisonSection() {
           Your next trade.
         </h2>
         <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-emerald-500 mb-6">
-          Analyzed automatically.
+          Logged with total discipline.
         </h2>
       </div>
 
@@ -94,10 +94,10 @@ export function ComparisonSection() {
                 <th className="py-6 px-6 align-top w-[30%] bg-[#f0f4ff] rounded-t-2xl relative">
                   <div className="absolute inset-0 bg-[#f0f4ff] rounded-t-3xl -z-10 shadow-[0_-10px_40px_rgba(0,0,0,0.03)] dark:shadow-none" />
                   <div className="mb-0 ">
-                    <Logo className="h-16 w-200" />
+                    <img src={logo.src} alt="Tradinglekha Logo" className="h-16 w-auto" />
                   </div>
                   <p className="text-sm text-[#5b6be4] text-center font-semibold mt-2">
-                    Your AI trading copilot.
+                    The Automated Discipline Journal.
                   </p>
                 </th>
               </tr>

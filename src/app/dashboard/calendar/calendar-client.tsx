@@ -1,8 +1,12 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatCompactNumber } from "@/lib/utils";
+import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
+import { getTradeAccountCategory } from "@/lib/trade-accounts";
+import { RefreshCw } from "lucide-react";
+import { motion } from "framer-motion";
 
 /* ---------- small pieces ---------- */
 const NoteIcon = () => (
@@ -12,7 +16,7 @@ const NoteIcon = () => (
   </svg>
 );
 
-function Equity({ trades, up }: { trades: any[], up: boolean }) {
+function Equity({ trades, up }: { trades: any[]; up: boolean }) {
   let c = 0;
   const pts = [0, ...trades.map((t) => (c += t.pnl))];
   const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
@@ -31,16 +35,18 @@ function Equity({ trades, up }: { trades: any[], up: boolean }) {
 /* ---------- formatting ---------- */
 const tone = (d: any) => (!d ? "none" : d.pnl > 0 ? "win" : d.pnl < 0 ? "loss" : "even");
 
-function short(v: number, currency = 'USD') {
+function short(v: number, currency: 'USD' | 'INR' = 'USD') {
   const a = Math.abs(v), s = v < 0 ? "-" : "";
   const symbol = currency === 'INR' ? '\u20B9' : '$';
   if (a >= 1000) return `${s}${symbol}${formatCompactNumber(a, currency)}`;
   return `${s}${symbol}${Number.isInteger(a) ? a : a.toFixed(1)}`;
 }
-const money = (v: number, currency = 'USD') => {
+
+const money = (v: number, currency: 'USD' | 'INR' = 'USD') => {
   const symbol = currency === 'INR' ? '\u20B9' : '$';
   return `${v < 0 ? "-" : v > 0 ? "+" : ""}${symbol}${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+};
+
 const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 const pct = (w: number, n: number) => `${+((w / n) * 100).toFixed(2)}%`;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -56,6 +62,70 @@ export function CalendarClient({ trades }: { trades: any[] }) {
   const [ym, setYm] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [tradeList, setTradeList] = useState<any[]>(trades || []);
+
+  // Currency State & Live Exchange Rate
+  const [calendarCurrency, setCalendarCurrency] = useState<'USD' | 'INR'>('USD');
+  const { rate, loading: rateLoading, lastUpdated, refreshRate } = useExchangeRate();
+
+  // Load and listen to currency changes
+  useEffect(() => {
+    const cachedCurr = (localStorage.getItem('tradinglekha_currency') || 'USD') as 'USD' | 'INR';
+    if (cachedCurr === 'USD' || cachedCurr === 'INR') {
+      setCalendarCurrency(cachedCurr);
+    }
+
+    const onCurrencyChanged = (e: any) => {
+      if (e.detail?.currency && (e.detail.currency === 'USD' || e.detail.currency === 'INR')) {
+        setCalendarCurrency(e.detail.currency);
+      }
+    };
+
+    window.addEventListener('currencyChanged', onCurrencyChanged);
+    return () => window.removeEventListener('currencyChanged', onCurrencyChanged);
+  }, []);
+
+  const handleCurrencyToggle = (curr: 'USD' | 'INR') => {
+    setCalendarCurrency(curr);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('tradinglekha_currency', curr);
+      window.dispatchEvent(new CustomEvent('currencyChanged', { detail: { currency: curr } }));
+    }
+  };
+
+  // Synchronize client trades with localStorage cache and live events
+  useEffect(() => {
+    const cached = localStorage.getItem('tradinglekha_trades');
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setTradeList(parsed);
+        }
+      } catch {}
+    }
+
+    const onTradeSaved = (e: any) => {
+      if (e.detail) {
+        setTradeList((prev) => {
+          const idx = prev.findIndex((t) => t.id === e.detail.id);
+          if (idx !== -1) {
+            const next = [...prev];
+            next[idx] = { ...next[idx], ...e.detail };
+            return next;
+          }
+          return [e.detail, ...prev];
+        });
+      }
+    };
+
+    window.addEventListener('tradeSaved', onTradeSaved);
+    window.addEventListener('globalTradeSaved', onTradeSaved);
+    return () => {
+      window.removeEventListener('tradeSaved', onTradeSaved);
+      window.removeEventListener('globalTradeSaved', onTradeSaved);
+    };
+  }, []);
 
   // Parse query date
   useEffect(() => {
@@ -92,9 +162,9 @@ export function CalendarClient({ trades }: { trades: any[] }) {
   const { y, m } = ym;
   const data = useMemo(() => {
     const out: Record<number, any> = {};
-    if (!trades) return out;
+    if (!tradeList) return out;
 
-    trades.forEach(t => {
+    tradeList.forEach((t) => {
       const dt = new Date(t.openedAt || t.closedAt);
       if (dt.getFullYear() === y && dt.getMonth() === m) {
         const d = dt.getDate();
@@ -104,33 +174,51 @@ export function CalendarClient({ trades }: { trades: any[] }) {
             pnl: 0,
             wins: 0,
             note: false,
+            hasRupeeTrades: false,
+            hasUsdTrades: false,
           };
         }
-        
-        const pnl = Number(t.realizedPnl) || 0;
-        out[d].pnl += pnl;
-        if (pnl > 0) out[d].wins += 1;
-        
-        // Mark note true if there's any journaling
-        if (t.lessonLearned || t.tradeMetadata || t.psychology) out[d].note = true;
+
+        const origCurr = detectTradeCurrency(t);
+        const rawPnl = Number(
+          t.originalPnl !== undefined && t.originalPnl !== null
+            ? t.originalPnl
+            : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
+        );
+        const convPnl = convertPnl(rawPnl, origCurr, calendarCurrency, rate);
+
+        out[d].pnl += convPnl;
+        if (convPnl > 0) out[d].wins += 1;
+        if (origCurr === 'INR') out[d].hasRupeeTrades = true;
+        if (origCurr === 'USD') out[d].hasUsdTrades = true;
+
+        if (t.lessonLearned || t.tradeMetadata || t.psychology || t.notes || t.entryReason) {
+          out[d].note = true;
+        }
+
+        const accCat = getTradeAccountCategory(t);
 
         out[d].trades.push({
           id: t.id,
           sym: t.symbol || t.assetClass || 'Unknown',
           side: t.side || 'Long',
-          pnl: pnl,
+          accountCategory: accCat,
+          pnl: convPnl,
+          origPnl: rawPnl,
+          origCurr,
+          isConverted: origCurr !== calendarCurrency,
           mins: dt.getHours() * 60 + dt.getMinutes(),
         });
       }
     });
 
     // Sort daily trades by time
-    Object.values(out).forEach(day => {
+    Object.values(out).forEach((day: any) => {
       day.trades.sort((a: any, b: any) => a.mins - b.mins);
     });
 
     return out;
-  }, [y, m, trades]);
+  }, [y, m, tradeList, calendarCurrency, rate]);
 
   const nDays = new Date(y, m + 1, 0).getDate();
   const offset = new Date(y, m, 1).getDay();
@@ -185,7 +273,6 @@ export function CalendarClient({ trades }: { trades: any[] }) {
   const shownDate = shownDay ? new Date(y, m, shownDay) : null;
   const glowTone = shown ? tone(shown) : "none";
   const isTodayDate = (d: number) => d === today.getDate() && m === today.getMonth() && y === today.getFullYear();
-  const currency = trades[0]?.currency || 'USD';
 
   return (
     <div className="tc-root" ref={rootRef}>
@@ -193,14 +280,60 @@ export function CalendarClient({ trades }: { trades: any[] }) {
       <div className="tc-board">
         <header className="tc-head">
           <div>
-            <h1 className="tc-title">{MONTHS[m]} <span>{y}</span></h1>
+            <div className="flex items-center gap-3">
+              <h1 className="tc-title">{MONTHS[m]} <span>{y}</span></h1>
+            </div>
             <dl className="tc-stats">
-              <div><dt>Net P&amp;L</dt><dd className={stats.net >= 0 ? "up" : "down"}>{money(stats.net, currency)}</dd></div>
+              <div><dt>Net P&amp;L</dt><dd className={stats.net >= 0 ? "up" : "down"}>{money(stats.net, calendarCurrency)}</dd></div>
               <div><dt>Win rate</dt><dd>{stats.rate.toFixed(1)}%</dd></div>
               <div><dt>Green days</dt><dd>{stats.green}<i> of {stats.days}</i></dd></div>
             </dl>
           </div>
+
           <nav className="tc-nav" aria-label="Month">
+            {/* Live Exchange Rate Pill */}
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-secondary/80 border border-border text-xs font-mono">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-muted-foreground">1 USD ≈</span>
+              <span className="font-bold text-foreground" suppressHydrationWarning>₹{rate.toFixed(2)}</span>
+              <button 
+                onClick={() => refreshRate()} 
+                title={`Live exchange rate (Click to refresh). Last updated: ${lastUpdated || 'just now'}`}
+                className="ml-1 p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Refresh live rate"
+              >
+                <RefreshCw size={12} className={rateLoading ? "animate-spin" : ""} />
+              </button>
+            </div>
+
+            {/* Currency Switcher */}
+            <div className="flex items-center gap-1 bg-secondary p-1 rounded-xl border border-border relative">
+              {(["USD", "INR"] as const).map((curr) => {
+                const isActive = calendarCurrency === curr;
+                return (
+                  <button
+                    key={curr}
+                    type="button"
+                    onClick={() => handleCurrencyToggle(curr)}
+                    className={`relative px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                      isActive
+                        ? "text-foreground font-bold"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="calendar-currency-pill"
+                        className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/50"
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                      />
+                    )}
+                    <span className="relative z-10">{curr === 'USD' ? '$ USD' : '₹ INR'}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <button className="tc-today" onClick={() => { setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
             <button className="tc-arrow" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Enter full screen"} title={full ? "Exit full screen" : "Full screen"}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -255,15 +388,33 @@ export function CalendarClient({ trades }: { trades: any[] }) {
                     onFocus={() => setHover(i)}
                     onKeyDown={(e) => onKey(e, i)}
                     onClick={() => setSelected(selected === d ? null : d)}
-                    aria-label={`${MONTHS[m]} ${d}${info ? `, ${money(info.pnl, currency)}, ${info.trades.length} trades` : ""}`}
+                    aria-label={`${MONTHS[m]} ${d}${info ? `, ${money(info.pnl, calendarCurrency)}, ${info.trades.length} trades` : ""}`}
                     aria-pressed={selected === d}
                   >
                     <span className="tc-num">{isTodayDate(d) ? "Today" : d}</span>
                     {info && (
                       <>
                         {info.note && <span className="tc-note"><NoteIcon /></span>}
-                        <span className="tc-pnl">{short(info.pnl, currency)}</span>
-                        <span className="tc-meta">{info.trades.length} {info.trades.length === 1 ? "trade" : "trades"}</span>
+                        <span className="tc-pnl">{short(info.pnl, calendarCurrency)}</span>
+                        <div className="flex items-center justify-end gap-1 mt-0.5">
+                          {info.hasRupeeTrades && calendarCurrency === 'USD' && (
+                            <span 
+                              className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
+                              title="Contains trades originally executed in INR (₹)"
+                            >
+                              ₹
+                            </span>
+                          )}
+                          {info.hasUsdTrades && calendarCurrency === 'INR' && (
+                            <span 
+                              className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
+                              title="Contains trades originally executed in USD ($)"
+                            >
+                              $
+                            </span>
+                          )}
+                          <span className="tc-meta">{info.trades.length} {info.trades.length === 1 ? "trade" : "trades"}</span>
+                        </div>
                         <span className="tc-rate">{pct(info.wins, info.trades.length)}</span>
                       </>
                     )}
@@ -287,16 +438,53 @@ export function CalendarClient({ trades }: { trades: any[] }) {
                 <p className="tc-when">{shownDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
                 {shown ? (
                   <>
-                    <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, currency)}</p>
+                    <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, calendarCurrency)}</p>
                     <p className="tc-sub">{shown.trades.length} {shown.trades.length === 1 ? "trade" : "trades"}, {pct(shown.wins, shown.trades.length)} won</p>
                     <Equity trades={shown.trades} up={shown.pnl >= 0} />
                     <ul className="tc-trades">
                       {shown.trades.map((t: any, i: number) => (
-                        <li key={i} style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px', margin: '0 -8px' }} onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} className="hover:bg-black/5 dark:hover:bg-white/5">
-                          <span className="tm">{clock(t.mins)}</span>
-                          <span className="sy">{t.sym}</span>
-                          <span className={`sd ${t.side === "Long" ? "l" : "s"}`}>{t.side}</span>
-                          <span className={`pl ${t.pnl >= 0 ? "up" : "down"}`}>{money(t.pnl, currency)}</span>
+                        <li 
+                          key={i} 
+                          style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px', margin: '0 -8px' }} 
+                          onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
+                          className="hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="tm font-mono text-xs text-muted-foreground shrink-0">{clock(t.mins)}</span>
+                            <div className="min-w-0 flex flex-col">
+                              <div className="flex items-center gap-1.5">
+                                <span className="sy truncate font-bold text-foreground text-sm">{t.sym}</span>
+                                <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
+                                  {t.origCurr}
+                                </span>
+                                {t.accountCategory && (
+                                  <span className={`text-[8px] font-bold px-1.5 py-0.2 rounded border font-mono shrink-0 ${
+                                    t.accountCategory === 'binary' 
+                                      ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                                      : t.accountCategory === 'other'
+                                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                      : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                  }`}>
+                                    {t.accountCategory === 'binary' ? 'Binary' : t.accountCategory === 'other' ? 'Other' : 'Main'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 mt-0.5">
+                                <span className={`sd ${t.side === "Long" || t.side === "LONG" ? "l" : "s"}`}>{t.side}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end shrink-0">
+                            <span className={`pl ${t.pnl >= 0 ? "up" : "down"} font-bold text-sm`}>
+                              {money(t.pnl, calendarCurrency)}
+                            </span>
+                            {t.isConverted && (
+                              <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                Orig: {t.origCurr === 'INR' ? '₹' : '$'}{Math.abs(t.origPnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -325,15 +513,15 @@ const css = `
 .tc-root *{box-sizing:border-box}
 .tc-board{width:100%;flex:1;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:28px;padding:16px clamp(16px,2.6vw,32px) clamp(16px,2.6vw,32px)}
 .tc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:24px}
-.tc-title{margin:0;font-size:clamp(26px,4vw,38px);font-weight:700;letter-spacing:-.03em;line-height:1.05}
-.tc-title span{color:var(--mute);font-weight:500}
+.tc-title{margin:0;font-size:clamp(28px,4vw,36px);font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.tc-title span{color:var(--mute);font-weight:700}
 .tc-stats{display:flex;gap:28px;margin:8px 0 0;flex-wrap:wrap}
 .tc-stats div{display:flex;flex-direction:column;gap:2px}
 .tc-stats dt{font-size:12.5px;color:var(--mute);font-weight:500}
 .tc-stats dd{margin:0;font-size:17px;font-weight:700}
 .tc-stats dd i{font-style:normal;color:var(--mute);font-weight:500;font-size:14px}
 .up{color:var(--up)}.down{color:var(--down)}
-.tc-nav{display:flex;gap:8px;align-items:center}
+.tc-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tc-arrow,.tc-today{border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;font:inherit;transition:transform .18s cubic-bezier(.3,1.5,.5,1),background .18s,border-color .18s,color .18s}
 .tc-arrow{width:38px;height:38px;border-radius:12px;display:grid;place-items:center}
 .tc-today{height:38px;padding:0 16px;border-radius:12px;font-weight:600;font-size:14px}
@@ -384,18 +572,13 @@ const css = `
 .tc-eq-line{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s .1s ease forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
 .tc-trades{list-style:none;margin:8px 0 0;padding:0}
-.tc-trades li{display:grid;grid-template-columns:44px 1fr auto auto;gap:10px;align-items:center;border-top:1px solid var(--line);font-size:13.5px;animation:fadeIn .3s ease backwards}
+.tc-trades li{border-top:1px solid var(--line);animation:fadeIn .3s ease backwards}
 .tm{color:var(--mute)}.sy{font-weight:700}
 .sd{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px}.sd.l{background:#dcf5e6;color:#12783f}.sd.s{background:#ffe3e5;color:#b32a35}
 .dark .sd.l{background:#064e3b;color:#34d399}.dark .sd.s{background:#7f1d1d;color:#f87171}
-.pl{font-weight:700;min-width:76px;text-align:right}
+.pl{font-weight:700;text-align:right}
 .tc-foot{margin:14px 0 0;font-size:12.5px;color:var(--mute)}
 @media (max-width:900px){.tc-body{grid-template-columns:1fr}.tc-panel{position:static;min-height:0}.tc-grid{grid-auto-rows:minmax(86px,1fr)}}
 @media (max-width:560px){.tc-cell{min-height:60px;padding:6px}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows,.tc-grid{gap:5px}.tc-pnl{font-size:13px}}
 @media (prefers-reduced-motion:reduce){.tc-root *{animation:none!important;transition-duration:.01s!important}}
 `;
-
-
-
-
-

@@ -20,6 +20,11 @@
 
   --primary: #ea580c;
   --primary-foreground: #FFFFFF;
+
+  /* Plan identifier tokens */
+  --plan-basic: #8A8A8A;
+  --plan-pro: #3F7D5C;
+  --plan-premium: #B8913A;
   --chart-1: oklch(0.32 0 none);
   --chart-2: oklch(0.41 0 none);
   --chart-3: oklch(0.54 0 none);

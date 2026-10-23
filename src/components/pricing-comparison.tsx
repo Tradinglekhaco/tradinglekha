@@ -4,51 +4,75 @@ import { Check, Minus } from "lucide-react";
 
 export function PricingComparison() {
   const features = [
-    { name: "Trading Accounts", basic: "1", pro: "2", premium: "3" },
-    { name: "Manual Trades", basic: "Unlimited", pro: "Unlimited", premium: "Unlimited" },
-    { name: "AI Screenshot Extraction", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "60 / mo", premium: "Unlimited (max 200)" },
-    { name: "Dashboard Layout", basic: "Standard", pro: "Advanced", premium: "Advanced" },
-    { name: "Leaderboard Access", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Check className="w-5 h-5 text-emerald-500 mx-auto" />, premium: <Check className="w-5 h-5 text-emerald-500 mx-auto" /> },
-    { name: "Leaderboard Priority", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, premium: <Check className="w-5 h-5 text-emerald-500 mx-auto" /> },
-    { name: "Backtesting Engine", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Check className="w-5 h-5 text-emerald-500 mx-auto" />, premium: <Check className="w-5 h-5 text-emerald-500 mx-auto" /> },
-    { name: "Binary Full Fields", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Check className="w-5 h-5 text-emerald-500 mx-auto" />, premium: <Check className="w-5 h-5 text-emerald-500 mx-auto" /> },
-    { name: "Tax Report + Export", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Check className="w-5 h-5 text-emerald-500 mx-auto" />, premium: <Check className="w-5 h-5 text-emerald-500 mx-auto" /> },
-    { name: "Broker Sync", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, premium: "Unlimited (Coming Soon)" },
-    { name: "Support", basic: "Email Only", pro: "Direct Chat", premium: "Priority 24/7" },
+    { name: "Target Trader Level", basic: "Habit Builder", pro: "Serious Trader", premium: "Professional / Desk" },
+    { name: "Trading Profiles Quota", basic: "1 Primary Profile", pro: "2 Profiles (Primary + Secondary)", premium: "3 Multi-Market Profiles" },
+    { name: "Custom Profile Naming & Broker Setup", basic: <Check className="w-4 h-4 text-emerald-500 mx-auto" />, pro: <Check className="w-4 h-4 text-emerald-500 mx-auto" />, premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
+    { name: "Strict Profile Isolation (No Mixed Accounts)", basic: <Check className="w-4 h-4 text-emerald-500 mx-auto" />, pro: <Check className="w-4 h-4 text-emerald-500 mx-auto" />, premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
+    { name: "Consolidated Cross-Profile Dashboard", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
+    { name: "AI Vision Screenshot Scans", basic: "10 / month", pro: "150 / month", premium: "1,000 / month" },
+    { name: "Trade History Retention", basic: "90 Days (Rolling)", pro: "2 Years (+14d Grace)", premium: "Lifetime (Permanent Archive)" },
+    { name: "Trade Replay & Bar-by-Bar Backtesting", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "Coming Soon", premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
+    { name: "Discipline Board Rules", basic: "Basic Rules", pro: "Unlimited Custom Rules", premium: "Unlimited Custom Rules" },
+    { name: "Export Capability", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "Clean CSV Export", premium: "CSV + PDF & CA Tax Reports" },
+    { name: "Leaderboard & Badges", basic: "Basic View", pro: "Verified Trader Badges", premium: "Priority Verified Badges" },
+    { name: "Multi-Currency Tracking (INR / USD)", basic: "Single Profile Currency", pro: "Dual Profile Currencies", premium: "Full Multi-Currency Engine" },
+    { name: "Support Level", basic: "Community", pro: "Direct Chat", premium: "24/7 Dedicated Support" },
   ];
 
   return (
-    <section className="w-full max-w-[1000px] mx-auto px-6 py-20">
-      <div className="text-center mb-12">
-        <h2 className="text-3xl font-bold text-foreground mb-4">Compare Plans</h2>
-        <p className="text-muted-foreground">See exactly what's included in each tier.</p>
+    <section className="w-full max-w-[1100px] mx-auto px-6 py-24">
+      <div className="text-center mb-14">
+        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
+          Compare plans in <span className="text-emerald-500">detail.</span>
+        </h2>
+        <p className="text-base md:text-lg text-muted-foreground max-w-xl mx-auto mb-2">
+          Every feature mapped clearly across tiers to help you choose the right edge.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Pro is available as a monthly plan for ₹199. Purchasing yearly automatically unlocks Premium (₹1,499/year) with all features.
+        </p>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[600px]">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
+        <table className="w-full text-left border-collapse min-w-[700px]">
           <thead>
-            <tr>
-              <th className="w-1/3 p-4 border-b border-border/50 text-muted-foreground font-medium text-sm">Feature</th>
-              <th className="p-4 border-b border-border/50 text-center font-semibold text-foreground">Basic</th>
-              <th className="p-4 border-b border-border/50 text-center font-semibold text-sky-600 dark:text-sky-400">Pro</th>
-              <th className="p-4 border-b border-border/50 text-center font-bold text-emerald-500 bg-emerald-500/5 rounded-t-xl border-x border-emerald-500/20">Premium</th>
+            <tr className="border-b border-border bg-secondary/40">
+              <th className="w-2/5 p-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                Feature / Capability
+              </th>
+              <th className="p-4 text-center text-xs font-bold text-foreground uppercase tracking-wider">
+                Basic (Free)
+              </th>
+              <th className="p-4 text-center text-xs font-bold text-foreground uppercase tracking-wider bg-secondary/70">
+                Pro (Monthly — ₹199)
+              </th>
+              <th className="p-4 text-center text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider bg-emerald-500/10 border-x border-emerald-500/20">
+                Premium (Yearly — ₹1,499)
+              </th>
             </tr>
           </thead>
           <tbody>
             {features.map((feature, idx) => (
-              <tr key={idx} className="hover:bg-muted/30 transition-colors">
-                <td className="p-4 border-b border-border/30 text-sm font-medium text-foreground">{feature.name}</td>
-                <td className="p-4 border-b border-border/30 text-sm text-center text-muted-foreground">{feature.basic}</td>
-                <td className="p-4 border-b border-border/30 text-sm text-center text-foreground font-medium">{feature.pro}</td>
-                <td className="p-4 border-b border-border/30 text-sm text-center font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 border-x border-emerald-500/20">{feature.premium}</td>
+              <tr
+                key={idx}
+                className={`border-b border-border/40 hover:bg-secondary/30 transition-colors ${
+                  idx % 2 === 1 ? 'bg-secondary/10' : ''
+                }`}
+              >
+                <td className="p-4 text-xs font-semibold text-foreground">
+                  {feature.name}
+                </td>
+                <td className="p-4 text-xs text-center text-muted-foreground">
+                  {feature.basic}
+                </td>
+                <td className="p-4 text-xs text-center text-foreground font-semibold bg-secondary/30">
+                  {feature.pro}
+                </td>
+                <td className="p-4 text-xs text-center font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 border-x border-emerald-500/20">
+                  {feature.premium}
+                </td>
               </tr>
             ))}
-            <tr>
-              <td className="p-4 text-sm font-medium text-foreground"></td>
-              <td className="p-4 text-sm text-center text-muted-foreground"></td>
-              <td className="p-4 text-sm text-center text-foreground font-medium"></td>
-              <td className="p-4 text-sm text-center font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 rounded-b-xl border-x border-b border-emerald-500/20"></td>
-            </tr>
           </tbody>
         </table>
       </div>

@@ -32,7 +32,7 @@ export default async function PricingPage() {
         </div>
       </header>
 
-      <main className="pt-32 pb-20">
+      <main className="pt-24 pb-20">
         <PricingSection isLoggedIn={isLoggedIn} isPro={user?.isPro || false} />
         <PricingDemos />
         <PricingComparison />

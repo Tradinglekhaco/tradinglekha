@@ -438,6 +438,10 @@ export default function DisciplineBoard({ data: dataProp, currency = "USD", loca
 
   const [mode, setMode] = useState(theme);
   useEffect(() => setMode(theme), [theme]);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [range, setRange] = useState<Range>(30);
   const [sort, setSort] = useState<Sort>("cost");
   const [open, setOpen] = useState<string | null>(null);
@@ -489,7 +493,7 @@ export default function DisciplineBoard({ data: dataProp, currency = "USD", loca
     );
   }
 
-  const isDark = mode === "dark" || (mode === "system" && typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  const isDark = mounted && (mode === "dark" || (mode === "system" && typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches));
   const setFocusRule = (id: string | null) => {
     setFocus(id);
     onFocusRule?.(id);
@@ -531,8 +535,17 @@ export default function DisciplineBoard({ data: dataProp, currency = "USD", loca
               ))}
             </div>
             {showThemeToggle && (
-              <button type="button" className="ibtn" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onClick={() => setMode(isDark ? "light" : "dark")}>
-                {isDark ? (
+              <button
+                type="button"
+                className="ibtn"
+                aria-label={!mounted ? "Switch to dark theme" : isDark ? "Switch to light theme" : "Switch to dark theme"}
+                onClick={() => setMode(isDark ? "light" : "dark")}
+              >
+                {!mounted ? (
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" />
+                  </svg>
+                ) : isDark ? (
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="4" />
                     <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" />

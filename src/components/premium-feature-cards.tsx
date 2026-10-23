@@ -2,37 +2,45 @@
 
 import { useRef } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
+import {
+  BarChart3,
+  Brain,
+  Target,
+  Zap,
+  Layers,
+  TrendingUp,
+} from 'lucide-react';
 
 const cards = [
   {
     title: 'Dive deeper into your strategy',
-    description: 'Over 50+ reports to help you visualize your trading performance.',
-    icon: '📊',
+    description: 'Over 50+ visual reports to help you dissect your setups, win rates, and profit factors.',
+    icon: <BarChart3 className="w-8 h-8 text-emerald-500" />,
   },
   {
     title: 'Understand your trading behaviors',
-    description: 'Gain key insights in your trading behaviors by digging deeper into over 50+ reports.',
-    icon: '🧠',
+    description: 'Gain key insights into revenge trading, overtrading, and FOMO patterns across your trading days.',
+    icon: <Brain className="w-8 h-8 text-emerald-500" />,
   },
   {
-    title: 'Get a summary of whats working for you',
-    description: 'Curated summaries for you to understand your strengths and weaknesses as a trader.',
-    icon: '🎯',
+    title: "Get a summary of what's working",
+    description: 'Data-driven summaries identifying your highest expectancy setups and biggest leakages.',
+    icon: <Target className="w-8 h-8 text-emerald-500" />,
   },
   {
-    title: 'Automated Journaling',
-    description: 'Easy methods like broker sync, file upload, or even manual trade adds. Everything is automated.',
-    icon: '⚡',
+    title: 'Streamlined Trade Journaling',
+    description: '1-Click broker CSV imports or lightning-fast manual trade entries. Structured in seconds.',
+    icon: <Zap className="w-8 h-8 text-emerald-500" />,
   },
   {
-    title: 'Unlimited Accounts',
-    description: 'Stay on top of your progress with unlimited trading accounts, seamlessly connected in one place.',
-    icon: '♾️',
+    title: 'Multi-Account Segregation',
+    description: 'Manage distinct trading portfolios—Intraday F&O, Swing, and Long Term—clearly segregated.',
+    icon: <Layers className="w-8 h-8 text-emerald-500" />,
   },
   {
-    title: 'Automated Statistics',
-    description: 'No more manual calculations. We\'ll automatically present your trading stats in an easy way.',
-    icon: '📈',
+    title: 'Automated Statistics & Tax Prep',
+    description: 'No more manual Excel math. Real Net P&L, turnover, STT, and CA-ready tax breakdowns.',
+    icon: <TrendingUp className="w-8 h-8 text-emerald-500" />,
   }
 ];
 

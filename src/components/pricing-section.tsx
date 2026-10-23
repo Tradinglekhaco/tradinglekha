@@ -2,87 +2,123 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle2, Sparkles, Crown } from "lucide-react";
 import Link from "next/link";
 
-export function PricingSection({ isLoggedIn = false, isPro = false }: { isLoggedIn?: boolean, isPro?: boolean }) {
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+export function PricingSection({
+  isLoggedIn = false,
+  isPro = false,
+}: {
+  isLoggedIn?: boolean;
+  isPro?: boolean;
+}) {
   const [activePlan, setActivePlan] = useState<number>(1);
 
   const plans = [
     {
       name: "Basic",
-      desc: "For traders starting their journaling habit.",
-      price: { monthly: 0, yearly: 0 },
-      features: (cycle: string) => ["Manual trade logging", "Basic P&L analytics", "1 Trading Account", "Single Currency Dashboard"]
+      subtitle: "Habit Builder",
+      desc: "For traders establishing disciplined daily journaling in a single primary market.",
+      price: 0,
+      period: "forever",
+      billingNote: "Free forever • No credit card required",
+      badge: null,
+      badgeColor: "",
+      specs: [
+        { label: "Profile", val: "1 Isolated" },
+        { label: "AI Scans", val: "10 / mo" },
+        { label: "Retention", val: "90 Days" },
+      ],
+      features: [
+        "1 Primary Trading Profile (India, Forex, Crypto, Gold, Binary)",
+        "Custom Profile Renaming & Broker Setup",
+        "10 AI Vision Scans / month",
+        "90-Day Trade History retention",
+        "Strict Single-Profile Isolation (No mixed accounts)",
+        "Basic Discipline Board & Rule Tracker",
+        "Leaderboard Access (Basic Rank)",
+      ],
+      ctaText: "Start Free",
+      ctaHref: "/auth/signup",
+      planKey: "basic",
     },
     {
       name: "Pro",
-      desc: "For serious traders treating it like a business.",
-      price: { monthly: 39, yearly: 31 },
-      features: (cycle: string) => [
-        "AI Vision Trade Scanning", 
-        "Advanced Analytics & Playbooks", 
-        cycle === 'yearly' ? "3 Trading Accounts (F&O, Commodity, etc.)" : "2 Trading Accounts", 
-        "Multi-Currency Dashboard Toggle"
+      subtitle: "Monthly Plan",
+      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for ₹199.",
+      price: 199,
+      period: "/mo",
+      billingNote: "Billed monthly • Instant activation • Cancel anytime",
+      badge: "Most Affordable",
+      badgeColor: "bg-sky-600 text-white",
+      specs: [
+        { label: "Profiles", val: "2 Dual" },
+        { label: "AI Scans", val: "150 / mo" },
+        { label: "Exports", val: "Clean CSV" },
       ],
-      showcaseUrl: "/pro",
-      icon: Sparkles
+      features: [
+        "2 Isolated Trading Profiles (Primary + Secondary)",
+        "Independent Profile Currencies, Rules & Trade Logs",
+        "150 AI Vision Scans / month",
+        "2-Year Trade History retention",
+        "Clean CSV Trade Logs Export",
+        "Full Discipline Board (Unlimited rules & alerts)",
+        "Full Leaderboard with Verified Trader Badges",
+        "Multi-Currency Dashboard (INR & USD)",
+      ],
+      ctaText: "Get Pro Monthly",
+      ctaHref: "/pricing/checkout?plan=pro",
+      planKey: "pro",
     },
     {
-      name: "Elite",
-      desc: "For funded traders and trading desks.",
-      price: { monthly: 99, yearly: 79 },
-      features: (cycle: string) => [
-        "Multiple broker connections (V2)", 
-        "Prop firm integrations", 
-        cycle === 'yearly' ? "Unlimited Trading Accounts" : "3 Trading Accounts", 
-        "Priority 24/7 support"
+      name: "Premium",
+      subtitle: "Yearly Plan (Pro Yearly)",
+      desc: "Buy the Pro plan yearly for ₹1,499 and get automatically upgraded to Premium with all features.",
+      price: 1499,
+      period: "/yr",
+      billingNote: "Billed ₹1,499 yearly (Just ₹125/mo) • Save 37%",
+      badge: "Most Popular",
+      badgeColor: "bg-emerald-500 text-white",
+      specs: [
+        { label: "Profiles", val: "3 Multi" },
+        { label: "AI Scans", val: "1,000 / mo" },
+        { label: "Engine", val: "Replay TV" },
       ],
-      showcaseUrl: "/elite",
-      icon: Crown
-    }
+      features: [
+        "3 Trading Profiles (Primary + Secondary + Additional)",
+        "1,000 AI Vision Scans / month",
+        "Lifetime Trade History Retention (Permanent Archive, Never Pruned)",
+        "CSV + PDF & CA Tax Reports Export",
+        "Trade Replay & Bar-by-Bar Backtesting Engine",
+        "Consolidated Cross-Profile Portfolio Dashboard",
+        "Multi-Market Isolation + Cross-Profile Analytics",
+        "Priority 24/7 Dedicated Support",
+      ],
+      ctaText: "Get Premium Yearly",
+      ctaHref: "/pricing/checkout?plan=premium",
+      planKey: "premium",
+    },
   ];
 
   return (
-    <section id="pricing" className="w-full max-w-[1200px] mx-auto px-6 py-32 border-t border-border/50">
+    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-6 pt-6 pb-20">
       <div className="flex flex-col items-center mb-16 text-center">
         <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
           Invest in your <span className="text-emerald-500">trading edge.</span>
         </h2>
-        <p className="text-lg text-muted-foreground max-w-xl mb-10">
-          One single tilted trade costs more than a lifetime of Tradinglekha. Start tracking your psychology today.
+        <p className="text-base md:text-lg text-muted-foreground max-w-xl mb-4">
+          One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
         </p>
-
-        {/* Elastic Toggle */}
-        <div className="bg-muted p-1 rounded-full flex items-center relative border border-border">
-          {(['monthly', 'yearly'] as const).map((cycle) => (
-            <button
-              key={cycle}
-              onClick={() => setBillingCycle(cycle)}
-              className="relative px-6 py-2.5 text-sm font-semibold capitalize z-10"
-            >
-              {billingCycle === cycle && (
-                <motion.div
-                  layoutId="pricing-toggle"
-                  className="absolute inset-0 bg-background rounded-full shadow-sm border border-border/50"
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                />
-              )}
-              <span className={`relative z-20 flex items-center gap-2 ${billingCycle === cycle ? 'text-foreground' : 'text-muted-foreground hover:text-foreground transition-colors'}`}>
-                {cycle} {cycle === 'yearly' && <span className={`text-[10px] px-2 py-0.5 rounded-full ${billingCycle === 'yearly' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-muted-foreground/10 text-muted-foreground'}`}>Save 20%</span>}
-              </span>
-            </button>
-          ))}
-        </div>
+        
+        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/20">
+          Tip: Purchasing Pro yearly (₹1,499/yr) automatically unlocks the full Premium plan (Save 37%)
+        </p>
       </div>
 
       {/* Plans Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto items-center">
         {plans.map((plan, i) => {
           const isActive = activePlan === i;
-          const PlanIcon = plan.icon;
-          
+
           return (
             <motion.div
               key={plan.name}
@@ -90,59 +126,146 @@ export function PricingSection({ isLoggedIn = false, isPro = false }: { isLogged
               layout
               animate={{
                 scale: isActive ? 1.05 : 0.98,
-                opacity: isActive ? 1 : 0.6,
-                zIndex: isActive ? 10 : 0
+                opacity: isActive ? 1 : 0.65,
+                zIndex: isActive ? 10 : 0,
               }}
-              whileHover={!isActive ? { opacity: 0.8, scale: 0.99 } : {}}
+              whileHover={!isActive ? { opacity: 0.88, scale: 0.99 } : {}}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className={`cursor-pointer rounded-3xl p-8 flex flex-col relative overflow-hidden transition-colors duration-300 ${
-                isActive 
-                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 border border-sky-200 shadow-2xl shadow-sky-500/10' 
+                isActive
+                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border border-sky-200 dark:border-sky-500/30 shadow-2xl shadow-sky-500/10'
                   : 'bg-card text-foreground border border-border shadow-sm'
               }`}
             >
-              {isActive && i === 1 && (
-                <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl">
-                  Most Popular
+              {plan.badge && (
+                <div
+                  className={`absolute top-0 right-0 ${plan.badgeColor} text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-xs`}
+                >
+                  {plan.badge}
                 </div>
               )}
-              
+
               <div className="flex items-center justify-between mb-2">
-                <h3 className={`text-2xl font-bold ${isActive ? 'text-sky-950' : 'text-foreground'}`}>{plan.name}</h3>
-                {plan.showcaseUrl && (
-                  <Link href={plan.showcaseUrl} className={`flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full border ${isActive ? 'bg-sky-200/50 text-sky-800 border-sky-300 hover:bg-sky-200' : 'bg-secondary text-muted-foreground border-border hover:bg-border/50'} transition-colors`}>
-                    View Showcase
-                  </Link>
-                )}
+                <h3
+                  className={`text-2xl font-bold ${
+                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                  }`}
+                >
+                  {plan.name}
+                </h3>
+                <span
+                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                    isActive
+                      ? 'bg-sky-200/50 text-sky-800 dark:text-sky-200 border-sky-300 dark:border-sky-700'
+                      : 'bg-secondary text-muted-foreground border-border'
+                  }`}
+                >
+                  {plan.subtitle}
+                </span>
               </div>
-              <p className={`text-sm mb-6 ${isActive ? 'text-sky-800' : 'text-muted-foreground'}`}>{plan.desc}</p>
-              
-              {/* Rolling Numbers */}
-              <div className="mb-8 flex items-center h-[60px] overflow-hidden">
-                <span className={`text-5xl font-bold ${isActive ? 'text-sky-950' : 'text-foreground'}`}>$</span>
+
+              <p
+                className={`text-xs mb-6 min-h-[34px] leading-relaxed ${
+                  isActive ? 'text-sky-800 dark:text-sky-300' : 'text-muted-foreground'
+                }`}
+              >
+                {plan.desc}
+              </p>
+
+              {/* Rolling Numbers Price */}
+              <div className="mb-1 flex items-center h-[54px] overflow-hidden">
+                <span
+                  className={`text-4xl md:text-5xl font-bold ${
+                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                  }`}
+                >
+                  ₹
+                </span>
                 <div className="relative flex items-center h-full overflow-hidden">
                   <AnimatePresence mode="popLayout">
-                    {plan.price[billingCycle].toString().split('').map((digit, idx) => (
+                    {plan.price.toString().split('').map((digit, idx) => (
                       <motion.span
-                        key={`${digit}-${idx}-${billingCycle}`}
+                        key={`${digit}-${idx}-${plan.price}`}
                         initial={{ y: "100%", opacity: 0 }}
                         animate={{ y: "0%", opacity: 1 }}
                         exit={{ y: "-100%", opacity: 0 }}
                         transition={{ duration: 0.5, type: "spring", stiffness: 300, damping: 30 }}
-                        className={`text-5xl font-bold inline-block ${isActive ? 'text-sky-950' : 'text-foreground'}`}
+                        className={`text-4xl md:text-5xl font-bold inline-block ${
+                          isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                        }`}
                       >
                         {digit}
                       </motion.span>
                     ))}
                   </AnimatePresence>
                 </div>
-                <span className={`ml-2 ${isActive ? 'text-sky-800' : 'text-muted-foreground'}`}>/mo</span>
+                <span
+                  className={`ml-2 text-sm font-semibold ${
+                    isActive ? 'text-sky-800 dark:text-sky-300' : 'text-muted-foreground'
+                  }`}
+                >
+                  {plan.period}
+                </span>
               </div>
-              
-              <ul className="flex flex-col gap-4 mb-10 flex-1">
-                {plan.features(billingCycle).map((feature, idx) => (
-                  <li key={idx} className={`flex items-start gap-3 text-sm ${isActive ? 'text-sky-900' : 'text-muted-foreground'}`}>
-                    <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${isActive ? 'text-emerald-400' : 'text-emerald-500'}`} /> 
+
+              <p
+                className={`text-[11px] mb-4 font-medium ${
+                  isActive ? 'text-sky-700/80 dark:text-sky-400/80' : 'text-muted-foreground'
+                }`}
+              >
+                {plan.billingNote}
+              </p>
+
+              {/* Trader Spec HUD */}
+              <div
+                className={`grid grid-cols-3 gap-2 py-2 px-3 rounded-xl mb-6 border transition-colors ${
+                  isActive
+                    ? 'bg-sky-200/50 dark:bg-sky-900/40 border-sky-300 dark:border-sky-700'
+                    : 'bg-secondary/50 border-border'
+                }`}
+              >
+                {plan.specs.map((s) => (
+                  <div key={s.label}>
+                    <span className="block text-[9px] uppercase tracking-wider font-mono text-muted-foreground">
+                      {s.label}
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold truncate block ${
+                        isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                      }`}
+                    >
+                      {s.val}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Features with clean checkmarks */}
+              <ul className="flex flex-col gap-3 mb-8 flex-1 border-t border-border/40 pt-5">
+                {plan.features.map((feature, idx) => (
+                  <li
+                    key={idx}
+                    className={`flex items-start gap-2.5 text-xs leading-relaxed ${
+                      isActive ? 'text-sky-900 dark:text-sky-200' : 'text-muted-foreground'
+                    }`}
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      className={`shrink-0 mt-0.5 ${
+                        isActive ? 'text-sky-900 dark:text-sky-200' : 'text-emerald-500'
+                      }`}
+                    >
+                      <path
+                        d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                     <div className="flex-1 overflow-hidden relative">
                       <AnimatePresence mode="popLayout">
                         <motion.div
@@ -159,12 +282,13 @@ export function PricingSection({ isLoggedIn = false, isPro = false }: { isLogged
                   </li>
                 ))}
               </ul>
-              
+
+              {/* Action Button */}
               {(() => {
-                let btnText = "Start 14-Day Free Trial";
-                let btnHref = "/auth/signup";
-                
-                if (plan.price.monthly === 0) {
+                let btnText = plan.ctaText;
+                let btnHref = plan.ctaHref;
+
+                if (plan.planKey === 'basic') {
                   if (isLoggedIn) {
                     btnText = isPro ? "Downgrade to Basic" : "Current Plan (Dashboard)";
                     btnHref = "/dashboard";
@@ -173,17 +297,17 @@ export function PricingSection({ isLoggedIn = false, isPro = false }: { isLogged
                   }
                 } else {
                   if (isLoggedIn) {
-                    btnText = isPro && plan.name === 'Pro' ? "Current Plan (Dashboard)" : "Upgrade Now";
-                    btnHref = isPro && plan.name === 'Pro' ? "/dashboard" : "/checkout";
+                    btnText = isPro && plan.planKey === 'pro' ? "Current Plan (Dashboard)" : "Upgrade Now";
+                    btnHref = isPro && plan.planKey === 'pro' ? "/dashboard" : plan.ctaHref;
                   }
                 }
 
                 return (
-                  <Link 
-                    href={btnHref} 
-                    className={`w-full py-4 text-center rounded-xl font-bold transition-colors ${
-                      isActive 
-                        ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-lg shadow-emerald-500/20' 
+                  <Link
+                    href={btnHref}
+                    className={`w-full py-4 text-center rounded-xl font-bold text-xs transition-colors shadow-xs ${
+                      isActive
+                        ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-lg shadow-emerald-500/20'
                         : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
                     }`}
                   >

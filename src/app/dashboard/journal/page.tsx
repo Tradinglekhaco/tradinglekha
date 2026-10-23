@@ -1,5 +1,5 @@
-﻿'use client';
-import { useState, useEffect } from "react";
+'use client';
+import { useState, useEffect, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw } from "lucide-react";
@@ -21,8 +21,15 @@ import {
 
 
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { toast } from "sonner";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
+import { 
+  AVAILABLE_ACCOUNTS, 
+  filterTradesByAccount, 
+  getTradeAccountCategory,
+  getAccountName
+} from "@/lib/trade-accounts";
+import { useExchangeRate } from "@/lib/exchange-rate";
 
 const TradeSkeleton = () => (
   <div className="space-y-4 animate-pulse">
@@ -46,8 +53,13 @@ function JournalContent() {
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
   const [trades, setTrades] = useState<any[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
+  const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState(true);
+
+  const { rate: liveRate } = useExchangeRate();
+  const USD_TO_INR = liveRate || 86.5;
 
   // When trade param changes, update expanded id
   useEffect(() => {
@@ -117,7 +129,7 @@ function JournalContent() {
       setTrades(prev => {
         let newTrades = [...prev];
         const { tempId, dbTrade } = e.detail;
-        const idx = newTrades.findIndex(t => t.id === tempId);
+        const idx = newTrades.findIndex(t => t.id === tempId || t.id === dbTrade.id);
         if (idx !== -1) {
           newTrades[idx] = { ...newTrades[idx], ...dbTrade };
           localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
@@ -126,14 +138,26 @@ function JournalContent() {
       });
     };
 
+    // Sync Active Portfolio
+    const cachedAcc = localStorage.getItem('tradinglekha_active_account');
+    if (cachedAcc) setActiveAccountId(cachedAcc);
+
+    const onAccountChanged = (e: any) => {
+      if (e.detail?.id) {
+        setActiveAccountId(e.detail.id);
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
+    window.addEventListener('accountChanged', onAccountChanged);
     
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
+      window.removeEventListener('accountChanged', onAccountChanged);
     };
   }, []);
 
@@ -153,12 +177,13 @@ function JournalContent() {
           const filtered = parsed.filter((t: any) => t.id !== id);
           localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
         }
+        toast.success("Trade deleted successfully");
       } else {
-        alert("Failed to delete trade.");
+        toast.error("Failed to delete trade.");
       }
     } catch (e) {
       console.error(e);
-      alert("Error deleting trade.");
+      toast.error("Error deleting trade.");
     }
   };
 
@@ -180,8 +205,11 @@ function JournalContent() {
     setExpandedId(prev => prev === id ? null : id);
   };
 
+  // Filter trades by active portfolio first
+  const accountTrades = filterTradesByAccount(trades, activeAccountId);
+
   // Group trades by date
-  const filteredTrades = trades.filter((trade: any) => {
+  const filteredTrades = accountTrades.filter((trade: any) => {
     if (filterType === "all") return true;
     const tradeDate = new Date(trade.openedAt);
     const now = new Date();
@@ -211,19 +239,57 @@ function JournalContent() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">Trade Journal</h1>
-          <button 
-            onClick={() => fetchTradesFromDB(true)} 
-            disabled={loading}
-            className="p-1.5 ml-2 mt-1 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
-            title="Refresh Data"
-          >
-            <RefreshCw size={20} className={loading ? "animate-spin" : ""} />
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">Trade Logs</h1>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span className="text-foreground">
+                {AVAILABLE_ACCOUNTS.find((a: any) => a.id === activeAccountId)?.shortName || 'All Accounts'}
+              </span>
+              <span className="text-muted-foreground">• {accountTrades.length} trades</span>
+            </div>
+            <button 
+              onClick={() => fetchTradesFromDB(true)} 
+              disabled={loading}
+              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+              title="Refresh Data"
+            >
+              <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+            </button>
+          </div>
+          <p className="text-muted-foreground text-sm mt-1">Review your trade logs, performance, and insights.</p>
         </div>
-        <p className="text-muted-foreground text-sm mt-1">Review your trade logs, performance, and insights.</p></div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Currency Switcher */}
+          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+            {[
+              { id: "ORIGINAL", label: "Native" },
+              { id: "USD", label: "USD ($)" },
+              { id: "INR", label: "INR (₹)" },
+            ].map((curr) => {
+              const isActive = displayCurrency === curr.id;
+              return (
+                <button
+                  key={curr.id}
+                  type="button"
+                  onClick={() => setDisplayCurrency(curr.id as any)}
+                  className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="journal-currency-pill"
+                      className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/50"
+                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{curr.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="z-[50] relative"><BlurGlideMenu triggerClassName="inline-flex items-center gap-2 px-4 py-2 font-medium text-foreground bg-secondary sm:hover:bg-secondary/80 border border-border rounded-lg shadow-sm" triggerText={<><Filter size={16} /> Filter</>} menuData={{ rows: [
     { id: "status", label: "By Status", panel: { rows: [{ id: "win", label: "Winners", action: () => setFilterType("win") }, { id: "loss", label: "Losers", action: () => setFilterType("loss") }] } },
     { id: "date", label: "By Date", panel: { rows: [{ id: "today", label: "Today", action: () => setFilterType("today") }, { id: "week", label: "This Week", action: () => setFilterType("week") }, { id: "month", label: "This Month", action: () => setFilterType("month") }] } },
@@ -245,8 +311,15 @@ function JournalContent() {
         ) : filteredTrades.length === 0 ? (
            <div className="flex flex-col items-center justify-center py-24 text-center">
              <div className="text-muted-foreground mb-2">No trade logs found.</div>
-             {filterType !== "all" && <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different date range.</div>}
-             {filterType === "all" && <div className="text-sm text-muted-foreground/70">Start logging your trades to see them here.</div>}
+             {filterType !== "all" ? (
+               <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different date range.</div>
+             ) : activeAccountId !== "all" ? (
+               <div className="text-sm text-muted-foreground/70">
+                 No trades recorded for {AVAILABLE_ACCOUNTS.find((a: any) => a.id === activeAccountId)?.name || 'this portfolio'}. Switch portfolios or log a trade for this account.
+               </div>
+             ) : (
+               <div className="text-sm text-muted-foreground/70">Start logging your trades to see them here.</div>
+             )}
            </div>
         ) : (
           Object.keys(groupedTrades).map(dateStr => (
@@ -261,36 +334,133 @@ function JournalContent() {
               </div>
 
               <div className="space-y-4">
-                {groupedTrades[dateStr].map((trade: any) => (
-                  <div key={trade.id} id={`trade-${trade.id}`} className={`rounded-xl border border-border bg-card p-5 transition-all duration-200 shadow-sm ${expandedId === trade.id ? 'ring-1 ring-border shadow-md' : 'sm:hover:shadow-md'}`}>
-                    <div className="flex gap-4 cursor-pointer" onClick={() => toggle(trade.id)}>
-                      <div className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border ${Number(trade.realizedPnl) >= 0 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500' : 'bg-rose-500/10 border-rose-500/20 text-rose-500'}`}>
-                        {Number(trade.realizedPnl) >= 0 ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
-                      </div>
-                      
-                      <div className="flex-1 min-w-0 flex flex-col justify-center">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-lg font-bold text-foreground">{trade.symbol}</span>
-                          <Badge size="sm" color={trade.side === 'LONG' ? 'indigo' : 'orange'} className="bg-secondary">
-                            {trade.side}
-                          </Badge>
-                        </div>
-                        <p className={`text-sm text-muted-foreground leading-relaxed ${expandedId === trade.id ? '' : 'line-clamp-2'}`}>
-                          {trade.aiAnalysis || `Trade ${trade.entryPrice ? `executed at $${trade.entryPrice}` : 'executed'} and exited at ${trade.exitPrice ? `$${trade.exitPrice}` : 'Open'}. Net PnL: ${Number(trade.realizedPnl) >= 0 ? '+' : ''}$${Math.abs(Number(trade.realizedPnl)).toFixed(2)}`}
-                        </p>
-                      </div>
-                      
-                      <div className="flex flex-col items-end justify-center shrink-0">
-                        <span className={`text-lg font-bold ${Number(trade.realizedPnl) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                          {Number(trade.realizedPnl) >= 0 ? '+' : '-'}${Math.abs(Number(trade.realizedPnl)).toFixed(2)}
-                        </span>
-                        <button className="text-muted-foreground sm:hover:text-foreground pt-2 transition-colors">
-                          {expandedId === trade.id ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                        </button>
-                      </div>
-                    </div>
+                {groupedTrades[dateStr].map((trade: any) => {
+                  const isINR =
+                    trade.currency === "INR" ||
+                    (trade.symbol &&
+                      (trade.symbol.endsWith(".NS") ||
+                        trade.symbol.endsWith(".BO") ||
+                        ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
+                          String(trade.symbol).toUpperCase()
+                        )));
+                  const origCurrency = isINR ? "INR" : "USD";
+                  const origSymbol = isINR ? "₹" : "$";
 
-                    <AnimatePresence>
+                  const rawPnl = Number(
+                    trade.realizedPnl !== undefined && trade.realizedPnl !== null
+                      ? trade.realizedPnl
+                      : trade.pnl || 0
+                  );
+
+                  let activePnl = rawPnl;
+                  let activeSymbol = origSymbol;
+                  let isConverted = false;
+
+                  if (displayCurrency === "USD" && origCurrency === "INR") {
+                    activePnl = rawPnl / USD_TO_INR;
+                    activeSymbol = "$";
+                    isConverted = true;
+                  } else if (displayCurrency === "INR" && origCurrency === "USD") {
+                    activePnl = rawPnl * USD_TO_INR;
+                    activeSymbol = "₹";
+                    isConverted = true;
+                  }
+
+                  const isLoss = activePnl < 0;
+                  const formattedAbs = Math.abs(activePnl).toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                  const formattedPnlWithSign = `${isLoss ? "-" : "+"}${activeSymbol}${formattedAbs}`;
+
+                  const entryStr = trade.entryPrice
+                    ? `executed at ${origSymbol}${Number(trade.entryPrice).toLocaleString("en-US", {
+                        minimumFractionDigits: Number(trade.entryPrice) % 1 === 0 ? 0 : 2,
+                        maximumFractionDigits: 4,
+                      })}`
+                    : "executed";
+                  const exitStr = trade.exitPrice
+                    ? `${origSymbol}${Number(trade.exitPrice).toLocaleString("en-US", {
+                        minimumFractionDigits: Number(trade.exitPrice) % 1 === 0 ? 0 : 2,
+                        maximumFractionDigits: 4,
+                      })}`
+                    : "Open";
+
+                  return (
+                    <div
+                      key={trade.id}
+                      id={`trade-${trade.id}`}
+                      className={`rounded-xl border border-border bg-card p-5 transition-all duration-200 shadow-sm ${
+                        expandedId === trade.id ? "ring-1 ring-border shadow-md" : "sm:hover:shadow-md"
+                      }`}
+                    >
+                      <div className="flex gap-4 cursor-pointer" onClick={() => toggle(trade.id)}>
+                        <div
+                          className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border ${
+                            !isLoss
+                              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
+                              : "bg-rose-500/10 border-rose-500/20 text-rose-500"
+                          }`}
+                        >
+                          {!isLoss ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
+                        </div>
+
+                        <div className="flex-1 min-w-0 flex flex-col justify-center">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-lg font-bold text-foreground">{trade.symbol}</span>
+                            <span
+                              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                                trade.side === "LONG"
+                                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                                  : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                              }`}
+                            >
+                              {trade.side === "LONG" ? "Long" : "Short"}
+                            </span>
+                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/50">
+                              {origCurrency === "INR" ? "INR (₹)" : "USD ($)"}
+                            </span>
+                            {(() => {
+                              const accCat = getTradeAccountCategory(trade);
+                              return (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono ${
+                                  accCat === 'profile_2' || accCat === 'binary' ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20' : accCat === 'profile_3' || accCat === 'additional' || accCat === 'other' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                }`}>
+                                  {trade.accountName || getAccountName(accCat)}
+                                </span>
+                              );
+                            })()}
+                          </div>
+                          <p
+                            className={`text-sm text-muted-foreground leading-relaxed ${
+                              expandedId === trade.id ? "" : "line-clamp-2"
+                            }`}
+                          >
+                            {trade.aiAnalysis ||
+                              `Trade ${entryStr} and exited at ${exitStr}. Net PnL: ${formattedPnlWithSign}`}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col items-end justify-center shrink-0">
+                          <span className={`text-lg font-bold ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
+                            {formattedPnlWithSign}
+                          </span>
+                          {isConverted && (
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              Orig: {rawPnl < 0 ? "-" : "+"}{origSymbol}
+                              {Math.abs(rawPnl).toLocaleString("en-US", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </span>
+                          )}
+                          <button className="text-muted-foreground sm:hover:text-foreground pt-1 transition-colors">
+                            {expandedId === trade.id ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <AnimatePresence>
                       {expandedId === trade.id && (
                         <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                           <div className="mt-6 pt-6 border-t border-border space-y-6">
@@ -305,7 +475,8 @@ function JournalContent() {
                       )}
                     </AnimatePresence>
                   </div>
-                ))}
+                    );
+                  })}
               </div>
             </section>
           ))

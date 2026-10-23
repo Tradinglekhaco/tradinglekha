@@ -2,7 +2,7 @@
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Flag, Settings, ArrowLeft, Receipt } from "lucide-react";
+import { LayoutDashboard, Users, Flag, Settings, ArrowLeft, Receipt, Trophy } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
 
@@ -42,8 +42,9 @@ export default function AdminLayout({
         
         <nav className="flex-1 px-3 space-y-1 mt-4">
           <NavItem href="/admin" icon={<LayoutDashboard size={16} />} label="Overview" />
+          <NavItem href="/admin/leaderboard" icon={<Trophy size={16} />} label="Leaderboard & Contests" />
+          <NavItem href="/admin/flagged" icon={<Flag size={16} />} label="Flagged Reviews" />
           <NavItem href="/admin/users" icon={<Users size={16} />} label="Users & Access" />
-          <NavItem href="/admin/flagged" icon={<Flag size={16} />} label="Flagged Trades" />
           <NavItem href="/admin/subscriptions" icon={<Receipt size={16} />} label="Subscriptions" />
           <NavItem href="/admin/settings" icon={<Settings size={16} />} label="Platform Settings" />
         </nav>

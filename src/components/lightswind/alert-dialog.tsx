@@ -1,7 +1,9 @@
+"use client";
+
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "./button";
-import { motion, AnimatePresence } from "framer-motion"; // Import motion and AnimatePresence
+import { motion, AnimatePresence } from "framer-motion";
 
 interface AlertDialogContextType {
   open: boolean;
@@ -28,15 +30,18 @@ const AlertDialog: React.FC<AlertDialogProps> = ({
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
 
-  const setOpen = React.useCallback((value: boolean | ((prev: boolean) => boolean)) => {
-    if (!isControlled) {
-      setUncontrolledOpen(value);
-    }
-    if (onOpenChange) {
-      const newValue = typeof value === "function" ? value(open) : value;
-      onOpenChange(newValue);
-    }
-  }, [isControlled, onOpenChange, open]);
+  const setOpen = React.useCallback(
+    (value: boolean | ((prev: boolean) => boolean)) => {
+      if (!isControlled) {
+        setUncontrolledOpen(value);
+      }
+      if (onOpenChange) {
+        const newValue = typeof value === "function" ? value(open) : value;
+        onOpenChange(newValue);
+      }
+    },
+    [isControlled, onOpenChange, open]
+  );
 
   return (
     <AlertDialogContext.Provider value={{ open, setOpen }}>
@@ -50,100 +55,78 @@ interface AlertDialogTriggerProps {
   asChild?: boolean;
 }
 
-const AlertDialogTrigger = React.forwardRef<HTMLButtonElement, AlertDialogTriggerProps & React.ButtonHTMLAttributes<HTMLButtonElement>>(
-  ({ children, asChild = false, ...props }, ref) => {
-    const context = React.useContext(AlertDialogContext);
-    if (!context) {
-      throw new Error("AlertDialogTrigger must be used within an AlertDialog");
-    }
+const AlertDialogTrigger = React.forwardRef<
+  HTMLButtonElement,
+  AlertDialogTriggerProps & React.ButtonHTMLAttributes<HTMLButtonElement>
+>(({ children, asChild = false, ...props }, ref) => {
+  const context = React.useContext(AlertDialogContext);
+  if (!context) {
+    throw new Error("AlertDialogTrigger must be used within an AlertDialog");
+  }
 
-    const { setOpen } = context;
+  const { setOpen } = context;
 
-    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-      setOpen(true);
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    setOpen(true);
+    if (props.onClick) props.onClick(e);
+  };
 
-      // Call the original onClick if it exists
-      if (props.onClick) {
-        props.onClick(e);
-      }
-    };
+  const { onClick, ...otherProps } = props;
 
-    // Remove onClick from props to avoid duplicate handlers
-    const { onClick, ...otherProps } = props;
-
-    if (asChild) {
-      return (
-        <>
-          {React.Children.map(children, child => {
-            if (React.isValidElement(child)) {
-              const element = child as React.ReactElement<any>;
-              return React.cloneElement(element, {
-                ...element.props,
-                ref,
-                onClick: handleClick
-              });
-            }
-            return child;
-          })}
-        </>
-      );
-    }
-
+  if (asChild) {
     return (
-      <button
-        ref={ref}
-        type="button"
-        onClick={handleClick}
-        {...otherProps}
-      >
-        {children}
-      </button>
+      <>
+        {React.Children.map(children, (child) => {
+          if (React.isValidElement(child)) {
+            const element = child as React.ReactElement<any>;
+            return React.cloneElement(element, {
+              ...element.props,
+              ref,
+              onClick: handleClick,
+            });
+          }
+          return child;
+        })}
+      </>
     );
   }
-);
+
+  return (
+    <button ref={ref} type="button" onClick={handleClick} {...otherProps}>
+      {children}
+    </button>
+  );
+});
 AlertDialogTrigger.displayName = "AlertDialogTrigger";
 
 const AlertDialogPortal: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  return <>{children}</>;
+  const [mounted, setMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(children, document.body);
 };
 
 const AlertDialogOverlay = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => {
-  const context = React.useContext(AlertDialogContext);
-  if (!context) {
-    throw new Error("AlertDialogOverlay must be used within an AlertDialog");
-  }
-
-  const { open } = context;
-
-  // It's less likely for AlertDialogOverlay to have conflicting props,
-  // but if the error points here, apply the same filtering.
-  // For now, we'll assume the primary issue is in AlertDialogContent.
+>(({ className, onClick }, ref) => {
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          ref={ref}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className={cn(
-            "fixed inset-0 z-50 bg-background/80 backdrop-blur-sm",
-            className
-          )}
-          {...Object.keys(props).reduce((acc: { [key: string]: any }, key) => {
-            if (key === 'onDrag' || key === 'onAnimationStart' || key === 'onTransitionEnd') {
-              return acc;
-            }
-            acc[key] = (props as any)[key];
-            return acc;
-          }, {})}
-        />
-      )}
-    </AnimatePresence>
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className={cn("fixed inset-0 bg-black/60 backdrop-blur-md cursor-pointer", className)}
+      onClick={onClick}
+    />
   );
 });
 AlertDialogOverlay.displayName = "AlertDialogOverlay";
@@ -158,68 +141,48 @@ const AlertDialogContent = React.forwardRef<
   }
 
   const { open, setOpen } = context;
-
-  // Add click outside functionality
   const contentRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
     if (!open) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      if (contentRef.current && !contentRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
     };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, setOpen]);
 
-  // Use AnimatePresence and motion.div for animation
   return (
     <AnimatePresence>
       {open && (
         <AlertDialogPortal>
-          <AlertDialogOverlay />
-          <motion.div
-            ref={(node) => {
-              // Standard ref handling
-              if (typeof ref === "function") {
-                ref(node);
-              } else if (ref) {
-                (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
-              }
-              // Content ref for click outside
-              (contentRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
-            }}
-            className={cn(
-              "pointer-events-auto relative z-50 grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg sm:rounded-xl",
-              className
-            )}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{
-              type: "spring",
-              damping: 25,
-              stiffness: 400,
-              opacity: { duration: 0.2 }
-            }}
-            // Filter out properties that conflict with Framer Motion's types
-            // This is the crucial part for resolving the type error.
-            {...Object.keys(props).reduce((acc: { [key: string]: any }, key) => {
-              // Add any other conflicting HTML attributes you might discover here.
-              // 'onDrag' is the most common one.
-              if (key === 'onDrag' || key === 'onAnimationStart' || key === 'onTransitionEnd') {
-                return acc; // Omit this property
-              }
-              acc[key] = (props as any)[key]; // Keep other properties
-              return acc;
-            }, {})}
-          >
-            {children}
-          </motion.div>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto">
+            <AlertDialogOverlay onClick={() => setOpen(false)} />
+            <motion.div
+              ref={(node) => {
+                if (typeof ref === "function") ref(node);
+                else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
+                (contentRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+              }}
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className={cn(
+                "relative z-[101] w-full max-w-md bg-card border border-border p-6 shadow-2xl rounded-2xl text-foreground flex flex-col gap-4",
+                className
+              )}
+              {...Object.keys(props).reduce((acc: { [key: string]: any }, key) => {
+                if (key === "onDrag" || key === "onAnimationStart" || key === "onTransitionEnd") {
+                  return acc;
+                }
+                acc[key] = (props as any)[key];
+                return acc;
+              }, {})}
+            >
+              {children}
+            </motion.div>
+          </div>
         </AlertDialogPortal>
       )}
     </AnimatePresence>
@@ -231,13 +194,7 @@ const AlertDialogHeader = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn(
-      "flex flex-col space-y-2 text-center sm:text-left",
-      className
-    )}
-    {...props}
-  />
+  <div className={cn("flex flex-col space-y-2 text-left", className)} {...props} />
 );
 AlertDialogHeader.displayName = "AlertDialogHeader";
 
@@ -247,7 +204,7 @@ const AlertDialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 pt-2",
       className
     )}
     {...props}
@@ -261,7 +218,7 @@ const AlertDialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h2
     ref={ref}
-    className={cn("text-lg font-semibold", className)}
+    className={cn("text-lg font-bold text-foreground tracking-tight", className)}
     {...props}
   />
 ));
@@ -273,41 +230,35 @@ const AlertDialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm text-muted-foreground leading-relaxed", className)}
     {...props}
   />
 ));
 AlertDialogDescription.displayName = "AlertDialogDescription";
 
-interface AlertDialogActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { }
+interface AlertDialogActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
 const AlertDialogAction = React.forwardRef<
   HTMLButtonElement,
   AlertDialogActionProps
 >(({ className, ...props }, ref) => {
   const context = React.useContext(AlertDialogContext);
-  if (!context) {
-    throw new Error("AlertDialogAction must be used within an AlertDialog");
-  }
-
-  const { setOpen } = context;
+  const setOpen = context?.setOpen;
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    setOpen(false);
-
-    // Call the original onClick if it exists
-    if (props.onClick) {
-      props.onClick(e);
-    }
+    if (setOpen) setOpen(false);
+    if (props.onClick) props.onClick(e);
   };
-
-  // Remove onClick from props to avoid duplicate handlers
   const { onClick, ...otherProps } = props;
 
   return (
     <button
       ref={ref}
-      className={cn(buttonVariants(), className)}
+      type="button"
+      className={cn(
+        "px-4 py-2 rounded-xl text-xs font-bold transition-all bg-rose-500 hover:bg-rose-600 text-white shadow-sm cursor-pointer",
+        className
+      )}
       onClick={handleClick}
       {...otherProps}
     />
@@ -315,37 +266,27 @@ const AlertDialogAction = React.forwardRef<
 });
 AlertDialogAction.displayName = "AlertDialogAction";
 
-interface AlertDialogCancelProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { }
+interface AlertDialogCancelProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
 const AlertDialogCancel = React.forwardRef<
   HTMLButtonElement,
   AlertDialogCancelProps
 >(({ className, ...props }, ref) => {
   const context = React.useContext(AlertDialogContext);
-  if (!context) {
-    throw new Error("AlertDialogCancel must be used within an AlertDialog");
-  }
-
-  const { setOpen } = context;
+  const setOpen = context?.setOpen;
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    setOpen(false);
-
-    // Call the original onClick if it exists
-    if (props.onClick) {
-      props.onClick(e);
-    }
+    if (setOpen) setOpen(false);
+    if (props.onClick) props.onClick(e);
   };
-
-  // Remove onClick from props to avoid duplicate handlers
   const { onClick, ...otherProps } = props;
 
   return (
     <button
       ref={ref}
+      type="button"
       className={cn(
-        buttonVariants({ variant: "outline" }),
-        "mt-2 sm:mt-0",
+        "px-4 py-2 rounded-xl text-xs font-bold transition-all border border-border bg-secondary hover:bg-secondary/80 text-foreground shadow-xs cursor-pointer mt-2 sm:mt-0",
         className
       )}
       onClick={handleClick}

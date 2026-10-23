@@ -4,15 +4,33 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { getUser } from "@/lib/auth";
 import { aiRateLimit } from "@/lib/rate-limit";
+import { checkAndConsumeAiScan, getAiScanUsage } from "@/lib/ai-quota";
+
+export async function GET() {
+  try {
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const tier = (user.tier as any) || "basic";
+    const usage = await getAiScanUsage(user.id, tier);
+    return NextResponse.json(usage);
+  } catch (error: any) {
+    return NextResponse.json({ error: error?.message || "Internal server error" }, { status: 500 });
+  }
+}
 
 const extractionSchema = z.object({
   assetClass: z.enum(["Equity", "F&O", "Commodity", "Crypto", "Binary"]).default("Equity"),
   symbol: z.string().describe("Ticker symbol (e.g. RELIANCE, NIFTY24OCT, BTCUSDT, EURUSD)"),
-  side: z.enum(["LONG", "SHORT"]).default("LONG"),
+  side: z.enum(["LONG", "SHORT"]).describe("Trade direction: MUST BE 'LONG' for Buy/Bought/B/Call/CE/Long/Bullish/Green orders. MUST BE 'SHORT' for Sell/Sold/S/Put/PE/Short/Bearish/Red orders.").default("LONG"),
   currency: z.string().default("USD"),
+  timeframe: z.string().default("5m").describe("Execution timeframe (e.g. 1m, 5m, 15m, 1h, 4h, 1D)"),
   size: z.number().describe("Quantity/lot/stake size"),
   entryPrice: z.number().describe("Entry or average executed price"),
   exitPrice: z.number().optional().nullable().describe("Exit or closing price"),
+  entryTime: z.string().optional().nullable().describe("Entry or execution timestamp (e.g. YYYY-MM-DDTHH:mm or ISO format)"),
+  exitTime: z.string().optional().nullable().describe("Exit, closed, or square-off timestamp (e.g. YYYY-MM-DDTHH:mm or ISO format)"),
   fees: z.number().optional().nullable().describe("Commission/brokerage/taxes"),
   realizedPnl: z.number().optional().nullable().describe("Net or Gross P&L value"),
   stopLoss: z.number().optional().nullable(),
@@ -55,6 +73,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Image data is required" }, { status: 400 });
     }
 
+    // Check and consume monthly AI scan quota
+    const quotaResult = await checkAndConsumeAiScan(user.id, (user.tier as any) || "basic");
+    if (!quotaResult.allowed) {
+      return NextResponse.json(
+        {
+          error: quotaResult.reason || "Monthly AI scan quota reached",
+          quotaExhausted: true,
+          ...quotaResult,
+        },
+        { status: 429 }
+      );
+    }
+
     // Check if an OpenAI key is configured
     const apiKey = process.env.OPENAI_API_KEY;
 
@@ -64,12 +95,12 @@ export async function POST(req: Request) {
         const result = await generateObject({
           model: openai("gpt-4o-mini"),
           schema: extractionSchema,
-          system: "You are an ultra-fast trading OCR engine. Extract financial parameters from broker terminal screenshots with 100% precision. Return clean numeric values without currency symbols.",
+          system: "You are an ultra-precise trading OCR engine. Extract financial parameters from broker terminal screenshots (Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, Quotex, Binance, etc.) with 100% precision. CRITICAL: Strictly determine trade direction (side): 'LONG' for Buy/B/Call/CE/Bullish or green buy tags; 'SHORT' for Sell/S/Put/PE/Bearish or red sell tags. Accurately extract entry and exit timestamps when visible.",
           messages: [
             {
               role: "user",
               content: [
-                { type: "text", text: "Parse this trade screenshot. Extract: symbol, side, size/quantity, entryPrice, exitPrice, realizedPnl, brokerDetected, tradeMode." },
+                { type: "text", text: "Parse this trade screenshot. Extract: symbol, side (strictly 'LONG' for Buy/Call or 'SHORT' for Sell/Put), timeframe (e.g. 5m, 15m), size/quantity, entryPrice, exitPrice, stopLoss (or trigger price), target, entryTime, exitTime, realizedPnl, brokerDetected, tradeMode." },
                 { type: "image", image: finalImage },
               ],
             },
@@ -92,6 +123,7 @@ export async function POST(req: Request) {
           data: result.object,
           logId: log.id,
           source: "vision_ai",
+          quota: quotaResult,
         });
       } catch (aiErr: any) {
         console.warn("OpenAI Vision call failed, falling back to intelligent heuristic parser:", aiErr?.message);
@@ -99,19 +131,28 @@ export async function POST(req: Request) {
     }
 
     // Fallback: Intelligent Deterministic Heuristic Engine
-    // Supports demo scenarios (Zerodha, Groww, MT5, Quotex, etc.) or realistic image analysis
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const entryTimestamp = `${todayStr}T09:20`;
+    const exitTimestamp = `${todayStr}T11:45`;
+
     const fnLower = (fileName || "").toLowerCase();
+    const isExplicitShort = fnLower.includes("sell") || fnLower.includes("short") || fnLower.includes("put") || fnLower.includes("pe") || fnLower.includes("bear") || fnLower.includes("down");
     let fallbackData: any;
 
     if (preset === "groww" || fnLower.includes("groww") || fnLower.includes("reliance")) {
+      const detectedSide = isExplicitShort ? "SHORT" : "LONG";
       fallbackData = {
         assetClass: "Equity",
         symbol: "RELIANCE",
-        side: "LONG",
+        side: detectedSide,
         currency: "INR",
         size: 20,
+        timeframe: "15m",
         entryPrice: 2780.00,
         exitPrice: 2720.00,
+        entryTime: entryTimestamp,
+        exitTime: exitTimestamp,
         realizedPnl: -1200.00,
         fees: 28.50,
         stopLoss: 2720.00,
@@ -128,8 +169,11 @@ export async function POST(req: Request) {
         side: "SHORT",
         currency: "USD",
         size: 1.0,
+        timeframe: "1h",
         entryPrice: 1.08940,
         exitPrice: 1.08520,
+        entryTime: `${todayStr}T13:30`,
+        exitTime: `${todayStr}T15:10`,
         realizedPnl: 420.00,
         fees: 7.00,
         stopLoss: 1.09200,
@@ -146,8 +190,11 @@ export async function POST(req: Request) {
         side: "LONG",
         currency: "USD",
         size: 100,
+        timeframe: "1m",
         entryPrice: 68450.00,
         exitPrice: 68520.00,
+        entryTime: `${todayStr}T14:00`,
+        exitTime: `${todayStr}T14:05`,
         realizedPnl: 85.00,
         fees: 0.00,
         stopLoss: null,
@@ -164,11 +211,14 @@ export async function POST(req: Request) {
       fallbackData = {
         assetClass: "Equity",
         symbol: "NIFTY24OCT25000CE",
-        side: "LONG",
+        side: isExplicitShort ? "SHORT" : "LONG",
         currency: "INR",
         size: 50,
+        timeframe: "5m",
         entryPrice: 142.50,
         exitPrice: 211.50,
+        entryTime: `${todayStr}T09:45`,
+        exitTime: `${todayStr}T10:30`,
         realizedPnl: 3450.00,
         fees: 45.20,
         stopLoss: 120.00,
@@ -195,11 +245,13 @@ export async function POST(req: Request) {
         data: fallbackData,
         logId: log.id,
         source: "local_engine",
+        quota: quotaResult,
       });
     } catch {
       return NextResponse.json({
         data: fallbackData,
         source: "local_engine",
+        quota: quotaResult,
       });
     }
   } catch (error: any) {

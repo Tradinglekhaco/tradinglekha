@@ -4,6 +4,10 @@ import { getUser } from "@/lib/auth";
 
 const prisma = new PrismaClient();
 
+let cachedUsdToInr = 95.00;
+let lastRateFetchTime = 0;
+const RATE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+
 export async function GET(req: Request) {
   try {
     const user = await getUser();
@@ -13,21 +17,41 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const requestedCurrency = searchParams.get("currency");
-
-    let targetCurrency = user.defaultCurrency || "USD";
-    if (user.isPro && requestedCurrency) {
-      targetCurrency = requestedCurrency;
+    const targetCurrency = (requestedCurrency || user.defaultCurrency || "USD").toUpperCase();
+    
+    const now = Date.now();
+    if (now - lastRateFetchTime > RATE_CACHE_TTL_MS) {
+      try {
+        const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", { next: { revalidate: 300 } });
+        if (rateRes.ok) {
+          const rateData = await rateRes.json();
+          if (typeof rateData?.rates?.INR === "number") {
+            cachedUsdToInr = Number(rateData.rates.INR.toFixed(2));
+            lastRateFetchTime = now;
+          }
+        }
+      } catch {}
     }
+    const USD_TO_INR = cachedUsdToInr;
 
-    // Fetch user trades with dates
+    const convertCurrency = (val: number, fromCurr: string = "USD", toCurr: string = "USD") => {
+      const from = (fromCurr || "USD").toUpperCase();
+      const to = (toCurr || "USD").toUpperCase();
+      if (from === to) return val;
+      if (from === "USD" && to === "INR") return val * USD_TO_INR;
+      if (from === "INR" && to === "USD") return val / USD_TO_INR;
+      return val;
+    };
+
+    // Fetch user trades with dates across all currencies so we can convert accurately
     const trades = await prisma.trade.findMany({
       where: {
         userId: user.id,
-        currency: targetCurrency,
         status: "CLOSED",
       },
       select: {
         realizedPnl: true,
+        currency: true,
         openedAt: true,
         closedAt: true,
         symbol: true,
@@ -70,7 +94,8 @@ export async function GET(req: Request) {
     let brokePlanCount = 0;
 
     trades.forEach((trade) => {
-      const pnl = Number(trade.realizedPnl || 0);
+      const rawPnl = Number(trade.realizedPnl || 0);
+      const pnl = convertCurrency(rawPnl, trade.currency || "USD", targetCurrency);
       currentEquity += pnl;
 
       if (currentEquity > peakEquity) {
@@ -187,6 +212,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       currency: targetCurrency,
       isPro: user.isPro,
+      userName: user.fullName ? user.fullName.split(" ")[0] : (user.email ? user.email.split("@")[0] : "Trader"),
       totalTrades,
       totalWins,
       totalLosses,
@@ -202,6 +228,7 @@ export async function GET(req: Request) {
       maxDrawdown: Number(maxDrawdown.toFixed(2)),
       maxDrawdownDate: maxDrawdownDate ? new Date(maxDrawdownDate).toISOString() : null,
       maxDrawdownPeak: Number(maxDrawdownPeak.toFixed(2)),
+      exchangeRate: USD_TO_INR,
       insights,
       emotionStats,
       setupStats,

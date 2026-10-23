@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -22,12 +22,18 @@ import {
   Zap,
   User,
   ChevronRight,
+  GraduationCap, // <-- ADD THIS ICON
+  PlayCircle,
+  Sparkles,
+  HelpCircle,
+  Image as ImageIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
 import { LogTradeModal } from "@/components/log-trade-modal";
 import { DotPattern } from "@/components/ui/dot-pattern";
 import { AccountSwitcher } from "@/components/account-switcher";
+import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
@@ -45,60 +51,152 @@ export function DashboardClientLayout({
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [greeting, setGreeting] = useState("Welcome");
+  const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
+
+  useEffect(() => {
+    setCurrentAvatar(user?.avatarUrl);
+  }, [user?.avatarUrl]);
+
+  useEffect(() => {
+    const onProfileUpdated = (e: any) => {
+      if (e.detail?.avatarUrl) {
+        setCurrentAvatar(e.detail.avatarUrl);
+      }
+    };
+    window.addEventListener("userProfileUpdated", onProfileUpdated);
+    return () => window.removeEventListener("userProfileUpdated", onProfileUpdated);
+  }, []);
+
+  useEffect(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) setGreeting("Good morning");
+    else if (hour < 17) setGreeting("Good afternoon");
+    else setGreeting("Good evening");
+  }, []);
+
+  const firstName = user?.fullName?.split(" ")[0] || "Trader";
+
+  const navSections = [
+    {
+      title: "Dashboard",
+      items: [
+        {
+          href: "/dashboard",
+          icon: <LayoutDashboard size={16} />,
+          label: "Dashboard",
+          active: pathname === "/dashboard",
+        },
+        {
+          href: "/dashboard/analytics",
+          icon: <BarChart3 size={16} />,
+          label: "Analytics",
+          active: pathname === "/dashboard/analytics",
+        },
+        {
+          href: "/dashboard/calendar",
+          icon: <CalendarIcon size={16} />,
+          label: "Calendar",
+          active: pathname === "/dashboard/calendar",
+        },
+      ],
+    },
+    {
+      title: "Trading",
+      items: [
+        {
+          href: "/dashboard/journal",
+          icon: <BookOpen size={16} />,
+          label: "Trade Logs",
+          active: pathname === "/dashboard/journal",
+        },
+        {
+          href: "/dashboard/playbook",
+          icon: <BookOpen size={16} />,
+          label: "Playbook",
+          active: pathname === "/dashboard/playbook",
+          isProFeature: true,
+        },
+        {
+          href: "/dashboard/screenshots",
+          icon: <ImageIcon size={16} />,
+          label: "Screenshots",
+          active: pathname === "/dashboard/screenshots",
+        },
+        {
+          href: "/dashboard/replay",
+          icon: <PlayCircle size={16} />,
+          label: "Trade Replay",
+          active: pathname === "/dashboard/replay",
+          badge: "PROPOSAL",
+        },
+      ],
+    },
+    {
+      title: "Performance",
+      items: [
+        {
+          href: "/dashboard/discipline-board",
+          icon: <Target size={16} />,
+          label: "Discipline Board",
+          active: pathname === "/dashboard/discipline-board",
+          isProFeature: true,
+        },
+        {
+          href: "/dashboard/leaderboard",
+          icon: <Trophy size={16} />,
+          label: "Leaderboard",
+          active: pathname === "/dashboard/leaderboard",
+        },
+        {
+          href: "/dashboard/coach",
+          icon: <GraduationCap size={16} />,
+          label: "Coach",
+          active: pathname === "/dashboard/coach",
+          badge: "SOON",
+        },
+      ],
+    },
+    {
+      title: "Account",
+      items: [
+        {
+          href: "/dashboard/settings",
+          icon: <Settings size={16} />,
+          label: "Settings & Profile",
+          active: pathname === "/dashboard/settings",
+        },
+      ],
+    },
+  ];
 
   const NavLinks = ({ collapsed = false }: { collapsed?: boolean }) => (
-    <>
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard"
-        icon={<LayoutDashboard size={16} />}
-        label="Dashboard"
-        active={pathname === "/dashboard"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/journal"
-        icon={<BookOpen size={16} />}
-        label="Trade Journal"
-        active={pathname === "/dashboard/journal"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/playbook"
-        icon={<BookOpen size={16} />}
-        label="Playbook"
-        active={pathname === "/dashboard/playbook"}
-        onClick={() => setIsMobileMenuOpen(false)}
-        isProFeature
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/calendar"
-        icon={<CalendarIcon size={16} />}
-        label="Calendar"
-        active={pathname === "/dashboard/calendar"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/analytics"
-        icon={<BarChart3 size={16} />}
-        label="Analytics"
-        active={pathname === "/dashboard/analytics"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/discipline-board"
-        icon={<Target size={16} />}
-        label="Discipline Board"
-        active={pathname === "/dashboard/discipline-board"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-      <NavItem isCollapsed={collapsed}
-        href="/dashboard/leaderboard"
-        icon={<Trophy size={16} />}
-        label="Leaderboard"
-        active={pathname === "/dashboard/leaderboard"}
-        onClick={() => setIsMobileMenuOpen(false)}
-      />
-    </>
+    <div className="space-y-4 pb-2">
+      {navSections.map((section, idx) => (
+        <div key={section.title} className="space-y-1">
+          {collapsed ? (
+            idx > 0 && <div className="my-2 border-t border-border/50 mx-1" />
+          ) : (
+            <div className="px-3 pt-1 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
+              {section.title}
+            </div>
+          )}
+          {section.items.map((item) => (
+            <NavItem
+              key={item.href}
+              isCollapsed={collapsed}
+              href={item.href}
+              icon={item.icon}
+              label={item.label}
+              active={item.active}
+              onClick={() => setIsMobileMenuOpen(false)}
+              isProFeature={item.isProFeature}
+              badge={item.badge}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
   );
 
   return (
@@ -106,19 +204,9 @@ export function DashboardClientLayout({
       <div className="flex h-screen overflow-hidden">
         
           {/* Desktop Sidebar */}
-          <aside className={`flex-col hidden md:flex border-r border-border bg-background z-20 shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'w-[80px]' : 'w-[220px]'}`}>
+          <aside className={`flex-col hidden md:flex border-r border-border bg-background z-20 shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'w-[80px]' : 'w-[230px]'}`}>
             <div className={`pt-6 pb-4 flex flex-col transition-all duration-300 ease-in-out ${isCollapsed ? 'items-center px-4' : 'px-3'}`}>
               <LogoLink isCollapsed={isCollapsed} />
-              
-              <div 
-                className={`flex items-center justify-center bg-secondary border border-border transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'w-8 h-8 rounded-full mt-4' : 'max-w-[150px] px-2 py-0.5 rounded gap-1.5 mt-2'}`}
-                title={user?.isPro ? "PRO MEMBER" : "FREE PLAN"}
-              >
-                {user?.isPro ? <Zap size={isCollapsed ? 14 : 12} className="text-indigo-500 fill-indigo-500 shrink-0" /> : <User size={isCollapsed ? 14 : 12} className="text-emerald-500 shrink-0" />}
-                <span className={`text-[10px] font-semibold text-muted-foreground uppercase tracking-widest whitespace-nowrap transition-all duration-300 ease-in-out ${isCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'}`}>
-                  {user?.isPro ? "PRO MEMBER" : "FREE PLAN"}
-                </span>
-              </div>
             </div>
 
             <nav
@@ -138,13 +226,23 @@ export function DashboardClientLayout({
                   </button>
                 } />
               )}
-              <button 
-                onClick={() => setIsCollapsed(!isCollapsed)}
-                className={`flex items-center justify-center p-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors ${isCollapsed ? 'w-full' : 'ml-auto'}`}
-                title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              >
-                {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-              </button>
+              <div className="flex items-center justify-between gap-2 px-1">
+                {!isCollapsed && (
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-[11px] text-muted-foreground uppercase font-mono font-medium tracking-wider">
+                      PLAN
+                    </span>
+                    <PlanBadge plan={user?.tier} />
+                  </div>
+                )}
+                <button 
+                  onClick={() => setIsCollapsed(!isCollapsed)}
+                  className={`flex items-center justify-center p-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors ${isCollapsed ? 'w-full' : 'ml-auto'}`}
+                  title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                >
+                  {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                </button>
+              </div>
             </div>
           </aside>
 
@@ -200,18 +298,36 @@ export function DashboardClientLayout({
                 <Menu size={20} />
               </button>
 
-              <div className="hidden sm:block w-[240px] lg:w-[320px]">
-                <Input placeholder="Search trades..." icon={Search} />
+              <div className="flex items-center gap-2.5">
+                <div className="flex flex-col">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-foreground tracking-tight" suppressHydrationWarning>
+                      {greeting}, {firstName}
+                    </span>
+                    <PlanBadge plan={user?.tier} size="sm" />
+                  </div>
+                  <span className="text-[11px] text-muted-foreground hidden lg:inline">
+                    Disciplined execution &amp; risk management
+                  </span>
+                </div>
               </div>
             </div>
 
             <div className="flex items-center gap-4 md:gap-6 relative">
               <div className="hidden lg:block">
-                <AccountSwitcher isPro={user?.isPro} />
+                <AccountSwitcher isPro={user?.isPro} tier={user?.tier} />
               </div>
               <div className="hidden lg:block h-4 w-px bg-border"></div>
 
               <div className="flex items-center gap-3 md:gap-4 relative">
+                <Link
+                  href="/dashboard/support"
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                  title="Help & Support Desk"
+                >
+                  <HelpCircle size={18} />
+                </Link>
+
                 <ThemeToggle />
 
                 {/* Notifications */}
@@ -258,31 +374,38 @@ export function DashboardClientLayout({
                 {/* Profile */}
                 <Dropdown.Root>
                   <Button className="outline-none cursor-pointer border-none bg-transparent p-0 focus:outline-none">
-                    <Avatar
-                      src={
-                        user?.avatarUrl ||
-                        "https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=transparent"
-                      }
-                      alt="Avatar"
-                      size="sm"
-                      className="cursor-pointer"
-                    />
+                    <PlanAvatarRing plan={user?.tier}>
+                      <Avatar
+                        src={
+                          currentAvatar ||
+                          user?.avatarUrl ||
+                          "https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=transparent"
+                        }
+                        alt="Avatar"
+                        size="sm"
+                        className="cursor-pointer"
+                      />
+                    </PlanAvatarRing>
                   </Button>
-                  <Dropdown.Popover className="w-56 p-1 bg-card rounded-xl shadow-lg border border-border">
-                    <div className="px-2 py-1.5 border-b border-border mb-1">
-                      <p className="font-bold text-sm text-foreground">
-                        {user?.fullName || "Trader"}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate max-w-[180px]">
-                        {user?.email}
-                      </p>
+                  <Dropdown.Popover className="w-60 p-1.5 bg-card rounded-2xl shadow-xl border border-border">
+                    <div className="px-2.5 py-2 border-b border-border mb-1 flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-sm text-foreground">
+                          {user?.fullName || "Trader"}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate max-w-[130px]">
+                          {user?.email}
+                        </p>
+                      </div>
+                      <PlanBadge plan={user?.tier} size="sm" />
                     </div>
-                    <Dropdown.Menu className="outline-none">
+                    <Dropdown.Menu className="outline-none space-y-0.5">
                       <Dropdown.Item
                         href="/dashboard/settings"
-                        label="Settings"
+                        label="Profile Settings"
                       />
-                      <Dropdown.Item href="/pricing" label="Billing" />
+                      <Dropdown.Item href="/pricing" label="Membership & Plan" />
+                      <Dropdown.Item href="/dashboard/support" label="Help & Support" />
                       <Dropdown.Separator />
                       <Dropdown.Item
                         href="/auth/login"
@@ -316,6 +439,7 @@ function NavItem({
   active = false,
   onClick,
   isProFeature,
+  badge,
   isCollapsed = false,
 }: {
   href: string;
@@ -324,9 +448,10 @@ function NavItem({
   active?: boolean;
   onClick?: () => void;
   isProFeature?: boolean;
+  badge?: string;
   isCollapsed?: boolean;
 }) {
-  return (
+  return  (
     <Link
       href={href}
       onClick={onClick}
@@ -343,6 +468,18 @@ function NavItem({
       <span className={`whitespace-nowrap transition-all duration-300 ease-in-out ${isCollapsed ? 'opacity-0 max-w-0 ml-0 overflow-hidden' : 'opacity-100 max-w-[200px]'}`}>
         {label}
       </span>
+
+      {/* Badges for Pro features or Coming Soon */}
+      {!isCollapsed && isProFeature && (
+        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
+          PRO
+        </span>
+      )}
+      {!isCollapsed && badge && (
+        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
+          {badge}
+        </span>
+      )}
     </Link>
   );
 }

@@ -5,6 +5,8 @@ import { Loader2, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+import { toast } from "sonner";
+
 export function PaymentModal({ 
   isOpen, 
   setIsOpen, 
@@ -20,18 +22,48 @@ export function PaymentModal({
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "processing" | "success">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
 
   // Reset state when opened
   useEffect(() => {
-    if (isOpen) setStatus("idle");
+    if (isOpen) {
+      setStatus("idle");
+      setErrorMessage("");
+    }
   }, [isOpen]);
 
-  const handleProcess = () => {
+  const handleProcess = async () => {
     setStatus("processing");
-    setTimeout(() => {
-      // Redirect to the dedicated success page, which handles the cookie and the redirect to dashboard
-      router.push("/pricing/success");
-    }, 2500);
+    setErrorMessage("");
+    try {
+      const paymentId = `txn_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const res = await fetch("/api/subscription/activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: planName.toLowerCase(),
+          paymentId,
+          paymentStatus: "success",
+          currency,
+          amount,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Payment processing could not be completed.");
+      }
+
+      setStatus("success");
+      setTimeout(() => {
+        router.push(`/pricing/success?plan=${encodeURIComponent(planName.toLowerCase())}&paymentId=${paymentId}`);
+      }, 1200);
+    } catch (err: any) {
+      setStatus("idle");
+      const msg = err.message || "Payment verification failed. No access granted.";
+      setErrorMessage(msg);
+      toast.error(msg);
+    }
   };
 
   return (
@@ -107,6 +139,12 @@ export function PaymentModal({
                         />
                       </div>
                     </div>
+                    
+                    {errorMessage && (
+                      <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-medium">
+                        {errorMessage}
+                      </div>
+                    )}
                     
                     <button 
                       onClick={handleProcess}

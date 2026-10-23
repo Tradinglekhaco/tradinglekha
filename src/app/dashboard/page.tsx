@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -28,6 +28,15 @@ import { format } from "date-fns";
 import { EquityChart } from "@/components/equity-chart";
 import { createPortal } from "react-dom";
 import { PremiumFeatureModal } from "@/components/premium-feature-modal";
+import { SubscriptionStatusBanner } from "@/components/subscription-status-banner";
+import { 
+  AVAILABLE_ACCOUNTS, 
+  filterTradesByAccount, 
+  getTradeAccountCategory, 
+  getAccountName, 
+  getUserProfiles 
+} from "@/lib/trade-accounts";
+import { useExchangeRate } from "@/lib/exchange-rate";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -48,10 +57,68 @@ const item: Variants = {
 
 export default function Home() {
   const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
-  const [currency, setCurrency] = useState("USD");
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+
+  useEffect(() => {
+    const cachedAcc = localStorage.getItem("tradinglekha_active_account");
+    if (cachedAcc) setActiveAccountId(cachedAcc);
+
+    const onAccountChanged = (e: any) => {
+      if (e.detail?.id) {
+        setActiveAccountId(e.detail.id);
+      }
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    return () => window.removeEventListener("accountChanged", onAccountChanged);
+  }, []);
+  const [currency, setCurrency] = useState<string>("USD");
+
   const [stats, setStats] = useState<any>(null);
-  const [trades, setTrades] = useState<any[]>([]);
+  const [rawTrades, setRawTrades] = useState<any[]>([]);
   const [showProModal, setShowProModal] = useState(false);
+
+  const { rate: liveUsdToInr } = useExchangeRate();
+  const USD_TO_INR = liveUsdToInr || 95.00;
+
+  const convertPnl = useCallback((val: number, fromCurr: string = "USD", toCurr: string = "USD") => {
+    const from = (fromCurr || "USD").toUpperCase();
+    const to = (toCurr || "USD").toUpperCase();
+    if (from === to) return val;
+    if (from === "USD" && to === "INR") return val * USD_TO_INR;
+    if (from === "INR" && to === "USD") return val / USD_TO_INR;
+    return val;
+  }, [USD_TO_INR]);
+
+  const normalizeTrade = useCallback((t: any) => {
+    const isIndian =
+      t.currency === "INR" ||
+      (t.symbol &&
+        (t.symbol.endsWith(".NS") ||
+          t.symbol.endsWith(".BO") ||
+          ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
+            String(t.symbol).toUpperCase()
+          )));
+    const origCurr = isIndian ? "INR" : (t.originalCurrency || t.currency || "USD").toUpperCase();
+    const rawPnl = Number(
+      t.originalPnl !== undefined && t.originalPnl !== null
+        ? t.originalPnl
+        : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
+    );
+    return {
+      ...t,
+      originalCurrency: origCurr,
+      originalPnl: rawPnl,
+    };
+  }, []);
+
+  const handleCurrencyChange = (newCurr: "USD" | "INR") => {
+    if (newCurr === currency) return;
+    setCurrency(newCurr);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("tradinglekha_currency", newCurr);
+      window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: newCurr } }));
+    }
+  };
 
   const isPro = stats ? stats.isPro : false;
 
@@ -61,7 +128,7 @@ export default function Home() {
     if (showSkeleton) setLoading(true);
     try {
       const [statsRes, tradesRes] = await Promise.all([
-        fetch(`/api/trades/stats?currency=${currency}`),
+        fetch(`/api/trades/stats`),
         fetch(`/api/trades`)
       ]);
 
@@ -73,11 +140,9 @@ export default function Home() {
       }
 
       if (Array.isArray(tradesData)) {
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(tradesData));
-        const filteredTrades = tradesData.filter(
-          (t: any) => t.currency === currency,
-        );
-        setTrades(filteredTrades);
+        const normalized = tradesData.map(normalizeTrade);
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(normalized));
+        setRawTrades(normalized);
       }
     } catch (err) {
       console.error("Failed to fetch data", err);
@@ -87,68 +152,114 @@ export default function Home() {
   };
 
   useEffect(() => {
-    // Initial Load
+    // 1. Sync currency from localStorage
+    const savedCurr = localStorage.getItem("tradinglekha_currency");
+    if (savedCurr === "USD" || savedCurr === "INR") {
+      setCurrency(savedCurr);
+    }
+
+    // 2. Initial Load from localStorage cache
     const cached = localStorage.getItem('tradinglekha_trades');
     if (cached) {
-      const parsed = JSON.parse(cached);
-      setTrades(parsed.filter((t: any) => t.currency === currency));
-      setLoading(false);
-      fetchDashboardData(false); // Background sync
+      try {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRawTrades(parsed.map(normalizeTrade));
+          setLoading(false);
+          fetchDashboardData(false); // Background sync once on mount
+        } else {
+          fetchDashboardData(true);
+        }
+      } catch {
+        fetchDashboardData(true);
+      }
     } else {
       fetchDashboardData(true);
     }
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        fetchDashboardData(true);
+        fetchDashboardData(false);
+      }
+    };
+
+    const onCurrencyChanged = (e: any) => {
+      if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
+        setCurrency(e.detail.currency);
       }
     };
     
     const onGlobalTradeSaved = (e: any) => {
-      setTrades((prev: any) => {
-        let newTrades = [...prev];
-        const trade = e.detail;
-        if (trade.currency && trade.currency !== currency) return newTrades;
-        
-        const idx = newTrades.findIndex(t => t.id === trade.id);
+      setRawTrades((prev: any) => {
+        let list = [...prev];
+        const normalized = normalizeTrade(e.detail);
+        const idx = list.findIndex((t: any) => t.id === normalized.id);
         if (idx !== -1) {
-          newTrades[idx] = { ...newTrades[idx], ...trade };
+          list[idx] = { ...list[idx], ...normalized };
         } else {
-          newTrades = [trade, ...newTrades];
+          list = [normalized, ...list];
         }
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
-        return newTrades;
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
+        return list;
       });
     };
 
     const onGlobalTradeConfirmed = (e: any) => {
-      setTrades((prev: any) => {
-        let newTrades = [...prev];
+      setRawTrades((prev: any) => {
+        let list = [...prev];
         const { tempId, dbTrade } = e.detail;
-        if (dbTrade.currency && dbTrade.currency !== currency) return newTrades;
-        
-        const idx = newTrades.findIndex(t => t.id === tempId);
+        const normalized = normalizeTrade(dbTrade);
+        const idx = list.findIndex((t: any) => t.id === tempId || t.id === dbTrade.id);
         if (idx !== -1) {
-          newTrades[idx] = { ...newTrades[idx], ...dbTrade };
-          localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
+          list[idx] = { ...list[idx], ...normalized };
+          localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
         }
-        return newTrades;
+        return list;
       });
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     };
-  }, [currency]);
+  }, [normalizeTrade]);
+
+  // Derive displayTrades strictly based on active account and current currency in memory
+  const displayTrades = useMemo(() => {
+    const accountTrades = filterTradesByAccount(rawTrades, activeAccountId);
+    return accountTrades.map((t: any) => {
+      const origCurr = t.originalCurrency || (t.currency === "INR" ? "INR" : "USD");
+      const rawPnl = Number(
+        t.originalPnl !== undefined && t.originalPnl !== null
+          ? t.originalPnl
+          : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
+      );
+      const converted = convertPnl(rawPnl, origCurr, currency);
+      return {
+        ...t,
+        realizedPnl: converted,
+      };
+    });
+  }, [rawTrades, activeAccountId, currency, convertPnl]);
+
+  // Dynamic account stats
+  const activeNetProfit = displayTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) || 0), 0);
+  const winningTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) > 0);
+  const losingTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) < 0);
+  const activeWinRate = displayTrades.length > 0 ? (winningTrades.length / displayTrades.length) * 100 : 0;
+  const activeGrossProfit = winningTrades.reduce((acc: number, t: any) => acc + Number(t.realizedPnl), 0);
+  const activeGrossLoss = losingTrades.reduce((acc: number, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
+  const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 8.5 : 1.0);
 
   // Fix date parsing for daily PnL
-  const dailyPnlData = trades.reduce((acc: any, trade) => {
+  const dailyPnlData = displayTrades.reduce((acc: any, trade: any) => {
     const timestamp = trade.closedAt || trade.openedAt;
     if (!timestamp) return acc;
     const dateStr = new Date(timestamp).toLocaleDateString();
@@ -162,10 +273,7 @@ export default function Home() {
   }, []).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   const recentDailyPnl = [...dailyPnlData].slice(-10).reverse();
-  const pfValue = Number(stats?.profitFactor) || 1;
   const pfMax = 5;
-  const winningTrades = trades.filter((t: any) => Number(t.realizedPnl) > 0);
-  const losingTrades = trades.filter((t: any) => Number(t.realizedPnl) < 0);
   
   const totalWinPnl = winningTrades.reduce((acc: any, t: any) => acc + Number(t.realizedPnl), 0);
   const totalLossPnl = losingTrades.reduce((acc: any, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
@@ -174,14 +282,20 @@ export default function Home() {
   const avgLoss = losingTrades.length ? totalLossPnl / losingTrades.length : 0;
   const avgWinLossRatio = avgLoss > 0 ? avgWin / avgLoss : avgWin;
 
-  const bestTradeObj = trades.length ? trades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, trades[0]) : null;
-  const worstTradeObj = trades.length ? trades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, trades[0]) : null;
+  const bestTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
+  const worstTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
   
   const bestDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl > current.pnl) ? prev : current, dailyPnlData[0]) : null;
   const worstDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl < current.pnl) ? prev : current, dailyPnlData[0]) : null;
 
+  const winningDays = dailyPnlData.filter((d: any) => d.pnl > 0).length;
+  const losingDays = dailyPnlData.filter((d: any) => d.pnl < 0).length;
+  const breakEvenDays = dailyPnlData.filter((d: any) => d.pnl === 0).length;
+  const totalDays = dailyPnlData.length;
+  const dayWinPct = totalDays > 0 ? Number(((winningDays / totalDays) * 100).toFixed(1)) : 0;
+
   // Behavioral Leak & Discipline calculations (with rich demo fallback if empty)
-  const brokeTrades = trades.filter((t: any) => t.followedPlan === false);
+  const brokeTrades = displayTrades.filter((t: any) => t.followedPlan === false);
   const brokePlanCost = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
   const totalBrokePlanPnl = brokePlanCost > 0 ? brokePlanCost : 940;
   const brokePlanCount = brokeTrades.length > 0 ? brokeTrades.length : 4;
@@ -192,9 +306,167 @@ export default function Home() {
   const avgLossHold = losingTrades.length > 0 ? Math.round(lossHoldMins / losingTrades.length) : 52;
   const holdDisparityRatio = avgWinHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "2.9";
 
-  const tiltTrades = trades.filter((t: any) => t.emotion === 'FOMO' || t.emotion === 'Angry/Revenge' || t.emotion === 'Revenge');
+  const tiltTrades = displayTrades.filter((t: any) => t.emotion === 'FOMO' || t.emotion === 'Angry/Revenge' || t.emotion === 'Revenge');
   const tiltWins = tiltTrades.filter((t: any) => Number(t.realizedPnl) > 0).length;
   const tiltWinRate = tiltTrades.length > 0 ? Math.round((tiltWins / tiltTrades.length) * 100) : 20;
+
+  // Behavioral Feedback Preference (Negative Leaks & Anomalies vs Positive Edges & Strengths)
+  const [feedbackPreference, setFeedbackPreference] = useState<"negative" | "positive">("negative");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("tradinglekha_feedback_pref");
+    if (saved === "negative" || saved === "positive") {
+      setFeedbackPreference(saved);
+    }
+  }, []);
+
+  const handleFeedbackPrefChange = (pref: "negative" | "positive") => {
+    setFeedbackPreference(pref);
+    localStorage.setItem("tradinglekha_feedback_pref", pref);
+  };
+
+  // Real-time Behavioral Note & Habit Analysis across the last 10 trades
+  const recentTradesForAnalysis = displayTrades.slice(0, 10);
+  const leakCounts: Record<string, { count: number; totalCost: number }> = {};
+  const edgeCounts: Record<string, { count: number; totalGain: number }> = {};
+
+  recentTradesForAnalysis.forEach((t: any) => {
+    const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
+    const noteText = String(t.entryReason || t.notes || "").toLowerCase();
+    const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
+    const sentiment = t.psychology?.noteSentiment || (t.emotion === "Angry/Revenge" || t.followedPlan === false || pnl < 0 ? "NEGATIVE" : "POSITIVE");
+
+    const checkLeak = (key: string, name: string) => {
+      if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
+        if (!leakCounts[name]) leakCounts[name] = { count: 0, totalCost: 0 };
+        leakCounts[name].count += 1;
+        if (pnl < 0) leakCounts[name].totalCost += Math.abs(pnl);
+      }
+    };
+
+    const checkEdge = (key: string, name: string) => {
+      if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
+        if (!edgeCounts[name]) edgeCounts[name] = { count: 0, totalGain: 0 };
+        edgeCounts[name].count += 1;
+        if (pnl > 0) edgeCounts[name].totalGain += pnl;
+      }
+    };
+
+    checkLeak("revenge", "Revenge trade");
+    checkLeak("fomo", "FOMO entry");
+    checkLeak("moved stop", "Moved stop loss");
+    checkLeak("overtrad", "Overtrading");
+    checkLeak("early exit", "Early exit");
+    checkLeak("oversize", "Oversized position");
+    checkLeak("checklist", "Ignored checklist");
+
+    checkEdge("followed plan", "Followed plan strictly");
+    checkEdge("patient", "Patient entry");
+    checkEdge("let winner", "Let winner run");
+    checkEdge("a+ setup", "A+ setup execution");
+    checkEdge("honored stop", "Honored stop loss");
+    checkEdge("disciplin", "Disciplined sizing");
+
+    if (sentiment === "NEGATIVE" && t.followedPlan === false) {
+      if (!leakCounts["Rule breach / Deviated from plan"]) {
+        leakCounts["Rule breach / Deviated from plan"] = { count: 0, totalCost: 0 };
+      }
+      leakCounts["Rule breach / Deviated from plan"].count += 1;
+      if (pnl < 0) leakCounts["Rule breach / Deviated from plan"].totalCost += Math.abs(pnl);
+    }
+  });
+
+  const sortedLeaks = Object.entries(leakCounts).sort((a, b) => b[1].count - a[1].count);
+  const sortedEdges = Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
+
+  let behavioralInsight: {
+    type: "leak" | "edge" | "neutral";
+    badge: string;
+    title: string;
+    description: string;
+  } | null = null;
+
+  const currSym = currency === "USD" ? "$" : "₹";
+
+  if (feedbackPreference === "negative") {
+    // Priority: Anomaly detection and behavioral leakage
+    if (avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
+      behavioralInsight = {
+        type: "leak",
+        badge: "Hold Anomaly",
+        title: "Asymmetric Loss Holding",
+        description: `Holding losing trades ${holdDisparityRatio}x longer than winners (${avgLossHold}m vs ${avgWinHold}m). Cutting losses faster protects capital.`,
+      };
+    } else if (tiltTrades.length >= 2) {
+      behavioralInsight = {
+        type: "leak",
+        badge: "Tilt Anomaly",
+        title: "Revenge / FOMO Cluster",
+        description: `${tiltTrades.length} trades executed under '${tiltTrades[0].emotion}' state (${tiltWinRate}% win rate). Step away from terminal to reset composure.`,
+      };
+    } else if (brokeTrades.length >= 1) {
+      const devLoss = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
+      const costStr = devLoss > 0 ? ` (Cost: -${currSym}${formatCompactNumber(devLoss, currency)})` : "";
+      behavioralInsight = {
+        type: "leak",
+        badge: "Plan Deviation",
+        title: "Checklist Breach",
+        description: `${brokeTrades.length} trade(s) bypassed execution checklist${costStr}. Process adherence is your primary curve driver.`,
+      };
+    } else if (sortedLeaks.length > 0) {
+      const [leakName, leakData] = sortedLeaks[0];
+      const costText = leakData.totalCost > 0 ? `Cost: -${currSym}${formatCompactNumber(leakData.totalCost, currency)}` : "";
+      behavioralInsight = {
+        type: "leak",
+        badge: "Behavioral Leak",
+        title: `Recurring "${leakName}"`,
+        description: `Detected in ${leakData.count} of your recent trades${costText ? ` (${costText})` : ""}. Verify entry confirmation before executing.`,
+      };
+    } else {
+      behavioralInsight = {
+        type: "neutral",
+        badge: "Clean Execution",
+        title: "Zero Active Leaks",
+        description: "No systemic behavioral anomalies or plan deviations detected across recent trades. Maintain strict risk parameters.",
+      };
+    }
+  } else {
+    // Priority: Positive reinforcement and edge consistency
+    const followedTrades = displayTrades.filter((t: any) => t.followedPlan !== false);
+    const planAdherencePct = displayTrades.length > 0 ? Math.round((followedTrades.length / displayTrades.length) * 100) : 100;
+
+    if (sortedEdges.length > 0) {
+      const [edgeName, edgeData] = sortedEdges[0];
+      const gainText = edgeData.totalGain > 0 ? `(+${currSym}${formatCompactNumber(edgeData.totalGain, currency)})` : "";
+      behavioralInsight = {
+        type: "edge",
+        badge: "Behavioral Edge",
+        title: `Proven Edge: "${edgeName}"`,
+        description: `"${edgeName}" maintained across ${edgeData.count} recent trades ${gainText}. This consistency is generating your edge.`,
+      };
+    } else if (planAdherencePct >= 80 && followedTrades.length >= 3) {
+      behavioralInsight = {
+        type: "edge",
+        badge: "Discipline Edge",
+        title: "Strict Rule Adherence",
+        description: `${planAdherencePct}% rule adherence maintained across recent trades. Strict execution is building consistent expectancy.`,
+      };
+    } else if (winningTrades.length >= 3 && activeWinRate >= 55) {
+      behavioralInsight = {
+        type: "edge",
+        badge: "Winning Momentum",
+        title: "Consistent Execution",
+        description: `${activeWinRate.toFixed(0)}% win rate across ${displayTrades.length} trades in this portfolio. Maintain patient sizing.`,
+      };
+    } else {
+      behavioralInsight = {
+        type: "edge",
+        badge: "Positive Reinforcement",
+        title: "Reinforce Good Habits",
+        description: "Focus on verifying 100% of your checklist criteria prior to entry to compound positive execution edges.",
+      };
+    }
+  }
 
   
 
@@ -205,48 +477,126 @@ export default function Home() {
       animate="show"
       className="space-y-6 pb-12"
     >
-      <div className="flex items-center justify-between bg-card p-4 rounded-xl border border-border/50">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
-            Dashboard
-          </h1>
-          <button 
-            onClick={() => fetchDashboardData(true)} 
-            disabled={loading}
-            className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
-            title="Refresh Data"
-          >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          </button>
-        </div>
-        <div className="flex gap-4 items-center">
-          {isPro ? (
-            <div className="flex items-center gap-1 bg-secondary p-1 rounded-lg border border-border relative">
-              {(["USD", "INR"] as const).map((curr) => (
-                <button
-                  key={curr}
-                  onClick={() => setCurrency(curr)}
-                  className={`relative px-3 py-1 text-xs font-bold rounded transition-colors ${currency === curr ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {currency === curr && (
-                    <motion.div layoutId="dashboard-currency" className="absolute inset-0 bg-card rounded shadow-sm border border-border/50" transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />
-                  )}
-                  <span className="relative z-10">{curr}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <button
-              onClick={() => setShowProModal(true)}
-              className="flex items-center gap-2 px-3 py-1 text-xs font-bold rounded-lg bg-secondary text-muted-foreground border border-border hover:bg-secondary/80 hover:text-foreground transition-all group"
+      {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
+      <SubscriptionStatusBanner />
+
+      {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
+      <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">
+        {/* Row 1: Header & Portfolio & Currency Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2">
+              Dashboard
+            </h1>
+            <button 
+              onClick={() => fetchDashboardData(true)} 
+              disabled={loading}
+              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+              title="Refresh Data"
             >
-              {currency}
-              <span className="flex items-center gap-1 text-[10px] uppercase bg-primary/10 text-primary px-1.5 py-0.5 rounded-sm">
-                <Zap size={10} className="fill-primary" /> Pro
-              </span>
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             </button>
-          )}
+          </div>
+          <div className="flex flex-wrap gap-2 sm:gap-3 items-center">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span className="text-foreground">
+                {getAccountName(activeAccountId)}
+              </span>
+              <span className="text-muted-foreground">• {displayTrades.length} trades</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div 
+                className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
+                suppressHydrationWarning
+              >
+                1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
+              </div>
+              <div className="flex items-center gap-1 bg-secondary p-1 rounded-lg border border-border relative">
+                {(["USD", "INR"] as const).map((curr) => (
+                  <button
+                    key={curr}
+                    onClick={() => handleCurrencyChange(curr)}
+                    className={`relative px-3 py-1 text-xs font-bold rounded transition-colors ${currency === curr ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {currency === curr && (
+                      <motion.div layoutId="dashboard-currency" className="absolute inset-0 bg-card rounded shadow-sm border border-border/50" transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />
+                    )}
+                    <span className="relative z-10">{curr}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* Row 2: Behavioral Analysis Pill in the Same Bar with Positive/Negative Preference */}
+        {behavioralInsight && (
+          <div
+            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border text-xs transition-all ${
+              behavioralInsight.type === "leak"
+                ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/20"
+                : behavioralInsight.type === "edge"
+                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/20"
+                : "bg-secondary/40 border-border/70 text-muted-foreground"
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  behavioralInsight.type === "leak"
+                    ? "bg-rose-500 animate-pulse"
+                    : behavioralInsight.type === "edge"
+                    ? "bg-emerald-500"
+                    : "bg-muted-foreground/60"
+                }`}
+              />
+              <span className="font-bold tracking-tight shrink-0">
+                {behavioralInsight.badge}:
+              </span>
+              <span className="text-foreground/90 font-medium truncate">
+                {behavioralInsight.description}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              {/* Positive / Negative Feedback Preference Toggle */}
+              <div className="flex items-center gap-1 bg-background/50 p-0.5 rounded-lg border border-border/50 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => handleFeedbackPrefChange("negative")}
+                  className={`px-2 py-0.5 rounded font-semibold transition-all ${
+                    feedbackPreference === "negative"
+                      ? "bg-rose-500/20 text-rose-500 font-bold border border-rose-500/30"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  title="Highlight anomalies & behavioral leaks"
+                >
+                  ⚠️ Leaks & Anomalies
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFeedbackPrefChange("positive")}
+                  className={`px-2 py-0.5 rounded font-semibold transition-all ${
+                    feedbackPreference === "positive"
+                      ? "bg-emerald-500/20 text-emerald-500 font-bold border border-emerald-500/30"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  title="Highlight positive strengths & execution edges"
+                >
+                  ✨ Strengths & Edges
+                </button>
+              </div>
+
+              <Link
+                href="/dashboard/analytics"
+                className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors"
+              >
+                Deep AI Coach in Analytics →
+              </Link>
+            </div>
+          </div>
+        )}
       </div>
 
       <PremiumFeatureModal 
@@ -261,42 +611,42 @@ export default function Home() {
         {[
           { 
             label: "Net P&L", tooltip: "Total realized profit or loss from all your trades.", 
-            value: stats?.netProfit || 0, 
+            value: activeNetProfit, 
             currency: true, 
-            color: (stats?.netProfit || 0) >= 0 ? "text-emerald-500" : "text-rose-500",
+            color: activeNetProfit >= 0 ? "text-emerald-500" : "text-rose-500",
             chart: null
           },
           { 
             label: "Trade win %", tooltip: "Percentage of total trades that resulted in a profit.", 
-            detail: `${stats?.totalTrades || 0} total`, 
-            value: stats?.winRate || 0, 
+            detail: `${displayTrades.length} in account`, 
+            value: Number(activeWinRate.toFixed(1)), 
             suffix: "%",
             chartType: "half-donut",
             chartData: [
-              { value: Number(stats?.winRate || 0), color: "#10b981" },
+              { value: Number(activeWinRate.toFixed(1)), color: "#10b981" },
               { value: 5, color: "#3b82f6" }, 
-              { value: Math.max(0, 100 - Number(stats?.winRate || 0) - 5), color: "#f43f5e" }
+              { value: Math.max(0, 100 - Number(activeWinRate.toFixed(1)) - 5), color: "#f43f5e" }
             ],
             legend: [
-              { label: Math.round((stats?.totalTrades || 0) * (stats?.winRate || 0) / 100), color: "text-emerald-500" },
+              { label: winningTrades.length, color: "text-emerald-500" },
               { label: 0, color: "text-blue-500" },
-              { label: Math.round((stats?.totalTrades || 0) * (100 - (stats?.winRate || 0)) / 100), color: "text-rose-500" }
+              { label: losingTrades.length, color: "text-rose-500" }
             ]
           },
           
           { 
             label: "Day win %", tooltip: "Percentage of trading days that ended in a net profit.", 
-            value: 57.58, 
+            value: dayWinPct, 
             suffix: "%",
             chartType: "half-donut",
             chartData: [
-              { value: 57.58, color: "#10b981" },
-              { value: 42.42, color: "#f43f5e" }
+              { value: dayWinPct, color: "#10b981" },
+              { value: Math.max(0, 100 - dayWinPct), color: "#f43f5e" }
             ],
             legend: [
-              { label: 19, color: "text-emerald-500" },
-              { label: 2, color: "text-blue-500" },
-              { label: 11, color: "text-rose-500" }
+              { label: winningDays, color: "text-emerald-500" },
+              { label: breakEvenDays, color: "text-blue-500" },
+              { label: losingDays, color: "text-rose-500" }
             ]
           },
           { 
@@ -482,7 +832,7 @@ export default function Home() {
               </div>
             </div>
             <div className="h-72 w-full mt-4 relative z-10">
-              <EquityChart timeframe={timeframe} trades={trades} currency={currency} />
+              <EquityChart timeframe={timeframe} trades={displayTrades} currency={currency} />
             </div>
           </MagicCard>
         </motion.div>
@@ -496,7 +846,7 @@ export default function Home() {
                 <div className="flex-1 w-full flex flex-col justify-center items-center py-2 h-full relative z-10 overflow-hidden">
   <div className="w-[85%] relative flex items-center justify-center -mt-8 -mb-12">
     <Gauge 
-  value={(Number(stats?.grossProfit || 0) / (Number(stats?.grossProfit || 0) + Math.abs(Number(stats?.grossLoss || 1)))) * 100} 
+  value={(activeGrossProfit / (activeGrossProfit + Math.max(1, activeGrossLoss))) * 100} 
   centerValue={pfValue}
   defaultLabel="FACTOR"
   useGradient={false}
@@ -513,11 +863,11 @@ export default function Home() {
                 <div className="flex justify-between w-full mt-6">
                    <div className="flex flex-col items-start">
                      <span className="text-[10px] text-muted-foreground font-semibold">Gross Profit</span>
-                     <span className="text-base font-bold text-emerald-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(Number(stats?.grossProfit || 0), currency)}</span>
+                     <span className="text-base font-bold text-emerald-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossProfit, currency)}</span>
                    </div>
                    <div className="flex flex-col items-end">
                      <span className="text-[10px] text-muted-foreground font-semibold">Gross Loss</span>
-                     <span className="text-base font-bold text-rose-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(Math.abs(Number(stats?.grossLoss || 0)), currency)}</span>
+                     <span className="text-base font-bold text-rose-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossLoss, currency)}</span>
                    </div>
                 </div>
               </div>
@@ -527,165 +877,31 @@ export default function Home() {
 
       {/* Secondary Charts Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {/* Behavioral Analysis Card (Last 10 Trades Diagnostics) */}
-        <motion.div variants={item}>
-          {(() => {
-            const recent10Trades = [...trades]
-              .sort((a, b) => new Date(b.closedAt || b.openedAt).getTime() - new Date(a.closedAt || a.openedAt).getTime())
-              .slice(0, 10);
-
-            const rCount = recent10Trades.length;
-            const rWins = recent10Trades.filter((t) => Number(t.realizedPnl) > 0);
-            const rLosses = recent10Trades.filter((t) => Number(t.realizedPnl) < 0);
-            const rBrokePlan = recent10Trades.filter((t) => t.followedPlan === false);
-            const rFollowedPlan = recent10Trades.filter((t) => t.followedPlan !== false);
-            const rBrokePlanLosses = rLosses.filter((t) => t.followedPlan === false);
-
-            const setupLosses: Record<string, number> = {};
-            const emotionLosses: Record<string, number> = {};
-            rLosses.forEach((t: any) => {
-              const sName = t.setup?.name || t.setupLegacy || "Discretionary";
-              setupLosses[sName] = (setupLosses[sName] || 0) + 1;
-              if (t.emotion) emotionLosses[t.emotion] = (emotionLosses[t.emotion] || 0) + 1;
-            });
-
-            const dominantSetupLossEntry = Object.entries(setupLosses).sort((a: any, b: any) => b[1] - a[1])[0] as [string, number] | undefined;
-            const dominantEmotionLossEntry = Object.entries(emotionLosses).sort((a: any, b: any) => b[1] - a[1])[0] as [string, number] | undefined;
-
-            let bTitle = "Disciplined Baseline";
-            let bDescription = "Clean rule execution across recent trades. No systemic behavioral leakage observed.";
-            let bBadge = "Disciplined";
-            let bMetricLabel = "Plan Adherence";
-            let bMetricValue = rCount > 0 ? `${Math.round((rFollowedPlan.length / rCount) * 100)}% (${rFollowedPlan.length}/${rCount})` : "100%";
-            let bSecondLabel = "Win Rate";
-            let bSecondValue = rCount > 0 ? `${Math.round((rWins.length / rCount) * 100)}%` : "0%";
-
-            if (rCount === 0) {
-              bTitle = "Awaiting Session Trades";
-              bDescription = "Log your recent trades to allow the behavioral engine to evaluate execution consistency and loss causes.";
-              bBadge = "Standby";
-              bMetricLabel = "Trades Logged";
-              bMetricValue = "0 trades";
-              bSecondLabel = "Status";
-              bSecondValue = "Ready";
-            } else if (rBrokePlanLosses.length >= 2) {
-              const devLoss = rBrokePlanLosses.reduce((acc, t) => acc + Math.abs(Number(t.realizedPnl)), 0);
-              bTitle = "Rule Deviation Drag";
-              bDescription = `${rBrokePlanLosses.length} of your last ${rLosses.length} losses occurred when bypassing trading rules. Rule adherence is your primary curve driver.`;
-              bBadge = "Discipline Leak";
-              bMetricLabel = "Deviation Cost";
-              bMetricValue = `-${currency === "USD" ? "$" : "\u20B9"}${formatNumberSystem(devLoss, currency)}`;
-              bSecondLabel = "Bypassed Trades";
-              bSecondValue = `${rBrokePlan.length}/${rCount} trades`;
-            } else if (rLosses.length >= 2 && dominantEmotionLossEntry && dominantEmotionLossEntry[1] >= 2) {
-              bTitle = `State Tilt: ${dominantEmotionLossEntry[0]}`;
-              bDescription = `${dominantEmotionLossEntry[1]} recent losses clustered during '${dominantEmotionLossEntry[0]}' mindset. Emotional state is impairing trade judgment.`;
-              bBadge = "Psychology Tilt";
-              bMetricLabel = "Tilted Losses";
-              bMetricValue = `${dominantEmotionLossEntry[1]} trades`;
-              bSecondLabel = "Loss Impact";
-              const tiltLoss = rLosses.filter((t) => t.emotion === dominantEmotionLossEntry[0]).reduce((acc, t) => acc + Math.abs(Number(t.realizedPnl)), 0);
-              bSecondValue = `-${currency === "USD" ? "$" : "\u20B9"}${formatNumberSystem(tiltLoss, currency)}`;
-            } else if (rLosses.length >= 2 && dominantSetupLossEntry && dominantSetupLossEntry[1] >= 2 && rBrokePlanLosses.length === 0) {
-              bTitle = `Setup Degradation: ${dominantSetupLossEntry[0]}`;
-              bDescription = `Rules were 100% followed, but ${dominantSetupLossEntry[1]} losses clustered on '${dominantSetupLossEntry[0]}'. Execution is disciplined; review entry criteria.`;
-              bBadge = "Setup Decay";
-              bMetricLabel = "Failed Attempts";
-              bMetricValue = `${dominantSetupLossEntry[1]} losses`;
-              bSecondLabel = "Adherence";
-              bSecondValue = "100% Followed";
-            } else if (rLosses.length > rWins.length) {
-              bTitle = "Drawdown Pressure";
-              bDescription = `${rLosses.length} of your last ${rCount} trades closed in red. Tighten risk parameters and verify entry confirmation before executing.`;
-              bBadge = "Risk Advisory";
-              bMetricLabel = "Recent Losses";
-              bMetricValue = `${rLosses.length}/${rCount}`;
-              bSecondLabel = "Win Rate";
-              bSecondValue = `${Math.round((rWins.length / rCount) * 100)}%`;
-            } else if (rWins.length >= 6) {
-              bTitle = "High Execution Momentum";
-              bDescription = `Operating with strong discipline: ${rWins.length} green trades in the last ${rCount}. Maintain position sizing patience and avoid overtrading.`;
-              bBadge = "Edge Active";
-              bMetricLabel = "Recent Win Rate";
-              bMetricValue = `${Math.round((rWins.length / rCount) * 100)}%`;
-              bSecondLabel = "Plan Adherence";
-              bSecondValue = `${Math.round((rFollowedPlan.length / rCount) * 100)}%`;
-            }
-
-            return (
-              <MagicCard className="p-6 h-[320px] flex flex-col bg-card border border-border/50 rounded-xl relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-3 z-10 w-full">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-foreground tracking-tight">
-                      Behavioral Analysis
-                    </h3>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border">
-                      Last {Math.min(10, rCount || 10)} Trades
-                    </span>
-                  </div>
-                  
-                  <span className="text-[10px] font-medium font-mono px-2 py-0.5 rounded-md bg-secondary text-foreground border border-border">
-                    {bBadge}
-                  </span>
-                </div>
-
-                <div className="flex-1 flex flex-col justify-between z-10 py-1">
-                  {/* Core Diagnostic Finding */}
-                  <div className="bg-secondary/40 border border-border/70 rounded-xl p-3.5 space-y-1.5">
-                    <div className="text-xs font-semibold text-foreground">
-                      {bTitle}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      {bDescription}
-                    </p>
-                  </div>
-
-                  {/* Two Clean Quantitative Signals */}
-                  <div className="grid grid-cols-2 gap-2 my-auto">
-                    <div className="p-2.5 rounded-lg border border-border bg-card/70">
-                      <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">
-                        {bMetricLabel}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-foreground">
-                        {bMetricValue}
-                      </span>
-                    </div>
-                    <div className="p-2.5 rounded-lg border border-border bg-card/70">
-                      <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">
-                        {bSecondLabel}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-foreground">
-                        {bSecondValue}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Footer Link to Full Coach */}
-                  <div className="pt-2 border-t border-border/50 flex justify-between items-center text-xs">
-                    <span className="text-[10px] text-muted-foreground">Multi-sample pattern detection</span>
-                    <Link 
-                      href="/dashboard/ai-coach" 
-                      className="text-[11px] font-semibold text-foreground hover:text-primary transition-colors flex items-center gap-1 group"
-                    >
-                      <span>Full Coach</span>
-                      <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-                    </Link>
-                  </div>
-                </div>
-              </MagicCard>
-            );
-          })()}
-        </motion.div>
-
-        {/* Net Daily P&L List */}
-        <motion.div variants={item} className="lg:col-span-2">
-          <MagicCard className="p-6 bg-card border border-border/50 rounded-xl h-[320px] flex flex-col group/card">
+        {/* Net Daily P&L List - Full Row */}
+        <motion.div variants={item} className="col-span-1 md:col-span-2 lg:col-span-3">
+          <MagicCard className="p-6 bg-card border border-border/50 rounded-xl h-[340px] flex flex-col group/card">
             <div className="flex items-center justify-between mb-4 border-b border-border/50 pb-4">
               <div>
-                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">Net Daily P&L <Tooltip content="A summary of your daily net performance across all assets."><TooltipTrigger asChild><span className="cursor-help inline-flex"><Info size={14} className="text-muted-foreground hover:text-foreground transition-colors" /></span></TooltipTrigger></Tooltip></h3>
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  Net Daily P&L 
+                  <Tooltip content="A summary of your daily net performance across all assets.">
+                    <TooltipTrigger asChild>
+                      <span className="cursor-help inline-flex">
+                        <Info size={14} className="text-muted-foreground hover:text-foreground transition-colors" />
+                      </span>
+                    </TooltipTrigger>
+                  </Tooltip>
+                </h3>
                 <p className="text-xs text-muted-foreground mt-1">Your recent performance broken down by day</p>
               </div>
-              <Link href="/dashboard/calendar" className="text-xs font-medium text-foreground bg-secondary hover:bg-secondary/80 border border-border px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors">View Calendar <CalendarIcon size={14} /></Link>
+              <div className="flex items-center gap-2">
+                <Link href="/dashboard/analytics" className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 mr-2">
+                  Deep AI Diagnostics in Analytics →
+                </Link>
+                <Link href="/dashboard/calendar" className="text-xs font-medium text-foreground bg-secondary hover:bg-secondary/80 border border-border px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors">
+                  View Calendar <CalendarIcon size={14} />
+                </Link>
+              </div>
             </div>
             
             <div className="grid grid-cols-2 px-2 py-1 text-xs font-semibold text-muted-foreground border-b border-border/20 mb-2">
@@ -742,13 +958,15 @@ export default function Home() {
                         </div>
                       ))}
                     </div>
-                  ) : trades.length === 0 ? (
-                    <div className="text-center text-sm text-muted-foreground py-8">No recent activity</div>
+                  ) : displayTrades.length === 0 ? (
+                    <div className="text-center text-sm text-muted-foreground py-8">
+                      No trades recorded for {getAccountName(activeAccountId)} yet.
+                    </div>
                   ) : (
                                         <BlurGlideHover
                       className="flex flex-col"
                       itemClassName="relative rounded-lg mb-1"
-                      items={trades.slice(0, 10).map((t: any) => ({...t, id: t.id}))}
+                      items={displayTrades.slice(0, 10).map((t: any) => ({...t, id: t.id}))}
                       renderItem={(trade: any) => (
                         <Link href={`/dashboard/journal?trade=${trade.id}`} className="block w-full h-full">
                           <div className="grid grid-cols-4 items-center px-2 py-3 border border-transparent rounded-lg transition-all duration-300 group">
@@ -761,16 +979,44 @@ export default function Home() {
                                   {trade.symbol}
                                   {trade.setup && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">{trade.setup}</span>}
                                 </div>
-                                <div className="text-xs text-muted-foreground mt-0.5 font-medium">{trade.side}</div>
+                                <div className="mt-1 flex items-center gap-1.5">
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                    trade.side === 'LONG'
+                                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                      : 'bg-rose-500/10 text-rose-500 border-rose-500/20'
+                                  }`}>
+                                    {trade.side === 'LONG' ? 'Long' : 'Short'}
+                                  </span>
+                                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border/50">
+                                    {trade.originalCurrency === 'INR' ? 'INR (₹)' : 'USD ($)'}
+                                  </span>
+                                  {(() => {
+                                    const accCat = getTradeAccountCategory(trade);
+                                    return (
+                                      <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border font-mono ${
+                                        accCat === 'profile_2' || accCat === 'binary' ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20' : accCat === 'profile_3' || accCat === 'additional' || accCat === 'other' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                      }`}>
+                                        {trade.accountName || getAccountName(accCat)}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
                               </div>
                             </div>
                             <div className="text-xs text-muted-foreground font-medium">
                               {new Date(trade.closedAt || trade.openedAt).toLocaleDateString()}
                             </div>
-                            <div className={`text-right text-sm font-bold ${trade.realizedPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                              {trade.realizedPnl >= 0 ? "+" : "-"}
-                              {currency === "USD" ? "$" : "\u20B9"}
-                              {formatCompactNumber(Math.abs(trade.realizedPnl || 0), currency)}
+                            <div className={`text-right text-sm font-bold ${Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                              <div>
+                                {Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "+" : "-"}
+                                {trade.originalCurrency === "INR" ? "₹" : "$"}
+                                {formatCompactNumber(Math.abs(Number(trade.originalPnl ?? trade.realizedPnl) || 0), trade.originalCurrency || "USD")}
+                              </div>
+                              {trade.originalCurrency && trade.originalCurrency !== currency && (
+                                <div className="text-[10px] text-muted-foreground font-normal font-mono">
+                                  ≈ {Number(trade.realizedPnl) >= 0 ? "+" : "-"}{currency === "USD" ? "$" : "₹"}{formatCompactNumber(Math.abs(Number(trade.realizedPnl) || 0), currency)}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </Link>

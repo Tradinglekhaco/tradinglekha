@@ -1,40 +1,37 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import {
-  Bot,
+  Tag,
   Calendar,
   ShieldAlert,
   Activity,
   LineChart,
-  Cpu,
-  Globe,
 } from "lucide-react";
 
 export function BentoFeatures() {
   const smallCards = [
     {
-      icon: <Bot className="w-5 h-5" />,
-      title: "AI Trade Tagging",
-      desc: "Automatically categorize setups without manual entry.",
-      badge: "Live",
+      icon: <Tag className="text-foreground w-5 h-5" />,
+      title: "Smart Rule Tagging",
+      desc: "Categorize setups, mistakes, and instruments with 1 click.",
+      badge: "Fast",
     },
     {
-      icon: <Calendar className="w-5 h-5" />,
+      icon: <Calendar className="text-foreground w-5 h-5" />,
       title: "Missed Trades",
       desc: "Log missed opportunities to calculate potential edge.",
     },
     {
-      icon: <ShieldAlert className="w-5 h-5" />,
+      icon: <ShieldAlert className="text-foreground w-5 h-5" />,
       title: "Risk Guard",
       desc: "Get warned before you hit your daily drawdown limit.",
     },
     {
-      icon: <Activity className="w-5 h-5" />,
+      icon: <Activity className="text-foreground w-5 h-5" />,
       title: "Discipline Score",
       desc: "Track your emotional control on every execution.",
     },
     {
-      icon: <LineChart className="w-5 h-5" />,
+      icon: <LineChart className="text-foreground w-5 h-5" />,
       title: "Custom Metrics",
       desc: "Track data points that matter to your unique strategy.",
     },
@@ -126,14 +123,55 @@ export function BentoFeatures() {
                   </div>
                 </div>
                 {/* Browser Content */}
-                <div className="w-full h-full bg-gradient-to-br from-emerald-900/20 via-zinc-950 to-zinc-950 p-6">
-                  {/* Fake Dashboard Elements */}
-                  <div className="w-1/3 h-6 bg-zinc-800/50 rounded-md mb-4" />
-                  <div className="flex gap-4">
-                    <div className="w-1/4 h-24 bg-zinc-800/30 rounded-lg border border-zinc-800/50" />
-                    <div className="w-1/4 h-24 bg-zinc-800/30 rounded-lg border border-zinc-800/50" />
-                    <div className="w-1/4 h-24 bg-zinc-800/30 rounded-lg border border-zinc-800/50" />
-                    <div className="w-1/4 h-24 bg-zinc-800/30 rounded-lg border border-zinc-800/50" />
+                <div className="w-full h-full bg-gradient-to-br from-emerald-950/30 via-zinc-950 to-zinc-950 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-semibold text-zinc-300">Active Setups (4 of 4)</span>
+                    <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Overall WR: 68.4%</span>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="bg-zinc-900/80 rounded-xl p-3 border border-zinc-800 hover:border-emerald-500/40 transition-colors">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-white">VWAP Reversal</span>
+                        <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">74%</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">38 Trades • PF 2.8</div>
+                      <div className="mt-2 h-1 bg-zinc-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-[74%]" />
+                      </div>
+                    </div>
+
+                    <div className="bg-zinc-900/80 rounded-xl p-3 border border-zinc-800 hover:border-emerald-500/40 transition-colors">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-white">ORB (15m)</span>
+                        <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">68%</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">52 Trades • PF 2.1</div>
+                      <div className="mt-2 h-1 bg-zinc-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-[68%]" />
+                      </div>
+                    </div>
+
+                    <div className="bg-zinc-900/80 rounded-xl p-3 border border-zinc-800 hover:border-emerald-500/40 transition-colors">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-white">9 EMA Pullback</span>
+                        <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">63%</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">29 Trades • PF 1.9</div>
+                      <div className="mt-2 h-1 bg-zinc-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-[63%]" />
+                      </div>
+                    </div>
+
+                    <div className="bg-zinc-900/80 rounded-xl p-3 border border-zinc-800 hover:border-emerald-500/40 transition-colors">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-white">Break & Retest</span>
+                        <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">71%</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">41 Trades • PF 2.4</div>
+                      <div className="mt-2 h-1 bg-zinc-800 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-[71%]" />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -142,51 +180,74 @@ export function BentoFeatures() {
         </div>
 
         {/* Bottom Row: Carousel of Small Cards */}
-        <div className="flex overflow-x-auto gap-4 pb-4 snap-x snap-mandatory scrollbar-hide -mx-6 px-6 lg:mx-0 lg:px-0">
+        <div
+          className="feature-carousel -mx-6 overflow-hidden px-6 lg:mx-0 lg:px-0"
+          role="region"
+          aria-label="More Tradinglekha features"
+        >
           <style
             dangerouslySetInnerHTML={{
               __html: `
-            .scrollbar-hide::-webkit-scrollbar { display: none; }
-            .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+            @keyframes feature-carousel-scroll {
+              from { transform: translateX(0); }
+              to { transform: translateX(-50%); }
+            }
+            .feature-carousel-track {
+              animation: feature-carousel-scroll 36s linear infinite;
+            }
+            .feature-carousel:hover .feature-carousel-track,
+            .feature-carousel:focus-within .feature-carousel-track {
+              animation-play-state: paused;
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .feature-carousel { overflow-x: auto; }
+              .feature-carousel-track { animation: none; }
+            }
           `,
             }}
           />
 
-          {smallCards.map((card, idx) => (
-            <div
-              key={idx}
-              className="min-w-[260px] md:min-w-[280px] snap-start shrink-0 bg-white rounded-[2rem] p-2 shadow-[0_4px_20px_rgba(0,0,0,0.03)]"
-            >
-              <div className="bg-[#fafafa] rounded-[1.5rem] h-full border border-border/50 relative overflow-hidden p-6 flex flex-col">
-                {/* Subtle Grid Background */}
-                <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:16px_16px]" />
+          <div className="feature-carousel-track flex w-max">
+            {[false, true].map((isDuplicate) => (
+              <div
+                key={isDuplicate ? "duplicate" : "original"}
+                className="flex shrink-0 gap-4 pr-4"
+                aria-hidden={isDuplicate || undefined}
+              >
+                {smallCards.map((card) => (
+                  <div
+                    key={card.title}
+                    className="min-w-[260px] md:min-w-[280px] shrink-0 bg-white rounded-[2rem] p-2 shadow-[0_4px_20px_rgba(0,0,0,0.03)]"
+                  >
+                    <div className="bg-[#fafafa] rounded-[1.5rem] h-full border border-border/50 relative overflow-hidden p-6 flex flex-col">
+                      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:16px_16px]" />
 
-                <div className="relative z-10 flex flex-col h-full">
-                  <div className="flex items-start justify-between mb-8">
-                    <div className="p-2.5 bg-background border border-border rounded-xl shadow-sm">
-                      {React.cloneElement(
-                        card.icon as React.ReactElement<any>,
-                        { className: "text-foreground w-5 h-5" },
-                      )}
+                      <div className="relative z-10 flex flex-col h-full">
+                        <div className="flex items-start justify-between mb-8">
+                          <div className="p-2.5 bg-background border border-border rounded-xl shadow-sm">
+                            {card.icon}
+                          </div>
+                          {card.badge && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400 px-2 py-1 rounded-full flex items-center gap-1.5">
+                              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
+                              {card.badge}
+                            </span>
+                          )}
+                        </div>
+
+                        <h4 className="font-bold text-foreground text-lg mb-2">
+                          {card.title}
+                        </h4>
+                        <p className="text-sm text-muted-foreground leading-relaxed mt-auto">
+                          {card.desc}
+                        </p>
+                      </div>
                     </div>
-                    {card.badge && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400 px-2 py-1 rounded-full flex items-center gap-1.5">
-                        <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                        {card.badge}
-                      </span>
-                    )}
                   </div>
-
-                  <h4 className="font-bold text-foreground text-lg mb-2">
-                    {card.title}
-                  </h4>
-                  <p className="text-sm text-muted-foreground leading-relaxed mt-auto">
-                    {card.desc}
-                  </p>
-                </div>
+                ))}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </section>

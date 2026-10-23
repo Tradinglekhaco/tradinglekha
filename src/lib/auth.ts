@@ -67,6 +67,14 @@ export async function getUser() {
         role: true,
         disciplineScore: true,
         defaultCurrency: true,
+        leaderboardPrivacy: true,
+        isVerifiedTrader: true,
+        isBanned: true,
+        referralCode: true,
+        createdAt: true,
+        _count: {
+          select: { trades: true }
+        }
       }
     });
 
@@ -76,13 +84,61 @@ export async function getUser() {
       return null;
     }
 
-    const cookieStore = await cookies();
-    const isMockPro = cookieStore.has("mock_pro");
-    
-    // Use the mock cookie for demo purposes
-    const isPro = isMockPro;
+    // Check real active subscription in database
+    const activeSubscription = await prisma.userSubscription.findFirst({
+      where: {
+        userId: user.id,
+        status: "active",
+      },
+      orderBy: { createdAt: "desc" },
+    });
 
-    return { ...user, isPro };
+    let tier: "basic" | "pro" | "premium" = "basic";
+    let subscriptionPeriodEnd: string | null = null;
+    let subscriptionPeriodStart: string | null = null;
+    let isExpired = false;
+
+    if (activeSubscription) {
+      const now = new Date();
+      // Check if currentPeriodEnd has expired
+      if (activeSubscription.currentPeriodEnd && new Date(activeSubscription.currentPeriodEnd) < now) {
+        // Renewal period expired! Automatically update database status to expired
+        await prisma.userSubscription.update({
+          where: { id: activeSubscription.id },
+          data: { status: "expired" },
+        }).catch(() => {});
+        isExpired = true;
+        tier = "basic"; // Return user to basic upon expiry!
+      } else {
+        const rawPlan = (activeSubscription.planType || "").toLowerCase().trim();
+        tier = rawPlan === "premium" || rawPlan === "yearly" ? "premium" : rawPlan === "pro" || rawPlan === "monthly" ? "pro" : "basic";
+        subscriptionPeriodEnd = activeSubscription.currentPeriodEnd ? activeSubscription.currentPeriodEnd.toISOString() : null;
+        subscriptionPeriodStart = activeSubscription.createdAt ? activeSubscription.createdAt.toISOString() : null;
+      }
+    }
+
+    // Fallback: If no DB subscription exists yet and user wasn't expired, check session cookies for dev/test
+    if (tier === "basic" && !isExpired) {
+      const cookieStore = await cookies();
+      const mockTierCookie = cookieStore.get("mock_tier")?.value;
+      const isMockPro = cookieStore.has("mock_pro");
+      if (mockTierCookie === "premium") tier = "premium";
+      else if (isMockPro || mockTierCookie === "pro") tier = "pro";
+    }
+
+    const isPro = tier === "pro" || tier === "premium";
+    const isPremium = tier === "premium";
+    const totalTrades = (user as any)._count?.trades ?? 0;
+
+    return {
+      ...user,
+      isPro,
+      isPremium,
+      tier,
+      totalTrades,
+      subscriptionPeriodStart,
+      subscriptionPeriodEnd,
+    };
   } catch (error) {
     return null;
   }

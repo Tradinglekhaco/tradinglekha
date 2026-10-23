@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import {
   BrainCircuit,
   AlertCircle,
@@ -126,21 +127,31 @@ export function CoachClient() {
         </div>
 
         {/* Range Selection Pills */}
-        <div className="flex flex-wrap items-center gap-2 bg-secondary/50 p-1.5 rounded-xl border border-border">
-          {RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              onClick={() => handleRangeChange(opt.id)}
-              disabled={loading}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                selectedRange === opt.id
-                  ? "bg-card text-foreground shadow-sm font-bold border border-border"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5 bg-secondary/50 p-1.5 rounded-xl border border-border relative">
+          {RANGE_OPTIONS.map((opt) => {
+            const isActive = selectedRange === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() => handleRangeChange(opt.id)}
+                disabled={loading}
+                className={`relative px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                  isActive
+                    ? "text-foreground font-bold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="coach-range-pill"
+                    className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <span className="relative z-10">{opt.label}</span>
+              </button>
+            );
+          })}
           <button
             onClick={() => fetchAnalysis(selectedRange)}
             disabled={loading}

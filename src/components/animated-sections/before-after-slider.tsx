@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { motion, useMotionValue } from 'framer-motion';
-import { LayoutDashboard, BookOpen, BarChart3, BrainCircuit, Plus } from 'lucide-react';
+import { LayoutDashboard, Target, BookOpen, BarChart3, BrainCircuit, Plus } from 'lucide-react';
 
 export function BeforeAfterSlider() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -49,16 +49,29 @@ export function BeforeAfterSlider() {
                  <div className="w-32 border-r border-gray-200 h-full flex items-center px-2">P&L</div>
                  <div className="flex-1 px-2 flex items-center">NOTES</div>
               </div>
-              {/* Fake spreadsheet rows */}
-              {Array.from({length: 12}).map((_, i) => (
+              {/* Fake spreadsheet rows with diverse, realistic data */}
+              {[
+                { date: "2026-10-01", asset: "BANKNIFTY", dir: "LONG", entry: "51240", pnl: "+1,420.00", win: true, note: "Clean breakout retest, followed plan" },
+                { date: "2026-10-02", asset: "NIFTY50", dir: "SHORT", entry: "24850", pnl: "-680.00", win: false, note: "Early exit, got scared by 5m wick" },
+                { date: "2026-10-03", asset: "RELIANCE", dir: "LONG", entry: "2980", pnl: "+2,150.00", win: true, note: "Target 1 hit at resistance" },
+                { date: "2026-10-06", asset: "TCS", dir: "LONG", entry: "4210", pnl: "-320.00", win: false, note: "SL hit, strict discipline maintained" },
+                { date: "2026-10-07", asset: "HDFCBANK", dir: "SHORT", entry: "1675", pnl: "+1,890.00", win: true, note: "Gap down continuation setup" },
+                { date: "2026-10-08", asset: "BANKNIFTY", dir: "LONG", entry: "51480", pnl: "-1,100.00", win: false, note: "FOMO chased the candle, mistake" },
+                { date: "2026-10-09", asset: "INFY", dir: "SHORT", entry: "1890", pnl: "+3,240.00", win: true, note: "Post-earnings breakdown short" },
+                { date: "2026-10-10", asset: "TATAMOTORS", dir: "LONG", entry: "965", pnl: "+850.00", win: true, note: "Daily EMA bounce, partial profit" },
+                { date: "2026-10-13", asset: "NIFTY50", dir: "LONG", entry: "24920", pnl: "+1,760.00", win: true, note: "VWAP reclaim trade" },
+                { date: "2026-10-14", asset: "ICICIBANK", dir: "SHORT", entry: "1245", pnl: "-450.00", win: false, note: "Choppy session, cut loss fast" },
+                { date: "2026-10-15", asset: "SBIN", dir: "LONG", entry: "815", pnl: "+1,120.00", win: true, note: "Morning pullback entry confirmed" },
+                { date: "2026-10-15", asset: "BANKNIFTY", dir: "SHORT", entry: "51120", pnl: "+2,480.00", win: true, note: "Double top breakdown executed" }
+              ].map((row, i) => (
                 <div key={i} className="flex border-b border-gray-100 h-10 w-[150%] md:w-full items-center text-xs font-mono text-gray-600">
                   <div className="w-12 border-r border-gray-100 bg-gray-50 h-full flex items-center justify-center text-gray-400">{i + 1}</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">2026-10-0{i+1}</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2 font-bold text-gray-800">NIFTY50</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">LONG</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">22450</div>
-                  <div className="w-32 border-r border-gray-100 h-full flex items-center px-2 text-red-500 font-bold">-450.00</div>
-                  <div className="flex-1 px-2 flex items-center truncate opacity-50">Got stopped out again because I didn't wait...</div>
+                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">{row.date}</div>
+                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2 font-bold text-gray-800">{row.asset}</div>
+                  <div className={`w-24 border-r border-gray-100 h-full flex items-center px-2 font-semibold ${row.dir === 'LONG' ? 'text-blue-600' : 'text-purple-600'}`}>{row.dir}</div>
+                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">{row.entry}</div>
+                  <div className={`w-32 border-r border-gray-100 h-full flex items-center px-2 font-bold ${row.win ? 'text-emerald-600' : 'text-red-500'}`}>{row.pnl}</div>
+                  <div className="flex-1 px-2 flex items-center truncate opacity-70">{row.note}</div>
                 </div>
               ))}
             </div>
@@ -81,7 +94,7 @@ export function BeforeAfterSlider() {
                      <div className="w-full py-2 px-2 bg-emerald-500/10 text-emerald-600 rounded-md flex gap-2 items-center text-xs font-bold"><LayoutDashboard size={14} className="shrink-0"/> <span>Dashboard</span></div>
                      <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><BookOpen size={14} className="shrink-0"/> <span>Journal</span></div>
                      <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><BarChart3 size={14} className="shrink-0"/> <span>Analytics</span></div>
-                     <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><BrainCircuit size={14} className="shrink-0"/> <span>AI Coach</span></div>
+                     <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><Target size={14} className="shrink-0"/> <span>Discipline</span></div>
                    </div>
                 </div>
 

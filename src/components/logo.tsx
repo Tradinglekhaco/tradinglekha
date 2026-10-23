@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import logo from "../../public/images/logo.png";
+import logo1 from "../../public/images/logo1.png";
 
 export function Logo({
   className = "h-9 md:h-11 w-auto",
@@ -19,7 +20,7 @@ export function Logo({
         priority
       />
       <Image
-        src={logo}
+        src={logo1}
         alt="Tradinglekha Logo"
         width={300}
         height={70}

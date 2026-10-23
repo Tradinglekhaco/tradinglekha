@@ -24,15 +24,15 @@ const tabs = [
   {
     id: "journal",
     icon: BookOpen,
-    label: "Automated Journal",
-    tagline: "AUTOMATED JOURNAL",
-    title: "Every fill, journaled automatically.",
-    description: "Connect once. Trades flow in real-time from 500+ brokers - auto-tagged, mapped to rules, and ready to review. Never log a trade by hand again.",
+    label: "Smart Journal",
+    tagline: "SMART JOURNALING",
+    title: "Every fill, organized in seconds.",
+    description: "Import broker CSV statements with 1 click or log trades manually. Trades are mapped to your rules, tagged with setups, and ready to review.",
     bullets: [
-      "500+ brokers & prop firms supported",
-      "Real-time sync without page refresh",
-      "Auto-tagging & setup detection",
-      "Notes, screenshots, and execution tags"
+      "Zerodha, Angel One, Groww, Upstox & Dhan CSV support",
+      "Fast CSV import without tedious data re-entry",
+      "Setup categorization & mistake tagging",
+      "Notes, tags, and execution screenshots"
     ]
   },
   {
@@ -50,17 +50,17 @@ const tabs = [
     ]
   },
   {
-    id: "ai",
+    id: "psychology",
     icon: BrainCircuit,
-    label: "AI Insights",
-    tagline: "AI BEHAVIORAL COACH",
-    title: "Your personal trading psychologist.",
-    description: "The AI coach analyzes your recent trades to pinpoint recurring loss causes, emotional tilt triggers, and strategy decay across all market regimes.",
+    label: "Psychology & Tilt",
+    tagline: "BEHAVIORAL JOURNAL",
+    title: "Systematic emotion & tilt tracking.",
+    description: "Pinpoint recurring loss causes, revenge trading triggers, and strategy leakages across all market regimes without guessing.",
     bullets: [
-      "Multi-range analysis (Last 10, 25, 50 trades)",
-      "Root cause recurring loss detection",
+      "Multi-range evaluation (Last 10, 25, 50 trades)",
+      "Root-cause recurring loss detection",
       "Psychological tilt & emotion attribution",
-      "Institutional execution grade (A+)"
+      "Execution grade scoring (A+ through F)"
     ]
   },
   {
@@ -215,7 +215,7 @@ export function InteractiveFeaturesTabs() {
                   <div className="p-5 sm:p-6 bg-zinc-950 text-zinc-100 flex flex-col min-h-[380px] justify-between">
                     {activeTab === "journal" && <JournalSimulation />}
                     {activeTab === "discipline" && <DisciplineSimulation />}
-                    {activeTab === "ai" && <AiCoachSimulation />}
+                    {activeTab === "psychology" && <PsychologySimulation />}
                     {activeTab === "analytics" && <AnalyticsSimulation />}
                     {activeTab === "backtesting" && <BacktestSimulation />}
                   </div>
@@ -337,9 +337,9 @@ function JournalSimulation() {
       {/* Real-time sync confirmation bar */}
       <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between text-[11px]">
         <span className="text-emerald-400 font-medium flex items-center gap-1.5">
-          <Zap size={13} /> Real-time broker sync connected (Zerodha Kite & AngelOne)
+          <Zap size={13} /> Verified CSV Statement Import (Zerodha, Angel One, Groww, Dhan)
         </span>
-        <span className="text-zinc-400 font-mono text-[10px]">0 manual entries required</span>
+        <span className="text-zinc-400 font-mono text-[10px]">1-Click Import &amp; Tag</span>
       </div>
     </div>
   );
@@ -420,9 +420,9 @@ function DisciplineSimulation() {
 }
 
 /* =========================================================================
-   3. AI INSIGHTS / COACH SIMULATION (Copies AI Coach from Dashboard)
+   3. PSYCHOLOGY & TILT SIMULATION (Replaces AI Coach)
    ========================================================================= */
-function AiCoachSimulation() {
+function PsychologySimulation() {
   return (
     <div className="space-y-4">
       {/* Top Coach Verdict Card */}
@@ -459,7 +459,7 @@ function AiCoachSimulation() {
         </div>
       </div>
 
-      {/* AI Key Finding Box */}
+      {/* Behavioral Pattern Finding */}
       <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[9px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -472,7 +472,7 @@ function AiCoachSimulation() {
           Zero unforced errors detected on Breakout setups executed after 10:15 AM. Holding losers longer than winners eliminated across the sample.
         </p>
         <div className="pt-2 border-t border-zinc-800/80 text-[10px] text-zinc-300 font-medium flex items-center gap-1.5">
-          <span className="text-emerald-400 font-bold">PRESCRIPTION:</span>
+          <span className="text-emerald-400 font-bold">DISCIPLINE RULE:</span>
           <span>Size scaling permitted on A+ confirmed Breakout formations.</span>
         </div>
       </div>
@@ -489,7 +489,10 @@ function AnalyticsSimulation() {
       {/* Header Stat & Equity Trajectory */}
       <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
         <div>
-          <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block">Net Cumulative P&L</span>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block">Net Cumulative P&L</span>
+            <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">Verified Sample Dataset</span>
+          </div>
           <span className="text-xl font-bold font-mono text-zinc-100">+$38,940.00</span>
         </div>
         <div className="text-right">

@@ -22,18 +22,63 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const parseNum = (val: any) => (val === null || val === undefined || val === '') ? null : parseFloat(val);
 
+    const entry = body.entryPrice !== undefined ? parseNum(body.entryPrice) : (trade.entryPrice !== null ? Number(trade.entryPrice) : null);
+    const exit = body.exitPrice !== undefined ? parseNum(body.exitPrice) : (trade.exitPrice !== null ? Number(trade.exitPrice) : null);
+    const sl = body.stopLoss !== undefined ? parseNum(body.stopLoss) : (trade.stopLoss !== null ? Number(trade.stopLoss) : null);
+    const tp = body.target !== undefined ? parseNum(body.target) : (trade.target !== null ? Number(trade.target) : null);
+    const pnl = body.realizedPnl !== undefined ? parseNum(body.realizedPnl) : (trade.realizedPnl !== null ? Number(trade.realizedPnl) : null);
+    const qty = body.size !== undefined ? parseNum(body.size) : (trade.size !== null ? Number(trade.size) : 1);
+    const mult = body.multiplier !== undefined ? parseNum(body.multiplier) : (trade.multiplier !== null ? Number(trade.multiplier) : 1);
+
+    let riskAmount = body.riskAmount !== undefined ? parseNum(body.riskAmount) : (trade.riskAmount !== null ? Number(trade.riskAmount) : null);
+    if (sl !== null && entry !== null && riskAmount === null) {
+      riskAmount = Math.abs(entry - sl) * (qty || 1) * (mult || 1);
+    }
+
+    let plannedRr = trade.plannedRr !== null ? Number(trade.plannedRr) : null;
+    if (tp !== null && sl !== null && entry !== null && entry !== sl) {
+      plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
+    }
+
+    let rMultiple = trade.rMultiple !== null ? Number(trade.rMultiple) : null;
+    if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+      rMultiple = pnl / riskAmount;
+    }
+
+    let targetAccountId = trade.accountId;
+    if (body.accountId || body.accountCategory) {
+      const rawTarget = String(body.accountId || body.accountCategory).toLowerCase();
+      const userAccounts = await prisma.account.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+      });
+      if (rawTarget === "profile_2" || rawTarget === "secondary" || rawTarget === "binary") {
+        targetAccountId = userAccounts[1]?.id || targetAccountId;
+      } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
+        targetAccountId = userAccounts[2]?.id || targetAccountId;
+      } else if (rawTarget === "profile_1" || rawTarget === "main") {
+        targetAccountId = userAccounts[0]?.id || targetAccountId;
+      } else {
+        const direct = userAccounts.find((a) => a.id === body.accountId);
+        if (direct) targetAccountId = direct.id;
+      }
+    }
+
     const updatedTrade = await prisma.trade.update({
       where: { id },
       data: {
+        accountId: targetAccountId,
         symbol: body.symbol ?? trade.symbol,
         side: body.side ?? trade.side,
-        entryPrice: body.entryPrice !== undefined ? parseNum(body.entryPrice) : trade.entryPrice,
-        exitPrice: body.exitPrice !== undefined ? parseNum(body.exitPrice) : trade.exitPrice,
-        size: body.size !== undefined ? parseNum(body.size) : trade.size,
-        stopLoss: body.stopLoss !== undefined ? parseNum(body.stopLoss) : trade.stopLoss,
-        target: body.target !== undefined ? parseNum(body.target) : trade.target,
-        riskAmount: body.riskAmount !== undefined ? parseNum(body.riskAmount) : trade.riskAmount,
-        riskReward: body.riskReward !== undefined ? parseNum(body.riskReward) : trade.riskReward,
+        entryPrice: entry,
+        exitPrice: exit,
+        size: qty,
+        stopLoss: sl,
+        target: tp,
+        riskAmount: riskAmount,
+        riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (trade.riskReward && Number(trade.riskReward) > 0 ? trade.riskReward : null),
+        plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
+        rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
         timeframe: body.timeframe ?? trade.timeframe,
         setupLegacy: body.setup ?? trade.setupLegacy,
         tradeMetadata: body.tradeMetadata ?? trade.tradeMetadata,
@@ -41,8 +86,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         exitReason: body.exitReason ?? trade.exitReason,
         lessonLearned: body.lessonLearned ?? trade.lessonLearned,
         psychology: body.psychology ?? trade.psychology,
+        mistakes: body.mistakes !== undefined ? body.mistakes : (body.psychology?.behavioralTag ? [body.psychology.behavioralTag] : trade.mistakes),
         assetClass: body.assetClass ?? trade.assetClass,
-        realizedPnl: body.realizedPnl !== undefined ? parseNum(body.realizedPnl) : trade.realizedPnl,
+        currency: body.currency ?? trade.currency,
+        status: body.status ?? trade.status,
+        entryTime: body.entryTime !== undefined ? (body.entryTime ? new Date(body.entryTime) : null) : (body.openedAt ? new Date(body.openedAt) : trade.entryTime),
+        exitTime: body.exitTime !== undefined ? (body.exitTime ? new Date(body.exitTime) : null) : (body.closedAt ? new Date(body.closedAt) : trade.exitTime),
+        openedAt: body.openedAt ? new Date(body.openedAt) : (body.entryTime ? new Date(body.entryTime) : trade.openedAt),
+        closedAt: body.closedAt ? new Date(body.closedAt) : (body.exitTime ? new Date(body.exitTime) : trade.closedAt),
+        holdMinutes: (body.openedAt || body.entryTime) && (body.closedAt || body.exitTime)
+          ? Math.max(0, Math.round((new Date(body.closedAt || body.exitTime).getTime() - new Date(body.openedAt || body.entryTime).getTime()) / 60000))
+          : trade.holdMinutes,
+        realizedPnl: pnl,
       }
     });
 

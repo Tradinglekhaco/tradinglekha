@@ -7,15 +7,15 @@ export function EquityCurveDraw() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(containerRef, { once: true, margin: '-100px' });
 
-  const pathData = "M 0 350 C 100 350, 150 250, 200 280 C 250 310, 300 150, 400 180 C 500 210, 550 50, 650 90 C 700 110, 750 40, 800 40 L 800 400 L 0 400 Z";
-  const strokePathData = "M 0 350 C 100 350, 150 250, 200 280 C 250 310, 300 150, 400 180 C 500 210, 550 50, 650 90 C 700 110, 750 40, 800 40";
+  const pathData = "M 0 350 C 120 330, 220 280, 300 250 C 380 230, 460 210, 540 150 C 620 100, 710 60, 800 30 L 800 400 L 0 400 Z";
+  const strokePathData = "M 0 350 C 120 330, 220 280, 300 250 C 380 230, 460 210, 540 150 C 620 100, 710 60, 800 30";
 
   return (
     <section className="w-full max-w-[1200px] mx-auto px-6 py-32">
       <div className="flex flex-col md:flex-row gap-16 items-center">
         <div className="w-full md:w-1/3">
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-6 text-foreground">Your edge, <span className="text-emerald-500">quantified.</span></h2>
-          <p className="text-lg text-muted-foreground leading-relaxed">Watch your equity curve grow as our AI cuts out the noise and forces you to focus only on the setups that actually work.</p>
+          <p className="text-lg text-muted-foreground leading-relaxed">Watch your equity curve grow as our discipline engine cuts out emotional tilt and keeps you focused strictly on validated setups.</p>
         </div>
         
         <div className="w-full md:w-2/3 bg-secondary rounded-[24px] border border-border p-2 shadow-sm">
@@ -24,7 +24,7 @@ export function EquityCurveDraw() {
             <div className="flex justify-between items-center px-6 py-4 border-b border-border z-20 bg-card/80 backdrop-blur-sm">
               <div>
                 <h3 className="text-sm font-bold text-foreground">Cumulative Net PnL</h3>
-                <p className="text-2xl font-black text-emerald-500">+\,250.00</p>
+                <p className="text-2xl font-black text-emerald-500">+₹48,250.00</p>
               </div>
               <div className="bg-muted px-3 py-1.5 rounded-md text-xs font-medium text-foreground border border-border">
                 All Time

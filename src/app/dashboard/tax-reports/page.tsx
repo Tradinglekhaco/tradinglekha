@@ -16,7 +16,7 @@ export default function TaxReportsPage() {
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out pb-12">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Tax Reporting</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Tax Reporting</h1>
         <p className="text-muted-foreground text-sm mt-1">Generate CA-friendly summaries of your trading performance.</p>
       </div>
 

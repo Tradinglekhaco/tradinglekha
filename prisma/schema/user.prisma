@@ -13,6 +13,12 @@ model User {
   leaderboardPrivacy String?  @default("PUBLIC") @map("leaderboard_privacy") @db.VarChar(20)
   twoFactorEnabled   Boolean  @default(false) @map("two_factor_enabled")
   twoFactorSecret    String?  @map("two_factor_secret") @db.VarChar(255)
+  isVerifiedTrader   Boolean  @default(false) @map("is_verified_trader")
+  isBanned           Boolean  @default(false) @map("is_banned")
+  banReason          String?  @map("ban_reason") @db.VarChar(255)
+  referralCode       String?  @unique @map("referral_code") @db.VarChar(50)
+  aiScansUsedMonth   Int?     @default(0) @map("ai_scans_used_month")
+  aiScansMonthKey    String?  @map("ai_scans_month_key") @db.VarChar(10)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
@@ -21,11 +27,15 @@ model User {
   strategies    Strategy[]
   journals      DailyJournal[]
   trades Trade[]
-    disciplineRules DisciplineRule[]
+  disciplineRules DisciplineRule[]
   stats         UserStats?
   setups        Setup[]
   tags          Tag[]
   mistakes      Mistake[]
+  leaderboardEntries             LeaderboardEntry[]
+  flaggedLeaderboardSubmissions  LeaderboardFlaggedUser[]
+  referralsGiven                 UserReferral[] @relation("ReferralsGiven")
+  referralsReceived              UserReferral[] @relation("ReferralsReceived")
 
   @@index([disciplineScore(sort: Desc)])
   @@map("users")

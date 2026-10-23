@@ -1,0 +1,116 @@
+model LeaderboardEntry {
+  id                      String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                  String    @map("user_id") @db.Uuid
+  period                  String    @db.VarChar(20) // "daily", "weekly", "monthly", "allTime"
+  category                String    @default("unified") @db.VarChar(50) // "unified", "binary", "gold", "indian"
+  rank                    Int
+  returnPercent           Decimal   @map("return_percent") @db.Decimal(10, 2)
+  totalProfitUsd          Decimal   @map("total_profit_usd") @db.Decimal(18, 2)
+  totalProfitInr          Decimal   @map("total_profit_inr") @db.Decimal(18, 2)
+  totalStartingCapitalUsd Decimal   @map("total_starting_capital_usd") @db.Decimal(18, 2)
+  totalStartingCapitalInr Decimal   @map("total_starting_capital_inr") @db.Decimal(18, 2)
+  totalTrades             Int       @map("total_trades")
+  winningTrades           Int       @map("winning_trades")
+  winRate                 Decimal   @map("win_rate") @db.Decimal(5, 2)
+  profitFactor            Decimal?  @map("profit_factor") @db.Decimal(10, 2)
+  isVerified              Boolean   @default(false) @map("is_verified")
+  verificationBadge       String    @default("UNVERIFIED") @map("verification_badge") @db.VarChar(20) // "VERIFIED", "UNVERIFIED"
+  isFlagged               Boolean   @default(false) @map("is_flagged")
+  flagReason              String?   @map("flag_reason") @db.VarChar(255)
+  accountsIncluded        String[]  @map("accounts_included")
+  periodStart             DateTime  @map("period_start") @db.Timestamptz
+  periodEnd               DateTime  @map("period_end") @db.Timestamptz
+  updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period, category])
+  @@index([period, category, returnPercent(sort: Desc)])
+  @@index([userId])
+  @@map("leaderboard_entries")
+}
+
+model LeaderboardFlaggedUser {
+  id            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  period        String   @db.VarChar(20)
+  returnPercent Decimal? @map("return_percent") @db.Decimal(10, 2)
+  reason        String   @db.Text
+  fileHash      String?  @map("file_hash") @db.VarChar(128)
+  status        String   @default("PENDING") @db.VarChar(20) // "PENDING", "APPROVED", "REJECTED"
+  reviewedBy    String?  @map("reviewed_by") @db.VarChar(255)
+  reviewNotes   String?  @map("review_notes") @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([userId])
+  @@map("leaderboard_flagged_users")
+}
+
+model SponsorConfig {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name         String   @db.VarChar(100)
+  logoUrl      String?  @map("logo_url")
+  bannerUrl    String?  @map("banner_url")
+  affiliateUrl String   @map("affiliate_url") @db.VarChar(500)
+  ctaText      String   @default("Open Account") @map("cta_text") @db.VarChar(50)
+  category     String   @default("unified") @db.VarChar(50)
+  topPrizes    Json?    @map("top_prizes")
+  isActive     Boolean  @default(false) @map("is_active") // Hidden by default until admin enables
+  clicksCount  Int      @default(0) @map("clicks_count")
+  signupsCount Int      @default(0) @map("signups_count")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  clickLogs AffiliateClickLog[]
+
+  @@map("sponsor_configs")
+}
+
+model AffiliateClickLog {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  sponsorId   String   @map("sponsor_id") @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  ipAddress   String?  @map("ip_address") @db.VarChar(50)
+  userAgent   String?  @map("user_agent") @db.Text
+  referrerUrl String?  @map("referrer_url") @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  sponsor SponsorConfig @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@index([sponsorId])
+  @@map("affiliate_click_logs")
+}
+
+model UploadedFileAudit {
+  id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  fileHash        String   @map("file_hash") @db.VarChar(128)
+  fileName        String   @map("file_name") @db.VarChar(255)
+  isDemoSuspect   Boolean  @default(false) @map("is_demo_suspect")
+  brokerDetected  String?  @map("broker_detected") @db.VarChar(50)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([fileHash])
+  @@index([userId])
+  @@map("uploaded_file_audits")
+}
+
+model UserReferral {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  referrerId   String   @map("referrer_id") @db.Uuid
+  refereeId    String   @map("referee_id") @db.Uuid
+  referralCode String   @map("referral_code") @db.VarChar(50)
+  status       String   @default("JOINED") @db.VarChar(20) // "JOINED", "ACTIVE", "CONVERTED"
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  referrer User @relation("ReferralsGiven", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee  User @relation("ReferralsReceived", fields: [refereeId], references: [id], onDelete: Cascade)
+
+  @@unique([refereeId])
+  @@index([referrerId])
+  @@map("user_referrals")
+}

@@ -25,9 +25,9 @@ export function CheckoutClient() {
   // Mock pricing logic
   let price = 0;
   if (planId === "pro") {
-    price = currency === "USD" ? 39 : 199;
+    price = currency === "USD" ? 9 : 199;
   } else if (planId === "premium") {
-    price = currency === "USD" ? 372 : 1799;
+    price = currency === "USD" ? 180 : 1499;
   }
 
   if (!isMounted) return <div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="animate-spin text-muted-foreground w-8 h-8" /></div>;
@@ -86,29 +86,31 @@ export function CheckoutClient() {
               </div>
             </div>
 
-            <div className="bg-card border border-border/50 rounded-2xl p-6 space-y-6 shadow-sm">
+            <div className="relative bg-card/80 backdrop-blur-xl border border-white/20 dark:border-zinc-800/80 rounded-3xl p-6 md:p-8 space-y-6 shadow-[0_8px_32px_0_rgba(0,0,0,0.08)] overflow-hidden">
+              <div className="absolute -top-24 -left-24 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
               <h3 className="text-lg font-bold flex items-center gap-2">
-                <CreditCard size={18} className="text-sky-500" />
+                <CreditCard size={18} className="text-emerald-500" />
                 Payment Method
               </h3>
               
               <div className="space-y-4">
-                <div className="p-4 border border-sky-500/30 bg-sky-500/5 rounded-xl flex items-center gap-4 cursor-pointer">
-                  <div className="w-5 h-5 rounded-full border-4 border-sky-500 bg-background" />
+                <div className="p-4 border border-emerald-500/30 bg-emerald-500/5 backdrop-blur-md rounded-2xl flex items-center gap-4 cursor-pointer transition-all hover:border-emerald-500/50">
+                  <div className="w-5 h-5 rounded-full border-4 border-emerald-500 bg-background shrink-0" />
                   <div className="flex-1">
-                    <div className="font-semibold text-foreground">Credit / Debit Card</div>
+                    <div className="font-semibold text-foreground">Credit / Debit Card / UPI</div>
                     <div className="text-xs text-muted-foreground">Powered securely by {currency === 'USD' ? 'Stripe' : 'Razorpay'}</div>
                   </div>
-                  <div className="flex gap-1 opacity-50">
-                    <div className="w-8 h-5 bg-zinc-200 dark:bg-zinc-800 rounded flex items-center justify-center text-[8px] font-bold">VISA</div>
-                    <div className="w-8 h-5 bg-zinc-200 dark:bg-zinc-800 rounded flex items-center justify-center text-[8px] font-bold">MC</div>
+                  <div className="flex gap-1.5 opacity-70">
+                    <div className="px-2 py-0.5 bg-zinc-200 dark:bg-zinc-800 rounded text-[9px] font-bold">VISA</div>
+                    <div className="px-2 py-0.5 bg-zinc-200 dark:bg-zinc-800 rounded text-[9px] font-bold">MC</div>
+                    <div className="px-2 py-0.5 bg-zinc-200 dark:bg-zinc-800 rounded text-[9px] font-bold">UPI</div>
                   </div>
                 </div>
               </div>
 
               <button 
                 onClick={() => setShowPaymentModal(true)}
-                className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98]"
+                className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/25 transition-all active:scale-[0.98]"
               >
                 Pay {currency === 'USD' ? '$' : '₹'}{price.toLocaleString()}
               </button>
@@ -119,36 +121,50 @@ export function CheckoutClient() {
             </div>
           </div>
 
-          {/* Right Column: Order Summary */}
+          {/* Right Column: Order Summary with Liquid Glass */}
           <div className="md:col-span-2">
-            <div className="bg-gradient-to-br from-sky-900 to-slate-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden h-full">
-              <div className="absolute -top-20 -right-20 w-40 h-40 bg-sky-500/20 rounded-full blur-3xl" />
+            <div className="relative bg-gradient-to-br from-zinc-900/95 via-zinc-900/80 to-zinc-950/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 md:p-8 text-white shadow-2xl overflow-hidden h-full flex flex-col justify-between">
+              {/* Liquid glass light auras */}
+              <div className="absolute -top-24 -right-24 w-52 h-52 bg-emerald-500/25 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute -bottom-24 -left-24 w-52 h-52 bg-sky-500/20 rounded-full blur-3xl pointer-events-none" />
               
-              <h3 className="text-lg font-bold mb-6 text-white/90">Order Summary</h3>
-              
-              <div className="flex justify-between items-center mb-4 pb-4 border-b border-white/10">
-                <div>
-                  <div className="font-bold text-lg capitalize">Tradinglekha {planId}</div>
-                  <div className="text-xs text-sky-200/70 capitalize">{cycle} billing</div>
+              <div className="relative z-10">
+                <div className="flex items-center justify-between mb-6">
+                  <h3 className="text-lg font-bold text-white/95">Order Summary</h3>
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    Encrypted 256-bit
+                  </span>
                 </div>
-                <div className="text-right">
-                  <div className="font-bold text-xl">{currency === 'USD' ? '$' : '₹'}{price.toLocaleString()}</div>
+                
+                <div className="flex justify-between items-center mb-6 pb-6 border-b border-white/10">
+                  <div>
+                    <div className="font-bold text-xl capitalize text-white">Tradinglekha {planId}</div>
+                    <div className="text-xs text-zinc-400 capitalize">{cycle} billing</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-bold text-2xl text-emerald-400">{currency === 'USD' ? '$' : '₹'}{price.toLocaleString()}</div>
+                  </div>
                 </div>
+                
+                <ul className="space-y-3.5 mb-8">
+                  {[
+                    "1-Click CSV Trade Logging",
+                    "Discipline Score & Mistake Cost",
+                    "Advanced Playbook & Setup Stats",
+                    "CA-Ready Tax P&L Export"
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5 text-sm text-zinc-300 font-medium">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                      {feat}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              
-              <ul className="space-y-3 mb-8">
-                {[
-                  "AI Vision Trade Logging",
-                  "Multi-Currency Dashboards",
-                  "Advanced Playbook System",
-                  "Priority Support"
-                ].map((feat) => (
-                  <li key={feat} className="flex items-start gap-2 text-sm text-sky-100/80">
-                    <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
-                    {feat}
-                  </li>
-                ))}
-              </ul>
+
+              <div className="relative z-10 p-3.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-zinc-300 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>30-Day Money-Back Guarantee. Cancel anytime.</span>
+              </div>
             </div>
           </div>
         </motion.div>

@@ -16,7 +16,6 @@ const PricingSection = dynamic(() => import("@/components/pricing-section").then
 const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => mod.FaqSection));
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
 const ShapeWaves = dynamic(() => import("@/components/shape-waves").then(mod => mod.ShapeWaves));
-const InteractiveFeaturesTabs = dynamic(() => import("@/components/interactive-features-tabs").then(mod => mod.InteractiveFeaturesTabs));
 const PremiumFeatureCards = dynamic(() => import("@/components/premium-feature-cards").then(mod => mod.PremiumFeatureCards));
 const AboutSection = dynamic(() => import("@/components/about-section").then(mod => mod.AboutSection));
 const StatementSection = dynamic(() => import("@/components/hero/statement-section").then(mod => mod.StatementSection));
@@ -41,7 +40,6 @@ export function LandingClient({ user }: { user: any }) {
     <LenisProvider>
       <CustomCursor />
     <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
-      
             <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
       <div className="fixed inset-0 pointer-events-none z-0">
         <PredictiveArc />
@@ -86,7 +84,6 @@ export function LandingClient({ user }: { user: any }) {
           <ComparisonSection />
           <BentoFeatures />
           <PremiumFeatureCards />
-          <InteractiveFeaturesTabs />
           <UseCasesTabs />
           <AiAnalyzerFlow />
           <LiveTradeTicker />
