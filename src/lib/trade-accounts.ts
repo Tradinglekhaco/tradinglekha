@@ -2,7 +2,7 @@ export type ProfileTier = 'basic' | 'pro' | 'premium';
 
 export interface UserProfileAccount {
   id: string; // 'profile_1', 'profile_2', 'profile_3'
-  name: string; // User customizable: e.g. "Primary Account", "Binary", "Forex", "Crypto"
+  name: string; // User customizable: e.g. "Main Account", "Binary Account", "The Additional Only"
   slotNumber: 1 | 2 | 3;
   requiredTier: ProfileTier;
   shortName?: string;
@@ -10,6 +10,10 @@ export interface UserProfileAccount {
   currency?: 'INR' | 'USD';
   startingCapital?: number;
   broker?: string;
+  canRename?: boolean;
+  daysRemaining?: number;
+  lastRenamedAt?: string | null;
+  nextAllowedDate?: string | null;
 }
 
 export type AccountOption = {
@@ -34,6 +38,8 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 100000,
     slotNumber: 1,
     requiredTier: 'basic',
+    canRename: true,
+    daysRemaining: 0,
   },
   {
     id: 'profile_2',
@@ -44,6 +50,8 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 2000,
     slotNumber: 2,
     requiredTier: 'pro',
+    canRename: true,
+    daysRemaining: 0,
   },
   {
     id: 'profile_3',
@@ -54,6 +62,8 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 5000,
     slotNumber: 3,
     requiredTier: 'premium',
+    canRename: true,
+    daysRemaining: 0,
   },
 ];
 
@@ -127,6 +137,42 @@ export function filterTradesByAccount(trades: any[], activeAccountId: string): a
   });
 }
 
+let isSyncing = false;
+
+export async function syncUserProfilesFromApi(): Promise<UserProfileAccount[]> {
+  if (typeof window === 'undefined' || isSyncing) return getUserProfiles();
+  isSyncing = true;
+  try {
+    const res = await fetch('/api/accounts', { cache: 'no-store' });
+    if (!res.ok) return getUserProfiles();
+    const data = await res.json();
+    if (data.success && Array.isArray(data.accounts)) {
+      const current = DEFAULT_USER_PROFILES;
+      const updated = current.map((def, idx) => {
+        const dbAcc = data.accounts[idx];
+        if (!dbAcc) return def;
+        return {
+          ...def,
+          name: dbAcc.name || def.name,
+          shortName: dbAcc.name || def.shortName,
+          currency: dbAcc.currency || def.currency,
+          canRename: dbAcc.canRename ?? true,
+          daysRemaining: dbAcc.daysRemaining ?? 0,
+          lastRenamedAt: dbAcc.lastRenamedAt ?? null,
+          nextAllowedDate: dbAcc.nextAllowedDate ?? null,
+        };
+      });
+      saveUserProfiles(updated);
+      return updated;
+    }
+  } catch (err) {
+    console.error('Failed to sync accounts from API:', err);
+  } finally {
+    isSyncing = false;
+  }
+  return getUserProfiles();
+}
+
 export function getUserProfiles(): UserProfileAccount[] {
   if (typeof window === 'undefined') return DEFAULT_USER_PROFILES;
   try {
@@ -139,8 +185,12 @@ export function getUserProfiles(): UserProfileAccount[] {
           return {
             ...def,
             name: match?.name || def.name,
-            shortName: match?.shortName || def.shortName,
+            shortName: match?.shortName || match?.name || def.shortName,
             currency: match?.currency || def.currency,
+            canRename: match?.canRename ?? true,
+            daysRemaining: match?.daysRemaining ?? 0,
+            lastRenamedAt: match?.lastRenamedAt ?? null,
+            nextAllowedDate: match?.nextAllowedDate ?? null,
           };
         });
       }
@@ -148,38 +198,105 @@ export function getUserProfiles(): UserProfileAccount[] {
   } catch {
     // fallback
   }
+
+  // Trigger background self-healing fetch from DB if local cache was empty
+  if (typeof window !== 'undefined') {
+    setTimeout(() => {
+      syncUserProfilesFromApi();
+    }, 10);
+  }
+
   return DEFAULT_USER_PROFILES;
 }
 
-export async function renameAccount(slotNumber: 1 | 2 | 3, newName: string): Promise<boolean> {
+export async function renameAccount(
+  slotNumber: 1 | 2 | 3,
+  newName: string
+): Promise<{ success: boolean; error?: string; daysRemaining?: number; nextAllowedDate?: string | null }> {
   const trimmed = newName.trim();
-  if (!trimmed) return false;
+  if (!trimmed) return { success: false, error: 'Account name cannot be empty.' };
 
   const current = getUserProfiles();
-  const updated = current.map((p) => {
+  const target = current.find((p) => p.slotNumber === slotNumber);
+
+  // Check client-side cooldown first
+  if (target && target.canRename === false && (target.daysRemaining || 0) > 0) {
+    return {
+      success: false,
+      error: `Account name was changed recently. Next rename available in ${target.daysRemaining} days (90-day cooldown).`,
+      daysRemaining: target.daysRemaining,
+      nextAllowedDate: target.nextAllowedDate,
+    };
+  }
+
+  // Optimistic update locally
+  const optimisticUpdated = current.map((p) => {
     if (p.slotNumber === slotNumber) {
-      return { ...p, name: trimmed, shortName: trimmed };
+      return {
+        ...p,
+        name: trimmed,
+        shortName: trimmed,
+        canRename: false,
+        daysRemaining: 90,
+        lastRenamedAt: new Date().toISOString(),
+      };
     }
     return p;
   });
 
   if (typeof window !== 'undefined') {
-    localStorage.setItem('tradinglekha_user_profiles', JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('accountProfilesUpdated', { detail: updated }));
-    window.dispatchEvent(new CustomEvent('accountChanged', { detail: updated.find(p => p.slotNumber === slotNumber) }));
+    localStorage.setItem('tradinglekha_user_profiles', JSON.stringify(optimisticUpdated));
+    window.dispatchEvent(new CustomEvent('accountProfilesUpdated', { detail: optimisticUpdated }));
+    window.dispatchEvent(new CustomEvent('accountChanged', { detail: optimisticUpdated.find(p => p.slotNumber === slotNumber) }));
   }
 
-  // Persist directly to PostgreSQL database
+  // Persist directly to PostgreSQL database with 90-day server enforcement
   try {
     const res = await fetch('/api/accounts', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slot: slotNumber, name: trimmed }),
     });
-    return res.ok;
-  } catch (err) {
+
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      // Revert optimistic update on error
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('tradinglekha_user_profiles', JSON.stringify(current));
+        window.dispatchEvent(new CustomEvent('accountProfilesUpdated', { detail: current }));
+      }
+      return {
+        success: false,
+        error: data.error || 'Failed to rename account.',
+        daysRemaining: data.daysRemaining,
+        nextAllowedDate: data.nextAllowedDate,
+      };
+    }
+
+    // Update with exact server cooldown response
+    if (data.account) {
+      const finalUpdated = current.map((p) => {
+        if (p.slotNumber === slotNumber) {
+          return {
+            ...p,
+            name: data.account.name || trimmed,
+            shortName: data.account.name || trimmed,
+            canRename: data.account.canRename ?? false,
+            daysRemaining: data.account.daysRemaining ?? 90,
+            lastRenamedAt: data.account.lastRenamedAt ?? new Date().toISOString(),
+            nextAllowedDate: data.account.nextAllowedDate,
+          };
+        }
+        return p;
+      });
+      saveUserProfiles(finalUpdated);
+    }
+
+    return { success: true };
+  } catch (err: any) {
     console.error('Failed to persist account rename to database:', err);
-    return false;
+    return { success: false, error: 'Network error persisting account name to database.' };
   }
 }
 

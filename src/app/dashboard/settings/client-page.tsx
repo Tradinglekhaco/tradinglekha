@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import { SUPPORTED_BROKERS, BrokerDefinition } from "@/lib/brokers/types";
 import { BrokerLogo } from "@/components/broker-logos";
-import { getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
 import { dedupedFetch } from "@/lib/client-cache";
 import { useRouter } from "next/navigation";
@@ -281,8 +281,14 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
     }
   };
 
-  // Fetch real broker connections from backend API
+  // Fetch real broker connections & sync accounts from backend API
   useEffect(() => {
+    syncUserProfilesFromApi().then((profiles) => {
+      if (Array.isArray(profiles) && profiles.length > 0) {
+        setUserProfiles(profiles);
+      }
+    });
+
     fetch("/api/brokers")
       .then((res) => res.json())
       .then((data) => {
@@ -297,21 +303,6 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
           if (slotMap.primary || slotMap.secondary || slotMap.additional) {
             setBrokerConnections((prev) => ({ ...prev, ...slotMap }));
           }
-
-          // Dynamically map real custom account names from the database
-          setUserProfiles((prev) =>
-            prev.map((p, idx) => {
-              const dbAcc = data.accounts[idx];
-              return dbAcc
-                ? {
-                    ...p,
-                    name: dbAcc.name || p.name,
-                    marketType: dbAcc.accountType || p.marketType,
-                    currency: dbAcc.currency || p.currency,
-                  }
-                : p;
-            })
-          );
         }
       })
       .catch(() => {});

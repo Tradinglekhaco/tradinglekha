@@ -2,13 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { PremiumFeatureModal } from "@/components/premium-feature-modal";
-import { ChevronDown, Check, Lock, Pencil, X, Check as CheckIcon } from 'lucide-react';
+import { ChevronDown, Check, Lock, Pencil, X, Check as CheckIcon, Clock } from 'lucide-react';
 import { Button } from 'react-aria-components';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { toast } from 'sonner';
 
 import {
   getUserProfiles,
+  syncUserProfilesFromApi,
   UserProfileAccount,
   AccountOption,
   getTradeAccountCategory,
@@ -148,6 +149,13 @@ export function AccountSwitcher({
     setMounted(true);
     loadProfilesAndState();
 
+    // Fetch real account names & 90-day cooldown status from database
+    syncUserProfilesFromApi().then((synced) => {
+      if (Array.isArray(synced)) {
+        setProfiles(synced);
+      }
+    });
+
     const handleSync = () => {
       loadProfilesAndState();
       computeAccountPnls();
@@ -193,30 +201,35 @@ export function AccountSwitcher({
 
   const handleStartRename = (e: React.MouseEvent, prof: UserProfileAccount) => {
     e.stopPropagation();
+    if (prof.canRename === false && (prof.daysRemaining || 0) > 0) {
+      toast.info(
+        `Account name is locked for 90 days to preserve trade journal consistency. Next rename available in ${prof.daysRemaining} days.`
+      );
+      return;
+    }
     setEditingSlot(prof.slotNumber);
     setRenameValue(prof.name);
   };
 
-  const handleSaveRename = (e: React.FormEvent | React.MouseEvent, slotNumber: 1 | 2 | 3) => {
+  const handleSaveRename = async (e: React.FormEvent | React.MouseEvent, slotNumber: 1 | 2 | 3) => {
     e.stopPropagation();
     e.preventDefault();
     const trimmed = renameValue.trim();
     if (!trimmed) return;
 
-    // Instant optimistic update (0ms latency for seamless UX)
-    setProfiles((prev) =>
-      prev.map((p) => (p.slotNumber === slotNumber ? { ...p, name: trimmed, shortName: trimmed } : p))
-    );
-    setEditingSlot(null);
-    toast.success(`Account renamed to "${trimmed}"`);
+    setIsRenaming(true);
+    const result = await renameAccount(slotNumber, trimmed);
+    setIsRenaming(false);
 
-    // Persist locally & sync to database asynchronously
-    renameAccount(slotNumber, trimmed).then((success) => {
-      if (!success) {
-        console.warn('Backend sync failed, saved in local storage.');
-      }
+    if (!result.success) {
+      toast.error(result.error || 'Failed to rename account.');
       loadProfilesAndState();
-    });
+      return;
+    }
+
+    setEditingSlot(null);
+    toast.success(`Account renamed to "${trimmed}". Next change available in 90 days.`);
+    loadProfilesAndState();
   };
 
   const activeProfile = profiles.find((a) => a.id === activeAccountId) || profiles[0] || {
@@ -330,21 +343,26 @@ export function AccountSwitcher({
                           if (e.key === 'Enter') handleSaveRename(e, prof.slotNumber);
                           if (e.key === 'Escape') setEditingSlot(null);
                         }}
-                        placeholder="e.g. Binary, Forex, Crypto"
+                        placeholder="e.g. Main Account, Binary, Crypto"
                         className="flex-1 px-2.5 py-1 text-xs rounded-lg bg-card border border-border text-foreground outline-none focus:border-foreground/40 font-medium"
                       />
                       <button
                         type="button"
                         onClick={(e) => handleSaveRename(e, prof.slotNumber)}
                         disabled={isRenaming}
-                        className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shrink-0"
+                        className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shrink-0 disabled:opacity-50"
                       >
-                        Save
+                        {isRenaming ? "Saving..." : "Save"}
                       </button>
                     </div>
+                    <p className="text-[10px] text-muted-foreground font-sans">
+                      Note: Once saved, this account name cannot be changed for 90 days.
+                    </p>
                   </div>
                 );
               }
+
+              const isCooldownActive = prof.canRename === false && (prof.daysRemaining || 0) > 0;
 
               return (
                 <div
@@ -368,16 +386,28 @@ export function AccountSwitcher({
                       {formatPnl(pnl)}
                     </span>
 
-                    {/* Pencil rename button for accessible accounts */}
+                    {/* Pencil rename button or 90-day cooldown indicator */}
                     {!isLocked ? (
-                      <button
-                        type="button"
-                        onClick={(e) => handleStartRename(e, prof)}
-                        title="Rename Account"
-                        className="p-1 rounded hover:bg-card border border-transparent hover:border-border text-muted-foreground hover:text-foreground transition-all"
-                      >
-                        <Pencil size={12} />
-                      </button>
+                      isCooldownActive ? (
+                        <button
+                          type="button"
+                          onClick={(e) => handleStartRename(e, prof)}
+                          title={`Account name locked for 90 days (${prof.daysRemaining} days remaining)`}
+                          className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-card border border-border/40 text-muted-foreground/80 hover:text-foreground text-[10px] font-mono transition-all cursor-pointer"
+                        >
+                          <Clock size={10} className="text-muted-foreground" />
+                          <span>{prof.daysRemaining}d</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => handleStartRename(e, prof)}
+                          title="Rename Account (90-Day Policy)"
+                          className="p-1 rounded hover:bg-card border border-transparent hover:border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                      )
                     ) : (
                       <div className="flex items-center gap-1">
                         <Lock size={10} className="text-muted-foreground" />

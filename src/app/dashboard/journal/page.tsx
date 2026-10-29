@@ -300,7 +300,7 @@ function JournalContent() {
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span className="text-foreground">
-                {AVAILABLE_ACCOUNTS.find((a: any) => a.id === activeAccountId)?.shortName || 'All Accounts'}
+                {getAccountName(activeAccountId)}
               </span>
               <span className="text-muted-foreground">• {accountTrades.length} trades</span>
             </div>
@@ -371,7 +371,7 @@ function JournalContent() {
                <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different date range.</div>
              ) : activeAccountId !== "all" ? (
                <div className="text-sm text-muted-foreground/70">
-                 No trades recorded for {AVAILABLE_ACCOUNTS.find((a: any) => a.id === activeAccountId)?.name || 'this portfolio'}. Switch portfolios or log a trade for this account.
+                 No trades recorded for {getAccountName(activeAccountId)}. Switch portfolios or log a trade for this account.
                </div>
              ) : (
                <div className="text-sm text-muted-foreground/70">Start logging your trades to see them here.</div>

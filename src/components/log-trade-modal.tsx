@@ -347,6 +347,14 @@ export function LogTradeModal({
     };
   }, [isCsvDropdownOpen]);
 
+  useEffect(() => {
+    const onProfilesUpdated = (e: any) => {
+      if (Array.isArray(e.detail)) setAvailableProfiles(e.detail);
+    };
+    window.addEventListener("accountProfilesUpdated", onProfilesUpdated);
+    return () => window.removeEventListener("accountProfilesUpdated", onProfilesUpdated);
+  }, []);
+
   // Re-synchronize full form state whenever modal is opened or existingTrade updates
   useEffect(() => {
     if (isOpen) {

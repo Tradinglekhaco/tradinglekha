@@ -7,6 +7,7 @@ import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange
 import { 
   getTradeAccountCategory, 
   getUserProfiles, 
+  syncUserProfilesFromApi,
   getAccountName, 
   UserProfileAccount,
   DEFAULT_USER_PROFILES 
@@ -86,8 +87,14 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     return fromStorage;
   });
 
-  // Listen to live account profile rename events
+  // Listen to live account profile rename events & sync from DB
   useEffect(() => {
+    syncUserProfilesFromApi().then((profs) => {
+      if (Array.isArray(profs) && profs.length > 0) {
+        setProfiles(profs);
+      }
+    });
+
     const onProfilesUpdated = () => {
       setProfiles(getUserProfiles());
     };
