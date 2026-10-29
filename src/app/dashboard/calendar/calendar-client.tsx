@@ -4,7 +4,13 @@ import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from "re
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
-import { getTradeAccountCategory } from "@/lib/trade-accounts";
+import { 
+  getTradeAccountCategory, 
+  getUserProfiles, 
+  getAccountName, 
+  UserProfileAccount,
+  DEFAULT_USER_PROFILES 
+} from "@/lib/trade-accounts";
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -53,7 +59,7 @@ const pct = (w: number, n: number) => `${+((w / n) * 100).toFixed(2)}%`;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function CalendarClient({ trades }: { trades: any[] }) {
+export function CalendarClient({ trades, initialAccounts }: { trades: any[]; initialAccounts?: any[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryDate = searchParams.get('date');
@@ -63,6 +69,35 @@ export function CalendarClient({ trades }: { trades: any[] }) {
   const [ym, setYm] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+
+  // Dynamic user profile accounts state (synced with user's customized account names)
+  const [profiles, setProfiles] = useState<UserProfileAccount[]>(() => {
+    const fromStorage = getUserProfiles();
+    if (initialAccounts && Array.isArray(initialAccounts) && initialAccounts.length > 0) {
+      return fromStorage.map((p, idx) => {
+        const matchingDb = initialAccounts[idx];
+        return {
+          ...p,
+          name: p.name !== DEFAULT_USER_PROFILES[idx]?.name ? p.name : (matchingDb?.name || p.name),
+        };
+      });
+    }
+    return fromStorage;
+  });
+
+  // Listen to live account profile rename events
+  useEffect(() => {
+    const onProfilesUpdated = () => {
+      setProfiles(getUserProfiles());
+    };
+    window.addEventListener("accountProfilesUpdated", onProfilesUpdated);
+    window.addEventListener("accountChanged", onProfilesUpdated);
+    return () => {
+      window.removeEventListener("accountProfilesUpdated", onProfilesUpdated);
+      window.removeEventListener("accountChanged", onProfilesUpdated);
+    };
+  }, []);
+
   const [tradeList, setTradeList] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -188,6 +223,8 @@ export function CalendarClient({ trades }: { trades: any[] }) {
             note: false,
             hasRupeeTrades: false,
             hasUsdTrades: false,
+            accountCategories: [],
+            accountNames: [],
           };
         }
 
@@ -209,12 +246,36 @@ export function CalendarClient({ trades }: { trades: any[] }) {
         }
 
         const accCat = getTradeAccountCategory(t);
+        const matchedProf = profiles.find((p) => p.id === accCat);
+        const meta = t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {};
+        const accountName =
+          matchedProf?.name ||
+          t.accountName ||
+          meta.accountName ||
+          t.account?.name ||
+          getAccountName(accCat);
+
+        if (!out[d].accountCategories.includes(accCat)) {
+          out[d].accountCategories.push(accCat);
+        }
+        if (!out[d].accountNames.includes(accountName)) {
+          out[d].accountNames.push(accountName);
+        }
+
+        const source = String(t.source || "").toLowerCase();
+        const brokerName = t.brokerName || meta.brokerName || (source.startsWith("broker_") ? source.replace("broker_", "") : null);
+        const isBroker = Boolean(t.brokerTradeId) || source.startsWith("broker_") || Boolean(brokerName);
+        const isCsv = source === "csv_import" || source === "csv" || Boolean(meta.csvFileName);
 
         out[d].trades.push({
           id: t.id,
           sym: t.symbol || t.assetClass || 'Unknown',
           side: t.side || 'Long',
           accountCategory: accCat,
+          accountName,
+          brokerName: brokerName ? brokerName.toUpperCase() : null,
+          isBroker,
+          isCsv,
           pnl: convPnl,
           origPnl: rawPnl,
           origCurr,
@@ -230,7 +291,7 @@ export function CalendarClient({ trades }: { trades: any[] }) {
     });
 
     return out;
-  }, [y, m, tradeList, calendarCurrency, rate]);
+  }, [y, m, tradeList, calendarCurrency, rate, profiles]);
 
   const nDays = new Date(y, m + 1, 0).getDate();
   const offset = new Date(y, m, 1).getDay();
@@ -425,6 +486,23 @@ export function CalendarClient({ trades }: { trades: any[] }) {
                               $
                             </span>
                           )}
+                          {/* Distinct colored dots for accounts traded on this day */}
+                          {info.accountCategories && info.accountCategories.length > 0 && (
+                            <div className="flex items-center gap-0.5 shrink-0" title={`Traded in: ${info.accountNames?.join(', ')}`}>
+                              {info.accountCategories.map((cat: string, ci: number) => {
+                                const isP2 = cat === "profile_2" || cat === "secondary" || cat === "binary";
+                                const isP3 = cat === "profile_3" || cat === "additional" || cat === "other";
+                                return (
+                                  <span
+                                    key={ci}
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
                           <span className="tc-meta">{info.trades.length} {info.trades.length === 1 ? "trade" : "trades"}</span>
                         </div>
                         <span className="tc-rate">{pct(info.wins, info.trades.length)}</span>
@@ -452,53 +530,119 @@ export function CalendarClient({ trades }: { trades: any[] }) {
                   <>
                     <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, calendarCurrency)}</p>
                     <p className="tc-sub">{shown.trades.length} {shown.trades.length === 1 ? "trade" : "trades"}, {pct(shown.wins, shown.trades.length)} won</p>
+
+                    {/* Account Breakdown Bar for the selected day */}
+                    {(() => {
+                      const accGroups = shown.trades.reduce((acc: any, tr: any) => {
+                        const key = tr.accountName || "Account";
+                        if (!acc[key]) {
+                          acc[key] = { name: key, pnl: 0, count: 0, cat: tr.accountCategory };
+                        }
+                        acc[key].pnl += tr.pnl;
+                        acc[key].count += 1;
+                        return acc;
+                      }, {});
+                      const accList = Object.values(accGroups) as any[];
+                      return (
+                        <div className="flex flex-wrap gap-1.5 mt-2 mb-1">
+                          {accList.map((acc: any, idx: number) => {
+                            const isP2 = acc.cat === "profile_2" || acc.cat === "secondary" || acc.cat === "binary";
+                            const isP3 = acc.cat === "profile_3" || acc.cat === "additional" || acc.cat === "other";
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded-md border ${
+                                  isP2
+                                    ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25"
+                                    : isP3
+                                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                                }`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${
+                                  isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                                }`} />
+                                <span className="font-semibold text-foreground truncate max-w-[110px]">{acc.name}:</span>
+                                <span className={acc.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                  {money(acc.pnl, calendarCurrency)}
+                                </span>
+                                <span className="text-muted-foreground text-[9px]">({acc.count})</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+
                     <Equity trades={shown.trades} up={shown.pnl >= 0} />
                     <ul className="tc-trades">
-                      {shown.trades.map((t: any, i: number) => (
-                        <li 
-                          key={i} 
-                          style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px' }} 
-                          onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
-                          className="hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="tm font-mono text-xs text-muted-foreground shrink-0">{clock(t.mins)}</span>
-                            <div className="min-w-0 flex flex-col">
-                              <div className="flex items-center gap-1.5">
-                                <span className="sy truncate font-bold text-foreground text-sm">{t.sym}</span>
-                                <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
-                                  {t.origCurr}
-                                </span>
-                                {t.accountCategory && (
-                                  <span className={`text-[8px] font-bold px-1.5 py-0.2 rounded border font-mono shrink-0 ${
-                                    t.accountCategory === 'binary' 
-                                      ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                                      : t.accountCategory === 'other'
-                                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                      : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                  }`}>
-                                    {t.accountCategory === 'binary' ? 'Binary' : t.accountCategory === 'other' ? 'Other' : 'Main'}
+                      {shown.trades.map((t: any, i: number) => {
+                        const isP2 = t.accountCategory === "profile_2" || t.accountCategory === "secondary" || t.accountCategory === "binary";
+                        const isP3 = t.accountCategory === "profile_3" || t.accountCategory === "additional" || t.accountCategory === "other";
+                        return (
+                          <li 
+                            key={i} 
+                            style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px' }} 
+                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
+                            className="hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="tm font-mono text-xs text-muted-foreground shrink-0">{clock(t.mins)}</span>
+                              <div className="min-w-0 flex flex-col">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="sy truncate font-bold text-foreground text-sm">{t.sym}</span>
+                                  <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
+                                    {t.origCurr}
                                   </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1 mt-0.5">
-                                <span className={`sd ${t.side === "Long" || t.side === "LONG" ? "l" : "s"}`}>{t.side}</span>
+
+                                  {/* User's custom account name badge with color coding */}
+                                  <span className={`text-[8.5px] font-bold px-1.5 py-0.2 rounded border font-mono shrink-0 flex items-center gap-1 ${
+                                    isP2
+                                      ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25"
+                                      : isP3
+                                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                                      : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                                  }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                                    }`} />
+                                    <span className="truncate max-w-[130px]">{t.accountName}</span>
+                                  </span>
+
+                                  {/* Connected Broker Indicator Badge */}
+                                  {t.isBroker && (
+                                    <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/25 font-mono shrink-0 flex items-center gap-0.5" title="Direct broker execution">
+                                      <span>⚡</span>
+                                      <span>{t.brokerName || "BROKER"}</span>
+                                    </span>
+                                  )}
+
+                                  {/* CSV Import Indicator Badge */}
+                                  {t.isCsv && (
+                                    <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25 font-mono shrink-0" title="Imported from CSV">
+                                      CSV
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                  <span className={`sd ${t.side === "Long" || t.side === "LONG" ? "l" : "s"}`}>{t.side}</span>
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex flex-col items-end shrink-0">
-                            <span className={`pl ${t.pnl >= 0 ? "up" : "down"} font-bold text-sm`}>
-                              {money(t.pnl, calendarCurrency)}
-                            </span>
-                            {t.isConverted && (
-                              <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                                Orig: {t.origCurr === 'INR' ? '₹' : '$'}{Math.abs(t.origPnl).toLocaleString(t.origCurr === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            <div className="flex flex-col items-end shrink-0">
+                              <span className={`pl ${t.pnl >= 0 ? "up" : "down"} font-bold text-sm`}>
+                                {money(t.pnl, calendarCurrency)}
                               </span>
-                            )}
-                          </div>
-                        </li>
-                      ))}
+                              {t.isConverted && (
+                                <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                  Orig: {t.origCurr === 'INR' ? '₹' : '$'}{Math.abs(t.origPnl).toLocaleString(t.origCurr === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                     <p className="tc-foot">{shown.note ? "Journal entry written" : "No journal entry yet"}</p>
                   </>
