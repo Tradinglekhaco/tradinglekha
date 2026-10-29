@@ -23,6 +23,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
+import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { 
   AVAILABLE_ACCOUNTS, 
   filterTradesByAccount, 
@@ -624,60 +625,18 @@ function JournalContent() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Trade Screenshot Full-Screen Lightbox with Deep Blur */}
-      {viewingScreenshotTrade && viewingScreenshotTrade.screenshotUrl && (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
-          onClick={() => setViewingScreenshotTrade(null)}
-          data-lenis-prevent="true"
-        >
-          <div
-            className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="text-base font-bold text-foreground font-mono">
-                  {viewingScreenshotTrade.symbol}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Trade Terminal Screenshot
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {viewingScreenshotTrade.screenshotUrl.startsWith("http") && (
-                  <a
-                    href={viewingScreenshotTrade.screenshotUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
-                    title="Open original screenshot in full resolution"
-                  >
-                    <span>Open Original Screenshot</span>
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setViewingScreenshotTrade(null)}
-                  className="p-1.5 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  title="Close viewer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={viewingScreenshotTrade.screenshotUrl}
-                alt={viewingScreenshotTrade.symbol}
-                className="max-w-full max-h-[76vh] object-contain select-none rounded-lg"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Trade Screenshot Full-Screen Lightbox Portaled to Document Body with Scroll Lock */}
+      <TradeScreenshotModal
+        isOpen={Boolean(viewingScreenshotTrade && viewingScreenshotTrade.screenshotUrl)}
+        onClose={() => setViewingScreenshotTrade(null)}
+        imageUrl={viewingScreenshotTrade?.screenshotUrl}
+        symbol={viewingScreenshotTrade?.symbol}
+        side={viewingScreenshotTrade?.side}
+        accountName={viewingScreenshotTrade?.accountName}
+        pnl={viewingScreenshotTrade?.pnl ?? viewingScreenshotTrade?.realizedPnl}
+        currency={viewingScreenshotTrade?.currency}
+        tradeDate={viewingScreenshotTrade?.openedAt || viewingScreenshotTrade?.entryTime}
+      />
     </div>
   );
 }

@@ -278,6 +278,25 @@ export default function ScreenshotsPage() {
 
   const selectedTrade = selectedIndex !== null ? filteredTrades[selectedIndex] : null;
 
+  // Lock body scroll while modal is open
+  useEffect(() => {
+    if (selectedTrade && typeof document !== "undefined") {
+      const origOverflow = document.body.style.overflow;
+      const origPaddingRight = document.body.style.paddingRight;
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+      document.body.style.overflow = "hidden";
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+
+      return () => {
+        document.body.style.overflow = origOverflow;
+        document.body.style.paddingRight = origPaddingRight;
+      };
+    }
+  }, [selectedTrade]);
+
   // Next / Prev navigation in modal
   const handleNext = () => {
     if (selectedIndex === null) return;

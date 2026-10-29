@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
+import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 
 export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -577,100 +578,18 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
       })()}
 
       {/* Fullscreen Lightbox Modal */}
-      {isLightboxOpen && trade.screenshotUrl && (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
-          onClick={() => {
-            setIsLightboxOpen(false);
-            setZoom(1);
-          }}
-          data-lenis-prevent="true"
-        >
-          <div
-            className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="text-base font-bold text-foreground font-mono">
-                  {trade.symbol}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Trade Terminal Screenshot
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {/* Zoom Controls */}
-                <div className="flex items-center gap-1 bg-secondary/80 rounded-xl p-1 border border-border/50">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
-                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                    title="Zoom Out"
-                  >
-                    <ZoomOut size={15} />
-                  </button>
-                  <span className="text-[11px] font-mono px-1.5 font-bold text-foreground min-w-[42px] text-center">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
-                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                    title="Zoom In"
-                  >
-                    <ZoomIn size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(1)}
-                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                    title="Reset Zoom"
-                  >
-                    <RotateCcw size={14} />
-                  </button>
-                </div>
-
-                {trade.screenshotUrl.startsWith("http") && (
-                  <a
-                    href={trade.screenshotUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
-                    title="Open original screenshot in full resolution"
-                  >
-                    <span>Open Original</span>
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsLightboxOpen(false);
-                    setZoom(1);
-                  }}
-                  className="p-1.5 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  title="Close viewer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            {/* Image Viewport */}
-            <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={trade.screenshotUrl}
-                alt={trade.symbol}
-                style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
-                className="max-w-full max-h-[76vh] object-contain select-none rounded-lg transition-transform duration-200"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Full-Screen Glassmorphic Screenshot Modal Portaled to Document Body with Scroll Lock */}
+      <TradeScreenshotModal
+        isOpen={Boolean(isLightboxOpen && trade.screenshotUrl)}
+        onClose={() => setIsLightboxOpen(false)}
+        imageUrl={trade.screenshotUrl}
+        symbol={trade.symbol}
+        side={trade.side}
+        accountName={accountLabel}
+        pnl={netPnl}
+        currency={trade.currency}
+        tradeDate={trade.openedAt}
+      />
     </div>
   );
 }

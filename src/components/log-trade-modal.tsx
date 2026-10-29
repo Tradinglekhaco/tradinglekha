@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { formatNumberSystem } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
 import { invalidateClientCache } from "@/lib/client-cache";
+import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -2872,52 +2873,15 @@ export function LogTradeModal({
             </div>
 
             {/* High-Resolution Screenshot Lightbox Viewer */}
-            {isLightboxOpen && screenshotUrl && (
-              <div
-                className="fixed inset-0 z-[1001] flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-2xl animate-in fade-in duration-200"
-                onClick={() => setIsLightboxOpen(false)}
-                data-lenis-prevent="true"
-              >
-                <div
-                  className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-center justify-between px-5 py-3 border-b border-border bg-card">
-                    <div className="flex items-center gap-2 text-foreground font-semibold text-xs">
-                      <ImageIcon size={15} className="text-primary" />
-                      <span>Trade Terminal Screenshot Inspection</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {screenshotUrl.startsWith("http") && (
-                        <a
-                          href={screenshotUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold border border-border transition-colors cursor-pointer"
-                        >
-                          <span>Open Original</span>
-                          <ExternalLink size={13} />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setIsLightboxOpen(false)}
-                        className="p-1 rounded-lg hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
-                    <img
-                      src={screenshotUrl}
-                      alt="Full Trade Screenshot"
-                      className="max-w-full max-h-[76vh] object-contain select-none rounded-lg"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
+            <TradeScreenshotModal
+              isOpen={Boolean(isLightboxOpen && screenshotUrl)}
+              onClose={() => setIsLightboxOpen(false)}
+              imageUrl={screenshotUrl}
+              symbol={symbol || "Trade"}
+              side={side}
+              currency={tradeCurrency}
+              tradeDate={entryTime}
+            />
           </div>,
           document.body
         )}
