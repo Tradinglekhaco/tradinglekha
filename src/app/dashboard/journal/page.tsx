@@ -567,7 +567,10 @@ function JournalContent() {
                               <div className="flex gap-2 items-center flex-wrap justify-end"><LogTradeModal onTradeSaved={handleTradeSaved} existingTrade={trade} customTrigger={<Button color="secondary" size="sm" className="h-8 px-3 text-xs" iconLeading={<Edit size={14} />}>Edit Trade</Button>} /><Button color="secondary-destructive" size="sm" className="h-8 px-3 text-xs sm:hover:bg-rose-500/10 sm:hover:text-rose-500 text-muted-foreground border border-transparent sm:hover:border-rose-500/20" iconLeading={<Trash2 size={14} />} onClick={() => setTradeToDelete(trade.id)}>Delete</Button></div>
                             </div>
                             
-                            <ExpandedTradeDetails trade={trade} />
+                            <ExpandedTradeDetails
+                              trade={trade}
+                              onOpenScreenshot={() => setViewingScreenshotTrade(trade)}
+                            />
                           </div>
                         </motion.div>
                       )}

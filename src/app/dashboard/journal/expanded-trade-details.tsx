@@ -1,10 +1,13 @@
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 
-export function ExpandedTradeDetails({ trade }: { trade: any }) {
+export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const binaryMeta = trade.tradeMetadata || {};
   const isBinary = trade.assetClass === "Binary Options" || trade.assetClass === "Binary";
 
@@ -292,29 +295,81 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
         </div>
       </div>
 
-      {/* Section X: Psychology */}
-      {(trade.emotion || trade.followedPlan !== null) && (
-        <div className="mt-8 space-y-4">
-          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 pb-2">
-            Psychology &amp; Plan
-          </h4>
-          <div className="flex flex-wrap gap-6">
-            {trade.emotion && (
-              <div className="flex flex-col gap-1">
-                <span className="text-[11px] text-muted-foreground">Emotion</span>
-                <span className="font-medium text-sm text-foreground">{trade.emotion}</span>
-              </div>
+      {/* Section X: Psychology & Screenshot */}
+      {(trade.emotion || trade.followedPlan !== null || trade.screenshotUrl) && (
+        <div className="mt-8 space-y-3">
+          <div className="flex items-center justify-between border-b border-border/50 pb-2">
+            <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+              Psychology &amp; Plan
+            </h4>
+            {trade.screenshotUrl && (
+              <span className="text-[10px] uppercase font-mono font-bold text-muted-foreground/80 flex items-center gap-1.5">
+                <ImageIcon size={12} className="text-primary" /> Chart Screenshot Attached
+              </span>
             )}
-            {trade.followedPlan !== null && trade.followedPlan !== undefined && (
-              <div className="flex flex-col gap-1">
-                <span className="text-[11px] text-muted-foreground">Followed Plan?</span>
-                <span
-                  className={`font-medium text-sm ${
-                    trade.followedPlan ? "text-emerald-500" : "text-rose-500"
-                  }`}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Left: Emotion & Followed Plan */}
+            <div className="flex flex-wrap gap-8 items-center">
+              {trade.emotion && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[11px] text-muted-foreground">Emotion</span>
+                  <span className="font-semibold text-sm text-foreground">{trade.emotion}</span>
+                </div>
+              )}
+              {trade.followedPlan !== null && trade.followedPlan !== undefined && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[11px] text-muted-foreground">Followed Plan?</span>
+                  <span
+                    className={`font-semibold text-sm ${
+                      trade.followedPlan ? "text-emerald-500" : "text-rose-500"
+                    }`}
+                  >
+                    {trade.followedPlan ? "Yes" : "No"}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Compact screenshot preview fitting directly into the empty space */}
+            {trade.screenshotUrl && (
+              <div className="flex items-center gap-3">
+                <div
+                  onClick={() => {
+                    if (onOpenScreenshot) onOpenScreenshot();
+                    else setIsLightboxOpen(true);
+                  }}
+                  className="group relative h-16 w-28 sm:w-32 rounded-xl overflow-hidden border border-border bg-muted/40 shadow-xs cursor-pointer hover:border-primary/60 hover:ring-2 hover:ring-primary/20 transition-all shrink-0"
+                  title="Click to view full screenshot"
                 >
-                  {trade.followedPlan ? "Yes" : "No"}
-                </span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={trade.screenshotUrl}
+                    alt="Trade Screenshot"
+                    className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[2px]">
+                    <span className="flex items-center gap-1 text-[10px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-full border border-white/20">
+                      <Maximize2 size={10} /> View
+                    </span>
+                  </div>
+                </div>
+
+                <div className="hidden md:flex flex-col gap-0.5">
+                  <span className="text-xs font-bold text-foreground">Chart Screenshot</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenScreenshot) onOpenScreenshot();
+                      else setIsLightboxOpen(true);
+                    }}
+                    className="text-[11px] text-primary hover:underline font-medium text-left flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Click to enlarge</span>
+                    <Maximize2 size={10} />
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -488,32 +543,99 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
         );
       })()}
 
-      {/* Section 5: Screenshot if exists */}
-
-      {/* Section 5: Screenshot if exists */}
-      {trade.screenshotUrl && (
-        <div className="mt-8 space-y-2">
-          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 pb-2 flex items-center gap-2">
-            <ImageIcon size={14} /> Trade Screenshot
-          </h4>
-          <a
-            href={trade.screenshotUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="block w-full max-w-xl group relative rounded-xl overflow-hidden border border-border shadow-sm transition-all hover:ring-2 hover:ring-primary"
+      {/* Fullscreen Lightbox Modal */}
+      {isLightboxOpen && trade.screenshotUrl && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
+          onClick={() => {
+            setIsLightboxOpen(false);
+            setZoom(1);
+          }}
+          data-lenis-prevent="true"
+        >
+          <div
+            className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={trade.screenshotUrl}
-              alt="Trade chart screenshot"
-              className="w-full object-cover rounded-xl transition-all group-hover:opacity-90"
-            />
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-sm">
-              <span className="flex items-center gap-2 bg-white/20 text-white px-4 py-2 rounded-full font-medium backdrop-blur-md">
-                <ExternalLink size={16} /> Open Full Size
-              </span>
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="text-base font-bold text-foreground font-mono">
+                  {trade.symbol}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Trade Terminal Screenshot
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {/* Zoom Controls */}
+                <div className="flex items-center gap-1 bg-secondary/80 rounded-xl p-1 border border-border/50">
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut size={15} />
+                  </button>
+                  <span className="text-[11px] font-mono px-1.5 font-bold text-foreground min-w-[42px] text-center">
+                    {Math.round(zoom * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Zoom In"
+                  >
+                    <ZoomIn size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(1)}
+                    className="p-1 hover:bg-card rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Reset Zoom"
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                </div>
+
+                {trade.screenshotUrl.startsWith("http") && (
+                  <a
+                    href={trade.screenshotUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
+                    title="Open original screenshot in full resolution"
+                  >
+                    <span>Open Original</span>
+                    <ExternalLink size={13} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLightboxOpen(false);
+                    setZoom(1);
+                  }}
+                  className="p-1.5 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  title="Close viewer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
-          </a>
+
+            {/* Image Viewport */}
+            <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={trade.screenshotUrl}
+                alt={trade.symbol}
+                style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
+                className="max-w-full max-h-[76vh] object-contain select-none rounded-lg transition-transform duration-200"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>
