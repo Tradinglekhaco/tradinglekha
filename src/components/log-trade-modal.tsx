@@ -1215,7 +1215,7 @@ export function LogTradeModal({
       entryTime: parsedEntryTime,
       exitTime: parsedExitTime,
       currency: tradeCurrency,
-      screenshotUrl: screenshotUrl || existingTrade?.screenshotUrl || null,
+      screenshotUrl: screenshotUrl && screenshotUrl.trim().length > 0 ? screenshotUrl.trim() : null,
       status: "CLOSED",
       timeframe,
       setup: setup.trim() || null,
@@ -1594,7 +1594,11 @@ export function LogTradeModal({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setScreenshotUrl("")}
+                                onClick={() => {
+                                  setScreenshotUrl("");
+                                  if (fileInputRef.current) fileInputRef.current.value = "";
+                                  toast.info("Screenshot removed from trade");
+                                }}
                                 className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
                                 title="Remove screenshot"
                               >
@@ -1779,14 +1783,28 @@ export function LogTradeModal({
                             <span>{screenshotUrl ? "Chart Attached" : "+ Attach Screenshot"}</span>
                           </button>
                           {screenshotUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setIsLightboxOpen(true)}
-                              className="p-1 rounded-lg bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground text-xs border border-border cursor-pointer"
-                              title="Enlarge screenshot"
-                            >
-                              <ZoomIn size={13} />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setIsLightboxOpen(true)}
+                                className="p-1 rounded-lg bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground text-xs border border-border cursor-pointer"
+                                title="Enlarge screenshot"
+                              >
+                                <ZoomIn size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setScreenshotUrl("");
+                                  if (fileInputRef.current) fileInputRef.current.value = "";
+                                  toast.info("Screenshot removed");
+                                }}
+                                className="p-1 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 text-xs border border-transparent transition-colors cursor-pointer"
+                                title="Remove screenshot"
+                              >
+                                <X size={13} />
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>

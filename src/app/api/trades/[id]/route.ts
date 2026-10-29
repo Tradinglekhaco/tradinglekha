@@ -78,7 +78,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
         rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
         timeframe: body.timeframe ?? trade.timeframe,
-        screenshotUrl: body.screenshotUrl !== undefined ? body.screenshotUrl : trade.screenshotUrl,
+        screenshotUrl: body.screenshotUrl !== undefined
+          ? (body.screenshotUrl && String(body.screenshotUrl).trim().length > 0 ? String(body.screenshotUrl).trim() : null)
+          : trade.screenshotUrl,
         setupLegacy: body.setup ?? trade.setupLegacy,
         tradeMetadata: body.tradeMetadata ?? trade.tradeMetadata,
         entryReason: body.entryReason ?? trade.entryReason,

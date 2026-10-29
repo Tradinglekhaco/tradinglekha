@@ -22,164 +22,7 @@ import { LogTradeModal } from '@/components/log-trade-modal';
 import { dedupedFetch, reconcileTrades } from '@/lib/client-cache';
 
 // Real-world trade examples with TradingView terminal captures
-const SEED_SCREENSHOT_TRADES = [
-  {
-    id: "sc-1",
-    symbol: "BANKNIFTY 48200 CE",
-    side: "LONG",
-    assetClass: "Options",
-    currency: "INR",
-    entryPrice: 320.50,
-    exitPrice: 412.00,
-    size: 150,
-    realizedPnl: 13725.00,
-    fees: 110.00,
-    stopLoss: 285.00,
-    target: 410.00,
-    riskReward: 2.58,
-    openedAt: "2026-10-22T09:45:00Z",
-    closedAt: "2026-10-22T10:35:00Z",
-    holdMinutes: 50,
-    timeframe: "5m",
-    setup: "FVG Breakout + EMA Retest",
-    emotion: "Calm & Focused",
-    followedPlan: true,
-    entryReason: "Bullish liquidity sweep on 5m chart, confirmed Fair Value Gap (FVG) reclaim with rising volume.",
-    exitReason: "Target reached at 48,200 level. Trailed partials into the resistance band.",
-    lessonLearned: "Patience on the 5m retest avoided getting chopped in the morning opening candle.",
-    screenshotUrl: "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    id: "sc-2",
-    symbol: "NIFTY 24500 PE",
-    side: "LONG",
-    assetClass: "Options",
-    currency: "INR",
-    entryPrice: 145.00,
-    exitPrice: 198.50,
-    size: 200,
-    realizedPnl: 10700.00,
-    fees: 120.00,
-    stopLoss: 128.00,
-    target: 195.00,
-    riskReward: 3.14,
-    openedAt: "2026-10-21T13:10:00Z",
-    closedAt: "2026-10-21T14:40:00Z",
-    holdMinutes: 90,
-    timeframe: "15m",
-    setup: "Break of Structure (BOS)",
-    emotion: "Disciplined",
-    followedPlan: true,
-    entryReason: "Rejection off daily pivot resistance with a strong 15-minute bearish engulfing candle.",
-    exitReason: "Squared off into afternoon momentum before expiry theta acceleration.",
-    lessonLearned: "Sticking to predefined target price prevented giving back unrealized gains.",
-    screenshotUrl: "https://images.unsplash.com/photo-1642543492481-44e81e3914a7?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    id: "sc-3",
-    symbol: "RELIANCE",
-    side: "SHORT",
-    assetClass: "Equity",
-    currency: "INR",
-    entryPrice: 2840.00,
-    exitPrice: 2865.00,
-    size: 100,
-    realizedPnl: -2500.00,
-    fees: 85.00,
-    stopLoss: 2865.00,
-    target: 2790.00,
-    riskReward: 0.00,
-    openedAt: "2026-10-20T11:00:00Z",
-    closedAt: "2026-10-20T11:45:00Z",
-    holdMinutes: 45,
-    timeframe: "15m",
-    setup: "Double Top Rejection",
-    emotion: "Impatient",
-    followedPlan: false,
-    entryReason: "Attempted short near daily high assuming resistance would hold.",
-    exitReason: "Hard stop loss triggered as institutional buying pushed price above 2,860.",
-    lessonLearned: "Respect the stop loss. Wait for candle close confirmation before frontrunning the breakdown.",
-    screenshotUrl: "https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    id: "sc-4",
-    symbol: "NVDA",
-    side: "LONG",
-    assetClass: "Equity",
-    currency: "USD",
-    entryPrice: 124.50,
-    exitPrice: 136.80,
-    size: 50,
-    realizedPnl: 615.00,
-    fees: 4.50,
-    stopLoss: 120.00,
-    target: 135.00,
-    riskReward: 2.73,
-    openedAt: "2026-10-18T14:30:00Z",
-    closedAt: "2026-10-18T19:50:00Z",
-    holdMinutes: 320,
-    timeframe: "1h",
-    setup: "Opening Range Breakout (ORB)",
-    emotion: "Confident",
-    followedPlan: true,
-    entryReason: "First 30m high breakout with semiconductor index (SOX) broad leadership.",
-    exitReason: "Hit 2.7R profit target just before cash session close.",
-    lessonLearned: "Trending days in tech reward wider runner targets with breakeven stops.",
-    screenshotUrl: "https://images.unsplash.com/photo-1640340434855-6084b1f4901c?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    id: "sc-5",
-    symbol: "BTC/USDT",
-    side: "LONG",
-    assetClass: "Crypto",
-    currency: "USD",
-    entryPrice: 66200.00,
-    exitPrice: 68450.00,
-    size: 0.5,
-    realizedPnl: 1125.00,
-    fees: 18.00,
-    stopLoss: 65400.00,
-    target: 68000.00,
-    riskReward: 2.81,
-    openedAt: "2026-10-17T04:15:00Z",
-    closedAt: "2026-10-17T18:30:00Z",
-    holdMinutes: 855,
-    timeframe: "4h",
-    setup: "Key Support Level Retest",
-    emotion: "Relaxed",
-    followedPlan: true,
-    entryReason: "Weekly support bounce with bullish divergence on 4h RSI oscillator.",
-    exitReason: "Filled at upper liquidity pool over 68,000.",
-    lessonLearned: "Swing trades in crypto give cleaner risk:reward when ignoring 1m noise.",
-    screenshotUrl: "https://images.unsplash.com/photo-1621416894569-0f39ed31d247?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    id: "sc-6",
-    symbol: "TATAMOTORS",
-    side: "LONG",
-    assetClass: "Equity",
-    currency: "INR",
-    entryPrice: 940.00,
-    exitPrice: 978.50,
-    size: 200,
-    realizedPnl: 7700.00,
-    fees: 95.00,
-    stopLoss: 924.00,
-    target: 975.00,
-    riskReward: 2.40,
-    openedAt: "2026-10-15T10:15:00Z",
-    closedAt: "2026-10-15T15:10:00Z",
-    holdMinutes: 295,
-    timeframe: "15m",
-    setup: "Cup & Handle Continuation",
-    emotion: "Patient",
-    followedPlan: true,
-    entryReason: "Handle consolidation on the 15m chart with decreasing volume, followed by strong breakout.",
-    exitReason: "Target achieved near day highs at closing bell.",
-    lessonLearned: "Classic chart patterns remain highly effective when paired with sector alignment.",
-    screenshotUrl: "https://images.unsplash.com/photo-1535320903710-d993d3d77d29?auto=format&fit=crop&w=1600&q=80",
-  }
-];
+
 
 // Helper to normalize and extract trades with screenshots
 function mapScreenshots(rawList: any[]) {
@@ -226,13 +69,13 @@ export default function ScreenshotsPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             const userScreenshots = mapScreenshots(parsed);
             if (userScreenshots.length > 0) {
-              return [...userScreenshots, ...SEED_SCREENSHOT_TRADES];
+              return [...userScreenshots];
             }
           }
         }
       } catch {}
     }
-    return SEED_SCREENSHOT_TRADES;
+    return [];
   });
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -251,7 +94,7 @@ export default function ScreenshotsPage() {
         const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
         const apiTrades = Array.isArray(data) ? data : data?.trades || [];
         const userScreenshots = mapScreenshots(apiTrades);
-        const incoming = userScreenshots.length > 0 ? [...userScreenshots, ...SEED_SCREENSHOT_TRADES] : SEED_SCREENSHOT_TRADES;
+        const incoming = userScreenshots.length > 0 ? [...userScreenshots] : [];
 
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, incoming);
