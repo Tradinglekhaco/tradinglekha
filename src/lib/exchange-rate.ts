@@ -52,29 +52,41 @@ export function convertPnl(
   return amount;
 }
 
+let inFlightExchangeRatePromise: Promise<number> | null = null;
+
 export async function fetchLiveExchangeRate(): Promise<number> {
-  try {
-    const res = await fetch('/api/exchange-rate');
-    if (res.ok) {
-      const data = await res.json();
-      if (typeof data.rate === 'number' && data.rate > 0) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_RATE, String(data.rate));
-          localStorage.setItem(STORAGE_KEY_TIME, String(Date.now()));
-          window.dispatchEvent(new CustomEvent('exchangeRateUpdated', { detail: { rate: data.rate } }));
-        }
-        return data.rate;
-      }
-    }
-  } catch (err) {
-    console.warn('Error fetching live exchange rate:', err);
+  if (inFlightExchangeRatePromise) {
+    return inFlightExchangeRatePromise;
   }
 
-  if (typeof window !== 'undefined') {
-    const cached = localStorage.getItem(STORAGE_KEY_RATE);
-    if (cached && !isNaN(Number(cached))) return Number(cached);
-  }
-  return DEFAULT_RATE;
+  inFlightExchangeRatePromise = (async () => {
+    try {
+      const res = await fetch('/api/exchange-rate');
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.rate === 'number' && data.rate > 0) {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(STORAGE_KEY_RATE, String(data.rate));
+            localStorage.setItem(STORAGE_KEY_TIME, String(Date.now()));
+            window.dispatchEvent(new CustomEvent('exchangeRateUpdated', { detail: { rate: data.rate } }));
+          }
+          return data.rate;
+        }
+      }
+    } catch (err) {
+      console.warn('Error fetching live exchange rate:', err);
+    } finally {
+      inFlightExchangeRatePromise = null;
+    }
+
+    if (typeof window !== 'undefined') {
+      const cached = localStorage.getItem(STORAGE_KEY_RATE);
+      if (cached && !isNaN(Number(cached))) return Number(cached);
+    }
+    return DEFAULT_RATE;
+  })();
+
+  return inFlightExchangeRatePromise;
 }
 
 export function useExchangeRate() {

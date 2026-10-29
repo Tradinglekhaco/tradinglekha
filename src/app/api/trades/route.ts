@@ -100,7 +100,11 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json(mappedTrades);
+  return NextResponse.json(mappedTrades, {
+    headers: {
+      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=10",
+    },
+  });
 }
 
 // Helper function to process and create a single trade

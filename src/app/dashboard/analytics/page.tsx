@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
+import { dedupedFetch } from "@/lib/client-cache";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import {
   BarChart3,
@@ -105,8 +106,7 @@ export default function AnalyticsPage() {
 
   const fetchTrades = async () => {
     try {
-      const res = await fetch("/api/trades");
-      const tradesData = await res.json();
+      const tradesData = await dedupedFetch<any[]>("/api/trades", { tags: ["trades"] });
       if (Array.isArray(tradesData)) {
         setTrades(tradesData);
         try {

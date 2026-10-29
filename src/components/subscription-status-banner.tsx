@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, Clock, ShieldAlert, Sparkles, X, ChevronRight, Database } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { dedupedFetch } from "@/lib/client-cache";
 
 interface RetentionData {
   tier: "basic" | "pro" | "premium";
@@ -24,9 +25,11 @@ export function SubscriptionStatusBanner() {
   useEffect(() => {
     async function fetchStatus() {
       try {
-        const res = await fetch("/api/jobs/data-retention");
-        if (res.ok) {
-          const json = await res.json();
+        const json = await dedupedFetch<RetentionData>("/api/jobs/data-retention", {
+          cacheTtlMs: 2 * 60 * 1000,
+          tags: ["subscription", "retention"]
+        });
+        if (json) {
           setData(json);
         }
       } catch (err) {

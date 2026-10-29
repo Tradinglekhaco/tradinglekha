@@ -19,6 +19,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
+import { dedupedFetch } from '@/lib/client-cache';
 
 // Real-world trade examples with TradingView terminal captures
 const SEED_SCREENSHOT_TRADES = [
@@ -197,9 +198,7 @@ export default function ScreenshotsPage() {
   useEffect(() => {
     async function loadTrades() {
       try {
-        const res = await fetch("/api/trades");
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
         const apiTrades = Array.isArray(data) ? data : data?.trades || [];
         
         const userScreenshots = apiTrades

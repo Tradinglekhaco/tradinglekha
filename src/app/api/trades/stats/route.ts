@@ -231,6 +231,10 @@ export async function GET(req: Request) {
       emotionStats,
       setupStats,
       symbolStats,
+    }, {
+      headers: {
+        "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=15",
+      },
     });
   } catch (error: any) {
     console.error("Fetch Stats Error:", error);

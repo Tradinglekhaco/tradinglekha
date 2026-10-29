@@ -10,7 +10,11 @@ export async function GET() {
     }
 
     const retention = await getUserRetentionStatus(user.id);
-    return NextResponse.json(retention);
+    return NextResponse.json(retention, {
+      headers: {
+        "Cache-Control": "private, max-age=60, stale-while-revalidate=120",
+      },
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Failed to fetch retention status" }, { status: 500 });
   }

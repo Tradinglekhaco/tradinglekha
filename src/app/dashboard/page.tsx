@@ -37,7 +37,7 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { getClientCache, setClientCache } from "@/lib/client-cache";
+import { getClientCache, setClientCache, dedupedFetch } from "@/lib/client-cache";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -90,6 +90,21 @@ export default function Home() {
     return [];
   });
   const [showProModal, setShowProModal] = useState(false);
+
+  // Progressive staged rendering: reveal dashboard components one by one calmly without overloading
+  const [renderStage, setRenderStage] = useState<number>(1);
+
+  useEffect(() => {
+    // Stage 1 (Top metrics) loads immediately
+    // Stage 2 (Equity chart & Factor gauge) smoothly glides in
+    const t1 = setTimeout(() => setRenderStage(2), 70);
+    // Stage 3 (Daily P&L breakdown & Recent Trades) smoothly glides in
+    const t2 = setTimeout(() => setRenderStage(3), 160);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
 
   const { rate: liveUsdToInr } = useExchangeRate();
   const USD_TO_INR = liveUsdToInr || 95.00;
@@ -147,20 +162,9 @@ export default function Home() {
   });
 
   const fetchDashboardData = async (showSkeleton = false) => {
-    if (showSkeleton) setLoading(true);
+    if (showSkeleton && rawTrades.length === 0) setLoading(true);
     try {
-      const [statsRes, tradesRes] = await Promise.all([
-        fetch(`/api/trades/stats`),
-        fetch(`/api/trades`)
-      ]);
-
-      const statsData = await statsRes.json();
-      const tradesData = await tradesRes.json();
-
-      if (statsData && !statsData.error) {
-        setStats(statsData);
-        setClientCache("dashboard_stats", statsData, ["trades", "dashboard"]);
-      }
+      const tradesData = await dedupedFetch<any[]>(`/api/trades`, { tags: ["trades"] });
 
       if (Array.isArray(tradesData)) {
         const normalized = tradesData.map(normalizeTrade);
@@ -170,7 +174,7 @@ export default function Home() {
     } catch (err) {
       console.error("Failed to fetch data", err);
     } finally {
-      if (showSkeleton) setLoading(false);
+      setLoading(false);
     }
   };
 
@@ -628,8 +632,9 @@ export default function Home() {
         featureName="Multi-Currency Dashboards" 
       />
 
-      <div className={`space-y-6 transition-all duration-300 ${loading ? "opacity-50 pointer-events-none animate-pulse" : "opacity-100"}`}>
-        {/* Top Stats Row */}
+      {/* Progressive Staged Dashboard Sections */}
+      <div className="space-y-6">
+        {/* Top Stats Row (Stage 1: Instant load) */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { 
@@ -826,8 +831,8 @@ export default function Home() {
             </motion.div>
           ))}
         </div>
-      {/* Main Charts Row: Restored Equity Chart and Trade Replay image */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Main Charts Row (Stage 2: Smooth progressive reveal) */}
+      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 ease-out ${renderStage >= 2 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         <motion.div variants={item} className="lg:col-span-2">
           <MagicCard className="p-6 h-[400px] flex flex-col bg-card border border-border/50 rounded-xl">
             <div className="flex items-center justify-between mb-6 z-20">
@@ -898,8 +903,8 @@ export default function Home() {
           </motion.div>
       </div>
 
-      {/* Secondary Charts Row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* Secondary Charts Row (Stage 3: Smooth progressive reveal) */}
+      <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 transition-all duration-500 ease-out ${renderStage >= 3 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         {/* Net Daily P&L List - Full Row */}
         <motion.div variants={item} className="col-span-1 md:col-span-2 lg:col-span-3">
           <MagicCard className="p-6 bg-card border border-border/50 rounded-xl h-[340px] flex flex-col group/card">
@@ -953,8 +958,8 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* Bottom Row */}
-      <div className="grid grid-cols-1 gap-6">
+      {/* Bottom Row (Stage 3: Smooth progressive reveal) */}
+      <div className={`grid grid-cols-1 gap-6 transition-all duration-500 ease-out ${renderStage >= 3 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         <motion.div variants={item} className="h-[400px]">
           <MagicCard className="flex flex-col bg-card w-full h-full border border-border/50 rounded-xl">
             <div className="p-6 pb-4 border-b border-border/50 flex items-center justify-between z-20 bg-card">

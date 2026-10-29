@@ -109,3 +109,73 @@ if (typeof window !== "undefined") {
   window.addEventListener("tradeDeleted", handleTradeInvalidation);
   window.addEventListener("tradesSynced", handleTradeInvalidation);
 }
+
+// In-flight request deduplication pool
+const inFlightRequests = new Map<string, Promise<any>>();
+
+export interface DedupedFetchOptions extends RequestInit {
+  cacheTtlMs?: number; // Defaults to 15,000ms (15 seconds) for GET requests
+  tags?: string[];
+  forceRefresh?: boolean;
+}
+
+/**
+ * Universal In-Flight Request Deduplicator and Client Cache.
+ * - If a GET request to `url` is currently active, re-uses that exact Promise (0 duplicate network requests).
+ * - If fresh data is in cache and !forceRefresh, returns immediately (0ms latency).
+ * - Automatically invalidates cache on non-GET mutations (POST, PUT, DELETE, PATCH).
+ */
+export async function dedupedFetch<T = any>(
+  url: string,
+  options: DedupedFetchOptions = {}
+): Promise<T> {
+  const method = (options.method || "GET").toUpperCase();
+  const isGet = method === "GET";
+  const { cacheTtlMs = 15000, tags = ["general"], forceRefresh = false, ...fetchOptions } = options;
+
+  // For non-GET mutations, bust cache for provided tags and bypass deduping
+  if (!isGet) {
+    if (tags && tags.length > 0) {
+      invalidateClientCache(tags);
+    }
+    const res = await fetch(url, { method, ...fetchOptions });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status}: ${errBody || res.statusText}`);
+    }
+    return res.json();
+  }
+
+  // Check client cache first (instant 0ms)
+  if (!forceRefresh && cacheTtlMs > 0) {
+    const cached = getClientCache<T>(url, cacheTtlMs);
+    if (cached !== null) {
+      return cached;
+    }
+  }
+
+  // Check if this exact GET request is already in-flight
+  if (inFlightRequests.has(url)) {
+    return inFlightRequests.get(url) as Promise<T>;
+  }
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(url, fetchOptions);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status}: ${errText || res.statusText}`);
+      }
+      const data = await res.json();
+      if (cacheTtlMs > 0) {
+        setClientCache(url, data, tags);
+      }
+      return data as T;
+    } finally {
+      inFlightRequests.delete(url);
+    }
+  })();
+
+  inFlightRequests.set(url, promise);
+  return promise;
+}

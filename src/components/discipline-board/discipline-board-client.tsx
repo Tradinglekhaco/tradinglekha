@@ -34,7 +34,7 @@ import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
 import { PlanBadge } from "@/components/plan-identifier";
-import { getClientCache, setClientCache } from "@/lib/client-cache";
+import { getClientCache, setClientCache, dedupedFetch } from "@/lib/client-cache";
 
 interface Pillar {
   key: string;
@@ -399,9 +399,8 @@ export function DisciplineBoardClient() {
     }
 
     try {
-      const res = await fetch(`/api/discipline?week=${targetWeek}&timeframe=${timeframe}`);
-      if (res.ok) {
-        const json = await res.json();
+      const json = await dedupedFetch<DisciplineApiResponse>(`/api/discipline?week=${targetWeek}&timeframe=${timeframe}`, { tags: ["discipline"] });
+      if (json) {
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
         setClientCache(`discipline_data_${timeframe}`, json, ["discipline"]);

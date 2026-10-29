@@ -33,6 +33,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { DotPattern } from "@/components/ui/dot-pattern";
@@ -108,13 +109,16 @@ export default function LeaderboardPage() {
   const fetchLeaderboard = async () => {
     try {
       if (!data) setLoading(true);
-      const res = await fetch(`/api/leaderboard?period=${period}&verified=${verifiedOnly}`);
-      if (!res.ok) throw new Error("Failed to load leaderboard");
-      const json = await res.json();
-      setData(json);
-      try {
-        sessionStorage.setItem(`tl_lb_${period}_${verifiedOnly}`, JSON.stringify(json));
-      } catch {}
+      const json = await dedupedFetch<any>(`/api/leaderboard?period=${period}&verified=${verifiedOnly}`, {
+        cacheTtlMs: 30000,
+        tags: ["leaderboard"],
+      });
+      if (json) {
+        setData(json);
+        try {
+          sessionStorage.setItem(`tl_lb_${period}_${verifiedOnly}`, JSON.stringify(json));
+        } catch {}
+      }
     } catch (err: any) {
       toast.error(err.message || "Failed to fetch leaderboard data");
     } finally {
