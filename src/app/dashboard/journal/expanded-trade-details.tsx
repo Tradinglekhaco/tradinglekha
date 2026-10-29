@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 
@@ -152,6 +152,21 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
             {trade.setup}
           </span>
         )}
+        {(() => {
+          const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
+          const isCsv =
+            trade.source === "csv_import" ||
+            trade.source === "csv" ||
+            Boolean(meta.csvFileName) ||
+            Boolean(meta.csvRowNumber);
+          if (!isCsv) return null;
+          return (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-bold border border-sky-500/20 shadow-2xs font-sans">
+              <FileSpreadsheet size={13} />
+              <span>Logged from CSV{meta.csvFileName ? ` (${meta.csvFileName})` : ""}</span>
+            </span>
+          );
+        })()}
         <div className="ml-auto flex items-center gap-3 text-xs font-medium text-muted-foreground">
           <span>
             Opened: {new Date(trade.openedAt).toLocaleString()}
@@ -330,6 +345,24 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
                   </span>
                 </div>
               )}
+              {(() => {
+                const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
+                const isCsv =
+                  trade.source === "csv_import" ||
+                  trade.source === "csv" ||
+                  Boolean(meta.csvFileName) ||
+                  Boolean(meta.csvRowNumber);
+                if (!isCsv) return null;
+                return (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] text-muted-foreground">Source</span>
+                    <span className="font-semibold text-xs text-sky-500 dark:text-sky-400 flex items-center gap-1">
+                      <FileSpreadsheet size={13} />
+                      CSV Import{meta.csvFileName ? ` (${meta.csvFileName})` : ""}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Right: Compact screenshot preview fitting directly into the empty space */}

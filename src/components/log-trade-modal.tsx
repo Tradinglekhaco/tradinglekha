@@ -27,10 +27,12 @@ import {
   Image as ImageIcon,
   ZoomIn,
   ExternalLink,
+  Camera,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumberSystem } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import { invalidateClientCache } from "@/lib/client-cache";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -55,6 +57,7 @@ export interface ParsedCsvTrade {
   setup?: string;
   notes?: string;
   emotion?: string;
+  screenshotUrl?: string;
 }
 
 export function LogTradeModal({
@@ -458,11 +461,95 @@ export function LogTradeModal({
     }
   };
 
-  // 1. Handle Screenshot OCR
+  // 1. Handle Screenshot Upload & OCR
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const isEditing = Boolean(existingTrade);
+
+    // Case A: Editing an existing trade — NEVER scan with AI OCR, NEVER consume monthly quota, NEVER overwrite fields
+    if (isEditing) {
+      setIsProcessing(true);
+      setProcessStep("Compressing & saving screenshot...");
+      try {
+        const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
+        const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
+        setScreenshotUrl(compressedBase64);
+
+        let finalUrl = compressedBase64;
+        try {
+          const res = await fetch("/api/uploads/screenshot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.url) finalUrl = json.url;
+          }
+        } catch (uploadErr) {
+          console.warn("Upload service fallback to base64:", uploadErr);
+        }
+
+        setScreenshotUrl(finalUrl);
+        toast.success("Screenshot attached!", {
+          description: "Screenshot saved with this trade. No AI quota was used.",
+        });
+      } catch (err: any) {
+        console.error("Screenshot attachment failed:", err);
+        toast.error("Upload failed", { description: err.message || "Failed to attach screenshot." });
+      } finally {
+        setIsProcessing(false);
+        setProcessStep("");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+      return;
+    }
+
+    // Case B: CSV trade selected / active — attach screenshot to this specific CSV trade without AI OCR
+    if (csvTrades.length > 0 || ingestionTab === "CSV") {
+      setIsProcessing(true);
+      setProcessStep(`Attaching screenshot to Trade #${selectedCsvIndex + 1}...`);
+      try {
+        const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
+        const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
+        let finalUrl = compressedBase64;
+
+        try {
+          const res = await fetch("/api/uploads/screenshot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.url) finalUrl = json.url;
+          }
+        } catch (uploadErr) {
+          console.warn("Upload service fallback to base64:", uploadErr);
+        }
+
+        setScreenshotUrl(finalUrl);
+        setCsvTrades((prev) =>
+          prev.map((t, i) => (i === selectedCsvIndex ? { ...t, screenshotUrl: finalUrl } : t))
+        );
+
+        toast.success(`Screenshot attached to Trade #${selectedCsvIndex + 1}!`, {
+          description: `${currentCsvTrade?.symbol || "Trade"} now has this chart screenshot attached.`,
+        });
+      } catch (err: any) {
+        console.error("CSV trade screenshot attachment failed:", err);
+        toast.error("Attachment failed", { description: err.message || "Could not attach screenshot." });
+      } finally {
+        setIsProcessing(false);
+        setProcessStep("");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+      return;
+    }
+
+    // Case C: New Trade Screenshot OCR (first time logging via vision)
     const quota = checkMonthlyScanQuota();
     if (!quota.allowed) {
       toast.error("Monthly AI Vision Limit Reached", {
@@ -723,6 +810,7 @@ export function LogTradeModal({
     if (trade.setup) setSetup(trade.setup);
     if (trade.notes) setNotes(trade.notes);
     if (trade.emotion) setEmotion(trade.emotion);
+    setScreenshotUrl(trade.screenshotUrl || "");
     setTradeMode("NORMAL");
   };
 
@@ -769,8 +857,8 @@ export function LogTradeModal({
     const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
     const matchedProf = profs.find((p) => p.id === targetAccount);
 
-    const payloads = selectedTrades.map((t, idx) => {
-      const isCurrentTrade = idx === selectedCsvIndex;
+    const payloads = selectedTrades.map((t) => {
+      const isCurrentTrade = t.id === currentCsvTrade?.id || t.rowNumber === currentCsvTrade?.rowNumber;
       const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
       const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice || null);
       const s = isCurrentTrade && size ? parseFloat(size) : (t.size || 1);
@@ -821,6 +909,8 @@ export function LogTradeModal({
         accountId: targetAccount,
         accountCategory: targetAccount,
         source: "csv_import",
+        screenshotUrl: isCurrentTrade && screenshotUrl ? screenshotUrl : (t.screenshotUrl || null),
+        allowDuplicate: true,
         tradeMetadata: {
           accountCategory: targetAccount,
           accountId: targetAccount,
@@ -835,7 +925,7 @@ export function LogTradeModal({
       const res = await fetch("/api/trades", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: true, trades: payloads }),
+        body: JSON.stringify({ batch: true, trades: payloads, allowDuplicate: true }),
       });
 
       if (res.ok) {
@@ -844,9 +934,16 @@ export function LogTradeModal({
           description: `All selected trades from ${csvFileName} have been saved to your journal.`,
         });
 
+        // Invalidate client cache so all journal & overview pages immediately show the imported trades
+        invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+
+        if (Array.isArray(data.trades) && onTradeSaved) {
+          data.trades.forEach((tr: any) => onTradeSaved(tr));
+        }
+
         if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("tradesBatchLogged", { detail: { count: payloads.length } }));
-          window.dispatchEvent(new CustomEvent("tradeSaved", { detail: payloads[0] }));
+          window.dispatchEvent(new CustomEvent("tradesBatchLogged", { detail: { count: data.count || payloads.length, trades: data.trades } }));
+          window.dispatchEvent(new CustomEvent("tradeSaved", { detail: (data.trades && data.trades[0]) || payloads[0] }));
         }
 
         if (onTradeLogged) onTradeLogged();
@@ -1163,6 +1260,16 @@ export function LogTradeModal({
       };
     }
 
+    if (csvTrades.length > 0) {
+      tradePayload.source = "csv_import";
+      tradePayload.allowDuplicate = true;
+      tradePayload.tradeMetadata = {
+        ...(tradePayload.tradeMetadata || {}),
+        csvFileName: csvFileName || undefined,
+        csvRowNumber: currentCsvTrade?.rowNumber || undefined,
+      };
+    }
+
     // Optimistic Update
     const optimisticTrade = {
       ...(existingTrade || {}),
@@ -1177,6 +1284,8 @@ export function LogTradeModal({
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("tradeSaved", { detail: optimisticTrade }));
     }
+
+    invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
 
     setIsOpen(false);
     setIsSaving(false);
@@ -1484,41 +1593,43 @@ export function LogTradeModal({
                                 <UploadCloud size={20} />
                               </div>
                               <h3 className="text-sm font-bold text-foreground">
-                                Drop Execution Terminal Screenshot
+                                {existingTrade ? "Attach Chart Screenshot" : "Drop Execution Terminal Screenshot"}
                               </h3>
                               <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                                Supports Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, or Quotex slips.
+                                {existingTrade
+                                  ? "Attach your execution or chart screenshot directly. No AI tokens will be consumed."
+                                  : "Supports Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, or Quotex slips."}
                               </p>
                             </>
                           )}
                         </div>
                       )}
 
-                      {/* Quick Presets */}
-                      <div className="mt-3 pt-2.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-muted-foreground">Sample slips:</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { key: "zerodha", label: "Zerodha Kite", color: "bg-orange-500" },
-                            { key: "groww", label: "Groww", color: "bg-emerald-500" },
-                            { key: "mt5", label: "MetaTrader 5", color: "bg-sky-500" },
-                            { key: "quotex", label: "Quotex Binary", color: "bg-pink-500" },
-                          ].map((p) => (
-                            <button
-                              key={p.key}
-                              type="button"
-                              disabled={isProcessing}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleQuickPreset(p.key);
-                              }}
-                              className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-secondary hover:bg-primary/20 text-foreground border border-border/80 transition-all flex items-center gap-1.5"
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${p.color}`} /> {p.label}
-                            </button>
-                          ))}
+                      {/* Quick Presets (Only when logging fresh trades) */}
+                      {!existingTrade && (
+                        <div className="mt-3 pt-2.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-muted-foreground">Sample slips:</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { key: "zerodha", label: "Zerodha Kite", color: "bg-orange-500" },
+                              { key: "groww", label: "Groww", color: "bg-emerald-500" },
+                              { key: "mt5", label: "MetaTrader 5", color: "bg-sky-500" },
+                              { key: "quotex", label: "Quotex Binary", color: "bg-pink-500" },
+                            ].map((p) => (
+                              <button
+                                key={p.key}
+                                type="button"
+                                onClick={() => handleQuickPreset(p.key)}
+                                disabled={isProcessing}
+                                className="px-2 py-0.5 rounded-md bg-secondary hover:bg-secondary/80 text-[11px] font-semibold text-foreground flex items-center gap-1.5 border border-border transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${p.color}`} />
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
 
@@ -1620,9 +1731,38 @@ export function LogTradeModal({
 
                     {/* THE TRADE DROPDOWN SELECTOR (The central request!) */}
                     <div className="space-y-1.5" ref={csvDropdownRef}>
-                      <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
-                        Select Trade from CSV to View / Edit in Form:
-                      </label>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                          Select Trade from CSV to View / Edit in Form:
+                        </label>
+
+                        {/* Optional Camera Button to attach screenshot to chosen CSV trade */}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                              screenshotUrl
+                                ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/20"
+                                : "bg-secondary hover:bg-secondary/80 text-foreground border-border"
+                            }`}
+                            title={screenshotUrl ? "Replace screenshot for this trade" : "Attach chart screenshot to this trade"}
+                          >
+                            <Camera size={13} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
+                            <span>{screenshotUrl ? "Chart Attached" : "+ Attach Screenshot"}</span>
+                          </button>
+                          {screenshotUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setIsLightboxOpen(true)}
+                              className="p-1 rounded-lg bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground text-xs border border-border cursor-pointer"
+                              title="Enlarge screenshot"
+                            >
+                              <ZoomIn size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
                       <div className="relative">
                         <button
@@ -1757,6 +1897,11 @@ export function LogTradeModal({
                                                 Editing
                                               </span>
                                             )}
+                                            {t.screenshotUrl && (
+                                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-500 flex items-center gap-0.5">
+                                                <Camera size={10} /> Chart
+                                              </span>
+                                            )}
                                           </div>
                                           <div className="text-[10px] text-muted-foreground font-mono mt-0.5 flex items-center gap-1">
                                             <span>Qty: {t.size}</span>
@@ -1820,6 +1965,7 @@ export function LogTradeModal({
                                 <th className="py-2 px-3">Entry</th>
                                 <th className="py-2 px-3">Exit</th>
                                 <th className="py-2 px-3 text-right">P&amp;L</th>
+                                <th className="py-2 px-3 text-center">Chart</th>
                                 <th className="py-2 px-3 text-right">Action</th>
                               </tr>
                             </thead>
@@ -1856,6 +2002,37 @@ export function LogTradeModal({
                                       {(t.realizedPnl ?? 0) >= 0 ? "+" : ""}
                                       {formatNumberSystem(t.realizedPnl ?? 0, t.currency || tradeCurrency)}
                                     </span>
+                                  </td>
+                                  <td className="py-2 px-3 text-center">
+                                    {t.screenshotUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSelectCsvTrade(idx);
+                                          setIsLightboxOpen(true);
+                                        }}
+                                        className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer"
+                                        title="View attached chart"
+                                      >
+                                        <Camera size={12} />
+                                        <span>View</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSelectCsvTrade(idx);
+                                          setTimeout(() => fileInputRef.current?.click(), 50);
+                                        }}
+                                        className="p-1 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1 text-[10px] cursor-pointer"
+                                        title="Attach chart screenshot to this trade"
+                                      >
+                                        <Camera size={12} />
+                                        <span className="hidden sm:inline">+ Chart</span>
+                                      </button>
+                                    )}
                                   </td>
                                   <td className="py-2 px-3 text-right">
                                     <button
@@ -2523,6 +2700,93 @@ export function LogTradeModal({
                       />
                     </div>
                   </div>
+
+                  {/* OPTIONAL SCREENSHOT ATTACHMENT FOR CURRENT CSV TRADE */}
+                  {csvTrades.length > 0 && (
+                    <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                            <Camera size={14} className="text-muted-foreground" />
+                            Chart Screenshot (Trade #{selectedCsvIndex + 1}: {currentCsvTrade?.symbol})
+                          </label>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            Optional. Attach a chart or execution screenshot to this specific CSV trade. No AI quota is used.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Camera size={13} />
+                            <span>{screenshotUrl ? "Replace Screenshot" : "Attach Screenshot"}</span>
+                          </button>
+                          {screenshotUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setScreenshotUrl("");
+                                setCsvTrades((prev) =>
+                                  prev.map((t, i) => (i === selectedCsvIndex ? { ...t, screenshotUrl: undefined } : t))
+                                );
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                              title="Remove screenshot"
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {screenshotUrl ? (
+                        <div className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-card">
+                          <div
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="relative aspect-video w-28 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-2xs"
+                            title="Click to enlarge"
+                          >
+                            <img
+                              src={screenshotUrl}
+                              alt="CSV Trade Screenshot Preview"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <span className="text-[10px] font-bold text-white flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded">
+                                <ZoomIn size={10} /> Enlarge
+                              </span>
+                            </div>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <span className="text-xs font-bold text-foreground block truncate">
+                              Screenshot attached to #{selectedCsvIndex + 1} ({currentCsvTrade?.symbol})
+                            </span>
+                            <span className="text-[11px] text-muted-foreground block mt-0.5">
+                              Saved alongside this trade and visible in your Trade Log &amp; Screenshots gallery.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold text-foreground hover:bg-secondary/80 border border-border cursor-pointer shrink-0"
+                          >
+                            View
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => fileInputRef.current?.click()}
+                          className="border border-dashed border-border/80 hover:border-foreground/30 rounded-xl p-3 text-center hover:bg-secondary/30 transition-all cursor-pointer flex items-center justify-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <Camera size={14} className="text-muted-foreground" />
+                          <span>Click here to select a chart image or screenshot for this trade (optional)</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -2,7 +2,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -191,14 +191,20 @@ function JournalContent() {
       }
     };
 
+    const onBatchLogged = () => {
+      fetchTradesFromDB(false);
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
+    window.addEventListener('tradesBatchLogged', onBatchLogged);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     window.addEventListener('accountChanged', onAccountChanged);
     
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
+      window.removeEventListener('tradesBatchLogged', onBatchLogged);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
       window.removeEventListener('accountChanged', onAccountChanged);
     };
@@ -509,6 +515,22 @@ function JournalContent() {
                               return (
                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75 bg-secondary/60 px-2 py-0.5 rounded border border-border/60">
                                   <span>Unverified</span>
+                                </span>
+                              );
+                            })()}
+
+                            {/* CSV Import Pill */}
+                            {(() => {
+                              const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
+                              const isCsv = trade.source === "csv_import" || trade.source === "csv" || Boolean(meta.csvFileName) || Boolean(meta.csvRowNumber);
+                              if (!isCsv) return null;
+                              return (
+                                <span
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 shrink-0 font-sans"
+                                  title={`Imported from CSV statement${meta.csvFileName ? `: ${meta.csvFileName}` : ""}`}
+                                >
+                                  <FileSpreadsheet size={11} />
+                                  <span>CSV</span>
                                 </span>
                               );
                             })()}

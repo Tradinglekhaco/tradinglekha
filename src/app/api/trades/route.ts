@@ -38,7 +38,8 @@ const tradeSchema = z.object({
   currency: z.string().optional().nullable(),
   tradeMetadata: z.any().optional().nullable(),
   status: z.string().optional().nullable().default("CLOSED"),
-  source: z.string().optional().nullable().default("manual")
+  source: z.string().optional().nullable().default("manual"),
+  allowDuplicate: z.boolean().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -281,7 +282,12 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
 
   // Deduplication check
-  const allowDuplicate = json.allowDuplicate === true;
+  const allowDuplicate =
+    json.allowDuplicate === true ||
+    (data as any).allowDuplicate === true ||
+    data.source === "csv_import" ||
+    data.source === "csv" ||
+    json.batch === true;
   const windowStart = new Date(entryTime.getTime() - 3 * 60 * 1000);
   const windowEnd = new Date(entryTime.getTime() + 3 * 60 * 1000);
 
@@ -428,7 +434,11 @@ export async function POST(req: NextRequest) {
 
       for (const item of json.trades) {
         try {
-          const res = await processAndCreateTrade(user, item, userAccounts);
+          const res = await processAndCreateTrade(
+            user,
+            { ...item, batch: true, allowDuplicate: true },
+            userAccounts
+          );
           createdTrades.push(res);
         } catch (err: any) {
           console.warn("Batch trade item error:", err.message);
