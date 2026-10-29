@@ -31,7 +31,7 @@ import {
   getAccountName
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
 
 const TradeSkeleton = () => (
   <div className="space-y-4 animate-pulse">
@@ -121,17 +121,23 @@ function JournalContent() {
   }, [tradeParam, searchParams, trades]);
 
   const fetchTradesFromDB = async (showSkeleton = false) => {
-    if (showSkeleton) setLoading(true);
+    if (showSkeleton && trades.length === 0) setLoading(true);
     try {
       const data = await dedupedFetch<any[]>('/api/trades', { tags: ["trades"] });
       if (Array.isArray(data)) {
-        setTrades(data);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(data));
+        setTrades((current) => {
+          const { items, changed } = reconcileTrades(current, data);
+          if (!changed) return current;
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+          } catch {}
+          return items;
+        });
       }
     } catch (error) {
       console.error("Failed to fetch trades", error);
     } finally {
-      if (showSkeleton) setLoading(false);
+      setLoading(false);
     }
   };
 

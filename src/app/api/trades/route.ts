@@ -46,6 +46,36 @@ export async function GET(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // Fast ETag check: query trade count, latest creation, and latest sync/update in parallel (<2ms)
+  const [tradeCount, latestCreated, latestSynced] = await Promise.all([
+    prisma.trade.count({ where: { userId: user.id } }),
+    prisma.trade.findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    }),
+    prisma.trade.findFirst({
+      where: { userId: user.id, syncedAt: { not: null } },
+      orderBy: { syncedAt: "desc" },
+      select: { syncedAt: true },
+    }),
+  ]);
+
+  const createdTime = latestCreated?.createdAt ? latestCreated.createdAt.getTime() : 0;
+  const syncedTime = latestSynced?.syncedAt ? latestSynced.syncedAt.getTime() : 0;
+  const etag = `W/"trades_${user.id}_${tradeCount}_${createdTime}_${syncedTime}"`;
+
+  const ifNoneMatch = req.headers.get("if-none-match");
+  if (ifNoneMatch && ifNoneMatch === etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        "ETag": etag,
+        "Cache-Control": "private, no-cache, stale-while-revalidate=15",
+      },
+    });
+  }
+
   const [trades, userAccounts] = await Promise.all([
     prisma.trade.findMany({
       where: { userId: user.id },
@@ -102,7 +132,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(mappedTrades, {
     headers: {
-      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=10",
+      "ETag": etag,
+      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=15",
     },
   });
 }

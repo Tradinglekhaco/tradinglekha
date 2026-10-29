@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import {
   BarChart3,
@@ -108,10 +108,14 @@ export default function AnalyticsPage() {
     try {
       const tradesData = await dedupedFetch<any[]>("/api/trades", { tags: ["trades"] });
       if (Array.isArray(tradesData)) {
-        setTrades(tradesData);
-        try {
-          localStorage.setItem("tradinglekha_trades", JSON.stringify(tradesData));
-        } catch {}
+        setTrades((current) => {
+          const { items, changed } = reconcileTrades(current, tradesData);
+          if (!changed) return current;
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(items));
+          } catch {}
+          return items;
+        });
       }
     } catch (err) {
       console.error("Failed to fetch trades for analytics", err);

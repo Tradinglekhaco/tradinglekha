@@ -37,7 +37,7 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { getClientCache, setClientCache, dedupedFetch } from "@/lib/client-cache";
+import { getClientCache, setClientCache, dedupedFetch, reconcileTrades } from "@/lib/client-cache";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -168,8 +168,14 @@ export default function Home() {
 
       if (Array.isArray(tradesData)) {
         const normalized = tradesData.map(normalizeTrade);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(normalized));
-        setRawTrades(normalized);
+        setRawTrades((current: any[]) => {
+          const { items, changed } = reconcileTrades(current, normalized);
+          if (!changed) return current;
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+          } catch {}
+          return items;
+        });
       }
     } catch (err) {
       console.error("Failed to fetch data", err);

@@ -97,6 +97,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           ? Math.max(0, Math.round((new Date(body.closedAt || body.exitTime).getTime() - new Date(body.openedAt || body.entryTime).getTime()) / 60000))
           : trade.holdMinutes,
         realizedPnl: pnl,
+        syncedAt: new Date(),
       }
     });
 

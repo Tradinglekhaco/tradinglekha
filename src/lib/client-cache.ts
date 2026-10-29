@@ -112,6 +112,29 @@ if (typeof window !== "undefined") {
 
 // In-flight request deduplication pool
 const inFlightRequests = new Map<string, Promise<any>>();
+const etagMap = new Map<string, string>();
+
+if (typeof window !== "undefined") {
+  try {
+    const raw = sessionStorage.getItem("tl_etags");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      Object.entries(parsed).forEach(([k, v]) => etagMap.set(k, String(v)));
+    }
+  } catch {}
+}
+
+function saveEtag(url: string, etag: string | null) {
+  if (!etag) return;
+  etagMap.set(url, etag);
+  if (typeof window !== "undefined") {
+    try {
+      const obj: Record<string, string> = {};
+      etagMap.forEach((v, k) => { obj[k] = v; });
+      sessionStorage.setItem("tl_etags", JSON.stringify(obj));
+    } catch {}
+  }
+}
 
 export interface DedupedFetchOptions extends RequestInit {
   cacheTtlMs?: number; // Defaults to 15,000ms (15 seconds) for GET requests
@@ -120,8 +143,9 @@ export interface DedupedFetchOptions extends RequestInit {
 }
 
 /**
- * Universal In-Flight Request Deduplicator and Client Cache.
+ * Universal In-Flight Request Deduplicator and Client Cache with HTTP 304 ETag Support.
  * - If a GET request to `url` is currently active, re-uses that exact Promise (0 duplicate network requests).
+ * - Sends ETag if previously seen. On 304 Not Modified, returns cached data with 0ms network transfer.
  * - If fresh data is in cache and !forceRefresh, returns immediately (0ms latency).
  * - Automatically invalidates cache on non-GET mutations (POST, PUT, DELETE, PATCH).
  */
@@ -161,11 +185,32 @@ export async function dedupedFetch<T = any>(
 
   const promise = (async () => {
     try {
-      const res = await fetch(url, fetchOptions);
+      const headers = new Headers(fetchOptions.headers || {});
+      const existingEtag = etagMap.get(url);
+      if (existingEtag && !headers.has("If-None-Match")) {
+        headers.set("If-None-Match", existingEtag);
+      }
+
+      const res = await fetch(url, { ...fetchOptions, headers });
+
+      // Handle 304 Not Modified: Backend confirmed zero changes!
+      if (res.status === 304) {
+        const cached = getClientCache<T>(url, 24 * 60 * 60 * 1000);
+        if (cached !== null) {
+          return cached;
+        }
+      }
+
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
         throw new Error(`HTTP ${res.status}: ${errText || res.statusText}`);
       }
+
+      const etagHeader = res.headers.get("etag");
+      if (etagHeader) {
+        saveEtag(url, etagHeader);
+      }
+
       const data = await res.json();
       if (cacheTtlMs > 0) {
         setClientCache(url, data, tags);
@@ -178,4 +223,72 @@ export async function dedupedFetch<T = any>(
 
   inFlightRequests.set(url, promise);
   return promise;
+}
+
+/**
+ * Smart Delta Reconciler for Trades & Collections.
+ * Preserves stable object references for unchanged items to prevent React re-renders.
+ * Only updates items that actually changed, prepends new items, or removes deleted ones.
+ */
+export function reconcileTrades<T extends { id: string }>(
+  current: T[],
+  incoming: T[]
+): { items: T[]; changed: boolean } {
+  if (!Array.isArray(incoming)) return { items: current, changed: false };
+  if (!Array.isArray(current) || current.length === 0) return { items: incoming, changed: true };
+
+  if (current === incoming) return { items: current, changed: false };
+
+  const currentMap = new Map<string, T>(current.map((item) => [item.id, item]));
+  let anyChanged = false;
+
+  const reconciled: T[] = incoming.map((newItem) => {
+    const oldItem = currentMap.get(newItem.id);
+    if (!oldItem) {
+      anyChanged = true;
+      return newItem;
+    }
+
+    const oldKeys = Object.keys(oldItem);
+    const newKeys = Object.keys(newItem);
+    if (oldKeys.length !== newKeys.length) {
+      anyChanged = true;
+      return newItem;
+    }
+
+    let itemChanged = false;
+    for (const key of newKeys) {
+      const oldVal = (oldItem as any)[key];
+      const newVal = (newItem as any)[key];
+      if (oldVal !== newVal) {
+        if (typeof oldVal === "object" && typeof newVal === "object") {
+          if (JSON.stringify(oldVal) !== JSON.stringify(newVal)) {
+            itemChanged = true;
+            break;
+          }
+        } else {
+          itemChanged = true;
+          break;
+        }
+      }
+    }
+
+    if (itemChanged) {
+      anyChanged = true;
+      return newItem;
+    }
+
+    // Identical: preserve original object reference so React does NOT re-render!
+    return oldItem;
+  });
+
+  if (reconciled.length !== current.length) {
+    anyChanged = true;
+  }
+
+  if (!anyChanged) {
+    return { items: current, changed: false };
+  }
+
+  return { items: reconciled, changed: true };
 }

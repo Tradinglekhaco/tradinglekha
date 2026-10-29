@@ -19,7 +19,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
-import { dedupedFetch } from '@/lib/client-cache';
+import { dedupedFetch, reconcileTrades } from '@/lib/client-cache';
 
 // Real-world trade examples with TradingView terminal captures
 const SEED_SCREENSHOT_TRADES = [
@@ -181,9 +181,59 @@ const SEED_SCREENSHOT_TRADES = [
   }
 ];
 
+// Helper to normalize and extract trades with screenshots
+function mapScreenshots(rawList: any[]) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .filter((t: any) => t.screenshotUrl && String(t.screenshotUrl).trim().length > 0)
+    .map((t: any) => ({
+      ...t,
+      id: t.id,
+      symbol: t.symbol,
+      side: t.side,
+      assetClass: t.assetClass || "Equity",
+      currency: t.currency || (t.symbol?.endsWith(".NS") ? "INR" : "USD"),
+      entryPrice: Number(t.entryPrice) || 0,
+      exitPrice: Number(t.exitPrice) || 0,
+      size: Number(t.size) || 1,
+      realizedPnl: Number(t.realizedPnl ?? t.pnl ?? 0),
+      fees: Number(t.fees) || 0,
+      stopLoss: Number(t.stopLoss) || 0,
+      target: Number(t.target) || 0,
+      riskReward: Number(t.riskReward) || 0,
+      openedAt: t.openedAt || t.entryTime || new Date().toISOString(),
+      closedAt: t.closedAt || t.exitTime,
+      holdMinutes: t.holdMinutes || 45,
+      timeframe: t.timeframe || "5m",
+      setup: t.setup?.name || t.setupLegacy || "Discretionary Setup",
+      emotion: t.emotion || "Focused",
+      followedPlan: t.followedPlan ?? true,
+      entryReason: t.entryReason || "Execution recorded from chart screenshot.",
+      exitReason: t.exitReason || "Trade closed per strategy rules.",
+      lessonLearned: t.lessonLearned || "Maintain disciplined risk on every setup.",
+      screenshotUrl: t.screenshotUrl,
+    }));
+}
+
 export default function ScreenshotsPage() {
   const [mounted, setMounted] = useState(false);
-  const [trades, setTrades] = useState<any[]>(SEED_SCREENSHOT_TRADES);
+  const [trades, setTrades] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const userScreenshots = mapScreenshots(parsed);
+            if (userScreenshots.length > 0) {
+              return [...userScreenshots, ...SEED_SCREENSHOT_TRADES];
+            }
+          }
+        }
+      } catch {}
+    }
+    return SEED_SCREENSHOT_TRADES;
+  });
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeOutcome, setActiveOutcome] = useState<"ALL" | "WIN" | "LOSS" | "LONG" | "SHORT">("ALL");
@@ -194,46 +244,23 @@ export default function ScreenshotsPage() {
     setMounted(true);
   }, []);
 
-  // Load user trades from API & keep updated via real-time events
+  // Load user trades from API & keep updated with smart delta reconciliation
   useEffect(() => {
     async function loadTrades() {
       try {
         const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
         const apiTrades = Array.isArray(data) ? data : data?.trades || [];
-        
-        const userScreenshots = apiTrades
-          .filter((t: any) => t.screenshotUrl && t.screenshotUrl.trim().length > 0)
-          .map((t: any) => ({
-            ...t,
-            id: t.id,
-            symbol: t.symbol,
-            side: t.side,
-            assetClass: t.assetClass || "Equity",
-            currency: t.currency || (t.symbol?.endsWith(".NS") ? "INR" : "USD"),
-            entryPrice: Number(t.entryPrice) || 0,
-            exitPrice: Number(t.exitPrice) || 0,
-            size: Number(t.size) || 1,
-            realizedPnl: Number(t.realizedPnl ?? t.pnl ?? 0),
-            fees: Number(t.fees) || 0,
-            stopLoss: Number(t.stopLoss) || 0,
-            target: Number(t.target) || 0,
-            riskReward: Number(t.riskReward) || 0,
-            openedAt: t.openedAt || t.entryTime || new Date().toISOString(),
-            closedAt: t.closedAt || t.exitTime,
-            holdMinutes: t.holdMinutes || 45,
-            timeframe: t.timeframe || "5m",
-            setup: t.setup?.name || t.setupLegacy || "Discretionary Setup",
-            emotion: t.emotion || "Focused",
-            followedPlan: t.followedPlan ?? true,
-            entryReason: t.entryReason || "Execution recorded from chart screenshot.",
-            exitReason: t.exitReason || "Trade closed per strategy rules.",
-            lessonLearned: t.lessonLearned || "Maintain disciplined risk on every setup.",
-            screenshotUrl: t.screenshotUrl,
-          }));
+        const userScreenshots = mapScreenshots(apiTrades);
+        const incoming = userScreenshots.length > 0 ? [...userScreenshots, ...SEED_SCREENSHOT_TRADES] : SEED_SCREENSHOT_TRADES;
 
-        if (userScreenshots.length > 0) {
-          setTrades([...userScreenshots, ...SEED_SCREENSHOT_TRADES]);
-        }
+        setTrades((current) => {
+          const { items, changed } = reconcileTrades(current, incoming);
+          if (!changed) {
+            // Nothing changed! Return identical array reference -> React skips rendering completely!
+            return current;
+          }
+          return items;
+        });
       } catch (err) {
         console.error("Could not fetch user screenshots:", err);
       }
