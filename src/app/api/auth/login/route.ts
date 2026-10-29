@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { setSession } from "@/lib/auth";
 
-const prisma = new PrismaClient();
-
 export async function POST(req: Request) {
   try {
-    const { email, password } = await req.json();
+    const { email, password, rememberMe } = await req.json();
 
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
@@ -31,8 +29,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    // Set JWT Session
-    await setSession(user.id);
+    // Set JWT Session (respecting rememberMe toggle)
+    await setSession(user.id, !!rememberMe);
     return NextResponse.json({ success: true, message: "Logged in successfully", userId: user.id }, { status: 200 });
   } catch (error) {
     console.error("Login Error:", error);

@@ -52,8 +52,8 @@ export async function middleware(req: NextRequest) {
     return response;
   }
 
-  // Redirect from auth pages if already logged in
-  if (req.nextUrl.pathname.startsWith("/auth/")) {
+  // Redirect from auth pages if already logged in (exempting OAuth callback)
+  if (req.nextUrl.pathname.startsWith("/auth/") && req.nextUrl.pathname !== "/auth/callback") {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL("/dashboard", req.url));
     }
