@@ -739,8 +739,8 @@ const css = `
 .tc-cell:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
 .tc-cell.today .tc-num{background:var(--primary);color:var(--primary-foreground);border-radius:99px;padding:1px 7px;margin:-1px -4px 0 0}
 .dark .tc-cell.today .tc-num{background:#ea580c;color:#ffffff}
-.tc-cell.sel{outline:2.5px solid #ea580c;outline-offset:2px;z-index:5!important;transform:scale(1.02)!important}
-.dark .tc-cell.sel{outline:2.5px solid #ea580c;outline-offset:2px;z-index:5!important;transform:scale(1.02)!important;box-shadow:0 8px 24px rgba(0,0,0,0.65)!important}
+.tc-cell.sel{outline:none!important;z-index:2!important}
+.dark .tc-cell.sel{outline:none!important;z-index:2!important}
 .tc-cell.sel .tc-num{background:#ea580c;color:#fff;border-radius:99px;padding:1px 7px;margin:-1px -4px 0 0}
 .dark .tc-cell.sel .tc-num{background:#ea580c;color:#ffffff}
 
