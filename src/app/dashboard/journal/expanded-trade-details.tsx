@@ -1,7 +1,6 @@
 import { useState } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
@@ -173,16 +172,6 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
             Opened: {new Date(trade.openedAt).toLocaleString()}
             {trade.closedAt && ` • Closed: ${new Date(trade.closedAt).toLocaleString()}`}
           </span>
-          <Link
-            href={`/dashboard/replay?tradeId=${trade.id}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-orange-600/10 hover:bg-orange-600/20 text-orange-600 dark:text-orange-400 border border-orange-500/30 text-xs font-semibold transition-all"
-          >
-            <PlayCircle size={14} />
-            <span>Replay Trade</span>
-            <span className="text-[9px] px-1 py-0.2 rounded bg-orange-500 text-white font-bold tracking-wider">
-              SOON
-            </span>
-          </Link>
         </div>
       </div>
 

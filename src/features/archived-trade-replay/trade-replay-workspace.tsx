@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { TradingViewChart } from "./tradingview-chart";
 import { ReplayControls } from "./replay-controls";
-import { ReplayDataResponse } from "@/lib/replay/candle-provider";
+import { ReplayDataResponse } from "./candle-provider";
 
 interface TradeSummaryItem {
   id: string;

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Lock, ArrowRight, ShieldCheck } from "lucide-react";
 
 interface ReplayComingSoonLockProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   userEmail?: string;
 }
 
@@ -123,7 +123,7 @@ export function ReplayComingSoonLock({
         className="w-full h-full pointer-events-none select-none filter blur-[2.5px] opacity-70 transition-all duration-300"
         aria-hidden="true"
       >
-        {children}
+        {children || <div className="w-full h-[600px] bg-card/20 rounded-xl" />}
       </div>
 
       {/* 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Lock, ArrowRight, ShieldCheck, Users, BookOpen, Target, MessageSquare, Award, TrendingUp } from "lucide-react";
+import { Lock, ArrowRight, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
 interface CoachFutureClientProps {
@@ -117,85 +117,12 @@ export function CoachFutureClient({
   }
 
   return (
-    <div ref={containerRef} className="relative w-full h-[calc(100vh-100px)] overflow-hidden rounded-xl border border-border bg-background">
-      {/* 
-        Background Layer:
-        Realistic Coaching Workspace Simulation with subtle, recognizable blur (2.5px)
-      */}
+    <div ref={containerRef} className="relative w-full h-[calc(100vh-100px)] overflow-hidden rounded-xl border border-border bg-card/30">
+      {/* Clean plain background behind coming soon overlay - no heavy computations or mock rendering */}
       <div
-        className="w-full h-full pointer-events-none select-none filter blur-[2.5px] opacity-70 p-6 flex flex-col gap-6"
+        className="w-full h-full bg-card/20"
         aria-hidden="true"
-      >
-        {/* Mock Coach Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-border">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-foreground text-background font-bold flex items-center justify-center text-sm">
-              CP
-            </div>
-            <div>
-              <div className="text-sm font-bold text-foreground">Elite Trader Mentorship Cohort</div>
-              <div className="text-xs text-muted-foreground">32 Active Students • 142 Reviewed Trades this week</div>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <span className="px-3 py-1.5 rounded-lg bg-secondary border border-border text-xs font-semibold">Live Review Queue (4)</span>
-            <span className="px-3 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold">+ Assign Homework</span>
-          </div>
-        </div>
-
-        {/* Mock Analytics & Student Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <div className="text-xs text-muted-foreground">Cohort Win Rate</div>
-            <div className="text-2xl font-bold text-foreground mt-1">68.4%</div>
-            <div className="text-[11px] text-emerald-500 mt-1 flex items-center gap-1">
-              <TrendingUp size={12} /> +4.2% vs last month
-            </div>
-          </div>
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <div className="text-xs text-muted-foreground">Rule Compliance Avg</div>
-            <div className="text-2xl font-bold text-foreground mt-1">91.8%</div>
-            <div className="text-[11px] text-emerald-500 mt-1">Discipline score index</div>
-          </div>
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <div className="text-xs text-muted-foreground">P&L Generated</div>
-            <div className="text-2xl font-bold text-foreground mt-1">$48,250.00</div>
-            <div className="text-[11px] text-muted-foreground mt-1">Net cumulative</div>
-          </div>
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <div className="text-xs text-muted-foreground">Pending Trade Reviews</div>
-            <div className="text-2xl font-bold text-foreground mt-1">7 Trades</div>
-            <div className="text-[11px] text-orange-500 mt-1">Requires video debrief</div>
-          </div>
-        </div>
-
-        {/* Mock Feed Table */}
-        <div className="flex-1 rounded-xl bg-card border border-border p-5 flex flex-col gap-3">
-          <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Recent Submissions for Critique</div>
-          <div className="space-y-2">
-            <div className="p-3 rounded-lg bg-secondary/50 border border-border flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">AK</div>
-                <div>
-                  <div className="text-xs font-semibold text-foreground">Aman K. • NIFTY24OCT Short Setup</div>
-                  <div className="text-[11px] text-muted-foreground">Execution at 24,850 • Trailed to Target 1</div>
-                </div>
-              </div>
-              <span className="text-xs font-semibold px-2 py-1 rounded bg-secondary text-foreground">Awaiting Feedback</span>
-            </div>
-            <div className="p-3 rounded-lg bg-secondary/50 border border-border flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">JD</div>
-                <div>
-                  <div className="text-xs font-semibold text-foreground">John D. • BTCUSDT 15m Breakout</div>
-                  <div className="text-[11px] text-muted-foreground">Stopped out prematurely • Suspected revenge trade</div>
-                </div>
-              </div>
-              <span className="text-xs font-semibold px-2 py-1 rounded bg-secondary text-rose-500">Flagged Tilt</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      />
 
       {/* 
         Foreground Overlay Film:

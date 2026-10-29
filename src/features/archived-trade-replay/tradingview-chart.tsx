@@ -12,7 +12,7 @@ import {
   ISeriesMarkersPluginApi,
 } from "lightweight-charts";
 import { useTheme } from "next-themes";
-import { ReplayCandle, ReplayMarker } from "@/lib/replay/candle-provider";
+import { ReplayCandle, ReplayMarker } from "./candle-provider";
 
 interface TradingViewChartProps {
   candles: ReplayCandle[];

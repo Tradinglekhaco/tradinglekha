@@ -136,7 +136,7 @@ export function DashboardClientLayout({
           icon: <PlayCircle size={16} />,
           label: "Trade Replay",
           active: pathname === "/dashboard/replay",
-          badge: "PROPOSAL",
+          badge: "COMING SOON",
         },
       ],
     },
