@@ -1,6 +1,20 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+export async function GET() {
+  try {
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    return NextResponse.json({ success: true, user });
+  } catch (error: any) {
+    console.error("Profile GET Error:", error);
+    return NextResponse.json({ error: error?.message || "Internal Server Error" }, { status: 500 });
+  }
+}
 
 export async function PATCH(req: Request) {
   try {

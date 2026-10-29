@@ -44,6 +44,7 @@ import { SUPPORTED_BROKERS, BrokerDefinition } from "@/lib/brokers/types";
 import { BrokerLogo } from "@/components/broker-logos";
 import { getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
+import { dedupedFetch } from "@/lib/client-cache";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -116,8 +117,21 @@ export const AVATAR_BG_PALETTES = [
   { id: "18181b", label: "Obsidian Dark", hex: "#18181b", bgClass: "bg-[#18181b]", borderClass: "border-zinc-700" },
 ];
 
-export function SettingsClientPage({ user }: { user: any }) {
+export function SettingsClientPage({ user: initialUser }: { user: any }) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+  const [user, setUser] = useState<any>(() => {
+    if (initialUser) return initialUser;
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_user_profile");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => !initialUser && !user);
+
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
   const [bio, setBio] = useState(user?.bio || "");
@@ -474,10 +488,54 @@ export function SettingsClientPage({ user }: { user: any }) {
     return () => window.removeEventListener("aiScanConsumed", handleScanConsumed);
   }, []);
 
-  const handleRefresh = () => {
+  // Hydrate user profile from database or cache smoothly
+  useEffect(() => {
+    setMounted(true);
+    if (initialUser) {
+      setUser(initialUser);
+      setLoading(false);
+      try {
+        localStorage.setItem("tradinglekha_user_profile", JSON.stringify(initialUser));
+      } catch {}
+    } else {
+      dedupedFetch<any>("/api/user/profile", { tags: ["user-profile"], cacheTtlMs: 30000 })
+        .then((res) => {
+          if (res?.user) {
+            setUser(res.user);
+            try {
+              localStorage.setItem("tradinglekha_user_profile", JSON.stringify(res.user));
+            } catch {}
+            if (!fullName && res.user.fullName) setFullName(res.user.fullName);
+            if (!phoneNumber && res.user.phoneNumber) setPhoneNumber(res.user.phoneNumber);
+            if (!bio && res.user.bio) setBio(res.user.bio);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    }
+  }, [initialUser]);
+
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    router.refresh();
-    setTimeout(() => setIsRefreshing(false), 800);
+    try {
+      const res = await dedupedFetch<any>("/api/user/profile", { tags: ["user-profile"], cacheTtlMs: 0 });
+      if (res?.user) {
+        setUser(res.user);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("tradinglekha_user_profile", JSON.stringify(res.user));
+        }
+        setFullName(res.user.fullName || "");
+        setPhoneNumber(res.user.phoneNumber || "");
+        setBio(res.user.bio || "");
+        toast.success("Settings synchronized!");
+      } else {
+        router.refresh();
+      }
+    } catch {
+      router.refresh();
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   const handleSave = async () => {
@@ -504,11 +562,17 @@ export function SettingsClientPage({ user }: { user: any }) {
         })
       });
       if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.user) {
+          setUser(json.user);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("tradinglekha_user_profile", JSON.stringify(json.user));
+          }
+        }
         setIsSaved(true);
         toast.success("Profile and avatar updated successfully!");
         // Dispatch live event to update top header avatar instantaneously
         window.dispatchEvent(new CustomEvent("userProfileUpdated", { detail: { avatarUrl } }));
-        router.refresh();
         setTimeout(() => setIsSaved(false), 2000);
       } else {
         const errorData = await res.json().catch(() => null);
@@ -695,7 +759,10 @@ export function SettingsClientPage({ user }: { user: any }) {
         })}
       </div>
 
-      <AnimatePresence mode="wait">
+      {loading && !user ? (
+        <SettingsSkeleton activeTab={activeTab} />
+      ) : (
+        <AnimatePresence mode="wait">
         
         {/* ============================================================ */}
         {/* TAB 1: PROFILE & AVATARS (2-COLUMN BALANCED DESKTOP LAYOUT) */}
@@ -2575,7 +2642,159 @@ export function SettingsClientPage({ user }: { user: any }) {
         )}
 
       </AnimatePresence>
+      )}
 
+    </div>
+  );
+}
+
+function SettingsSkeleton({ activeTab }: { activeTab: string }) {
+  if (activeTab === "subscription") {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="rounded-2xl p-6 border border-border/70 bg-card space-y-4">
+              <div className="w-24 h-4 bg-muted rounded" />
+              <div className="w-32 h-8 bg-muted rounded-lg" />
+              <div className="w-full h-10 bg-muted/60 rounded-xl" />
+              <div className="space-y-2 pt-4 border-t border-border/40">
+                {[1, 2, 3, 4].map((j) => (
+                  <div key={j} className="w-3/4 h-3.5 bg-muted/60 rounded" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === "accounts") {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="p-4 rounded-2xl border border-border/70 bg-card h-24" />
+          ))}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <div key={i} className="p-4 rounded-2xl border border-border/70 bg-card h-32" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8 animate-pulse">
+      {/* Top Telemetry Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="bg-card rounded-2xl border border-border/70 p-6 space-y-4">
+          <div className="flex justify-between items-center">
+            <div className="space-y-1.5">
+              <div className="w-20 h-3 bg-muted rounded" />
+              <div className="w-36 h-4 bg-muted rounded" />
+            </div>
+            <div className="w-16 h-6 bg-muted rounded-lg" />
+          </div>
+          <div className="w-full h-2 bg-muted/60 rounded-full" />
+          <div className="flex justify-between pt-2">
+            <div className="w-24 h-3 bg-muted/60 rounded" />
+            <div className="w-20 h-3 bg-muted/60 rounded" />
+          </div>
+        </div>
+
+        <div className="bg-card rounded-2xl border border-border/70 p-6 space-y-4">
+          <div className="flex justify-between items-center">
+            <div className="space-y-1.5">
+              <div className="w-24 h-3 bg-muted rounded" />
+              <div className="w-40 h-4 bg-muted rounded" />
+            </div>
+            <div className="w-20 h-6 bg-muted rounded-lg" />
+          </div>
+          <div className="w-full h-2 bg-muted/60 rounded-full" />
+          <div className="flex justify-between pt-2">
+            <div className="w-28 h-3 bg-muted/60 rounded" />
+            <div className="w-16 h-3 bg-muted/60 rounded" />
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-column layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Column: Avatar Studio */}
+        <div className="lg:col-span-6 space-y-6">
+          <div className="bg-card rounded-2xl border border-border/70 p-6 space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="w-24 h-24 rounded-2xl bg-muted/80 shrink-0" />
+              <div className="space-y-2 flex-1">
+                <div className="w-32 h-4 bg-muted rounded" />
+                <div className="w-48 h-3 bg-muted/60 rounded" />
+                <div className="flex gap-2 pt-1">
+                  <div className="w-20 h-6 bg-muted/70 rounded-lg" />
+                  <div className="w-20 h-6 bg-muted/70 rounded-lg" />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="w-24 h-3 bg-muted rounded" />
+              <div className="flex gap-2">
+                {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+                  <div key={i} className="w-7 h-7 rounded-full bg-muted/70 shrink-0" />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="w-28 h-3 bg-muted rounded" />
+              <div className="grid grid-cols-4 gap-2.5">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                  <div key={i} className="aspect-square rounded-xl bg-muted/60" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Profile Form Details */}
+        <div className="lg:col-span-6 space-y-6">
+          <div className="bg-card rounded-2xl border border-border/70 p-6 space-y-5">
+            <div className="w-36 h-4 bg-muted rounded" />
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="w-20 h-3 bg-muted/70 rounded" />
+                <div className="w-full h-10 bg-muted/50 rounded-xl" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="w-24 h-3 bg-muted/70 rounded" />
+                <div className="w-full h-10 bg-muted/50 rounded-xl" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="w-16 h-3 bg-muted/70 rounded" />
+                <div className="w-full h-24 bg-muted/50 rounded-xl" />
+              </div>
+            </div>
+            <div className="pt-2">
+              <div className="w-32 h-10 bg-muted rounded-xl" />
+            </div>
+          </div>
+
+          <div className="bg-card rounded-2xl border border-border/70 p-6 space-y-4">
+            <div className="w-40 h-4 bg-muted rounded" />
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="flex justify-between items-center py-2 border-b border-border/40">
+                  <div className="w-32 h-3.5 bg-muted/70 rounded" />
+                  <div className="w-10 h-6 bg-muted/80 rounded-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

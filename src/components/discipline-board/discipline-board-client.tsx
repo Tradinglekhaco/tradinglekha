@@ -523,7 +523,7 @@ export function DisciplineBoardClient() {
   const pledgeCompletedCount = pledgeChecked.filter(Boolean).length;
   const isPledgeReady = pledgeCompletedCount === DEFAULT_PLEDGE.length;
 
-  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 74;
+  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0;
   const tier = getDisciplineTier(score);
 
   // Format monetary amount in INR or USD based on user preference
@@ -713,10 +713,80 @@ export function DisciplineBoardClient() {
         )}
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: MY DISCIPLINE & PATTERNS (100% REAL TRADES & INTERACTIVE TAPE)     */}
-      {/* ========================================================================= */}
-      {activeTab === "analysis" && (
+      {/* High-Fidelity Skeleton Loading State (Shown only until database data is received) */}
+      {loading && !data ? (
+        <div className="space-y-6 animate-pulse">
+          {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Left Score Card Skeleton */}
+            <div className="lg:col-span-7 p-6 rounded-2xl border border-border/70 bg-card flex flex-col justify-between shadow-xs space-y-6">
+              <div className="space-y-4">
+                <div className="w-40 h-3.5 bg-muted rounded-md" />
+                <div className="flex items-baseline gap-3">
+                  <div className="w-24 h-12 bg-muted rounded-xl" />
+                  <div className="w-16 h-5 bg-muted/60 rounded" />
+                  <div className="w-20 h-6 bg-muted/70 rounded-full" />
+                </div>
+                <div className="w-full h-2.5 bg-muted/50 rounded-full mt-3" />
+              </div>
+              <div className="space-y-3 pt-4 border-t border-border/40">
+                <div className="w-32 h-4 bg-muted rounded" />
+                <div className="flex gap-2">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="flex-1 h-9 bg-muted/60 rounded-lg" />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Pillars Breakdown Skeleton */}
+            <div className="lg:col-span-5 p-6 rounded-2xl border border-border/70 bg-card flex flex-col justify-between shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-36 h-4 bg-muted rounded" />
+                <div className="w-20 h-3 bg-muted/60 rounded" />
+              </div>
+              <div className="space-y-3">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="p-3 rounded-xl border border-border/40 bg-secondary/30 space-y-2">
+                    <div className="flex justify-between items-center">
+                      <div className="w-28 h-3.5 bg-muted rounded" />
+                      <div className="w-10 h-3.5 bg-muted/70 rounded" />
+                    </div>
+                    <div className="w-full h-1.5 bg-muted/50 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Lower Row: Patterns & Tape Skeletons */}
+          <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border/40">
+              <div className="w-48 h-4 bg-muted rounded" />
+              <div className="w-24 h-3 bg-muted/60 rounded" />
+            </div>
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="p-4 rounded-xl border border-border/40 bg-secondary/20 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="w-8 h-8 rounded-full bg-muted/70 shrink-0" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="w-36 h-4 bg-muted rounded" />
+                      <div className="w-64 h-3 bg-muted/60 rounded" />
+                    </div>
+                  </div>
+                  <div className="w-20 h-6 bg-muted/70 rounded-full shrink-0" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* ========================================================================= */}
+          {/* TAB 1: MY DISCIPLINE & PATTERNS (100% REAL TRADES & INTERACTIVE TAPE)     */}
+          {/* ========================================================================= */}
+          {activeTab === "analysis" && (
         <div className="space-y-6">
           {/* ROW 1: Discipline Score & Tape (Left) + What moves your score (Right) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch transition-all duration-300 ease-in-out">
@@ -2023,6 +2093,8 @@ export function DisciplineBoardClient() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

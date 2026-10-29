@@ -16,7 +16,8 @@ import {
   ChevronRight,
   ArrowUpRight,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Camera
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { dedupedFetch, reconcileTrades } from '@/lib/client-cache';
@@ -60,6 +61,7 @@ function mapScreenshots(rawList: any[]) {
 
 export default function ScreenshotsPage() {
   const [mounted, setMounted] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [trades, setTrades] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -69,7 +71,7 @@ export default function ScreenshotsPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             const userScreenshots = mapScreenshots(parsed);
             if (userScreenshots.length > 0) {
-              return [...userScreenshots];
+              return userScreenshots;
             }
           }
         }
@@ -93,19 +95,19 @@ export default function ScreenshotsPage() {
       try {
         const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
         const apiTrades = Array.isArray(data) ? data : data?.trades || [];
-        const userScreenshots = mapScreenshots(apiTrades);
-        const incoming = userScreenshots.length > 0 ? [...userScreenshots] : [];
+        const incoming = mapScreenshots(apiTrades);
 
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, incoming);
           if (!changed) {
-            // Nothing changed! Return identical array reference -> React skips rendering completely!
             return current;
           }
           return items;
         });
       } catch (err) {
         console.error("Could not fetch user screenshots:", err);
+      } finally {
+        setLoading(false);
       }
     }
     loadTrades();
@@ -210,7 +212,19 @@ export default function ScreenshotsPage() {
 
         <div className="flex items-center gap-3">
           <LogTradeModal
-            onTradeSaved={() => window.location.reload()}
+            onTradeSaved={(savedTrade) => {
+              if (savedTrade?.screenshotUrl) {
+                setTrades((prev) => {
+                  const idx = prev.findIndex((t) => t.id === savedTrade.id);
+                  if (idx !== -1) {
+                    const next = [...prev];
+                    next[idx] = { ...next[idx], ...savedTrade };
+                    return next;
+                  }
+                  return [savedTrade, ...prev];
+                });
+              }
+            }}
             customTrigger={
               <button
                 type="button"
@@ -320,20 +334,77 @@ export default function ScreenshotsPage() {
         </div>
       </div>
 
-      {/* Grid of Clean Screenshot Cards */}
-      {filteredTrades.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center space-y-3">
-          <p className="text-sm text-muted-foreground">No screenshots match your current filter.</p>
-          <button
-            onClick={() => {
-              setActiveOutcome("ALL");
-              setDisplayCurrency("NATIVE");
-              setSearchQuery("");
-            }}
-            className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-          >
-            Clear filters
-          </button>
+      {/* Grid of Clean Screenshot Cards or Skeleton */}
+      {loading && trades.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="bg-card border border-border/70 rounded-xl overflow-hidden flex flex-col shadow-xs animate-pulse"
+            >
+              <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40">
+                <div className="flex items-center gap-2">
+                  <div className="w-16 h-4 bg-muted rounded-md" />
+                  <div className="w-10 h-3.5 bg-muted/70 rounded" />
+                </div>
+                <div className="w-14 h-4 bg-muted rounded-md" />
+              </div>
+              <div className="aspect-video w-full bg-muted/60 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full bg-muted/80" />
+              </div>
+              <div className="p-3.5 pt-2.5 flex items-center justify-between border-t border-border/40">
+                <div className="w-24 h-3.5 bg-muted rounded" />
+                <div className="w-16 h-3 bg-muted/70 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filteredTrades.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border p-12 text-center space-y-4 max-w-md mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-secondary border border-border flex items-center justify-center mx-auto text-muted-foreground">
+            <Camera size={22} />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-foreground">
+              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE"
+                ? "No matching screenshots"
+                : "No Chart Screenshots Attached"}
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE"
+                ? "No trade screenshots match your current filter criteria."
+                : "Attach screenshots when logging trades to view them here in your visual gallery."}
+            </p>
+          </div>
+          {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" ? (
+            <button
+              onClick={() => {
+                setActiveOutcome("ALL");
+                setDisplayCurrency("NATIVE");
+                setSearchQuery("");
+              }}
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Clear filters
+            </button>
+          ) : (
+            <LogTradeModal
+              onTradeSaved={(savedTrade) => {
+                if (savedTrade?.screenshotUrl) {
+                  setTrades((prev) => [savedTrade, ...prev]);
+                }
+              }}
+              customTrigger={
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
+                >
+                  <Plus size={14} />
+                  <span>Attach Screenshot to Trade</span>
+                </button>
+              }
+            />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
