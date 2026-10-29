@@ -424,7 +424,15 @@ export function LogTradeModal({
     let tier = "basic";
     if (typeof window !== "undefined") {
       const cookieTier = document.cookie.includes("mock_tier=premium") ? "premium" : document.cookie.includes("mock_tier=pro") ? "pro" : null;
-      const localTier = localStorage.getItem("tradinglekha_tier");
+      let localTier = localStorage.getItem("tradinglekha_tier");
+      try {
+        const storedUser = localStorage.getItem("tradinglekha_user");
+        if (storedUser) {
+          const u = JSON.parse(storedUser);
+          if (u.plan) localTier = u.plan.toLowerCase();
+          else if (u.isPro) localTier = "pro";
+        }
+      } catch {}
       tier = (localTier || cookieTier || "basic").toLowerCase();
     }
     const limit = tier === "premium" ? 1000 : tier === "pro" ? 150 : 10;

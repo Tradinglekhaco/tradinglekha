@@ -1188,17 +1188,17 @@ export function DisciplineBoardClient() {
                     </div>
 
                     {row.scores.map((scoreVal, colIdx) => {
-                      // Color mapping according to score range matching dark theme image
-                      let bgClass = "bg-[#1b4332] text-white dark:bg-[#1b4332] dark:text-[#6ccba0]";
-                      if (scoreVal < 50) bgClass = "bg-[#9a031e] text-white dark:bg-[#591d1e] dark:text-[#ff9999]";
-                      else if (scoreVal < 60) bgClass = "bg-[#fde2e4] text-[#9a031e] dark:bg-[#3d2726] dark:text-[#f4b8b2]";
-                      else if (scoreVal < 70) bgClass = "bg-[#e8f5e9] text-[#1b4332] dark:bg-[#2d4033] dark:text-[#c7ecd6]";
-                      else if (scoreVal < 85) bgClass = "bg-[#40916c] text-white dark:bg-[#234d38] dark:text-[#a7e3c4]";
+                      // Luminous, vibrant color tiles with glowing borders in dark mode
+                      let bgClass = "bg-[#1b4332] text-white dark:bg-emerald-500/30 dark:text-emerald-100 dark:border dark:border-emerald-400/60 dark:shadow-[0_0_14px_rgba(16,185,129,0.25)]";
+                      if (scoreVal < 50) bgClass = "bg-[#9a031e] text-white dark:bg-rose-500/25 dark:text-rose-200 dark:border dark:border-rose-500/50 dark:shadow-[0_0_12px_rgba(244,63,94,0.2)]";
+                      else if (scoreVal < 60) bgClass = "bg-[#fde2e4] text-[#9a031e] dark:bg-orange-500/25 dark:text-orange-200 dark:border dark:border-orange-500/50 dark:shadow-[0_0_12px_rgba(249,115,22,0.18)]";
+                      else if (scoreVal < 70) bgClass = "bg-[#e8f5e9] text-[#1b4332] dark:bg-amber-500/25 dark:text-amber-200 dark:border dark:border-amber-500/50 dark:shadow-[0_0_12px_rgba(245,158,11,0.18)]";
+                      else if (scoreVal < 85) bgClass = "bg-[#40916c] text-white dark:bg-emerald-500/25 dark:text-emerald-200 dark:border dark:border-emerald-500/45 dark:shadow-[0_0_12px_rgba(16,185,129,0.2)]";
 
                       return (
                         <div
                           key={colIdx}
-                          className={`h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm shadow-2xs transition-transform hover:scale-105 ${bgClass}`}
+                          className={`h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm transition-all duration-200 hover:scale-105 ${bgClass}`}
                         >
                           {scoreVal}
                         </div>
@@ -1213,11 +1213,11 @@ export function DisciplineBoardClient() {
                 <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                   <span>Weaker</span>
                   <div className="flex items-center gap-1">
-                    <span className="w-3.5 h-3.5 rounded bg-[#9a031e] dark:bg-[#591d1e]" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#fde2e4] dark:bg-[#3d2726]" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#e8f5e9] dark:bg-[#2d4033]" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#40916c] dark:bg-[#234d38]" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#1b4332] dark:bg-[#1b4332]" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#9a031e] dark:bg-rose-500/35 dark:border dark:border-rose-500/50" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#fde2e4] dark:bg-orange-500/35 dark:border dark:border-orange-500/50" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#e8f5e9] dark:bg-amber-500/35 dark:border dark:border-amber-500/50" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#40916c] dark:bg-emerald-500/35 dark:border dark:border-emerald-500/50" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#1b4332] dark:bg-emerald-500/55 dark:border dark:border-emerald-400/60" />
                   </div>
                   <span>Stronger</span>
                 </div>
@@ -1248,9 +1248,9 @@ export function DisciplineBoardClient() {
                     {/* Day circles M, T, W, T, F */}
                     <div className="flex items-center gap-2">
                       {comm.days.map((d, dIdx) => {
-                        let circleClass = "border border-border text-muted-foreground dark:border-[#262926] dark:text-[#80837f]";
-                        if (d.status === "kept") circleClass = "bg-[#1b4332] text-white dark:bg-[#1b4332] dark:text-[#6ccba0]";
-                        if (d.status === "missed") circleClass = "bg-[#9a031e] text-white dark:bg-[#4a1818] dark:text-[#ee8a7e]";
+                        let circleClass = "border border-border text-muted-foreground dark:border-white/10 dark:text-zinc-400";
+                        if (d.status === "kept") circleClass = "bg-[#1b4332] text-white dark:bg-emerald-500/25 dark:text-emerald-200 dark:border dark:border-emerald-500/40 dark:shadow-[0_0_8px_rgba(16,185,129,0.25)]";
+                        if (d.status === "missed") circleClass = "bg-[#9a031e] text-white dark:bg-rose-500/25 dark:text-rose-200 dark:border dark:border-rose-500/40 dark:shadow-[0_0_8px_rgba(244,63,94,0.25)]";
                         if (d.status === "today") circleClass = "border-2 border-foreground text-foreground font-bold dark:border-[#F4F4F2] dark:text-[#F4F4F2]";
 
                         return (

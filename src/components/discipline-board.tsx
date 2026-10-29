@@ -837,7 +837,7 @@ function QuadCell({ q, d, fmt }: { q: { name: string; desc: string; tone: string
 
 /* ----------------------------------------------------------------- styles */
 
-const DARK_TOKENS = `--bg:#121210;--surface:#1A1A17;--surface-2:#161614;--ink:#ECEAE4;--mut:#9E9C94;--faint:#6F6D66;--line:#2A2924;--line-strong:#3D3B34;--accent:#D4B06A;--accent-soft:#2A2518;--win:#62C08F;--win-soft:#17271F;--loss:#E57C68;--loss-soft:#2C1B17;color-scheme:dark;`;
+const DARK_TOKENS = `--bg:#121210;--surface:#1A1A17;--surface-2:rgba(255,255,255,0.06);--ink:#ECEAE4;--mut:#9E9C94;--faint:#6F6D66;--line:#2A2924;--line-strong:#3D3B34;--accent:#F59E0B;--accent-soft:rgba(245,158,11,0.22);--win:#34D399;--win-soft:rgba(16,185,129,0.22);--loss:#FB7185;--loss-soft:rgba(244,63,94,0.22);color-scheme:dark;`;
 
 const css = `
 .db{--bg:#F4F4F1;--surface:#FFFFFF;--surface-2:#F9F9F7;--ink:#191917;--mut:#6A6963;--faint:#9A9992;--line:#E4E3DE;--line-strong:#CFCDC6;--accent:#7A5C1E;--accent-soft:#F1EBDA;--win:#27704D;--win-soft:#E3F0E9;--loss:#A63E2F;--loss-soft:#F6E4E0;

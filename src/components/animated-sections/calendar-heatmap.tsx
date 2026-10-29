@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useRef, useMemo } from 'react';
 import { motion, useInView } from 'framer-motion';
@@ -49,9 +49,9 @@ export function CalendarHeatmapReveal() {
 
   const intensityMap: Record<number, string> = {
     0: 'bg-zinc-100 dark:bg-zinc-800/40',
-    1: 'bg-emerald-200 dark:bg-emerald-900/60',
-    2: 'bg-emerald-300 dark:bg-emerald-700/80',
-    3: 'bg-emerald-400 dark:bg-emerald-500',
+    1: 'bg-emerald-200 dark:bg-emerald-500/25 dark:border dark:border-emerald-500/35',
+    2: 'bg-emerald-300 dark:bg-emerald-500/45 dark:border dark:border-emerald-500/45',
+    3: 'bg-emerald-400 dark:bg-emerald-500/70 dark:border dark:border-emerald-400/60',
     4: 'bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.5)]',
   };
 
@@ -106,9 +106,9 @@ export function CalendarHeatmapReveal() {
                   <span>Less</span>
                   <div className="flex gap-1">
                      <div className="w-3 h-3 rounded-[2px] bg-zinc-100 dark:bg-zinc-800/40" />
-                     <div className="w-3 h-3 rounded-[2px] bg-emerald-200 dark:bg-emerald-900/60" />
-                     <div className="w-3 h-3 rounded-[2px] bg-emerald-300 dark:bg-emerald-700/80" />
-                     <div className="w-3 h-3 rounded-[2px] bg-emerald-400 dark:bg-emerald-500" />
+                     <div className="w-3 h-3 rounded-[2px] bg-emerald-200 dark:bg-emerald-500/25 dark:border dark:border-emerald-500/35" />
+                     <div className="w-3 h-3 rounded-[2px] bg-emerald-300 dark:bg-emerald-500/45 dark:border dark:border-emerald-500/45" />
+                     <div className="w-3 h-3 rounded-[2px] bg-emerald-400 dark:bg-emerald-500/70 dark:border dark:border-emerald-400/60" />
                      <div className="w-3 h-3 rounded-[2px] bg-emerald-500 dark:bg-emerald-400" />
                   </div>
                   <span>More</span>
