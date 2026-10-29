@@ -74,7 +74,18 @@ export default function Home() {
   const [currency, setCurrency] = useState<string>("USD");
 
   const [stats, setStats] = useState<any>(null);
-  const [rawTrades, setRawTrades] = useState<any[]>([]);
+  const [rawTrades, setRawTrades] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(normalizeTrade);
+        }
+      } catch {}
+    }
+    return [];
+  });
   const [showProModal, setShowProModal] = useState(false);
 
   const { rate: liveUsdToInr } = useExchangeRate();
@@ -122,7 +133,15 @@ export default function Home() {
 
   const isPro = stats ? stats.isPro : false;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached && JSON.parse(cached).length > 0) return false;
+      } catch {}
+    }
+    return true;
+  });
 
   const fetchDashboardData = async (showSkeleton = false) => {
     if (showSkeleton) setLoading(true);

@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
 import { getTradeAccountCategory } from "@/lib/trade-accounts";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-const prisma = new PrismaClient();
 
 // Calculate the 6-pillar discipline score for a given set of trades and rules
 function calculateDisciplineEngine(trades: any[], rules: any[]) {

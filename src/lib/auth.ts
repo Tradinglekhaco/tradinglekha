@@ -1,8 +1,8 @@
 import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
-import { PrismaClient } from "@prisma/client";
+import { cache } from "react";
+import { prisma } from "@/lib/prisma";
 
-const prisma = new PrismaClient();
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
 const key = new TextEncoder().encode(secretKey);
 
@@ -49,7 +49,7 @@ export async function getSession() {
   return await verifyToken(session);
 }
 
-export async function getUser() {
+export const getUser = cache(async () => {
   const session = await getSession();
   if (!session || !session.userId) return null;
 
@@ -142,7 +142,7 @@ export async function getUser() {
   } catch (error) {
     return null;
   }
-}
+});
 
 export async function clearSession() {
   const cookieStore = await cookies();

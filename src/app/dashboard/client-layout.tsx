@@ -452,9 +452,10 @@ function NavItem({
   badge?: string;
   isCollapsed?: boolean;
 }) {
-  return  (
+  return (
     <Link
       href={href}
+      prefetch={true}
       onClick={onClick}
       title={isCollapsed ? label : undefined} 
       className={`flex items-center rounded-lg text-sm font-medium transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2'} ${

@@ -197,22 +197,26 @@ export function AccountSwitcher({
     setRenameValue(prof.name);
   };
 
-  const handleSaveRename = async (e: React.FormEvent | React.MouseEvent, slotNumber: 1 | 2 | 3) => {
+  const handleSaveRename = (e: React.FormEvent | React.MouseEvent, slotNumber: 1 | 2 | 3) => {
     e.stopPropagation();
     e.preventDefault();
-    if (!renameValue.trim()) return;
+    const trimmed = renameValue.trim();
+    if (!trimmed) return;
 
-    setIsRenaming(true);
-    const success = await renameAccount(slotNumber, renameValue.trim());
-    setIsRenaming(false);
+    // Instant optimistic update (0ms latency for seamless UX)
+    setProfiles((prev) =>
+      prev.map((p) => (p.slotNumber === slotNumber ? { ...p, name: trimmed, shortName: trimmed } : p))
+    );
     setEditingSlot(null);
+    toast.success(`Account renamed to "${trimmed}"`);
 
-    if (success) {
-      toast.success(`Account renamed to "${renameValue.trim()}"`);
-    } else {
-      toast.info(`Account updated locally to "${renameValue.trim()}"`);
-    }
-    loadProfilesAndState();
+    // Persist locally & sync to database asynchronously
+    renameAccount(slotNumber, trimmed).then((success) => {
+      if (!success) {
+        console.warn('Backend sync failed, saved in local storage.');
+      }
+      loadProfilesAndState();
+    });
   };
 
   const activeProfile = profiles.find((a) => a.id === activeAccountId) || profiles[0] || {

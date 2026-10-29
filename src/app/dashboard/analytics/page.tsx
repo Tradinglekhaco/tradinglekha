@@ -41,8 +41,27 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function AnalyticsPage() {
-  const [loading, setLoading] = useState(true);
-  const [trades, setTrades] = useState<any[]>([]);
+  const [trades, setTrades] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached && JSON.parse(cached).length > 0) return false;
+      } catch {}
+    }
+    return true;
+  });
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const { rate } = useExchangeRate();
 
@@ -85,12 +104,14 @@ export default function AnalyticsPage() {
   };
 
   const fetchTrades = async () => {
-    setLoading(true);
     try {
       const res = await fetch("/api/trades");
       const tradesData = await res.json();
       if (Array.isArray(tradesData)) {
         setTrades(tradesData);
+        try {
+          localStorage.setItem("tradinglekha_trades", JSON.stringify(tradesData));
+        } catch {}
       }
     } catch (err) {
       console.error("Failed to fetch trades for analytics", err);

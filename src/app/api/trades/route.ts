@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
-
-const prisma = new PrismaClient();
 
 const tradeSchema = z.object({
   symbol: z.string().min(1),

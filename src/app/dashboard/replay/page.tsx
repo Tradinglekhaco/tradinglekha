@@ -1,10 +1,8 @@
 import { getUser } from "@/lib/auth";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { TradeReplayWorkspace } from "@/components/replay/trade-replay-workspace";
 import { ReplayComingSoonLock } from "@/components/replay/replay-coming-soon-lock";
-
-const prisma = new PrismaClient();
 
 export const metadata = {
   title: "Trade Replay | TradingLekha",

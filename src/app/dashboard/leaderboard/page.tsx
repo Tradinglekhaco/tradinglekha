@@ -107,11 +107,14 @@ export default function LeaderboardPage() {
 
   const fetchLeaderboard = async () => {
     try {
-      setLoading(true);
+      if (!data) setLoading(true);
       const res = await fetch(`/api/leaderboard?period=${period}&verified=${verifiedOnly}`);
       if (!res.ok) throw new Error("Failed to load leaderboard");
       const json = await res.json();
       setData(json);
+      try {
+        sessionStorage.setItem(`tl_lb_${period}_${verifiedOnly}`, JSON.stringify(json));
+      } catch {}
     } catch (err: any) {
       toast.error(err.message || "Failed to fetch leaderboard data");
     } finally {
@@ -120,6 +123,15 @@ export default function LeaderboardPage() {
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem(`tl_lb_${period}_${verifiedOnly}`);
+        if (cached) {
+          setData(JSON.parse(cached));
+          setLoading(false);
+        }
+      } catch {}
+    }
     fetchLeaderboard();
   }, [period, verifiedOnly]);
 

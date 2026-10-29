@@ -1,9 +1,7 @@
-import { PrismaClient } from "@prisma/client";
 import { fetchTradesForBroker } from "./adapters/dispatcher";
 import { BrokerSyncResult } from "./types";
 import { decryptBrokerSecret } from "@/lib/security/broker-crypto";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
 
 export async function syncBrokerTrades(connectionId: string, userId: string): Promise<BrokerSyncResult> {
   const connection = await prisma.brokerConnection.findFirst({

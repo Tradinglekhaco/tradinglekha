@@ -1,9 +1,7 @@
 import { getUser } from "@/lib/auth";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { CalendarClient } from "./calendar-client";
 import { redirect } from "next/navigation";
-
-const prisma = new PrismaClient();
 
 export default async function CalendarPage() {
   const user = await getUser();
@@ -11,7 +9,24 @@ export default async function CalendarPage() {
 
   const trades = await prisma.trade.findMany({
     where: { userId: user.id },
-    orderBy: { openedAt: 'asc' },
+    select: {
+      id: true,
+      openedAt: true,
+      closedAt: true,
+      pnl: true,
+      realizedPnl: true,
+      currency: true,
+      symbol: true,
+      side: true,
+      assetClass: true,
+      lessonLearned: true,
+      tradeMetadata: true,
+      psychology: true,
+      entryReason: true,
+      exitReason: true,
+      accountId: true,
+    },
+    orderBy: { openedAt: "asc" },
   });
 
   return (
