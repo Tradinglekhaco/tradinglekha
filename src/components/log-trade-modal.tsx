@@ -419,8 +419,8 @@ export function LogTradeModal({
     }
   }, [isOpen, existingTrade]);
 
-  // Monthly quota check: Basic: 10/mo, Pro: 150/mo, Premium: 1000/mo
-  const checkMonthlyScanQuota = (): { allowed: boolean; limit: number; used: number } => {
+  // Monthly quota check: Basic: 10/mo, Pro: 150/mo, Premium: 1000/mo (Applies ONLY to AI Vision Scans)
+  const checkMonthlyScanQuota = (): { allowed: boolean; limit: number; used: number; tier: string } => {
     let tier = "basic";
     if (typeof window !== "undefined") {
       const cookieTier = document.cookie.includes("mock_tier=premium") ? "premium" : document.cookie.includes("mock_tier=pro") ? "pro" : null;
@@ -429,7 +429,9 @@ export function LogTradeModal({
         const storedUser = localStorage.getItem("tradinglekha_user");
         if (storedUser) {
           const u = JSON.parse(storedUser);
-          if (u.plan) localTier = u.plan.toLowerCase();
+          if (u.tier) localTier = u.tier.toLowerCase();
+          else if (u.plan) localTier = u.plan.toLowerCase();
+          else if (u.isPremium) localTier = "premium";
           else if (u.isPro) localTier = "pro";
         }
       } catch {}
@@ -440,8 +442,27 @@ export function LogTradeModal({
     const storageKey = `tradinglekha_scans_${currentMonth}`;
     const used = typeof window !== "undefined" ? Number(localStorage.getItem(storageKey) || "0") : 0;
 
-    return { allowed: used < limit, limit, used };
+    return { allowed: used < limit, limit, used, tier };
   };
+
+  // Live quota synchronization with server on modal mount
+  useEffect(() => {
+    if (isOpen) {
+      fetch("/api/user/ai-quota")
+        .then((res) => res.json())
+        .then((data) => {
+          if (data && typeof data.used === "number") {
+            const currentMonth = new Date().toISOString().substring(0, 7);
+            const storageKey = `tradinglekha_scans_${currentMonth}`;
+            localStorage.setItem(storageKey, String(data.used));
+            if (data.tier) {
+              localStorage.setItem("tradinglekha_tier", String(data.tier).toLowerCase());
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isOpen]);
 
   const recordScanUsage = (serverQuota?: any) => {
     if (typeof window === "undefined") return;
@@ -561,8 +582,14 @@ export function LogTradeModal({
     // Case C: New Trade Screenshot OCR (first time logging via vision)
     const quota = checkMonthlyScanQuota();
     if (!quota.allowed) {
+      const desc = quota.tier === "premium"
+        ? `You have reached your 1,000 Premium AI vision scans for this month (${quota.limit}/${quota.limit} used). Quota resets on the 1st of next month. Note: CSV trade imports are always 100% free & unlimited for lifetime.`
+        : quota.tier === "pro"
+        ? `You have reached your 150 Pro AI vision scans for this month (${quota.limit}/${quota.limit} used). Upgrade to Premium for 1,000 monthly scans, or continue using unlimited free CSV imports.`
+        : `Free monthly AI vision limit reached (${quota.limit}/${quota.limit} used). Note: CSV trade imports are 100% free & unlimited for lifetime! Upgrade to Pro (150/mo) or Premium (1,000/mo) for more AI scans.`;
+
       toast.error("Monthly AI Vision Limit Reached", {
-        description: `Your plan allows ${quota.limit} AI scans & CSV imports per month (${quota.used}/${quota.limit} used). Upgrade to Pro (150/mo) or Premium (1000/mo).`,
+        description: desc,
       });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
@@ -975,16 +1002,7 @@ export function LogTradeModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Quota check
-    const quota = checkMonthlyScanQuota();
-    if (!quota.allowed) {
-      toast.error("Monthly Scan & Import Limit Reached", {
-        description: `Your plan allows ${quota.limit} CSV imports & AI scans per month (${quota.used}/${quota.limit} used). Upgrade to Pro (150/mo) or Premium (1000/mo) to continue.`,
-      });
-      if (csvInputRef.current) csvInputRef.current.value = "";
-      return;
-    }
-
+    // Note: CSV imports are 100% free & unlimited for all users for lifetime (no quota restrictions)
     setIsProcessing(true);
     setProcessStep("Parsing CSV columns & rows...");
 

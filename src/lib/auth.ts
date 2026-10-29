@@ -135,6 +135,7 @@ export const getUser = cache(async () => {
       isPro,
       isPremium,
       tier,
+      plan: tier.toUpperCase(),
       totalTrades,
       subscriptionPeriodStart,
       subscriptionPeriodEnd,

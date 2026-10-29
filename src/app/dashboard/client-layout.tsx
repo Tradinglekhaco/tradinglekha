@@ -58,13 +58,17 @@ export function DashboardClientLayout({
   useEffect(() => {
     setCurrentAvatar(user?.avatarUrl);
     if (typeof window !== "undefined" && user) {
-      const tier = (user.plan || (user.isPro ? "pro" : "basic")).toLowerCase();
+      const tier = (user.tier || user.plan || (user.isPremium ? "premium" : user.isPro ? "pro" : "basic")).toLowerCase();
       localStorage.setItem("tradinglekha_tier", tier);
       try {
-        localStorage.setItem("tradinglekha_user", JSON.stringify(user));
+        localStorage.setItem("tradinglekha_user", JSON.stringify({
+          ...user,
+          tier,
+          plan: tier.toUpperCase(),
+        }));
       } catch {}
     }
-  }, [user?.avatarUrl, user?.plan, user?.isPro]);
+  }, [user?.avatarUrl, user?.tier, user?.plan, user?.isPremium, user?.isPro]);
 
   useEffect(() => {
     const onProfileUpdated = (e: any) => {

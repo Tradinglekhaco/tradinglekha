@@ -54,6 +54,14 @@ export async function POST(req: Request) {
       },
     });
 
+    // Reset monthly AI vision scans on upgrade so user has full quota immediately
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        aiScansUsedMonth: 0,
+      },
+    }).catch(() => {});
+
     // 3. Ensure appropriate accounts exist in the database for the user:
     // Basic: 1 account ("Primary Account")
     // Pro: 2 accounts ("Primary Account", "Secondary Account")

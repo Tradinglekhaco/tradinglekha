@@ -117,13 +117,19 @@ export async function checkAndConsumeAiScan(
     let currentUsed = user.aiScansMonthKey === currentKey ? (user.aiScansUsedMonth ?? 0) : 0;
 
     if (currentUsed >= limit) {
+      const reason = tier === "premium"
+        ? `You have reached your 1,000 Premium AI vision scans for this month (${limit}/${limit} used). Quota resets on ${resetDate}. Note: CSV trade imports are always 100% free & unlimited for lifetime.`
+        : tier === "pro"
+        ? `You have reached your 150 Pro AI vision scans for this month (${limit}/${limit} used). Quota resets on ${resetDate}. Upgrade to Premium for 1,000 scans/month, or continue using unlimited free CSV imports.`
+        : `Free monthly AI vision scan quota reached (${limit}/${limit} used). Quota resets on ${resetDate}. Note: CSV imports are 100% free & unlimited for lifetime! Upgrade to Pro (150/mo) or Premium (1,000/mo) for more AI scans.`;
+
       return {
         allowed: false,
         remaining: 0,
         totalLimit: limit,
         used: currentUsed,
         resetDate,
-        reason: `Monthly AI scan quota reached (${limit}/${limit} scans used). Quota resets on ${resetDate}. Upgrade your plan to unlock more scans.`,
+        reason,
       };
     }
 
