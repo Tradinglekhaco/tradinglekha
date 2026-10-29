@@ -299,7 +299,18 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
   const dayAt = (i: number) => (i - offset + 1 >= 1 && i - offset + 1 <= nDays ? i - offset + 1 : null);
 
   const selIdx = selected ? selected + offset - 1 : null;
-  const active = hover ?? selIdx;
+  const active = selected != null ? selIdx : hover;
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && selected != null) {
+        setSelected(null);
+        setHover(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selected]);
 
   useLayoutEffect(() => {
     const el = active != null ? cells.current[active] : null;
@@ -428,10 +439,10 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
               {DOWS.map((d) => <span key={d}>{d}</span>)}
             </div>
             <div
-              className="tc-grid"
+              className={`tc-grid${selected != null ? " has-selection" : ""}`}
               ref={gridRef}
-              onMouseLeave={() => setHover(null)}
-              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHover(null); }}
+              onMouseLeave={() => { if (selected == null) setHover(null); }}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { if (selected == null) setHover(null); } }}
             >
               <div
                 className={`tc-glow t-${glowTone}`}
@@ -455,12 +466,15 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
                   <button
                     key={`${y}-${m}-${d}`}
                     ref={(el) => { cells.current[i] = el; }}
-                    className={`tc-cell t-${t}${weekend ? " wk" : ""}${i === hover ? " hot" : ""}${selected === d ? " sel" : ""}${isTodayDate(d) ? " today" : ""}`}
+                    className={`tc-cell t-${t}${weekend ? " wk" : ""}${selected == null && i === hover ? " hot" : ""}${selected === d ? " sel" : ""}${isTodayDate(d) ? " today" : ""}`}
                     style={style}
-                    onMouseEnter={() => setHover(i)}
-                    onFocus={() => setHover(i)}
+                    onMouseEnter={() => { if (selected == null) setHover(i); }}
+                    onFocus={() => { if (selected == null) setHover(i); }}
                     onKeyDown={(e) => onKey(e, i)}
-                    onClick={() => setSelected(selected === d ? null : d)}
+                    onClick={() => {
+                      setSelected(selected === d ? null : d);
+                      if (selected === d) setHover(null);
+                    }}
                     aria-label={`${MONTHS[m]} ${d}${info ? `, ${money(info.pnl, calendarCurrency)}, ${info.trades.length} trades` : ""}`}
                     aria-pressed={selected === d}
                   >
@@ -525,7 +539,20 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
               </div>
             ) : (
               <div className="tc-detail" key={`${y}-${m}-${shownDay}`}>
-                <p className="tc-when">{shownDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="tc-when">{shownDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
+                  {selected != null && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelected(null); setHover(null); }}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-0.5 rounded-md hover:bg-secondary border border-border/60 transition-colors flex items-center gap-1 cursor-pointer"
+                      title="Undo selection (or press Esc)"
+                    >
+                      <span>✕</span>
+                      <span>Deselect</span>
+                    </button>
+                  )}
+                </div>
                 {shown ? (
                   <>
                     <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, calendarCurrency)}</p>
@@ -712,8 +739,24 @@ const css = `
 .tc-cell:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
 .tc-cell.today .tc-num{background:var(--primary);color:var(--primary-foreground);border-radius:99px;padding:1px 7px;margin:-1px -4px 0 0}
 .dark .tc-cell.today .tc-num{background:#ea580c;color:#ffffff}
-.tc-cell.sel .tc-num{background:var(--violet);color:#fff;border-radius:99px;padding:1px 7px;margin:-1px -4px 0 0}
+.tc-cell.sel{outline:2.5px solid #ea580c;outline-offset:2px;z-index:5!important;transform:scale(1.02)!important}
+.dark .tc-cell.sel{outline:2.5px solid #ea580c;outline-offset:2px;z-index:5!important;transform:scale(1.02)!important;box-shadow:0 8px 24px rgba(0,0,0,0.65)!important}
+.tc-cell.sel .tc-num{background:#ea580c;color:#fff;border-radius:99px;padding:1px 7px;margin:-1px -4px 0 0}
 .dark .tc-cell.sel .tc-num{background:#ea580c;color:#ffffff}
+
+/* When a specific day is clicked/selected: completely freeze and disable hover effects on all other tiles */
+.has-selection .tc-cell:not(.sel):hover{transform:none!important;cursor:pointer}
+.has-selection .tc-cell:not(.sel):hover .tc-note{transform:none!important}
+.has-selection .tc-cell.t-win:hover:not(.sel){--bg:#d3f5e0!important;--bd:#a4e3bd!important;box-shadow:0 3px 10px rgba(16, 185, 129, 0.16)!important}
+.has-selection .tc-cell.t-loss:hover:not(.sel){--bg:#ffdcde!important;--bd:#f6adb3!important;box-shadow:0 3px 10px rgba(244, 63, 94, 0.16)!important}
+.has-selection .tc-cell.t-even:hover:not(.sel){--bg:#dfe4ff!important;--bd:#b4bff6!important;box-shadow:0 3px 10px rgba(99, 102, 241, 0.16)!important}
+.has-selection .tc-cell:not(.t-win):not(.t-loss):not(.t-even):hover:not(.sel){--bg:#f4efe6!important;--bd:rgba(45,36,31,0.15)!important;box-shadow:0 2px 6px rgba(0,0,0,0.06)!important}
+.dark .has-selection .tc-cell:not(.sel):hover{transform:none!important;cursor:pointer}
+.dark .has-selection .tc-cell:not(.sel):hover .tc-note{transform:none!important}
+.dark .has-selection .tc-cell.t-win:hover:not(.sel){--bg:#d3f5e0!important;--bd:#a4e3bd!important;box-shadow:0 4px 16px rgba(0,0,0,0.45)!important}
+.dark .has-selection .tc-cell.t-loss:hover:not(.sel){--bg:#ffdcde!important;--bd:#f6adb3!important;box-shadow:0 4px 16px rgba(0,0,0,0.45)!important}
+.dark .has-selection .tc-cell.t-even:hover:not(.sel){--bg:#dfe4ff!important;--bd:#b4bff6!important;box-shadow:0 4px 16px rgba(0,0,0,0.45)!important}
+.dark .has-selection .tc-cell:not(.t-win):not(.t-loss):not(.t-even):hover:not(.sel){--bg:#f4efe6!important;--bd:rgba(45,36,31,0.18)!important;box-shadow:0 4px 14px rgba(0,0,0,0.45)!important}
 .tc-num{font-size:clamp(12.5px,9cqw,15px);font-weight:600;color:#55527a;line-height:1.4}
 .dark .tc-cell .tc-num{color:#55527a}
 .tc-pnl{margin-top:auto;font-size:clamp(14px,17cqw,28px);font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;color:#111827}
