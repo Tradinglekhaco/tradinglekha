@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { cx } from "@/utils/cx";
 import { AvatarLabelGroup } from "../avatar/avatar-label-group";
+import { performLogout } from "@/lib/auth-client";
 
 export const DropdownAvatar = () => {
     const [selectedTheme, setSelectedTheme] = useState<Selection>(new Set(["light-mode"]));
@@ -70,7 +71,7 @@ export const DropdownAvatar = () => {
                     <Dropdown.Item icon={Container}>API</Dropdown.Item>
                 </Dropdown.Menu>
                 <div className="flex flex-col gap-3 border-t border-border p-3">
-                    <Button size="xs" color="secondary" iconLeading={LogOut01} className="text-center">
+                    <Button size="xs" color="secondary" iconLeading={LogOut01} className="text-center" onClick={() => performLogout("/")}>
                         Sign out
                     </Button>
                 </div>

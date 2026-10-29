@@ -28,6 +28,7 @@ import {
   Command as CmdIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { performLogout } from "@/lib/auth-client";
 import { Button } from "@/components/lightswind/button";
 import { Input } from "@/components/lightswind/input";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/lightswind/avatar";
@@ -672,7 +673,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             </button>
             <button
               type="button"
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              onClick={() => performLogout("/")}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 text-rose-500" />
               <span>Log out</span>

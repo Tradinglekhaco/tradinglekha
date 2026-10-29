@@ -38,6 +38,7 @@ import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
+import { performLogout } from "@/lib/auth-client";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -408,9 +409,9 @@ export function DashboardClientLayout({
                       <Dropdown.Item href="/dashboard/support" label="Help & Support" />
                       <Dropdown.Separator />
                       <Dropdown.Item
-                        href="/auth/login"
+                        onAction={() => performLogout("/")}
                         label="Log out"
-                        className="text-rose-600 data-[focused]:bg-rose-50 dark:data-[focused]:bg-rose-500/10 data-[focused]:text-rose-600"
+                        className="text-rose-600 data-[focused]:bg-rose-50 dark:data-[focused]:bg-rose-500/10 data-[focused]:text-rose-600 cursor-pointer"
                       />
                     </Dropdown.Menu>
                   </Dropdown.Popover>

@@ -6,6 +6,7 @@ import type { Selection } from "react-aria-components";
 import { SubmenuTrigger } from "react-aria-components";
 import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { performLogout } from "@/lib/auth-client";
 
 export const DropdownAccountButton = () => {
     const [selectedAccount, setSelectedAccount] = useState<Selection>(new Set(["olivia"]));
@@ -64,7 +65,7 @@ export const DropdownAccountButton = () => {
                     <Dropdown.Item icon={Plus}>Add account</Dropdown.Item>
                 </Dropdown.Menu>
                 <div className="flex flex-col gap-3 p-3">
-                    <Button size="xs" color="secondary" iconLeading={LogOut01} className="text-center">
+                    <Button size="xs" color="secondary" iconLeading={LogOut01} className="text-center" onClick={() => performLogout("/")}>
                         Sign out
                     </Button>
                 </div>

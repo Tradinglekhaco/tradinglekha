@@ -7,6 +7,7 @@ import { Button as AriaButton, SubmenuTrigger } from "react-aria-components";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { cx } from "@/utils/cx";
+import { performLogout } from "@/lib/auth-client";
 
 export const DropdownAccountCardXS = () => {
     const [selectedAccount, setSelectedAccount] = useState<Selection>(new Set(["olivia"]));
@@ -66,8 +67,8 @@ export const DropdownAccountCardXS = () => {
 
                         <Dropdown.Popover placement="right top" offset={-6}>
                             <Dropdown.Menu>
-                                <Dropdown.Item>Current device</Dropdown.Item>
-                                <Dropdown.Item>All devices</Dropdown.Item>
+                                <Dropdown.Item onAction={() => performLogout("/")}>Current device</Dropdown.Item>
+                                <Dropdown.Item onAction={() => performLogout("/")}>All devices</Dropdown.Item>
                             </Dropdown.Menu>
                         </Dropdown.Popover>
                     </SubmenuTrigger>
