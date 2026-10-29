@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+let cachedCommunityUsers: { data: any[]; timestamp: number } | null = null;
+const COMMUNITY_CACHE_TTL = 3 * 60 * 1000; // 3 minutes cache
+
 // Calculate the 6-pillar discipline score for a given set of trades and rules
 function calculateDisciplineEngine(trades: any[], rules: any[]) {
   const totalTrades = trades.length;
@@ -237,50 +240,57 @@ export async function GET(req: Request) {
       }).catch(() => {});
     }
 
-    // 2. Fetch public/anonymous users for the Discipline Board rankings
-    const allUsers = await prisma.user.findMany({
-      where: {
-        leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
-        isBanned: false,
-      },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        avatarUrl: true,
-        disciplineScore: true,
-        leaderboardPrivacy: true,
-        isVerifiedTrader: true,
-        trades: {
-          where: { status: "CLOSED" },
-          select: {
-            id: true,
-            realizedPnl: true,
-            followedPlan: true,
-            brokenRuleIds: true,
-            stopLoss: true,
-            hasStop: true,
-            riskAmount: true,
-            size: true,
-            emotion: true,
-            entryReason: true,
-            exitReason: true,
-            lessonLearned: true,
-            setupId: true,
-            setupLegacy: true,
-            openedAt: true,
-            closedAt: true,
+    // 2. Fetch public/anonymous users for the Discipline Board rankings (with in-memory cache)
+    let allUsers: any[] = [];
+    const nowTs = Date.now();
+    if (cachedCommunityUsers && nowTs - cachedCommunityUsers.timestamp < COMMUNITY_CACHE_TTL) {
+      allUsers = cachedCommunityUsers.data;
+    } else {
+      allUsers = await prisma.user.findMany({
+        where: {
+          leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
+          isBanned: false,
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          avatarUrl: true,
+          disciplineScore: true,
+          leaderboardPrivacy: true,
+          isVerifiedTrader: true,
+          trades: {
+            where: { status: "CLOSED" },
+            select: {
+              id: true,
+              realizedPnl: true,
+              followedPlan: true,
+              brokenRuleIds: true,
+              stopLoss: true,
+              hasStop: true,
+              riskAmount: true,
+              size: true,
+              emotion: true,
+              entryReason: true,
+              exitReason: true,
+              lessonLearned: true,
+              setupId: true,
+              setupLegacy: true,
+              openedAt: true,
+              closedAt: true,
+            },
+          },
+          disciplineRules: {
+            select: { id: true, text: true },
           },
         },
-        disciplineRules: {
-          select: { id: true, text: true },
-        },
-      },
-    });
+      });
+      cachedCommunityUsers = { data: allUsers, timestamp: nowTs };
+    }
 
     // Compute scores for community leaderboard with anti-gaming eligibility check
     const rankedTraders = allUsers
-      .map((u) => {
+      .map((u: any) => {
         const engine = calculateDisciplineEngine(u.trades, u.disciplineRules);
         const isSelf = u.id === user.id;
         const isAnon = u.leaderboardPrivacy === "ANONYMOUS" && !isSelf;
@@ -303,13 +313,13 @@ export async function GET(req: Request) {
           journalScore: engine.journalScore,
           consistencyScore: engine.consistencyScore,
           improvementScore: engine.improvementScore,
-          tradeCount: u.trades.length,
+          tradeCount: (u.trades || []).length,
           sessionCount: engine.uniqueDays,
           isEligible: engine.isEligible,
         };
       })
       // Anti-gaming rule: Require minimum 10 trades across at least 3 sessions before ranking
-      .filter((t) => {
+      .filter((t: any) => {
         // If current user is PRIVATE, never show them on the public board
         if (t.isCurrentUser && (user.leaderboardPrivacy === "PRIVATE")) {
           return false;
@@ -333,8 +343,8 @@ export async function GET(req: Request) {
     const userWeeklyWinRate = userWeeklyTrades.length > 0 ? Math.round((userWeeklyWins / userWeeklyTrades.length) * 100) : 0;
 
     const weeklyRankedTraders = allUsers
-      .map((u) => {
-        const wTrades = u.trades.filter((t) => {
+      .map((u: any) => {
+        const wTrades = (u.trades || []).filter((t: any) => {
           const d = new Date(t.openedAt || t.closedAt);
           return d >= weekBounds.start && d <= weekBounds.end;
         });
@@ -347,16 +357,16 @@ export async function GET(req: Request) {
           ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
           : u.fullName || u.email.split("@")[0];
 
-        const winsCount = wTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const winsCount = wTrades.filter((t: any) => Number(t.realizedPnl || 0) > 0).length;
         const lossesCount = wTrades.length - winsCount;
         const winRate = Math.round((winsCount / wTrades.length) * 100);
-        const totalPnl = wTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const totalPnl = wTrades.reduce((s: number, t: any) => s + Number(t.realizedPnl || 0), 0);
 
         const activeDays = new Set(
-          wTrades.map((t) => (t.openedAt || t.closedAt ? new Date(t.openedAt || t.closedAt).toISOString().split("T")[0] : null)).filter(Boolean)
+          wTrades.map((t: any) => (t.openedAt || t.closedAt ? new Date(t.openedAt || t.closedAt).toISOString().split("T")[0] : null)).filter(Boolean)
         ).size;
 
-        const totalRisk = wTrades.reduce((s, t) => s + Math.max(100, Number(t.riskAmount || 100)), 0);
+        const totalRisk = wTrades.reduce((s: number, t: any) => s + Math.max(100, Number(t.riskAmount || 100)), 0);
         const roiVal = totalRisk > 0 ? (totalPnl / totalRisk) * 100 : (totalPnl > 0 ? 95 : 0);
         const formattedRoi = `${totalPnl >= 0 ? "+" : ""}${Math.abs(roiVal).toFixed(1)}% ROI`;
 

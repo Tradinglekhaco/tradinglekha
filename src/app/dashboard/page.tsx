@@ -37,6 +37,7 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -73,7 +74,9 @@ export default function Home() {
   }, []);
   const [currency, setCurrency] = useState<string>("USD");
 
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<any>(() => {
+    return getClientCache("dashboard_stats");
+  });
   const [rawTrades, setRawTrades] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -156,6 +159,7 @@ export default function Home() {
 
       if (statsData && !statsData.error) {
         setStats(statsData);
+        setClientCache("dashboard_stats", statsData, ["trades", "dashboard"]);
       }
 
       if (Array.isArray(tradesData)) {

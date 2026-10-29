@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
 import { PlanBadge } from "@/components/plan-identifier";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
 
 interface Pillar {
   key: string;
@@ -295,8 +296,13 @@ function getDisciplineTier(score: number) {
 export function DisciplineBoardClient() {
   const [activeTab, setActiveTab] = useState<"analysis" | "board" | "protocol">("analysis");
   const [timeframe, setTimeframe] = useState<"30d" | "90d" | "1y">("30d");
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<DisciplineApiResponse | null>(null);
+  const [data, setData] = useState<DisciplineApiResponse | null>(() => {
+    return getClientCache<DisciplineApiResponse>("discipline_data_30d");
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    return !getClientCache<DisciplineApiResponse>("discipline_data_30d");
+  });
+  const [mountedLowerRows, setMountedLowerRows] = useState(false);
   const [updatingVisibility, setUpdatingVisibility] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState<string>(() => {
     const now = new Date();
@@ -373,17 +379,32 @@ export function DisciplineBoardClient() {
     } catch {}
   }, [pledgeChecked]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMountedLowerRows(true);
+    }, 80);
+    return () => clearTimeout(timer);
+  }, []);
+
   const fetchDisciplineData = async (weekKeyToFetch?: string) => {
-    setLoading(true);
     const targetWeek = weekKeyToFetch || selectedWeek;
+    const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
+
+    const cached = getClientCache<DisciplineApiResponse>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else if (!data) {
+      setLoading(true);
+    }
+
     try {
-      const res = await fetch(`/api/discipline?week=${targetWeek}&timeframe=${timeframe}&_t=${Date.now()}`, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" },
-      });
+      const res = await fetch(`/api/discipline?week=${targetWeek}&timeframe=${timeframe}`);
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        setClientCache(cacheKey, json, ["discipline"]);
+        setClientCache(`discipline_data_${timeframe}`, json, ["discipline"]);
         if (json.weeklyData?.weekKey) {
           setSelectedWeek(json.weeklyData.weekKey);
         }
@@ -1062,7 +1083,10 @@ export function DisciplineBoardClient() {
             </div>
           </div>
 
-          {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
+          {/* ROW 2 & ROW 3: Deferred progressive load for sub-50ms initial paint */}
+          {mountedLowerRows ? (
+            <>
+              {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
           <div className="space-y-3 pt-2">
             <div>
               <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
@@ -1483,6 +1507,17 @@ export function DisciplineBoardClient() {
               </div>
             </div>
           </div>
+            </>
+          ) : (
+            <div className="space-y-4 pt-2 animate-pulse">
+              <div className="h-5 w-44 bg-muted/60 rounded" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-28 bg-card/60 border border-border/40 rounded-2xl" />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -63,7 +63,18 @@ export function CalendarClient({ trades }: { trades: any[] }) {
   const [ym, setYm] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const [tradeList, setTradeList] = useState<any[]>(trades || []);
+  const [tradeList, setTradeList] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return trades || [];
+  });
 
   // Currency State & Live Exchange Rate
   const [calendarCurrency, setCalendarCurrency] = useState<'USD' | 'INR'>('USD');
