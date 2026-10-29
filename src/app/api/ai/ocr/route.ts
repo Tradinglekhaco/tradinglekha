@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getUser } from "@/lib/auth";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { checkAndConsumeAiScan, getAiScanUsage } from "@/lib/ai-quota";
+import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
 
 export async function GET() {
   try {
@@ -110,17 +111,32 @@ export async function POST(req: Request) {
         const { PrismaClient } = await import("@prisma/client");
         const prisma = new PrismaClient();
 
+        const integrityCheck = await verifyTradeIntegrityAsync({
+          symbol: result.object.symbol,
+          side: result.object.side,
+          assetClass: result.object.assetClass,
+          entryPrice: result.object.entryPrice,
+          exitPrice: result.object.exitPrice,
+          size: result.object.size,
+          fees: result.object.fees,
+          realizedPnl: result.object.realizedPnl,
+          entryTime: result.object.entryTime,
+          exitTime: result.object.exitTime,
+          brokerName: result.object.brokerDetected,
+          source: "ocr_vision",
+        });
+
         const log = await prisma.aiExtractionLog.create({
           data: {
             userId: user.id,
             modelVersion: "gpt-4o-mini",
-            originalData: result.object as any,
+            originalData: { ...result.object, integrityCheck } as any,
             confidenceScore: result.object.confidenceScore,
           },
         });
 
         return NextResponse.json({
-          data: result.object,
+          data: { ...result.object, integrityCheck },
           logId: log.id,
           source: "vision_ai",
           quota: quotaResult,
@@ -230,6 +246,23 @@ export async function POST(req: Request) {
       };
     }
 
+    const integrityCheck = await verifyTradeIntegrityAsync({
+      symbol: fallbackData.symbol,
+      side: fallbackData.side,
+      assetClass: fallbackData.assetClass,
+      entryPrice: fallbackData.entryPrice,
+      exitPrice: fallbackData.exitPrice,
+      size: fallbackData.size,
+      fees: fallbackData.fees,
+      realizedPnl: fallbackData.realizedPnl,
+      entryTime: fallbackData.entryTime,
+      exitTime: fallbackData.exitTime,
+      brokerName: fallbackData.brokerDetected,
+      source: "ocr_heuristic",
+    });
+
+    const enrichedFallback = { ...fallbackData, integrityCheck };
+
     try {
       const { PrismaClient } = await import("@prisma/client");
       const prisma = new PrismaClient();
@@ -237,19 +270,19 @@ export async function POST(req: Request) {
         data: {
           userId: user.id,
           modelVersion: "heuristic-v1",
-          originalData: fallbackData as any,
+          originalData: enrichedFallback as any,
           confidenceScore: fallbackData.confidenceScore,
         },
       });
       return NextResponse.json({
-        data: fallbackData,
+        data: enrichedFallback,
         logId: log.id,
         source: "local_engine",
         quota: quotaResult,
       });
     } catch {
       return NextResponse.json({
-        data: fallbackData,
+        data: enrichedFallback,
         source: "local_engine",
         quota: quotaResult,
       });

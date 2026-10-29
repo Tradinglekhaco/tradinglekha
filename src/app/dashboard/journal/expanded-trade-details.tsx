@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, PlayCircle } from "lucide-react";
-import { getTradeAccountCategory } from "@/lib/trade-accounts";
+import { ExternalLink, Image as ImageIcon, PlayCircle, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check } from "lucide-react";
+import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
+import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 
 export function ExpandedTradeDetails({ trade }: { trade: any }) {
   const binaryMeta = trade.tradeMetadata || {};
@@ -17,12 +18,13 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
           String(trade.symbol).toUpperCase()
         )));
   const currSymbol = isINR ? "₹" : "$";
+  const numLocale = isINR ? "en-IN" : "en-US";
 
   const formatPrice = (val: any) => {
     if (val === null || val === undefined || val === "") return "-";
     const num = Number(val);
     if (isNaN(num)) return String(val);
-    const formatted = num.toLocaleString("en-US", {
+    const formatted = num.toLocaleString(numLocale, {
       minimumFractionDigits: num % 1 === 0 ? 0 : 2,
       maximumFractionDigits: 4,
     });
@@ -31,7 +33,7 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
 
   const formatPnl = (val: number) => {
     const isNeg = val < 0;
-    const absFormatted = Math.abs(val).toLocaleString("en-US", {
+    const absFormatted = Math.abs(val).toLocaleString(numLocale, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
@@ -100,7 +102,17 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
   }
 
   const accCat = getTradeAccountCategory(trade);
-  const accountLabel = accCat === 'binary' ? 'Binary Account' : accCat === 'other' ? 'Other Account' : 'Main Account';
+  const accountLabel =
+    trade.accountName ||
+    (trade.tradeMetadata as any)?.accountName ||
+    getAccountName(accCat);
+
+  const accountBadgeClass =
+    accCat === "profile_2" || accCat === "secondary" || accCat === "binary"
+      ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20"
+      : accCat === "profile_3" || accCat === "additional" || accCat === "other"
+      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+      : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
 
   return (
     <div className="rounded-xl border border-border bg-secondary/50 p-5 shadow-inner mt-4">
@@ -110,13 +122,7 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
           {trade.symbol}
         </div>
         <span
-          className={`px-2.5 py-1 rounded-md text-xs font-bold border font-mono ${
-            accCat === "binary"
-              ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
-              : accCat === "other"
-              ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-              : "bg-blue-500/10 text-blue-400 border-blue-500/20"
-          }`}
+          className={`px-2.5 py-1 rounded-md text-xs font-bold border font-mono ${accountBadgeClass}`}
         >
           {accountLabel}
         </span>
@@ -349,6 +355,140 @@ export function ExpandedTradeDetails({ trade }: { trade: any }) {
           </div>
         </div>
       )}
+
+      {/* Section: Exchange Forensic & Anti-Fraud Integrity Audit */}
+      {(() => {
+        const integrity: any = trade.tradeMetadata?.integrityCheck || verifyTradeIntegrity({
+          symbol: trade.symbol,
+          side: trade.side,
+          assetClass: trade.assetClass,
+          entryPrice: trade.entryPrice ? Number(trade.entryPrice) : null,
+          exitPrice: trade.exitPrice ? Number(trade.exitPrice) : null,
+          size: trade.size ? Number(trade.size) : null,
+          multiplier: trade.multiplier ? Number(trade.multiplier) : 1,
+          fees: trade.fees ? Number(trade.fees) : 0,
+          realizedPnl: trade.realizedPnl !== undefined && trade.realizedPnl !== null ? Number(trade.realizedPnl) : (trade.pnl !== undefined ? Number(trade.pnl) : null),
+          entryTime: trade.entryTime || trade.openedAt,
+          exitTime: trade.exitTime || trade.closedAt,
+          openedAt: trade.openedAt,
+          brokerTradeId: trade.brokerTradeId,
+          brokerName: trade.brokerName,
+          source: trade.source,
+        });
+
+        const isVerified = integrity.status === "VERIFIED";
+        const isFlagged = integrity.status === "FLAGGED";
+
+        return (
+          <div className="mt-8 space-y-3">
+            <div className="flex items-center justify-between border-b border-border/50 pb-2">
+              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldCheck size={14} className={isVerified ? "text-emerald-500" : isFlagged ? "text-destructive" : "text-muted-foreground"} />
+                Exchange Forensic &amp; Trade Integrity
+              </span>
+
+              {/* Plain Typography Status Indicators (No Pills) */}
+              <div>
+                {isFlagged ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500">
+                    <AlertTriangle size={14} className="stroke-[2.5]" />
+                    <span>Found Anomaly</span>
+                  </span>
+                ) : isVerified ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400">
+                    <span>Verified</span>
+                    <Check size={14} className="stroke-[2.5]" />
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75">
+                    <span>Unverified</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Flagged Red Warning Banner if any anomaly detected */}
+            {integrity.flaggedReasons && integrity.flaggedReasons.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 text-xs text-destructive space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle size={14} />
+                  <span>Market Anomaly Detected:</span>
+                </div>
+                <ul className="list-disc list-inside space-y-0.5 text-[11px] opacity-90 pl-1 font-mono">
+                  {integrity.flaggedReasons.map((reason: string, i: number) => (
+                    <li key={i}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* 4-Layer Real Forensic Inspection Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 p-4 rounded-xl bg-secondary/35 border border-border">
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold block mb-0.5">
+                  1. Official Exchange Session
+                </span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${integrity.details?.marketHours?.passed !== false ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${integrity.details?.marketHours?.passed !== false ? "bg-emerald-500" : "bg-destructive"}`} />
+                  {integrity.details?.marketHours?.passed !== false ? "Official Market Window" : "Out of Session"}
+                </span>
+                <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={integrity.details?.marketHours?.message}>
+                  {integrity.details?.marketHours?.message || "Market timing verified"}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold block mb-0.5">
+                  2. Historical Market Range
+                </span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${integrity.details?.bhavcopyRange?.passed !== false ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${integrity.details?.bhavcopyRange?.passed !== false ? "bg-emerald-500" : "bg-destructive"}`} />
+                  {integrity.details?.bhavcopyRange?.passed !== false ? "Within Day High/Low" : "Price Out of Range"}
+                </span>
+                <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={integrity.details?.bhavcopyRange?.message}>
+                  {integrity.details?.bhavcopyRange?.low && integrity.details?.bhavcopyRange?.high
+                    ? `Day Range: ${formatPrice(integrity.details.bhavcopyRange.low)} - ${formatPrice(integrity.details.bhavcopyRange.high)}`
+                    : (integrity.details?.bhavcopyRange?.message || "Price boundary verified")}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold block mb-0.5">
+                  3. Math &amp; Fee Delta
+                </span>
+                <span className={`text-xs font-semibold flex items-center gap-1 ${integrity.details?.mathConsistency?.passed !== false ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${integrity.details?.mathConsistency?.passed !== false ? "bg-emerald-500" : "bg-destructive"}`} />
+                  {integrity.details?.mathConsistency?.passed !== false ? "100% Math Match" : "Delta Mismatch"}
+                </span>
+                <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={integrity.details?.mathConsistency?.message}>
+                  {integrity.details?.mathConsistency?.message || "Delta consistent"}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-muted-foreground uppercase font-semibold block mb-0.5">
+                  4. Broker Execution Ticket
+                </span>
+                <span className="text-xs font-semibold text-foreground flex items-center gap-1 font-mono">
+                  {trade.brokerName || trade.brokerTradeId ? (
+                    <>
+                      <Zap size={11} className="text-primary fill-primary" />
+                      <span>{trade.brokerName || "Connected Broker"} Fill</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground font-normal">Manual / No Broker</span>
+                  )}
+                </span>
+                <p className="text-[10px] text-muted-foreground mt-0.5 font-mono truncate" title={trade.brokerTradeId || trade.id}>
+                  {trade.brokerTradeId ? `Ticket: ${trade.brokerTradeId}` : "Unconfirmed via Broker"}
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Section 5: Screenshot if exists */}
 
       {/* Section 5: Screenshot if exists */}
       {trade.screenshotUrl && (

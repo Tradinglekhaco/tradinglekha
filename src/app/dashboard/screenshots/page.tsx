@@ -281,7 +281,8 @@ export default function ScreenshotsPage() {
   const formatMoney = (val: number, currency: string = "INR") => {
     const isNeg = val < 0;
     const sym = currency === "INR" ? "₹" : "$";
-    const abs = Math.abs(val).toLocaleString("en-US", {
+    const locale = currency === "INR" ? "en-IN" : "en-US";
+    const abs = Math.abs(val).toLocaleString(locale, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
@@ -650,7 +651,7 @@ export default function ScreenshotsPage() {
                     <span className="text-[11px] text-muted-foreground block">Entry Price</span>
                     <span className="text-sm font-bold font-mono text-foreground">
                       {selectedTrade.currency === "INR" ? "₹" : "$"}
-                      {Number(selectedTrade.entryPrice).toLocaleString()}
+                      {Number(selectedTrade.entryPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
                     </span>
                   </div>
 
@@ -658,7 +659,7 @@ export default function ScreenshotsPage() {
                     <span className="text-[11px] text-muted-foreground block">Exit Price</span>
                     <span className="text-sm font-bold font-mono text-foreground">
                       {selectedTrade.currency === "INR" ? "₹" : "$"}
-                      {Number(selectedTrade.exitPrice).toLocaleString()}
+                      {Number(selectedTrade.exitPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
                     </span>
                   </div>
 

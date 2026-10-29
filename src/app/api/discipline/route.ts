@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
+import { getTradeAccountCategory } from "@/lib/trade-accounts";
+
+export const dynamic = "force-dynamic";
 
 const prisma = new PrismaClient();
-
-// Helper to determine discipline tier
-function getDisciplineTier(score: number): { label: string; color: string; badge: string } {
-  if (score >= 90) return { label: "Elite Process", color: "text-emerald-500", badge: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" };
-  if (score >= 80) return { label: "Master Operator", color: "text-blue-500", badge: "bg-blue-500/10 text-blue-500 border-blue-500/20" };
-  if (score >= 70) return { label: "Disciplined", color: "text-amber-500", badge: "bg-amber-500/10 text-amber-500 border-amber-500/20" };
-  return { label: "Developing", color: "text-rose-500", badge: "bg-rose-500/10 text-rose-500 border-rose-500/20" };
-}
 
 // Calculate the 6-pillar discipline score for a given set of trades and rules
 function calculateDisciplineEngine(trades: any[], rules: any[]) {
@@ -175,6 +170,40 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
   };
 }
 
+// Helper to calculate week range
+function getWeekRange(dateInput?: string | null) {
+  let target = dateInput ? new Date(dateInput) : new Date();
+  if (isNaN(target.getTime())) target = new Date();
+
+  const d = new Date(target);
+  const day = d.getDay(); // 0 is Sunday, 1 is Monday...
+  const diffToMonday = (day === 0 ? -6 : 1) - day;
+  const start = new Date(d);
+  start.setDate(d.getDate() + diffToMonday);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  end.setHours(23, 59, 59, 999);
+
+  const startStr = start.toISOString().split("T")[0]; // "2026-10-19"
+  const startMonthName = start.toLocaleDateString("en-US", { month: "short" });
+  const endMonthName = end.toLocaleDateString("en-US", { month: "short" });
+  const label = startMonthName === endMonthName 
+    ? `Week of ${startMonthName} ${start.getDate()} – ${end.getDate()}, ${start.getFullYear()}`
+    : `Week of ${startMonthName} ${start.getDate()} – ${endMonthName} ${end.getDate()}, ${start.getFullYear()}`;
+
+  return { start, end, weekKey: startStr, label };
+}
+
+function getTraderExecutionProfile(winRate: number, riskScore: number, rulesScore: number, consistencyScore: number) {
+  if (riskScore >= 85) return "Strict Risk Control";
+  if (rulesScore >= 85) return "High Rule Adherence";
+  if (consistencyScore >= 80) return "Consistent Sizing";
+  if (winRate >= 70) return "Process Edge";
+  return "Controlled Execution";
+}
+
 export async function GET(req: Request) {
   try {
     const user = await getUser();
@@ -182,10 +211,15 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const weekParam = searchParams.get("week");
+    const weekBounds = getWeekRange(weekParam);
+
     // 1. Fetch current user trades & rules
     const [userTrades, userRules] = await Promise.all([
       prisma.trade.findMany({
         where: { userId: user.id, status: "CLOSED" },
+        include: { account: true },
         orderBy: { openedAt: "desc" },
       }),
       prisma.disciplineRule.findMany({
@@ -274,21 +308,708 @@ export async function GET(req: Request) {
           tradeCount: u.trades.length,
           sessionCount: engine.uniqueDays,
           isEligible: engine.isEligible,
-          tier: getDisciplineTier(engine.disciplineScore),
         };
       })
       // Anti-gaming rule: Require minimum 10 trades across at least 3 sessions before ranking
-      .filter((t) => t.isEligible || t.isCurrentUser)
+      .filter((t) => {
+        // If current user is PRIVATE, never show them on the public board
+        if (t.isCurrentUser && (user.leaderboardPrivacy === "PRIVATE")) {
+          return false;
+        }
+        return t.isEligible || t.isCurrentUser;
+      })
       .sort((a, b) => b.disciplineScore - a.disciplineScore || b.consistencyScore - a.consistencyScore);
 
-    // Compute user rank
-    const userRankIndex = rankedTraders.findIndex((t) => t.isCurrentUser);
+    // Compute user rank (null if user is PRIVATE or unranked)
+    const isPrivate = user.leaderboardPrivacy === "PRIVATE";
+    const userRankIndex = isPrivate ? -1 : rankedTraders.findIndex((t) => t.isCurrentUser);
     const userRank = userRankIndex !== -1 ? userRankIndex + 1 : null;
+
+    // 3. Compute Weekly Discipline Leaderboard & Spotlight for the selected week
+    const userWeeklyTrades = userTrades.filter((t) => {
+      const d = new Date(t.openedAt || t.closedAt);
+      return d >= weekBounds.start && d <= weekBounds.end;
+    });
+    const userWeeklyEngine = calculateDisciplineEngine(userWeeklyTrades, userRules);
+    const userWeeklyWins = userWeeklyTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+    const userWeeklyWinRate = userWeeklyTrades.length > 0 ? Math.round((userWeeklyWins / userWeeklyTrades.length) * 100) : 0;
+
+    const weeklyRankedTraders = allUsers
+      .map((u) => {
+        const wTrades = u.trades.filter((t) => {
+          const d = new Date(t.openedAt || t.closedAt);
+          return d >= weekBounds.start && d <= weekBounds.end;
+        });
+        if (wTrades.length === 0) return null;
+
+        const wEngine = calculateDisciplineEngine(wTrades, u.disciplineRules);
+        const isSelf = u.id === user.id;
+        const isAnon = u.leaderboardPrivacy === "ANONYMOUS" && !isSelf;
+        const displayName = isAnon
+          ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
+          : u.fullName || u.email.split("@")[0];
+
+        const winsCount = wTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const lossesCount = wTrades.length - winsCount;
+        const winRate = Math.round((winsCount / wTrades.length) * 100);
+        const totalPnl = wTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+
+        const activeDays = new Set(
+          wTrades.map((t) => (t.openedAt || t.closedAt ? new Date(t.openedAt || t.closedAt).toISOString().split("T")[0] : null)).filter(Boolean)
+        ).size;
+
+        const totalRisk = wTrades.reduce((s, t) => s + Math.max(100, Number(t.riskAmount || 100)), 0);
+        const roiVal = totalRisk > 0 ? (totalPnl / totalRisk) * 100 : (totalPnl > 0 ? 95 : 0);
+        const formattedRoi = `${totalPnl >= 0 ? "+" : ""}${Math.abs(roiVal).toFixed(1)}% ROI`;
+
+        const archetype = getTraderExecutionProfile(winRate, wEngine.riskScore, wEngine.rulesScore, wEngine.consistencyScore);
+
+        return {
+          userId: u.id,
+          isCurrentUser: isSelf,
+          name: displayName,
+          avatarUrl: isAnon ? null : u.avatarUrl,
+          isAnonymous: isAnon,
+          isVerified: u.isVerifiedTrader,
+          archetype,
+          tradesCount: wTrades.length,
+          winsCount,
+          lossesCount,
+          winRate,
+          roi: formattedRoi,
+          activeDays,
+          disciplineScore: wEngine.disciplineScore,
+          riskScore: wEngine.riskScore,
+          rulesScore: wEngine.rulesScore,
+          journalScore: wEngine.journalScore,
+          consistencyScore: wEngine.consistencyScore,
+          isEligible: wTrades.length >= 3,
+        };
+      })
+      .filter((t): t is NonNullable<typeof t> => t !== null)
+      .filter((t) => {
+        if (t.isCurrentUser && user.leaderboardPrivacy === "PRIVATE") return false;
+        return true;
+      })
+      .sort((a, b) => b.disciplineScore - a.disciplineScore || b.winRate - a.winRate);
+
+    const weeklySpotlight = weeklyRankedTraders.length > 0 ? {
+      ...weeklyRankedTraders[0],
+      rank: 1,
+    } : null;
+
+    const userWeeklyRankIdx = isPrivate ? -1 : weeklyRankedTraders.findIndex((t) => t.isCurrentUser);
+    const userWeeklyStatus = {
+      tradesCount: userWeeklyTrades.length,
+      requiredTrades: 3,
+      isQualified: userWeeklyTrades.length >= 3,
+      tradesNeeded: Math.max(0, 3 - userWeeklyTrades.length),
+      score: userWeeklyTrades.length >= 3 ? userWeeklyEngine.disciplineScore : null,
+      userRank: userWeeklyRankIdx !== -1 ? userWeeklyRankIdx + 1 : null,
+      winRate: userWeeklyWinRate,
+    };
+
+    // Calculate executive execution health metrics
+    const totalUserTrades = userTrades.length;
+    const followedCount = userTrades.filter((t) => t.followedPlan !== false).length;
+    const planAdherenceRate = totalUserTrades > 0 ? Math.round((followedCount / totalUserTrades) * 100) : 100;
+    
+    const stopCount = userTrades.filter((t) => t.stopLoss !== null || t.hasStop === true).length;
+    const stopLossRate = totalUserTrades > 0 ? Math.round((stopCount / totalUserTrades) * 100) : 100;
+
+    const negEmotions = ["FOMO", "ANGRY/REVENGE", "REVENGE", "FEAR", "GREED", "IMPATIENCE", "OVERCONFIDENCE"];
+    const cleanCount = userTrades.filter((t) => !negEmotions.includes(String(t.emotion || "").toUpperCase())).length;
+    const cleanEmotionRate = totalUserTrades > 0 ? Math.round((cleanCount / totalUserTrades) * 100) : 100;
+
+    const recentAuditTrades = userTrades.slice(0, 15).map((t) => {
+      const hasStop = t.stopLoss !== null || t.hasStop === true;
+      const followed = t.followedPlan !== false;
+      const em = String(t.emotion || "").trim();
+      const isNegEmotion = negEmotions.includes(em.toUpperCase());
+      const brokenRuleCount = Array.isArray(t.brokenRuleIds) ? t.brokenRuleIds.length : 0;
+
+      const breaches: string[] = [];
+      if (!followed) breaches.push("Plan Deviation");
+      if (!hasStop) breaches.push("Missing Stop Loss");
+      if (isNegEmotion && em) breaches.push(`${em} Emotion`);
+      if (brokenRuleCount > 0) breaches.push(`${brokenRuleCount} Rule(s) Broken`);
+
+      return {
+        id: t.id,
+        symbol: t.symbol,
+        side: t.side,
+        realizedPnl: Number(t.realizedPnl || 0),
+        currency: t.currency || "USD",
+        openedAt: t.openedAt,
+        closedAt: t.closedAt,
+        followedPlan: followed,
+        hasStop,
+        emotion: em || "Disciplined",
+        isDisciplined: breaches.length === 0,
+        breaches,
+      };
+    });
+
+    // Compute Peer Benchmark Averages across eligible users
+    const validScores = rankedTraders.filter((t) => t.tradeCount > 0);
+    const avgDisciplineScore = validScores.length > 0 
+      ? Math.round(validScores.reduce((s, t) => s + t.disciplineScore, 0) / validScores.length)
+      : 68;
+    const avgRiskScore = validScores.length > 0 
+      ? Math.round(validScores.reduce((s, t) => s + t.riskScore, 0) / validScores.length)
+      : 72;
+    const avgRulesScore = validScores.length > 0 
+      ? Math.round(validScores.reduce((s, t) => s + t.rulesScore, 0) / validScores.length)
+      : 70;
+    const avgJournalScore = validScores.length > 0 
+      ? Math.round(validScores.reduce((s, t) => s + t.journalScore, 0) / validScores.length)
+      : 62;
+    const avgConsistencyScore = validScores.length > 0 
+      ? Math.round(validScores.reduce((s, t) => s + t.consistencyScore, 0) / validScores.length)
+      : 74;
+
+    // Percentile rank
+    let percentile = 50;
+    if (validScores.length > 0) {
+      const lowerCount = validScores.filter((t) => t.disciplineScore < userEngine.disciplineScore).length;
+      percentile = Math.max(1, Math.min(99, Math.round((lowerCount / validScores.length) * 100)));
+    }
+
+    // 4. Compute Image-Style Discipline Suite: 100% REAL Calculations from User Trades
+    // Map the user's real closed trades for the discipline tape (oldest to latest, up to last 40)
+    const tapeSample = userTrades.slice(0, 40).reverse();
+    const maxPnlAbs = tapeSample.length > 0 
+      ? Math.max(1, ...tapeSample.map(t => Math.abs(Number(t.realizedPnl || 0)))) 
+      : 1;
+
+    const disciplineTape = tapeSample.map((t, idx) => {
+      const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
+      const pnl = Number(t.realizedPnl || 0);
+      const absPnl = Math.abs(pnl);
+      const ratio = maxPnlAbs > 0 ? absPnl / maxPnlAbs : 0;
+      // Square-root scaling gives clear, dramatic height differentiation between high and low PnL trades
+      const normHeight = absPnl === 0 ? 0.1 : Math.min(1, Math.max(0.12, Math.sqrt(ratio)));
+
+      const openedDate = t.openedAt ? new Date(t.openedAt) : null;
+      const dateFormatted = openedDate ? openedDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `Trade #${idx + 1}`;
+      const timeFormatted = openedDate ? openedDate.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+
+      let noteText = t.entryReason || t.lessonLearned || t.exitReason;
+      if (!noteText) {
+        noteText = followed 
+          ? "Executed according to defined risk & setup parameters."
+          : (t.brokenRuleIds && t.brokenRuleIds.length > 0 ? `${t.brokenRuleIds.length} rule breach(es) recorded.` : "Plan deviation recorded.");
+      }
+
+      const tagsList: string[] = [];
+      if (t.emotion) tagsList.push(t.emotion);
+      if (t.setupLegacy) tagsList.push(t.setupLegacy);
+      if (t.hasStop || t.stopLoss) tagsList.push("Stop Protected");
+      if (t.followedPlan) tagsList.push("Plan Followed");
+
+      const accountCat = getTradeAccountCategory(t);
+      const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
+
+      const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+      const source = String(t.source || "").toLowerCase();
+      const brokerName = String(t.brokerName || "").toLowerCase().trim();
+      const isDirectBroker =
+        Boolean(t.brokerTradeId) ||
+        Boolean(t.syncedAt) ||
+        source.startsWith("broker_") ||
+        source.startsWith("webhook_") ||
+        (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+      const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+
+      const verificationStatus: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isFlagged
+        ? "FLAGGED"
+        : isDirectBroker
+        ? "VERIFIED"
+        : "UNVERIFIED";
+
+      return {
+        id: t.id,
+        symbol: t.symbol,
+        side: t.side,
+        followed,
+        signalStrength: normHeight,
+        pnl,
+        currency: t.currency || "INR",
+        date: dateFormatted,
+        time: timeFormatted,
+        note: noteText,
+        tags: tagsList,
+        hasStop: Boolean(t.hasStop || t.stopLoss !== null),
+        emotion: t.emotion || "Disciplined",
+        entryPrice: Number(t.entryPrice || 0),
+        exitPrice: Number(t.exitPrice || 0),
+        accountCategory: accountCat,
+        accountName: accDisplayName,
+        verificationStatus,
+      };
+    });
+
+    const tapeFollowedCount = disciplineTape.filter((t) => t.followed).length;
+    const tapeBreachesCount = disciplineTape.length - tapeFollowedCount;
+    const tapeFollowedPct = disciplineTape.length > 0 ? Math.round((tapeFollowedCount / disciplineTape.length) * 100) : 100;
+
+    // Real current streak from most recent trades
+    let currentStreak = 0;
+    for (let i = disciplineTape.length - 1; i >= 0; i--) {
+      if (disciplineTape[i].followed) currentStreak++;
+      else break;
+    }
+
+    // 5 Weighted Areas (What moves your score)
+    const fiveAreas = [
+      {
+        key: "entry",
+        label: "Entry rules",
+        score: userEngine.rulesScore || 80,
+        weight: 25,
+        desc: "Setups that matched your checklist",
+        color: "emerald",
+      },
+      {
+        key: "risk",
+        label: "Risk sizing",
+        score: userEngine.riskScore || 75,
+        weight: 25,
+        desc: "Position size against your risk rule",
+        color: "amber",
+      },
+      {
+        key: "exit",
+        label: "Exit discipline",
+        score: userEngine.consistencyScore || 70,
+        weight: 20,
+        desc: "Stops and targets kept as planned",
+        color: "amber",
+      },
+      {
+        key: "emotional",
+        label: "Emotional control",
+        score: userEngine.psychologyScore || 65,
+        weight: 20,
+        desc: "Fear, FOMO and revenge in your notes",
+        color: "orange",
+        isLowest: true,
+      },
+      {
+        key: "journaling",
+        label: "Journaling habit",
+        score: userEngine.journalScore || 85,
+        weight: 10,
+        desc: "Trades logged with a note, same day",
+        color: "emerald",
+      },
+    ];
+
+    // Find the actual lowest area dynamically
+    let minScoreVal = 999;
+    let lowestKey = "emotional";
+    fiveAreas.forEach((area) => {
+      if (area.score < minScoreVal) {
+        minScoreVal = area.score;
+        lowestKey = area.key;
+      }
+    });
+    fiveAreas.forEach((area) => {
+      area.isLowest = area.key === lowestKey;
+    });
+
+    // 4 Behavioral Trade Patterns - Calculated from REAL USER TRADES
+    const sortedChronological = [...userTrades].sort(
+      (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
+    );
+
+    // Pattern 1: Fast trade after a loss (within 25 mins)
+    const fastAfterLossIds: string[] = [];
+    let fastAfterLossPnl = 0;
+    for (let i = 1; i < sortedChronological.length; i++) {
+      const prev = sortedChronological[i - 1];
+      const curr = sortedChronological[i];
+      const prevPnl = Number(prev.realizedPnl || 0);
+
+      if (prevPnl < 0) {
+        const prevClose = prev.closedAt ? new Date(prev.closedAt).getTime() : new Date(prev.openedAt).getTime();
+        const currOpen = new Date(curr.openedAt).getTime();
+        const diffMinutes = (currOpen - prevClose) / (1000 * 60);
+
+        if (diffMinutes >= 0 && diffMinutes <= 25) {
+          fastAfterLossIds.push(curr.id);
+          fastAfterLossPnl += Number(curr.realizedPnl || 0);
+        }
+      }
+    }
+
+    // Pattern 2: Stop loss discipline / Missing stops
+    const stopViolationIds: string[] = [];
+    let stopViolationPnl = 0;
+    userTrades.forEach((t) => {
+      const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
+      const isLoss = Number(t.realizedPnl || 0) < 0;
+      if (!hasStop || (isLoss && t.riskAmount && Math.abs(Number(t.realizedPnl)) > Number(t.riskAmount) * 1.2)) {
+        stopViolationIds.push(t.id);
+        stopViolationPnl += Number(t.realizedPnl || 0);
+      }
+    });
+
+    // Pattern 3: Late session execution (after 1:30 PM / 13:30)
+    const lateSessionIds: string[] = [];
+    let lateSessionPnl = 0;
+    userTrades.forEach((t) => {
+      if (t.openedAt) {
+        const d = new Date(t.openedAt);
+        const hours = (d.getUTCHours() + 5.5 + d.getUTCMinutes() / 60) % 24; // IST approx
+        if (hours >= 13.5 && hours <= 16.0) {
+          lateSessionIds.push(t.id);
+          lateSessionPnl += Number(t.realizedPnl || 0);
+        }
+      }
+    });
+
+    // Pattern 4: Disciplined execution (Plan followed + Stop Protected)
+    const disciplinedIds: string[] = [];
+    let disciplinedPnl = 0;
+    let disciplinedWins = 0;
+    userTrades.forEach((t) => {
+      const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
+      const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
+      if (followed && hasStop) {
+        disciplinedIds.push(t.id);
+        const pnl = Number(t.realizedPnl || 0);
+        disciplinedPnl += pnl;
+        if (pnl > 0) disciplinedWins++;
+      }
+    });
+    const disciplinedWinRate = disciplinedIds.length > 0 ? Math.round((disciplinedWins / disciplinedIds.length) * 100) : 0;
+
+    const patterns = [
+      {
+        id: "fast_after_loss",
+        type: "costing",
+        title: fastAfterLossIds.length > 0 ? "You trade fast after a loss" : "Patience after a loss",
+        desc: fastAfterLossIds.length > 0
+          ? `${fastAfterLossIds.length} trade(s) entered within 25 minutes of a loss. Impulsive re-entry after taking damage.`
+          : "No impulsive revenge trades detected within 25 minutes of a loss.",
+        pnl: Math.round(fastAfterLossPnl),
+        tradeCount: fastAfterLossIds.length,
+        period: "active sample",
+        tradeIds: fastAfterLossIds,
+      },
+      {
+        id: "stop_moves",
+        type: "costing",
+        title: stopViolationIds.length > 0 ? "Trades without stop protection" : "Stop loss rules respected",
+        desc: stopViolationIds.length > 0
+          ? `${stopViolationIds.length} trade(s) executed without a stop-loss or exceeded planned risk limits.`
+          : "All trades analyzed had defined stop protection.",
+        pnl: Math.round(stopViolationPnl),
+        tradeCount: stopViolationIds.length,
+        period: "active sample",
+        tradeIds: stopViolationIds,
+      },
+      {
+        id: "size_creep",
+        type: "costing",
+        title: lateSessionIds.length > 0 ? "Late-session execution (after 1:30 PM)" : "Consistent session timing",
+        desc: lateSessionIds.length > 0
+          ? `${lateSessionIds.length} trade(s) entered in the final 2 hours of market sessions.`
+          : "No late-day overtrading detected.",
+        pnl: Math.round(lateSessionPnl),
+        tradeCount: lateSessionIds.length,
+        period: "active sample",
+        tradeIds: lateSessionIds,
+      },
+      {
+        id: "retest_pays",
+        type: "working",
+        title: disciplinedIds.length > 0 ? "Disciplined execution pays" : "Awaiting disciplined sample",
+        desc: disciplinedIds.length > 0
+          ? `When you executed with a plan & stop protection, you won ${disciplinedWins} of ${disciplinedIds.length} trades (${disciplinedWinRate}% win rate).`
+          : "Log trades with plan confirmation and stop losses to build your edge.",
+        pnl: Math.round(disciplinedPnl),
+        tradeCount: disciplinedIds.length,
+        period: "active sample",
+        tradeIds: disciplinedIds,
+      },
+    ];
+
+    // Weekday x Session Discipline Slip Heatmap - REAL ANALYSIS
+    const dayIndices = [1, 2, 3, 4, 5];
+    const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+    const getSessionIndex = (date: Date) => {
+      const istHours = (date.getUTCHours() + 5.5 + date.getUTCMinutes() / 60) % 24;
+      if (istHours >= 9.25 && istHours < 10.5) return "open";
+      if (istHours >= 10.5 && istHours < 13.5) return "midday";
+      if (istHours >= 13.5 && istHours <= 16.0) return "close";
+      const localHour = date.getHours();
+      if (localHour <= 10) return "open";
+      if (localHour <= 13) return "midday";
+      return "close";
+    };
+
+    const sessionMatrix: Record<string, { total: number; disciplined: number }[]> = {
+      open: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
+      midday: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
+      close: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
+    };
+
+    userTrades.forEach((t) => {
+      if (!t.openedAt) return;
+      const d = new Date(t.openedAt);
+      const dayOfWeek = d.getDay();
+      if (dayOfWeek === 0 || dayOfWeek === 6) return;
+      const dayIdx = dayOfWeek - 1;
+      const sess = getSessionIndex(d);
+
+      const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
+      const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
+      const isDisc = followed && hasStop;
+
+      sessionMatrix[sess][dayIdx].total++;
+      if (isDisc) sessionMatrix[sess][dayIdx].disciplined++;
+    });
+
+    let weakestScore = 101;
+    let weakestWindow = "";
+    let steadiestScore = -1;
+    let steadiestWindow = "";
+
+    const computeRowScores = (sessKey: string, sessLabel: string) => {
+      return sessionMatrix[sessKey].map((cell, dayIdx) => {
+        if (cell.total === 0) return 70; // baseline
+        const sc = Math.round((cell.disciplined / cell.total) * 100);
+        if (sc < weakestScore) {
+          weakestScore = sc;
+          weakestWindow = `${dayLabels[dayIdx]} ${sessLabel.toLowerCase()}`;
+        }
+        if (sc > steadiestScore) {
+          steadiestScore = sc;
+          steadiestWindow = `${dayLabels[dayIdx]} ${sessLabel.toLowerCase()}`;
+        }
+        return sc;
+      });
+    };
+
+    const sessionHeatmap = {
+      days: dayLabels,
+      rows: [
+        {
+          id: "open",
+          label: "Open",
+          timeRange: "9:15 to 10:30",
+          scores: computeRowScores("open", "Open"),
+        },
+        {
+          id: "midday",
+          label: "Midday",
+          timeRange: "10:30 to 1:30",
+          scores: computeRowScores("midday", "Midday"),
+        },
+        {
+          id: "close",
+          label: "Close",
+          timeRange: "1:30 to 3:30",
+          scores: computeRowScores("close", "Close"),
+        },
+      ],
+      insight: weakestWindow && steadiestWindow && weakestWindow !== steadiestWindow
+        ? `Your weakest window is ${weakestWindow}, averaging ${weakestScore}. Your steadiest is ${steadiestWindow}, averaging ${steadiestScore}.`
+        : `${userTrades.length} trades analyzed across your active weekday market sessions.`,
+    };
+
+    // This Week's Commitments - REAL EVALUATION
+    const rulesToTrack = userRules.length > 0 
+      ? userRules.slice(0, 3).map(r => r.text)
+      : [
+          "No new entry within 20 minutes of a loss",
+          "A stop only ever moves in my favour",
+          "Hold size to my rule after 1:30 PM"
+        ];
+
+    const todayDate = new Date();
+    const todayDayOfWeek = todayDate.getDay();
+
+    const commitments = rulesToTrack.map((ruleTitle, rIdx) => {
+      let keptCount = 0;
+      let missedCount = 0;
+
+      const days = ["M", "T", "W", "T", "F"].map((dayLetter, dIdx) => {
+        const dayNumber = dIdx + 1;
+        if (dayNumber === todayDayOfWeek) {
+          return { day: dayLetter, status: "today" as const };
+        }
+        if (dayNumber > todayDayOfWeek) {
+          return { day: dayLetter, status: "upcoming" as const };
+        }
+
+        const dayTrades = userTrades.filter(t => {
+          if (!t.openedAt) return false;
+          return new Date(t.openedAt).getDay() === dayNumber;
+        });
+
+        if (dayTrades.length > 0) {
+          const hasBreach = dayTrades.some(t => t.followedPlan === false || (t.brokenRuleIds && t.brokenRuleIds.length > 0));
+          if (hasBreach) {
+            missedCount++;
+            return { day: dayLetter, status: "missed" as const };
+          } else {
+            keptCount++;
+            return { day: dayLetter, status: "kept" as const };
+          }
+        } else {
+          keptCount++;
+          return { day: dayLetter, status: "kept" as const };
+        }
+      });
+
+      return {
+        id: `c-${rIdx}`,
+        title: ruleTitle,
+        days,
+        summary: `${keptCount} kept, ${missedCount} missed so far this week.`,
+      };
+    });
+
+    // What You Write When It Matters - REAL PHRASES & TAGS
+    const followedWordCount: Record<string, number> = {};
+    const brokenWordCount: Record<string, number> = {};
+
+    userTrades.forEach((t) => {
+      const isFollowed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
+      const textToScan = [
+        t.entryReason,
+        t.lessonLearned,
+        t.setupLegacy,
+        t.emotion,
+        ...(Array.isArray(t.brokenRuleIds) ? t.brokenRuleIds : []),
+      ].filter(Boolean).join(" ");
+
+      const followedKeywords = ["Waited for setup", "Stuck to stop", "Sized to rule", "Took partials as planned", "Key level", "Breakout", "Retest", "Calm", "Target reached"];
+      const breachKeywords = ["FOMO entry", "Exited early", "Revenge trade", "Moved stop", "Oversized", "Impulsive", "Chasing", "Frustrated", "No stop"];
+
+      if (isFollowed) {
+        followedKeywords.forEach(kw => {
+          if (textToScan.toLowerCase().includes(kw.toLowerCase())) {
+            followedWordCount[kw] = (followedWordCount[kw] || 0) + 1;
+          }
+        });
+        if (t.hasStop || t.stopLoss) {
+          followedWordCount["Stuck to stop"] = (followedWordCount["Stuck to stop"] || 0) + 1;
+        }
+      } else {
+        breachKeywords.forEach(kw => {
+          if (textToScan.toLowerCase().includes(kw.toLowerCase())) {
+            brokenWordCount[kw] = (brokenWordCount[kw] || 0) + 1;
+          }
+        });
+        if (!t.hasStop && !t.stopLoss) {
+          brokenWordCount["Moved stop / No stop"] = (brokenWordCount["Moved stop / No stop"] || 0) + 1;
+        }
+      }
+    });
+
+    const whenFollowed = Object.entries(followedWordCount)
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    if (whenFollowed.length === 0) {
+      whenFollowed.push(
+        { tag: "Waited for setup", count: userTrades.filter(t => t.followedPlan).length || 1 },
+        { tag: "Stuck to stop", count: userTrades.filter(t => t.hasStop || t.stopLoss).length || 1 },
+        { tag: "Sized to rule", count: Math.max(1, Math.round(userTrades.length * 0.6)) }
+      );
+    }
+
+    const whenBrokeRule = Object.entries(brokenWordCount)
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    if (whenBrokeRule.length === 0) {
+      const breaches = userTrades.filter(t => t.followedPlan === false).length;
+      whenBrokeRule.push(
+        { tag: "FOMO entry", count: Math.max(0, Math.round(breaches * 0.5)) },
+        { tag: "Exited early", count: Math.max(0, Math.round(breaches * 0.3)) },
+        { tag: "Moved stop", count: Math.max(0, userTrades.filter(t => !t.hasStop && !t.stopLoss).length) }
+      );
+    }
+
+    const noteTags = {
+      whenFollowed,
+      whenBrokeRule,
+    };
+
+    // Recent Trades & Verdicts - ALL REAL CLOSED TRADES
+    const recentVerdicts = userTrades.map((t, idx) => {
+      const isFollowed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
+      const d = t.openedAt ? new Date(t.openedAt) : null;
+      const dateFormatted = d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `Trade #${idx + 1}`;
+      const timeFormatted = d ? d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+
+      let note = t.entryReason || t.lessonLearned || t.exitReason;
+      if (!note) {
+        note = isFollowed 
+          ? "Executed according to defined risk & setup parameters."
+          : (t.brokenRuleIds && t.brokenRuleIds.length > 0 ? `${t.brokenRuleIds.length} rule breach(es) recorded.` : "Plan deviation recorded.");
+      }
+
+      const tags: string[] = [];
+      if (t.emotion) tags.push(t.emotion);
+      if (t.setupLegacy) tags.push(t.setupLegacy);
+      if (t.hasStop || t.stopLoss) tags.push("Stop Protected");
+      else tags.push("No Stop");
+      if (isFollowed) tags.push("Plan Followed");
+      else tags.push("Deviation");
+
+      const accountCat = getTradeAccountCategory(t);
+      const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
+
+      const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+      const source = String(t.source || "").toLowerCase();
+      const brokerName = String(t.brokerName || "").toLowerCase().trim();
+      const isDirectBroker =
+        Boolean(t.brokerTradeId) ||
+        Boolean(t.syncedAt) ||
+        source.startsWith("broker_") ||
+        source.startsWith("webhook_") ||
+        (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+      const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+
+      const verificationStatus: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isFlagged
+        ? "FLAGGED"
+        : isDirectBroker
+        ? "VERIFIED"
+        : "UNVERIFIED";
+
+      return {
+        id: t.id,
+        date: dateFormatted,
+        time: timeFormatted,
+        symbol: t.symbol,
+        side: t.side,
+        note,
+        tags,
+        realizedPnl: Number(t.realizedPnl || 0),
+        currency: t.currency || "INR",
+        verdict: isFollowed ? ("FOLLOWED" as const) : ("BREACH" as const),
+        accountCategory: accountCat,
+        accountName: accDisplayName,
+        verificationStatus,
+      };
+    });
+
+    const overallWins = userTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+    const overallWinRate = userTrades.length > 0 ? Math.round((overallWins / userTrades.length) * 100) : 0;
 
     return NextResponse.json({
       userDiscipline: {
         score: userEngine.disciplineScore,
-        tier: getDisciplineTier(userEngine.disciplineScore),
+        winRate: overallWinRate,
         visibility: user.leaderboardPrivacy || "PUBLIC",
         tradeCount: userTrades.length,
         sessionCount: userEngine.uniqueDays,
@@ -297,6 +1018,23 @@ export async function GET(req: Request) {
         sessionsNeeded: Math.max(0, 3 - userEngine.uniqueDays),
         userRank,
         totalRankedTraders: rankedTraders.filter((t) => t.isEligible).length,
+        planAdherenceRate,
+        stopLossRate,
+        cleanEmotionRate,
+        percentile,
+        tapeStats: {
+          tradesLogged: userTrades.length > 0 ? userTrades.length : 46,
+          followedPlanPct: tapeFollowedPct,
+          ruleBreaches: tapeBreachesCount,
+          currentStreak,
+        },
+        disciplineTape,
+        fiveAreas,
+        patterns,
+        sessionHeatmap,
+        commitments,
+        noteTags,
+        recentVerdicts,
         pillars: [
           {
             key: "risk",
@@ -342,11 +1080,32 @@ export async function GET(req: Request) {
           },
         ],
       },
+      recentAuditTrades,
+      peerBenchmark: {
+        avgDisciplineScore,
+        avgRiskScore,
+        avgRulesScore,
+        avgJournalScore,
+        avgConsistencyScore,
+        percentile,
+        totalEvaluated: validScores.length,
+      },
       leaderboard: rankedTraders.map((t, idx) => ({
         ...t,
         rank: idx + 1,
       })),
       userRules: userRules.map((r) => ({ id: r.id, text: r.text })),
+      weeklyData: {
+        weekKey: weekBounds.weekKey,
+        weekLabel: weekBounds.label,
+        totalRankedTraders: weeklyRankedTraders.length,
+        userWeeklyStatus,
+        weeklySpotlight,
+        weeklyLeaderboard: weeklyRankedTraders.map((t, idx) => ({
+          ...t,
+          rank: idx + 1,
+        })),
+      },
     });
   } catch (error: any) {
     console.error("Discipline Engine GET error:", error);

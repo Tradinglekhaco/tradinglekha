@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import {
   Plus,
   ChevronDown,
+  ChevronUp,
   X,
   UploadCloud,
   FileSpreadsheet,
@@ -18,9 +19,40 @@ import {
   CheckCircle2,
   AlertTriangle,
   Zap,
+  CheckSquare,
+  Square,
+  Check,
+  ListFilter,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatNumberSystem } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+
+export interface ParsedCsvTrade {
+  id: string;
+  rowNumber: number;
+  symbol: string;
+  side: "LONG" | "SHORT";
+  size: number;
+  entryPrice: number | null;
+  exitPrice: number | null;
+  entryTime: string;
+  exitTime: string;
+  fees: number;
+  stopLoss: number | null;
+  target: number | null;
+  realizedPnl: number | null;
+  riskAmount: number | null;
+  riskReward: number | null;
+  timeframe: string;
+  assetClass: string;
+  currency: "USD" | "INR";
+  selected: boolean;
+  setup?: string;
+  notes?: string;
+  emotion?: string;
+}
 
 export function LogTradeModal({
   customTrigger,
@@ -259,6 +291,49 @@ export function LogTradeModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Multi-Trade CSV Parsing & Batch Logging State
+  const [csvTrades, setCsvTrades] = useState<ParsedCsvTrade[]>([]);
+  const [selectedCsvIndex, setSelectedCsvIndex] = useState<number>(0);
+  const [isCsvDropdownOpen, setIsCsvDropdownOpen] = useState<boolean>(false);
+  const [isCsvTableExpanded, setIsCsvTableExpanded] = useState<boolean>(false);
+  const [csvFileName, setCsvFileName] = useState<string>("");
+  const [csvSearchFilter, setCsvSearchFilter] = useState<string>("");
+  const [isBatchSaving, setIsBatchSaving] = useState<boolean>(false);
+  const csvDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  // Computed CSV Metrics & Filtered Views
+  const currentCsvTrade = csvTrades[selectedCsvIndex] || null;
+  const selectedCsvTradesCount = csvTrades.filter((t) => t.selected).length;
+  const totalSelectedCsvPnl = csvTrades
+    .filter((t) => t.selected)
+    .reduce((sum, t) => sum + (t.realizedPnl ?? 0), 0);
+  const csvWinsCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) > 0).length;
+  const csvLossesCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) < 0).length;
+  const filteredCsvTrades = csvTrades.filter((t: ParsedCsvTrade) => {
+    if (!csvSearchFilter.trim()) return true;
+    const q = csvSearchFilter.toLowerCase();
+    return (
+      t.symbol.toLowerCase().includes(q) ||
+      t.side.toLowerCase().includes(q) ||
+      (t.setup && t.setup.toLowerCase().includes(q))
+    );
+  });
+
+  // Close CSV dropdown on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (csvDropdownRef.current && !csvDropdownRef.current.contains(e.target as Node)) {
+        setIsCsvDropdownOpen(false);
+      }
+    };
+    if (isCsvDropdownOpen) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [isCsvDropdownOpen]);
+
   // Re-synchronize full form state whenever modal is opened or existingTrade updates
   useEffect(() => {
     if (isOpen) {
@@ -420,8 +495,8 @@ export function LogTradeModal({
     }
   };
 
-  // 2. Intelligent CSV Parser
-  const parseCSVText = (text: string) => {
+  // 2. Intelligent Multi-Row CSV Parser
+  const parseCSVText = (text: string, fileName: string = "statement.csv"): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
     const lines = text
       .split(/\r\n|\n|\r/)
       .map((l) => l.trim())
@@ -452,7 +527,6 @@ export function LogTradeModal({
     };
 
     const headers = parseLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
-    const firstData = parseLine(lines[1]);
 
     // Dictionary of column aliases
     const aliases: Record<string, string[]> = {
@@ -474,86 +548,305 @@ export function LogTradeModal({
       currency: ["currency", "curr", "denomination", "curncy"],
     };
 
-    const getVal = (fieldKey: string): string => {
-      const candidates = aliases[fieldKey] || [fieldKey];
-      for (const cand of candidates) {
-        const idx = headers.findIndex((h) => h.includes(cand) || cand.includes(h));
-        if (idx !== -1 && firstData[idx] !== undefined && firstData[idx] !== "") {
-          return firstData[idx];
-        }
-      }
-      return "";
-    };
-
     const cleanNum = (val: string): number | null => {
       if (!val) return null;
+      const isParenNeg = /^\s*\(.*?\)\s*$/.test(val);
       const cleaned = val.replace(/[^0-9.-]/g, "");
-      const n = parseFloat(cleaned);
-      return isNaN(n) ? null : n;
+      let n = parseFloat(cleaned);
+      if (isNaN(n)) return null;
+      if (isParenNeg && n > 0) n = -n;
+      return n;
     };
 
-    const rawSide = getVal("side").toUpperCase();
-    let detectedSide: "LONG" | "SHORT" = "LONG";
-    if (rawSide.includes("SELL") || rawSide.includes("SHORT") || rawSide === "S" || rawSide.includes("PUT") || rawSide.includes("PE")) {
-      detectedSide = "SHORT";
-    }
+    const parsedTrades: ParsedCsvTrade[] = [];
 
-    const rawCurr = getVal("currency").toUpperCase();
-    let detectedCurrency: "USD" | "INR" = "USD";
-    if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
-      detectedCurrency = "INR";
-    }
+    for (let r = 1; r < lines.length; r++) {
+      const row = parseLine(lines[r]);
+      if (row.length === 0 || row.every((c) => !c.trim())) continue;
 
-    const extractedEntryPrice = cleanNum(getVal("entryPrice"));
-    const extractedExitPrice = cleanNum(getVal("exitPrice"));
-    const extractedSize = cleanNum(getVal("size")) ?? 1;
-    const extractedFees = cleanNum(getVal("fees")) ?? 0;
-    const extractedStopLoss = cleanNum(getVal("stopLoss"));
-    const extractedTarget = cleanNum(getVal("target"));
-    let extractedPnl = cleanNum(getVal("realizedPnl"));
-
-    // Auto-calculate Realized PnL if not explicitly in CSV
-    if (extractedPnl === null && extractedEntryPrice !== null && extractedExitPrice !== null) {
-      if (detectedSide === "LONG") {
-        extractedPnl = Number(((extractedExitPrice - extractedEntryPrice) * extractedSize - extractedFees).toFixed(2));
-      } else {
-        extractedPnl = Number(((extractedEntryPrice - extractedExitPrice) * extractedSize - extractedFees).toFixed(2));
+      // Skip summary / total rows
+      const firstCell = (row[0] || "").toLowerCase().trim();
+      if (
+        firstCell.startsWith("total") ||
+        firstCell.startsWith("summary") ||
+        firstCell.startsWith("grand") ||
+        firstCell.includes("disclaimer") ||
+        firstCell.includes("page")
+      ) {
+        continue;
       }
+
+      const getVal = (fieldKey: string): string => {
+        const candidates = aliases[fieldKey] || [fieldKey];
+        for (const cand of candidates) {
+          const idx = headers.findIndex((h) => h.includes(cand) || cand.includes(h));
+          if (idx !== -1 && row[idx] !== undefined && row[idx] !== "") {
+            return row[idx];
+          }
+        }
+        return "";
+      };
+
+      const symbol = getVal("symbol").toUpperCase();
+      if (!symbol && row.length < 3) continue;
+
+      const rawSide = getVal("side").toUpperCase();
+      let detectedSide: "LONG" | "SHORT" = "LONG";
+      if (rawSide.includes("SELL") || rawSide.includes("SHORT") || rawSide === "S" || rawSide.includes("PUT") || rawSide.includes("PE")) {
+        detectedSide = "SHORT";
+      }
+
+      const rawCurr = getVal("currency").toUpperCase();
+      let detectedCurrency: "USD" | "INR" = "USD";
+      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
+        detectedCurrency = "INR";
+      } else if (
+        symbol.endsWith(".NS") ||
+        symbol.endsWith(".BO") ||
+        ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(symbol)
+      ) {
+        detectedCurrency = "INR";
+      }
+
+      const extractedEntryPrice = cleanNum(getVal("entryPrice"));
+      const extractedExitPrice = cleanNum(getVal("exitPrice"));
+      const extractedSize = cleanNum(getVal("size")) ?? 1;
+      const extractedFees = cleanNum(getVal("fees")) ?? 0;
+      const extractedStopLoss = cleanNum(getVal("stopLoss"));
+      const extractedTarget = cleanNum(getVal("target"));
+      let extractedPnl = cleanNum(getVal("realizedPnl"));
+
+      // Auto-calculate Realized PnL if not explicitly in CSV
+      if (extractedPnl === null && extractedEntryPrice !== null && extractedExitPrice !== null) {
+        if (detectedSide === "LONG") {
+          extractedPnl = Number(((extractedExitPrice - extractedEntryPrice) * extractedSize - extractedFees).toFixed(2));
+        } else {
+          extractedPnl = Number(((extractedEntryPrice - extractedExitPrice) * extractedSize - extractedFees).toFixed(2));
+        }
+      }
+
+      // Auto-calculate Risk Amount
+      let extractedRisk = cleanNum(getVal("riskAmount"));
+      if (extractedRisk === null && extractedEntryPrice !== null && extractedStopLoss !== null) {
+        extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * extractedSize).toFixed(2));
+      }
+
+      // Auto-calculate Risk/Reward
+      let extractedRr = cleanNum(getVal("riskReward"));
+      if (extractedRr === null && extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
+        const r = Math.abs(extractedEntryPrice - extractedStopLoss);
+        const rew = Math.abs(extractedTarget - extractedEntryPrice);
+        if (r > 0) extractedRr = Number((rew / r).toFixed(2));
+      }
+
+      parsedTrades.push({
+        id: `csv-trade-${r}-${Date.now()}`,
+        rowNumber: r,
+        symbol: symbol || `TRADE-${r}`,
+        side: detectedSide,
+        size: extractedSize,
+        entryPrice: extractedEntryPrice,
+        exitPrice: extractedExitPrice,
+        entryTime: getVal("entryTime"),
+        exitTime: getVal("exitTime"),
+        fees: extractedFees,
+        stopLoss: extractedStopLoss,
+        target: extractedTarget,
+        realizedPnl: extractedPnl,
+        riskAmount: extractedRisk,
+        riskReward: extractedRr,
+        timeframe: getVal("timeframe") || "5m",
+        assetClass: getVal("assetClass") || (detectedCurrency === "INR" ? "Indian Equities" : "Forex/CFD"),
+        currency: detectedCurrency,
+        selected: true,
+      });
     }
 
-    // Auto-calculate Risk Amount
-    let extractedRisk = cleanNum(getVal("riskAmount"));
-    if (extractedRisk === null && extractedEntryPrice !== null && extractedStopLoss !== null) {
-      extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * extractedSize).toFixed(2));
-    }
-
-    // Auto-calculate Risk/Reward
-    let extractedRr = cleanNum(getVal("riskReward"));
-    if (extractedRr === null && extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
-      const r = Math.abs(extractedEntryPrice - extractedStopLoss);
-      const rew = Math.abs(extractedTarget - extractedEntryPrice);
-      if (r > 0) extractedRr = Number((rew / r).toFixed(2));
+    if (parsedTrades.length === 0) {
+      throw new Error("No valid trade rows detected in CSV. Please verify column headers.");
     }
 
     return {
-      symbol: getVal("symbol").toUpperCase(),
-      side: detectedSide,
-      size: extractedSize,
-      entryPrice: extractedEntryPrice,
-      exitPrice: extractedExitPrice,
-      entryTime: getVal("entryTime"),
-      exitTime: getVal("exitTime"),
-      fees: extractedFees,
-      stopLoss: extractedStopLoss,
-      target: extractedTarget,
-      realizedPnl: extractedPnl,
-      riskAmount: extractedRisk,
-      riskReward: extractedRr,
-      timeframe: getVal("timeframe"),
-      assetClass: getVal("assetClass"),
-      currency: detectedCurrency,
+      trades: parsedTrades,
       totalRows: lines.length - 1,
+      fileName,
     };
+  };
+
+  // Helper to load a selected CSV trade into form state
+  const loadCsvTradeIntoForm = (trade: ParsedCsvTrade) => {
+    if (!trade) return;
+    setSymbol(trade.symbol.toUpperCase());
+    setSide(trade.side);
+    setSize(String(trade.size));
+    if (trade.entryPrice !== null) setEntryPrice(String(trade.entryPrice));
+    if (trade.exitPrice !== null) setExitPrice(String(trade.exitPrice));
+    
+    if (trade.entryTime) {
+      const formatted = formatForDateTimeInput(trade.entryTime);
+      if (formatted) setEntryTime(formatted);
+    }
+    if (trade.exitTime) {
+      const formatted = formatForDateTimeInput(trade.exitTime);
+      if (formatted) setExitTime(formatted);
+    }
+    
+    setFees(String(trade.fees ?? 0));
+    if (trade.stopLoss !== null) {
+      setStopLoss(String(trade.stopLoss));
+    } else if (trade.entryPrice) {
+      const ep = Number(trade.entryPrice);
+      const isShort = trade.side === "SHORT";
+      setStopLoss((isShort ? ep * 1.015 : ep * 0.985).toFixed(2));
+    }
+    if (trade.target !== null) setTarget(String(trade.target));
+    if (trade.riskAmount !== null) setRiskAmount(String(trade.riskAmount));
+    if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
+    if (trade.timeframe) setTimeframe(trade.timeframe);
+    if (trade.currency) setTradeCurrency(trade.currency);
+    if (trade.setup) setSetup(trade.setup);
+    if (trade.notes) setNotes(trade.notes);
+    if (trade.emotion) setEmotion(trade.emotion);
+    setTradeMode("NORMAL");
+  };
+
+  const handleSelectCsvTrade = (idx: number) => {
+    if (idx < 0 || idx >= csvTrades.length) return;
+    setSelectedCsvIndex(idx);
+    loadCsvTradeIntoForm(csvTrades[idx]);
+    setIsCsvDropdownOpen(false);
+  };
+
+  const handleToggleTradeSelection = (idx: number, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setCsvTrades((prev) => {
+      const copy = [...prev];
+      if (copy[idx]) {
+        copy[idx] = { ...copy[idx], selected: !copy[idx].selected };
+      }
+      return copy;
+    });
+  };
+
+  const handleToggleAllCsvTrades = (selectAll: boolean) => {
+    setCsvTrades((prev) => prev.map((t) => ({ ...t, selected: selectAll })));
+  };
+
+  const handleClearCsv = () => {
+    setCsvTrades([]);
+    setCsvFileName("");
+    setSelectedCsvIndex(0);
+    setIsCsvDropdownOpen(false);
+    setIsCsvTableExpanded(false);
+    if (csvInputRef.current) csvInputRef.current.value = "";
+    toast.info("CSV cleared from modal");
+  };
+
+  const handleBatchSaveCsvTrades = async () => {
+    const selectedTrades = csvTrades.filter((t) => t.selected);
+    if (selectedTrades.length === 0) {
+      toast.error("No trades selected", { description: "Please select at least one trade to log." });
+      return;
+    }
+
+    setIsBatchSaving(true);
+    const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
+    const matchedProf = profs.find((p) => p.id === targetAccount);
+
+    const payloads = selectedTrades.map((t, idx) => {
+      const isCurrentTrade = idx === selectedCsvIndex;
+      const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
+      const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice || null);
+      const s = isCurrentTrade && size ? parseFloat(size) : (t.size || 1);
+      const f = isCurrentTrade && fees ? parseFloat(fees) : (t.fees || 0);
+      const sym = isCurrentTrade && symbol ? symbol.toUpperCase() : t.symbol.toUpperCase();
+      const currentSide = isCurrentTrade ? side : t.side;
+      const currentSl = isCurrentTrade && stopLoss ? parseFloat(stopLoss) : t.stopLoss;
+      const currentTp = isCurrentTrade && target ? parseFloat(target) : t.target;
+
+      const parsedOpenedAt = t.entryTime ? new Date(t.entryTime).toISOString() : new Date().toISOString();
+      const parsedClosedAt = t.exitTime ? new Date(t.exitTime).toISOString() : parsedOpenedAt;
+
+      return {
+        symbol: sym,
+        side: currentSide,
+        assetClass: matchedProf?.marketType || t.assetClass || "Equity",
+        entryPrice: entry,
+        exitPrice: exit,
+        size: s,
+        multiplier: 1,
+        fees: f,
+        stopLoss: currentSl,
+        target: currentTp,
+        riskAmount: t.riskAmount,
+        riskReward: t.riskReward,
+        realizedPnl:
+          t.realizedPnl !== null
+            ? t.realizedPnl
+            : currentSide === "LONG"
+            ? exit
+              ? (exit - entry) * s - f
+              : 0
+            : exit
+            ? (entry - exit) * s - f
+            : 0,
+        timeframe: t.timeframe || "5m",
+        setup: isCurrentTrade && setup.trim() ? setup.trim() : (t.setup || null),
+        entryReason: isCurrentTrade && (notes.trim() || selectedBehavioralTag) ? (notes.trim() || selectedBehavioralTag) : (t.notes || null),
+        emotion: isCurrentTrade && emotion ? emotion : (t.emotion || "Disciplined"),
+        followedPlan: isCurrentTrade ? followedPlan : true,
+        brokenRuleIds: isCurrentTrade ? brokenRuleIds : [],
+        entryTime: parsedOpenedAt,
+        exitTime: parsedClosedAt,
+        openedAt: parsedOpenedAt,
+        closedAt: parsedClosedAt,
+        currency: t.currency || tradeCurrency,
+        status: "CLOSED",
+        accountId: targetAccount,
+        accountCategory: targetAccount,
+        source: "csv_import",
+        tradeMetadata: {
+          accountCategory: targetAccount,
+          accountId: targetAccount,
+          accountName: matchedProf?.name || "Primary Profile",
+          csvFileName,
+          csvRowNumber: t.rowNumber,
+        },
+      };
+    });
+
+    try {
+      const res = await fetch("/api/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batch: true, trades: payloads }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        toast.success(`Successfully logged ${data.count || payloads.length} trades!`, {
+          description: `All selected trades from ${csvFileName} have been saved to your journal.`,
+        });
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("tradesBatchLogged", { detail: { count: payloads.length } }));
+          window.dispatchEvent(new CustomEvent("tradeSaved", { detail: payloads[0] }));
+        }
+
+        if (onTradeLogged) onTradeLogged();
+        setIsOpen(false);
+        setCsvTrades([]);
+        setCsvFileName("");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error("Batch log error", { description: err.error || "Failed to log trades." });
+      }
+    } catch (err: any) {
+      console.error("Batch save error:", err);
+      toast.error("Failed to save trades from CSV", { description: err.message });
+    } finally {
+      setIsBatchSaving(false);
+    }
   };
 
   const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -571,7 +864,7 @@ export function LogTradeModal({
     }
 
     setIsProcessing(true);
-    setProcessStep("Parsing CSV columns...");
+    setProcessStep("Parsing CSV columns & rows...");
 
     const reader = new FileReader();
     reader.onload = async (evt) => {
@@ -605,17 +898,18 @@ export function LogTradeModal({
           console.warn("CSV validation offline check:", valErr);
         }
 
-        setProcessStep("Parsing CSV columns...");
-        const parsed = parseCSVText(text);
+        setProcessStep("Extracting trades...");
+        const parsed = parseCSVText(text, file.name);
 
-        applyExtractedData(parsed, `CSV File (${file.name})`);
+        setCsvTrades(parsed.trades);
+        setCsvFileName(file.name);
+        setSelectedCsvIndex(0);
+        loadCsvTradeIntoForm(parsed.trades[0]);
         recordScanUsage();
 
-        if (parsed.totalRows > 1) {
-          toast.info(`Imported Trade 1 of ${parsed.totalRows}`, {
-            description: "First trade loaded from your CSV. Review and adjust any fields before saving.",
-          });
-        }
+        toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
+          description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
+        });
       } catch (err: any) {
         toast.error("CSV Parse Error", { description: err.message || "Failed to parse CSV columns." });
       } finally {
@@ -1143,32 +1437,349 @@ export function LogTradeModal({
                         accept=".csv,text/csv"
                         className="hidden"
                       />
-                      <div
-                        onClick={!isProcessing ? () => csvInputRef.current?.click() : undefined}
-                        className="border-2 border-dashed border-emerald-500/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-emerald-500/5 hover:border-emerald-500/50 transition-all cursor-pointer group"
-                      >
-                        {isProcessing ? (
-                          <div className="flex flex-col items-center py-2">
-                            <div className="w-8 h-8 border-3 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin mb-2" />
-                            <p className="text-xs text-emerald-500 font-bold">{processStep || "Parsing CSV..."}</p>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 mb-2 group-hover:scale-110 transition-transform">
-                              <FileSpreadsheet size={20} />
+                      {csvTrades.length === 0 ? (
+                        <div
+                          onClick={!isProcessing ? () => csvInputRef.current?.click() : undefined}
+                          className="border-2 border-dashed border-emerald-500/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-emerald-500/5 hover:border-emerald-500/50 transition-all cursor-pointer group"
+                        >
+                          {isProcessing ? (
+                            <div className="flex flex-col items-center py-2">
+                              <div className="w-8 h-8 border-3 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin mb-2" />
+                              <p className="text-xs text-emerald-500 font-bold">{processStep || "Parsing CSV..."}</p>
                             </div>
-                            <h3 className="text-sm font-bold text-foreground">
-                              Upload Broker Trade Book CSV
-                            </h3>
-                            <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                              Auto-detects symbol, direction, quantity, entry/exit prices, fees, and timestamps from any broker CSV format.
-                            </p>
-                          </>
-                        )}
-                      </div>
+                          ) : (
+                            <>
+                              <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 mb-2 group-hover:scale-110 transition-transform">
+                                <FileSpreadsheet size={20} />
+                              </div>
+                              <h3 className="text-sm font-bold text-foreground">
+                                Upload Broker Trade Book CSV
+                              </h3>
+                              <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
+                                Auto-detects all trades, quantities, entry/exit prices, fees, and timestamps from any broker CSV statement.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                              <FileSpreadsheet size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-foreground truncate block">
+                                {csvFileName || "statement.csv"}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                {csvTrades.length} Trades Parsed • {csvWinsCount}W / {csvLossesCount}L
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => csvInputRef.current?.click()}
+                              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                            >
+                              Upload Different
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleClearCsv}
+                              className="p-1 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              title="Clear CSV"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
+
+                {/* MULTI-TRADE CSV BATCH INSPECTOR & DROPDOWN (Displays whenever CSV trades are present) */}
+                {csvTrades.length > 0 && (
+                  <div className="p-4 rounded-2xl border border-emerald-500/30 bg-card shadow-sm space-y-3.5 relative">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                          CSV Multi-Trade Inspector
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                          {selectedCsvTradesCount} of {csvTrades.length} Selected
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-muted-foreground">Batch Net P&amp;L:</span>
+                        <span className={`font-mono font-bold ${totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {totalSelectedCsvPnl >= 0 ? "+" : ""}
+                          {formatNumberSystem(totalSelectedCsvPnl, currentCsvTrade?.currency || tradeCurrency)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* THE TRADE DROPDOWN SELECTOR (The central request!) */}
+                    <div className="space-y-1.5" ref={csvDropdownRef}>
+                      <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                        Select Trade from CSV to View / Edit in Form:
+                      </label>
+
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setIsCsvDropdownOpen(!isCsvDropdownOpen)}
+                          className="w-full flex items-center justify-between p-3 rounded-xl border border-border bg-secondary/40 hover:bg-secondary/60 text-left transition-all cursor-pointer group"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-foreground text-background shrink-0">
+                              #{selectedCsvIndex + 1}
+                            </span>
+                            <span className="font-bold text-sm text-foreground truncate">
+                              {currentCsvTrade?.symbol}
+                            </span>
+                            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0 ${
+                              currentCsvTrade?.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+                            }`}>
+                              {currentCsvTrade?.side}
+                            </span>
+                            <span className="text-xs text-muted-foreground font-mono hidden sm:inline">
+                              Qty: {currentCsvTrade?.size}
+                            </span>
+                            {currentCsvTrade?.entryPrice !== null && (
+                              <span className="text-xs text-muted-foreground font-mono hidden sm:inline">
+                                @ {currentCsvTrade?.entryPrice} → {currentCsvTrade?.exitPrice ?? "--"}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className={`text-xs font-mono font-bold ${
+                              (currentCsvTrade?.realizedPnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
+                            }`}>
+                              {(currentCsvTrade?.realizedPnl ?? 0) >= 0 ? "+" : ""}
+                              {formatNumberSystem(currentCsvTrade?.realizedPnl ?? 0, currentCsvTrade?.currency || tradeCurrency)}
+                            </span>
+                            <ChevronDown
+                              size={16}
+                              className={`text-muted-foreground transition-transform duration-200 ${
+                                isCsvDropdownOpen ? "rotate-180 text-foreground" : ""
+                              }`}
+                            />
+                          </div>
+                        </button>
+
+                        {/* Floating Dropdown Menu */}
+                        <AnimatePresence>
+                          {isCsvDropdownOpen && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                              transition={{ duration: 0.15 }}
+                              className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-2xl p-2.5 space-y-2 max-h-80 flex flex-col"
+                            >
+                              {/* Search & Bulk Select Controls */}
+                              <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
+                                <div className="relative flex-1">
+                                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                  <input
+                                    type="text"
+                                    placeholder="Filter by symbol, direction..."
+                                    value={csvSearchFilter}
+                                    onChange={(e) => setCsvSearchFilter(e.target.value)}
+                                    className="w-full pl-8 pr-2 py-1 text-xs bg-secondary/50 border border-border rounded-lg outline-none focus:border-foreground"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-semibold">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleAllCsvTrades(true)}
+                                    className="px-2 py-1 rounded bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
+                                  >
+                                    All
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleAllCsvTrades(false)}
+                                    className="px-2 py-1 rounded bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                  >
+                                    None
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Scrollable Trades List */}
+                              <div className="overflow-y-auto space-y-1.5 pr-1 flex-1 custom-scrollbar">
+                                {filteredCsvTrades.map((t) => {
+                                  const origIdx = csvTrades.findIndex((x) => x.id === t.id);
+                                  const isSelected = origIdx === selectedCsvIndex;
+                                  return (
+                                    <div
+                                      key={t.id}
+                                      onClick={() => handleSelectCsvTrade(origIdx)}
+                                      className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-all cursor-pointer ${
+                                        isSelected
+                                          ? "bg-secondary border-foreground/30 shadow-xs"
+                                          : "bg-card hover:bg-secondary/40 border-border/70"
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        {/* Batch inclusion checkbox */}
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleToggleTradeSelection(origIdx, e)}
+                                          className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                                            t.selected
+                                              ? "bg-foreground border-foreground text-background"
+                                              : "border-border hover:border-foreground/60"
+                                          }`}
+                                          title={t.selected ? "Included in batch log" : "Excluded from batch log"}
+                                        >
+                                          {t.selected && <Check size={11} strokeWidth={3} />}
+                                        </button>
+
+                                        <span className="text-[10px] font-mono text-muted-foreground w-4 shrink-0">
+                                          #{origIdx + 1}
+                                        </span>
+
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="font-bold text-foreground truncate">
+                                              {t.symbol}
+                                            </span>
+                                            <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                                              t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+                                            }`}>
+                                              {t.side}
+                                            </span>
+                                            {isSelected && (
+                                              <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-foreground text-background">
+                                                Editing
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5 flex items-center gap-1">
+                                            <span>Qty: {t.size}</span>
+                                            <span>•</span>
+                                            <span>{t.entryPrice ?? "--"} → {t.exitPrice ?? "--"}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      <div className="text-right shrink-0">
+                                        <span className={`font-mono font-bold block ${
+                                          (t.realizedPnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
+                                        }`}>
+                                          {(t.realizedPnl ?? 0) >= 0 ? "+" : ""}
+                                          {formatNumberSystem(t.realizedPnl ?? 0, t.currency || tradeCurrency)}
+                                        </span>
+                                        <span className="text-[9px] text-muted-foreground font-mono">
+                                          {t.entryTime ? new Date(t.entryTime).toLocaleDateString() : ""}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+
+                    {/* Table View Toggle */}
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsCsvTableExpanded(!isCsvTableExpanded)}
+                        className="text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        {isCsvTableExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        <span>
+                          {isCsvTableExpanded ? "Hide Full Trades Table" : `View Full Table (${csvTrades.length} Trades)`}
+                        </span>
+                      </button>
+
+                      {isCsvTableExpanded && (
+                        <div className="mt-2.5 border border-border rounded-xl overflow-hidden max-h-56 overflow-y-auto custom-scrollbar">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-secondary/60 border-b border-border text-[10px] uppercase font-mono text-muted-foreground sticky top-0">
+                              <tr>
+                                <th className="py-2 px-3 w-8">
+                                  <input
+                                    type="checkbox"
+                                    checked={csvTrades.length > 0 && csvTrades.every((t) => t.selected)}
+                                    onChange={(e) => handleToggleAllCsvTrades(e.target.checked)}
+                                    className="cursor-pointer"
+                                  />
+                                </th>
+                                <th className="py-2 px-3">#</th>
+                                <th className="py-2 px-3">Symbol</th>
+                                <th className="py-2 px-3">Side</th>
+                                <th className="py-2 px-3">Qty</th>
+                                <th className="py-2 px-3">Entry</th>
+                                <th className="py-2 px-3">Exit</th>
+                                <th className="py-2 px-3 text-right">P&amp;L</th>
+                                <th className="py-2 px-3 text-right">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border">
+                              {csvTrades.map((t, idx) => (
+                                <tr
+                                  key={t.id}
+                                  className={`hover:bg-secondary/20 transition-colors ${
+                                    idx === selectedCsvIndex ? "bg-secondary/40 font-semibold" : ""
+                                  }`}
+                                >
+                                  <td className="py-2 px-3">
+                                    <input
+                                      type="checkbox"
+                                      checked={t.selected}
+                                      onChange={() => handleToggleTradeSelection(idx)}
+                                      className="cursor-pointer"
+                                    />
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-muted-foreground">#{idx + 1}</td>
+                                  <td className="py-2 px-3 font-bold text-foreground">{t.symbol}</td>
+                                  <td className="py-2 px-3">
+                                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                                      t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+                                    }`}>
+                                      {t.side}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-3 font-mono">{t.size}</td>
+                                  <td className="py-2 px-3 font-mono">{t.entryPrice ?? "--"}</td>
+                                  <td className="py-2 px-3 font-mono">{t.exitPrice ?? "--"}</td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold">
+                                    <span className={(t.realizedPnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"}>
+                                      {(t.realizedPnl ?? 0) >= 0 ? "+" : ""}
+                                      {formatNumberSystem(t.realizedPnl ?? 0, t.currency || tradeCurrency)}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSelectCsvTrade(idx)}
+                                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                                    >
+                                      Inspect
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* CONDITIONAL TRADING FIELDS WITH MAGNETIC TRANSITION */}
                 <AnimatePresence mode="wait">
@@ -1821,9 +2432,23 @@ export function LogTradeModal({
               </div>
 
               {/* Modal Footer */}
-              <div className="px-6 py-4 border-t border-border flex justify-between items-center bg-card">
+              <div className="px-6 py-4 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-3 bg-card">
                 <div className="text-xs text-muted-foreground font-mono">
-                  {tradeMode === "NORMAL" ? (
+                  {csvTrades.length > 0 ? (
+                    <span className="flex items-center gap-2">
+                      <span className="font-bold text-foreground">
+                        {selectedCsvTradesCount} of {csvTrades.length} Trades Selected
+                      </span>
+                      <span>•</span>
+                      <span>
+                        Batch Net:{" "}
+                        <strong className={totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}>
+                          {totalSelectedCsvPnl >= 0 ? "+" : ""}
+                          {formatNumberSystem(totalSelectedCsvPnl, currentCsvTrade?.currency || tradeCurrency)}
+                        </strong>
+                      </span>
+                    </span>
+                  ) : tradeMode === "NORMAL" ? (
                     <span>
                       {size} {symbol || "asset"} @ {entryPrice || "0"} to {exitPrice || "0"} ({tradeCurrency})
                     </span>
@@ -1834,22 +2459,55 @@ export function LogTradeModal({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 self-end sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="px-4 py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+                    className="px-4 py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveTrade}
-                    disabled={isSaving}
-                    className="px-5 py-2.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {isSaving ? "Saving..." : (existingTrade ? "Update Trade" : "Save Trade to Journal")}
-                  </button>
+
+                  {csvTrades.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleSaveTrade}
+                        disabled={isSaving || isBatchSaving}
+                        className="px-3.5 py-2.5 bg-secondary hover:bg-secondary/80 text-foreground font-bold rounded-xl text-xs transition-all border border-border cursor-pointer"
+                      >
+                        Log Current Trade Only
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleBatchSaveCsvTrades}
+                        disabled={isBatchSaving || selectedCsvTradesCount === 0}
+                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isBatchSaving ? (
+                          <>
+                            <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            <span>Logging {selectedCsvTradesCount} Trades...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap size={13} />
+                            <span>Log All Selected ({selectedCsvTradesCount} Trades)</span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSaveTrade}
+                      disabled={isSaving}
+                      className="px-5 py-2.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {isSaving ? "Saving..." : (existingTrade ? "Update Trade" : "Save Trade to Journal")}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

@@ -673,7 +673,7 @@ export default function Home() {
                     </div>
                   <div className={`text-2xl font-bold tracking-tight mt-auto ${stat.color || 'text-foreground'}`}>
                     {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
-                    <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} />
+                    <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} currency={stat.currency ? currency : "USD"} />
                     {stat.suffix}
                   </div>
                 </div>
@@ -817,7 +817,7 @@ export default function Home() {
                 </p>
               </div>
               <div className="flex bg-secondary p-1 rounded-lg border border-border relative">
-                {["90D", "30D", "7D"].map((tf) => (
+                {["7D", "30D", "90D"].map((tf) => (
                   <button
                     key={tf}
                     onClick={() => setTimeframe(tf as any)}

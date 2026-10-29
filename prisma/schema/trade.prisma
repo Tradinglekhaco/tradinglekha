@@ -12,8 +12,9 @@ model Account {
   accountStatus    String?  @default("ACTIVE") @map("account_status") @db.VarChar(50)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  trades Trade[]
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades            Trade[]
+  brokerConnections BrokerConnection[]
 
   @@index([userId])
   @@map("accounts")
@@ -78,8 +79,11 @@ model Trade {
   lessonLearned String? @map("lesson_learned") @db.Text
   psychology    Json?
 
-  screenshotUrl String? @map("screenshot_url")
-  aiAnalysis    String? @map("ai_analysis")
+  screenshotUrl String?   @map("screenshot_url")
+  aiAnalysis    String?   @map("ai_analysis")
+  brokerTradeId String?   @map("broker_trade_id") @db.VarChar(100)
+  brokerName    String?   @map("broker_name") @db.VarChar(50)
+  syncedAt      DateTime? @map("synced_at") @db.Timestamptz
 
   openedAt  DateTime  @map("opened_at") @db.Timestamptz
   closedAt  DateTime? @map("closed_at") @db.Timestamptz
@@ -92,6 +96,7 @@ model Trade {
 
   @@index([userId])
   @@index([openedAt])
+  @@index([brokerTradeId])
   @@map("trades")
 }
 
@@ -108,4 +113,33 @@ model Execution {
 
   @@index([tradeId])
   @@map("executions")
+}
+
+model BrokerConnection {
+  id            String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  accountId     String    @map("account_id") @db.Uuid
+  brokerId      String    @map("broker_id") @db.VarChar(50)
+  brokerName    String    @map("broker_name") @db.VarChar(100)
+  apiKey        String?   @map("api_key") @db.Text
+  apiSecret     String?   @map("api_secret") @db.Text
+  clientId      String?   @map("client_id") @db.VarChar(100)
+  accessToken   String?   @map("access_token") @db.Text
+  tokenExpiry   DateTime? @map("token_expiry") @db.Timestamptz
+  autoSync      Boolean   @default(true) @map("auto_sync")
+  syncFrequency String    @default("eod") @map("sync_frequency") @db.VarChar(20)
+  lastSyncedAt  DateTime? @map("last_synced_at") @db.Timestamptz
+  status        String    @default("CONNECTED") @db.VarChar(30)
+  errorMessage  String?   @map("error_message") @db.Text
+  webhookToken  String?   @map("webhook_token") @db.VarChar(100)
+  metadata      Json?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([accountId])
+  @@map("broker_connections")
 }

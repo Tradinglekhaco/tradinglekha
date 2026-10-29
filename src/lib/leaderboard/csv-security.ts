@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
+import { checkBhavcopyRange, checkMarketHours } from "../verification/integrity-service";
 
 const prisma = new PrismaClient();
 
@@ -80,6 +81,32 @@ export async function validateCsvForLeaderboard(
 
   if (!detectedBroker) {
     flaggedReasons.push("Unknown file format: Header columns do not match recognized broker schemas.");
+  }
+
+  // Check 5: Anti-Fraud Row-by-Row Bhavcopy Corridor Check
+  const lines = fileContent.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length > 1) {
+    const headerCols = lines[0].toLowerCase().split(",").map((c) => c.trim().replace(/["']/g, ""));
+    const symbolIdx = headerCols.findIndex((c) => c.includes("symbol") || c.includes("item") || c.includes("stock"));
+    const priceIdx = headerCols.findIndex((c) => c === "price" || c.includes("trade_price") || c.includes("rate") || c.includes("t. price"));
+
+    if (symbolIdx !== -1 && priceIdx !== -1) {
+      let inspectedCount = 0;
+      for (let i = 1; i < lines.length && inspectedCount < 50; i++) {
+        const cols = lines[i].split(",").map((c) => c.trim().replace(/["']/g, ""));
+        const rowSymbol = cols[symbolIdx];
+        const rowPrice = parseFloat(cols[priceIdx]);
+
+        if (rowSymbol && !isNaN(rowPrice) && rowPrice > 0) {
+          const check = checkBhavcopyRange(rowSymbol, rowPrice, rowPrice);
+          if (!check.passed) {
+            flaggedReasons.push(`Row ${i} price anomaly: ${rowSymbol} reported at ₹${rowPrice} deviates from NSE Bhavcopy historical boundaries.`);
+            break; // Stop after first flag to keep error clean
+          }
+          inspectedCount++;
+        }
+      }
+    }
   }
 
   const isDemoSuspect = flaggedReasons.some((r) => r.includes("demo") || r.includes("Duplicate"));

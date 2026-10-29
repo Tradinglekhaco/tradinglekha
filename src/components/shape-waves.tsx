@@ -10,7 +10,7 @@ const footerLinks = {
   Product: [
     { label: "Dashboard", href: "/dashboard" },
     { label: "Analytics", href: "/analytics" },
-    { label: "AI Coach", href: "/ai-coach" },
+    { label: "Coach", href: "/dashboard/coach" },
     { label: "Playbook", href: "/playbook" },
   ],
   Company: [

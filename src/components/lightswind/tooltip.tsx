@@ -1,6 +1,6 @@
 import * as React from "react";
-import { cn } from "@/lib/utils"; // Assuming utils.ts is in lib/
-import { motion, AnimatePresence, Variants } from "framer-motion";
+import { cn } from "@/lib/utils";
+import { motion, AnimatePresence } from "framer-motion";
 import ReactDOM from "react-dom";
 
 // --- Context Types ---
@@ -28,79 +28,75 @@ interface TooltipConfig {
 const TooltipContext = React.createContext<TooltipContextType | undefined>(undefined);
 
 // --- Tooltip Props ---
-interface TooltipProps {
+export interface TooltipProps {
   children: React.ReactNode;
   content?: React.ReactNode;
   defaultOpen?: boolean;
-  open?: boolean; // Controlled open state
+  open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  delayDuration?: number; // Delay before showing tooltip
-  hideDelay?: number; // Delay before hiding tooltip
+  delayDuration?: number;
+  hideDelay?: number;
   side?: "top" | "right" | "bottom" | "left";
   align?: "center" | "start" | "end";
-  sideOffset?: number; // Distance from trigger
+  sideOffset?: number;
   variant?: "default" | "info" | "success" | "warning" | "error";
   hideArrow?: boolean;
   maxWidth?: string | number;
-  asChild?: boolean; // If true, children is rendered directly without a wrapper div
-  disabled?: boolean; // If true, tooltip interactions are disabled
+  asChild?: boolean;
+  disabled?: boolean;
 }
 
-// --- Tooltip Component ---
+// --- Main Tooltip Component ---
 const Tooltip: React.FC<TooltipProps> = ({
   children,
   content,
   defaultOpen = false,
   open: controlledOpen,
   onOpenChange,
-  delayDuration = 300,
-  hideDelay = 100,
+  delayDuration = 100,
+  hideDelay = 60,
   side = "top",
   align = "center",
-  sideOffset = 8,
+  sideOffset = 6,
   variant = "default",
   hideArrow = false,
   maxWidth = "20rem",
   asChild = false,
   disabled = false,
 }) => {
-  // Manage uncontrolled open state
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
-
-  // Determine if the component is controlled or uncontrolled
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
-
-  // Ref for the trigger element, passed via context to TooltipContentDisplay
   const triggerRef = React.useRef<HTMLElement | null>(null);
 
-  // Function to update the open state, handling both controlled and uncontrolled modes
-  const setOpen = React.useCallback((value: boolean | ((prev: boolean) => boolean)) => {
-    if (!isControlled) {
-      setUncontrolledOpen(value);
-    }
-    if (onOpenChange) {
-      // Calculate the new value if a function is passed
-      const newValue = typeof value === "function" ? value(open) : value;
-      onOpenChange(newValue);
-    }
-  }, [isControlled, onOpenChange, open]);
+  const setOpen = React.useCallback(
+    (value: boolean | ((prev: boolean) => boolean)) => {
+      if (!isControlled) {
+        setUncontrolledOpen(value);
+      }
+      if (onOpenChange) {
+        const newValue = typeof value === "function" ? value(open) : value;
+        onOpenChange(newValue);
+      }
+    },
+    [isControlled, onOpenChange, open]
+  );
 
-  // Refs for managing show/hide timeouts
   const showTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Memoize configuration object to prevent unnecessary re-renders
-  const config = React.useMemo(() => ({
-    side,
-    align,
-    sideOffset,
-    variant,
-    hideArrow,
-    maxWidth,
-  }), [side, align, sideOffset, variant, hideArrow, maxWidth]);
+  const config = React.useMemo(
+    () => ({
+      side,
+      align,
+      sideOffset,
+      variant,
+      hideArrow,
+      maxWidth,
+    }),
+    [side, align, sideOffset, variant, hideArrow, maxWidth]
+  );
 
-  // Clean up any pending timeouts on component unmount
   React.useEffect(() => {
     return () => {
       if (showTimeoutRef.current) clearTimeout(showTimeoutRef.current);
@@ -109,8 +105,7 @@ const Tooltip: React.FC<TooltipProps> = ({
   }, []);
 
   const handleMouseEnter = React.useCallback(() => {
-    if (disabled) return;
-    // Always clear both timers to prevent race conditions
+    if (disabled || !content) return;
     if (hideTimeoutRef.current) {
       clearTimeout(hideTimeoutRef.current);
       hideTimeoutRef.current = null;
@@ -120,11 +115,10 @@ const Tooltip: React.FC<TooltipProps> = ({
       showTimeoutRef.current = null;
     }
     showTimeoutRef.current = setTimeout(() => setOpen(true), delayDuration);
-  }, [disabled, setOpen, delayDuration]);
+  }, [disabled, content, setOpen, delayDuration]);
 
   const handleMouseLeave = React.useCallback(() => {
     if (disabled) return;
-    // Always clear both timers to prevent race conditions
     if (showTimeoutRef.current) {
       clearTimeout(showTimeoutRef.current);
       showTimeoutRef.current = null;
@@ -136,26 +130,27 @@ const Tooltip: React.FC<TooltipProps> = ({
     hideTimeoutRef.current = setTimeout(() => setOpen(false), hideDelay);
   }, [disabled, setOpen, hideDelay]);
 
-  // Memoize the context value to prevent unnecessary re-renders of consumers
-  const contextValue = React.useMemo(() => ({
-    open,
-    setOpen,
-    content,
-    config,
-    triggerRef,
-    showTimeoutRef,
-    hideTimeoutRef,
-    handleMouseEnter,
-    handleMouseLeave,
-  }), [open, setOpen, content, config, triggerRef, handleMouseEnter, handleMouseLeave]);
+  const contextValue = React.useMemo(
+    () => ({
+      open,
+      setOpen,
+      content,
+      config,
+      triggerRef,
+      showTimeoutRef,
+      hideTimeoutRef,
+      handleMouseEnter,
+      handleMouseLeave,
+    }),
+    [open, setOpen, content, config, triggerRef, handleMouseEnter, handleMouseLeave]
+  );
 
   return (
     <TooltipContext.Provider value={contextValue}>
-      {disabled ? children : (
-        <TooltipTrigger
-          asChild={asChild}
-          triggerRef={triggerRef}
-        >
+      {disabled ? (
+        children
+      ) : (
+        <TooltipTrigger asChild={asChild} triggerRef={triggerRef}>
           {children}
         </TooltipTrigger>
       )}
@@ -164,16 +159,13 @@ const Tooltip: React.FC<TooltipProps> = ({
   );
 };
 
-// --- TooltipTrigger Props ---
+// --- TooltipTrigger Component ---
 interface TooltipTriggerProps {
   children: React.ReactNode;
-  delayDuration?: number;
-  hideDelay?: number;
   asChild?: boolean;
   triggerRef?: React.MutableRefObject<HTMLElement | null>;
 }
 
-// --- TooltipTrigger Component ---
 const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
   ({ children, asChild = false, triggerRef }, ref) => {
     const context = React.useContext(TooltipContext);
@@ -181,38 +173,34 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
       throw new Error("TooltipTrigger must be used within a Tooltip");
     }
 
-    // Combined ref to set both the forwarded ref and the internal triggerRef
-    const combinedRef = React.useCallback((node: HTMLElement | null) => {
-      if (typeof ref === 'function') {
-        ref(node);
-      } else if (ref) {
-        (ref as React.MutableRefObject<HTMLElement | null>).current = node;
-      }
-      if (triggerRef) {
-        triggerRef.current = node;
-      }
-    }, [ref, triggerRef]);
+    const combinedRef = React.useCallback(
+      (node: HTMLElement | null) => {
+        if (typeof ref === "function") {
+          ref(node);
+        } else if (ref) {
+          (ref as React.MutableRefObject<HTMLElement | null>).current = node;
+        }
+        if (triggerRef) {
+          triggerRef.current = node;
+        }
+      },
+      [ref, triggerRef]
+    );
 
-    // Props to be applied to the trigger element
     const triggerProps = {
-      ref: combinedRef, // Use the combined ref
+      ref: combinedRef,
       onMouseEnter: context.handleMouseEnter,
       onMouseLeave: context.handleMouseLeave,
       onFocus: () => context.setOpen(true),
       onBlur: () => context.setOpen(false),
     };
 
-    // If asChild is true, clone props onto the child element
     if (asChild && React.isValidElement(children)) {
-      return React.cloneElement(children, triggerProps);
+      return React.cloneElement(children as React.ReactElement<any>, triggerProps);
     }
 
-    // Default rendering if asChild is false
     return (
-      <div
-        className="inline-block relative" // Keeps the trigger as a block for correct positioning
-        {...triggerProps}
-      >
+      <div className="inline-flex items-center" {...triggerProps}>
         {children}
       </div>
     );
@@ -220,16 +208,13 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
 );
 TooltipTrigger.displayName = "TooltipTrigger";
 
-// --- TooltipContentDisplay Component ---
-// This component renders the actual tooltip content and handles its positioning.
+// --- TooltipContentDisplay (Zero Flying Bug, Smooth In-Place Reveal) ---
 const TooltipContentDisplay = () => {
   const context = React.useContext(TooltipContext);
-  if (!context) {
-    throw new Error("TooltipContentDisplay must be used within a Tooltip");
-  }
+  if (!context) return null;
 
   const { open, content, config, triggerRef } = context;
-  const [position, setPosition] = React.useState({ x: 0, y: 0 });
+  const [position, setPosition] = React.useState<{ x: number; y: number } | null>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = React.useState(false);
 
@@ -237,42 +222,12 @@ const TooltipContentDisplay = () => {
     setMounted(true);
   }, []);
 
-  const getAnimationVariants = React.useCallback((): Variants => {
-    const { side } = config;
-    const distance = 8;
-
-    return {
-      hidden: {
-        opacity: 0,
-        scale: 0.8,
-        x: side === "left" ? distance : side === "right" ? -distance : 0,
-        y: side === "top" ? distance : side === "bottom" ? -distance : 0,
-      },
-      visible: {
-        opacity: 1,
-        scale: 1,
-        x: 0,
-        y: 0,
-        transition: {
-          type: "spring",
-          damping: 20,
-          stiffness: 400,
-        },
-      },
-      exit: {
-        opacity: 0,
-        scale: 0.8,
-        transition: { duration: 0.15, ease: "easeIn" },
-        pointerEvents: "none",
-      },
-    };
-  }, [config]);
-
-  const updatePosition = React.useCallback(() => {
-    if (!contentRef.current || !triggerRef.current) return;
+  const calculatePosition = React.useCallback(() => {
+    if (!triggerRef.current) return null;
 
     const triggerRect = triggerRef.current.getBoundingClientRect();
-    const contentRect = contentRef.current.getBoundingClientRect();
+    const contentWidth = contentRef.current ? contentRef.current.offsetWidth : 160;
+    const contentHeight = contentRef.current ? contentRef.current.offsetHeight : 34;
 
     let x = 0;
     let y = 0;
@@ -280,13 +235,13 @@ const TooltipContentDisplay = () => {
 
     switch (side) {
       case "top":
-        y = triggerRect.top - contentRect.height - sideOffset;
+        y = triggerRect.top - contentHeight - sideOffset;
         break;
       case "bottom":
         y = triggerRect.bottom + sideOffset;
         break;
       case "left":
-        x = triggerRect.left - contentRect.width - sideOffset;
+        x = triggerRect.left - contentWidth - sideOffset;
         break;
       case "right":
         x = triggerRect.right + sideOffset;
@@ -299,10 +254,10 @@ const TooltipContentDisplay = () => {
           x = triggerRect.left;
           break;
         case "end":
-          x = triggerRect.right - contentRect.width;
+          x = triggerRect.right - contentWidth;
           break;
         default:
-          x = triggerRect.left + triggerRect.width / 2 - contentRect.width / 2;
+          x = triggerRect.left + triggerRect.width / 2 - contentWidth / 2;
           break;
       }
     } else {
@@ -311,122 +266,75 @@ const TooltipContentDisplay = () => {
           y = triggerRect.top;
           break;
         case "end":
-          y = triggerRect.bottom - contentRect.height;
+          y = triggerRect.bottom - contentHeight;
           break;
         default:
-          y = triggerRect.top + triggerRect.height / 2 - contentRect.height / 2;
+          y = triggerRect.top + triggerRect.height / 2 - contentHeight / 2;
           break;
       }
     }
 
-    const padding = 8;
+    // Viewport bounds clamping
+    const padding = 10;
     if (x < padding) x = padding;
-    if (x + contentRect.width > window.innerWidth - padding)
-      x = window.innerWidth - contentRect.width - padding;
+    if (x + contentWidth > window.innerWidth - padding) {
+      x = window.innerWidth - contentWidth - padding;
+    }
     if (y < padding) y = padding;
-    if (y + contentRect.height > window.innerHeight - padding)
-      y = window.innerHeight - contentRect.height - padding;
+    if (y + contentHeight > window.innerHeight - padding) {
+      y = window.innerHeight - contentHeight - padding;
+    }
 
-    setPosition({ x, y });
+    return { x: Math.round(x), y: Math.round(y) };
   }, [config, triggerRef]);
 
+  // Synchronously compute position as soon as `open` becomes true
+  React.useLayoutEffect(() => {
+    if (open) {
+      const pos = calculatePosition();
+      if (pos) setPosition(pos);
+    } else {
+      setPosition(null);
+    }
+  }, [open, calculatePosition]);
+
+  // Live scroll / resize re-anchoring
   React.useEffect(() => {
     if (open) {
-      const id = requestAnimationFrame(updatePosition);
-      window.addEventListener("resize", updatePosition);
-      window.addEventListener("scroll", updatePosition, true);
+      const handleUpdate = () => {
+        const pos = calculatePosition();
+        if (pos) setPosition(pos);
+      };
+      window.addEventListener("resize", handleUpdate, { passive: true });
+      window.addEventListener("scroll", handleUpdate, { passive: true, capture: true });
       return () => {
-        cancelAnimationFrame(id);
-        window.removeEventListener("resize", updatePosition);
-        window.removeEventListener("scroll", updatePosition, true);
+        window.removeEventListener("resize", handleUpdate);
+        window.removeEventListener("scroll", handleUpdate, { capture: true });
       };
     }
-  }, [open, updatePosition]);
-
-  const getArrowStyle = React.useCallback(() => {
-    const { side, align } = config;
-    const arrowSize = 8;
-    let style: React.CSSProperties = {
-      position: "absolute",
-      width: arrowSize,
-      height: arrowSize,
-      transform: "rotate(45deg)",
-      zIndex: -1,
-    };
-
-    switch (side) {
-      case "top":
-        style.bottom = -arrowSize / 2;
-        style.left = align === "center" ? "50%" : align === "start" ? "15%" : undefined;
-        if (align === "end") style.right = "15%";
-        if (align === "center") style.transform = "translateX(-50%) rotate(45deg)";
-        break;
-      case "bottom":
-        style.top = -arrowSize / 2;
-        style.left = align === "center" ? "50%" : align === "start" ? "15%" : undefined;
-        if (align === "end") style.right = "15%";
-        if (align === "center") style.transform = "translateX(-50%) rotate(45deg)";
-        break;
-      case "left":
-        style.right = -arrowSize / 2;
-        style.top = align === "center" ? "50%" : align === "start" ? "15%" : undefined;
-        if (align === "end") style.bottom = "15%";
-        if (align === "center") style.transform = "translateY(-50%) rotate(45deg)";
-        break;
-      case "right":
-        style.left = -arrowSize / 2;
-        style.top = align === "center" ? "50%" : align === "start" ? "15%" : undefined;
-        if (align === "end") style.bottom = "15%";
-        if (align === "center") style.transform = "translateY(-50%) rotate(45deg)";
-        break;
-    }
-
-    return style;
-  }, [config]);
+  }, [open, calculatePosition]);
 
   const getVariantClasses = React.useCallback(() => {
     const { variant } = config;
     switch (variant) {
       case "info":
-        return cn(
-          "bg-primarylw text-white border-[color-mix(in_srgb,var(--primarylw)_20%,transparent)]",
-          "[.lw-3d_&]:bg-gradient-to-b [.lw-3d_&]:from-blue-500 [.lw-3d_&]:to-blue-600",
-          "[.lw-3d_&]:border-blue-600/30 [.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.25)]"
-        );
+        return "bg-blue-600 text-white border-blue-500/30 shadow-blue-500/10";
       case "success":
-        return cn(
-          "bg-emerald-600 text-white border-emerald-400/20",
-          "[.lw-3d_&]:bg-gradient-to-b [.lw-3d_&]:from-emerald-500 [.lw-3d_&]:to-emerald-600",
-          "[.lw-3d_&]:border-emerald-600/30 [.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.25)]"
-        );
+        return "bg-emerald-600 text-white border-emerald-500/30 shadow-emerald-500/10";
       case "warning":
-        return cn(
-          "bg-amber-500 text-black border-amber-400/20",
-          "[.lw-3d_&]:bg-gradient-to-b [.lw-3d_&]:from-amber-400 [.lw-3d_&]:to-amber-500",
-          "[.lw-3d_&]:border-amber-500/30 [.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.4)]"
-        );
+        return "bg-amber-500 text-black border-amber-400/40 shadow-amber-500/10";
       case "error":
-        return cn(
-          "bg-rose-600 text-white border-rose-400/20",
-          "[.lw-3d_&]:bg-gradient-to-b [.lw-3d_&]:from-rose-500 [.lw-3d_&]:to-rose-600",
-          "[.lw-3d_&]:border-rose-600/30 [.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.25)]"
-        );
+        return "bg-rose-600 text-white border-rose-500/30 shadow-rose-500/10";
       default:
-        return cn(
-          "bg-popover/90 text-popover-foreground border-gray-200 dark:border-gray-800 backdrop-blur-md shadow-xl",
-          "[.lw-3d_&]:bg-gradient-to-b [.lw-3d_&]:from-white [.lw-3d_&]:to-zinc-50/90",
-          "dark:[.lw-3d_&]:from-zinc-800 dark:[.lw-3d_&]:to-zinc-900",
-          "[.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.6)]",
-          "dark:[.lw-3d_&]:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,0.15)]"
-        );
+        return "bg-zinc-950/95 dark:bg-zinc-900/95 text-zinc-100 border-zinc-800/80 dark:border-zinc-700/70 shadow-2xl shadow-black/40";
     }
   }, [config]);
 
-  if (!mounted) return null;
+  if (!mounted || !content) return null;
 
   return ReactDOM.createPortal(
     <AnimatePresence>
-      {open && (
+      {open && position && (
         <motion.div
           ref={contentRef}
           onMouseEnter={context.handleMouseEnter}
@@ -436,25 +344,51 @@ const TooltipContentDisplay = () => {
             top: position.y,
             left: position.x,
             maxWidth: config.maxWidth,
-            zIndex: 9999,
+            zIndex: 99999,
           }}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          variants={getAnimationVariants()}
+          initial={{
+            opacity: 0,
+            scale: 0.96,
+            y: config.side === "top" ? 3 : config.side === "bottom" ? -3 : 0,
+            x: config.side === "left" ? 3 : config.side === "right" ? -3 : 0,
+          }}
+          animate={{
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            x: 0,
+            transition: {
+              duration: 0.14,
+              ease: [0.16, 1, 0.3, 1], // Apple/Vercel smooth crisp cubic bezier
+            },
+          }}
+          exit={{
+            opacity: 0,
+            scale: 0.97,
+            transition: {
+              duration: 0.08,
+              ease: "easeOut",
+            },
+          }}
           className={cn(
-            "rounded-md px-3 py-1.5 text-xs font-medium border border-transparent",
-            "transition-all duration-300",
-            "[.lw-3d_&]:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.35),0_2px_4px_0_rgba(0,0,0,0.06),0_4px_12px_0_rgba(0,0,0,0.08)]",
-            "dark:[.lw-3d_&]:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15),0_2px_4px_0_rgba(0,0,0,0.2),0_4px_12px_0_rgba(0,0,0,0.3)]",
-            "[.lw-3d_&]:border-black/10 dark:[.lw-3d_&]:border-white/10",
+            "rounded-lg px-2.5 py-1.5 text-[11px] font-medium leading-relaxed tracking-normal border pointer-events-none select-none backdrop-blur-md",
             getVariantClasses()
           )}
         >
           {!config.hideArrow && (
             <div
-              className={cn("absolute w-2 h-2", getVariantClasses(), "border-0")}
-              style={getArrowStyle()}
+              className={cn(
+                "absolute w-1.5 h-1.5 rotate-45 pointer-events-none",
+                config.variant === "default" ? "bg-zinc-950 dark:bg-zinc-900 border-zinc-800/80 dark:border-zinc-700/70" : "bg-current opacity-30",
+                config.side === "top" && "bottom-[-3px] border-b border-r",
+                config.side === "bottom" && "top-[-3px] border-t border-l",
+                config.side === "left" && "right-[-3px] border-t border-r",
+                config.side === "right" && "left-[-3px] border-b border-l"
+              )}
+              style={{
+                left: config.side === "top" || config.side === "bottom" ? "calc(50% - 3px)" : undefined,
+                top: config.side === "left" || config.side === "right" ? "calc(50% - 3px)" : undefined,
+              }}
             />
           )}
           {content}
@@ -465,22 +399,16 @@ const TooltipContentDisplay = () => {
   );
 };
 
-// Re-export as named export
 export { Tooltip, TooltipTrigger };
-
-// For legacy compatibility (if needed, otherwise remove)
 export const Tooltips = Tooltip;
 
-// Deprecated TooltipContent, kept for backward compatibility with a warning
 export const TooltipContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   (props, _ref) => {
-    console.warn("TooltipContent is deprecated. Use the Tooltip component with content prop instead.");
     return <div {...props} />;
   }
 );
 TooltipContent.displayName = "TooltipContent";
 
-// Backward compatibility for TooltipProvider (if needed, otherwise remove)
 export const TooltipProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };

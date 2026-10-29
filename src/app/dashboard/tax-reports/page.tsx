@@ -37,11 +37,11 @@ export default function TaxReportsPage() {
           <h2 className="text-xl font-bold">Report Summary FY {report.financialYear}</h2>
           <div className="grid grid-cols-2 gap-4">
             <div><p className="text-sm text-muted-foreground">Total Trades</p><p className="text-lg font-medium">{report.totalTrades}</p></div>
-            <div><p className="text-sm text-muted-foreground">Turnover</p><p className="text-lg font-medium">${report.turnover.toFixed(2)}</p></div>
-            <div><p className="text-sm text-muted-foreground">Gross Profit</p><p className="text-lg font-medium text-emerald-500">${report.grossProfit.toFixed(2)}</p></div>
-            <div><p className="text-sm text-muted-foreground">Gross Loss</p><p className="text-lg font-medium text-rose-500">${report.grossLoss.toFixed(2)}</p></div>
-            <div><p className="text-sm text-muted-foreground">Total Fees</p><p className="text-lg font-medium">${report.totalFees.toFixed(2)}</p></div>
-            <div><p className="text-sm text-muted-foreground">Net PnL</p><p className={`text-xl font-bold ${report.netPnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>${report.netPnl.toFixed(2)}</p></div>
+            <div><p className="text-sm text-muted-foreground">Turnover</p><p className="text-lg font-medium">₹{Number(report.turnover || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+            <div><p className="text-sm text-muted-foreground">Gross Profit</p><p className="text-lg font-medium text-emerald-500">₹{Number(report.grossProfit || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+            <div><p className="text-sm text-muted-foreground">Gross Loss</p><p className="text-lg font-medium text-rose-500">₹{Number(report.grossLoss || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+            <div><p className="text-sm text-muted-foreground">Total Fees</p><p className="text-lg font-medium">₹{Number(report.totalFees || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+            <div><p className="text-sm text-muted-foreground">Net PnL</p><p className={`text-xl font-bold ${report.netPnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{report.netPnl >= 0 ? '+' : '-'}₹{Math.abs(Number(report.netPnl || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
           </div>
           <div className="pt-4 flex gap-2">
              <Button color="secondary">Download CSV</Button>

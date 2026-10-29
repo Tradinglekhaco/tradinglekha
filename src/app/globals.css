@@ -54,20 +54,20 @@
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #EDEDED;
+  --background: #111211;
+  --foreground: #F4F4F2;
 
-  --card: #0A0A0A;
-  --card-foreground: #EDEDED;
+  --card: #191A19;
+  --card-foreground: #F4F4F2;
 
-  --secondary: rgba(255, 255, 255, 0.05);
-  --secondary-foreground: #EDEDED;
+  --secondary: #212321;
+  --secondary-foreground: #F4F4F2;
 
-  --muted: rgba(255, 255, 255, 0.05);
-  --muted-foreground: #888888;
+  --muted: rgba(255, 255, 255, 0.04);
+  --muted-foreground: #9FA29D;
 
-  --border: rgba(255, 255, 255, 0.1);
-  --input: rgba(255, 255, 255, 0.1);
+  --border: #262926;
+  --input: #262926;
 
   --primary: #ea580c;
   --primary-foreground: #FFFFFF;

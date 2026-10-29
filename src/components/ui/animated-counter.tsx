@@ -10,6 +10,8 @@ interface AnimatedCounterProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  currency?: string;
+  locale?: string;
 }
 
 export function AnimatedCounter({
@@ -19,6 +21,8 @@ export function AnimatedCounter({
   prefix = "",
   suffix = "",
   decimals = 0,
+  currency = "USD",
+  locale,
 }: AnimatedCounterProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const motionValue = useMotionValue(direction === "down" ? value : 0);
@@ -29,6 +33,8 @@ export function AnimatedCounter({
   });
   const isInView = useInView(ref, { once: true, margin: "-10px" });
 
+  const activeLocale = locale || (currency === "INR" ? "en-IN" : "en-US");
+
   useEffect(() => {
     if (isInView) {
       motionValue.set(value);
@@ -36,10 +42,10 @@ export function AnimatedCounter({
   }, [motionValue, isInView, value]);
 
   useEffect(() => {
-    springValue.on("change", (latest) => {
+    const unsub = springValue.on("change", (latest) => {
       if (ref.current) {
-        // Formatting with decimals
-        const formatted = Intl.NumberFormat("en-US", {
+        // Formatting with decimals in appropriate locale
+        const formatted = Intl.NumberFormat(activeLocale, {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
         }).format(Number(latest));
@@ -47,7 +53,13 @@ export function AnimatedCounter({
         ref.current.textContent = `${prefix}${formatted}${suffix}`;
       }
     });
-  }, [springValue, prefix, suffix, decimals]);
+    return () => unsub();
+  }, [springValue, prefix, suffix, decimals, activeLocale]);
 
-  return <span ref={ref} className={className}>{prefix}{Number(value).toFixed(decimals)}{suffix}</span>;
+  const initialFormatted = Intl.NumberFormat(activeLocale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Number(value));
+
+  return <span ref={ref} className={className}>{prefix}{initialFormatted}{suffix}</span>;
 }

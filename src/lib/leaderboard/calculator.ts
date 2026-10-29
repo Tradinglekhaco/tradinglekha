@@ -21,7 +21,7 @@ export interface UserRankingCalculation {
   avatarUrl: string | null;
   tier: string;
   isVerified: boolean;
-  verificationBadge: "VERIFIED" | "UNVERIFIED";
+  verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
   period: "daily" | "weekly" | "monthly" | "allTime";
   category: string;
   returnPercent: number;
@@ -93,12 +93,29 @@ export async function calculateUserLeaderboardMetrics(
       accounts: true,
       subscriptions: {
         where: { status: "active" },
+        orderBy: { createdAt: "desc" },
         take: 1,
       },
     },
   });
 
   if (!user || user.isBanned) return null;
+
+  // STRICT TIER RULE: Only Pro and Premium users are eligible for the leaderboard
+  const activeSub = user.subscriptions[0];
+  const rawPlan = (activeSub?.planType || "").toLowerCase().trim();
+  const tier =
+    rawPlan === "premium" || rawPlan === "yearly"
+      ? "premium"
+      : rawPlan === "pro" || rawPlan === "monthly"
+      ? "pro"
+      : (user as any).tier === "premium" || (user as any).tier === "pro"
+      ? (user as any).tier
+      : "basic";
+
+  if (tier !== "pro" && tier !== "premium" && !(user as any).isPro) {
+    return null; // Basic users are strictly excluded from the competitive leaderboard
+  }
 
   const { start, end } = getPeriodDateRange(period);
 
@@ -176,16 +193,34 @@ export async function calculateUserLeaderboardMetrics(
     totalStartingCapitalInr = 1000 * usdInrRate;
   }
 
-  // Aggregate Trade P&Ls
+  // Partition verified trades vs unverified/flagged trades
+  // CRITICAL RULE: ONLY verified trades count toward leaderboard scoring!
+  // Unverified trades (manual, CSV, OCR without active broker sync) are strictly excluded from competitive rank & scores.
+  const verifiedTrades = trades.filter((t) => {
+    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+    const isDirectBroker =
+      Boolean(t.brokerTradeId) ||
+      Boolean(t.syncedAt) ||
+      String(t.source || "").startsWith("broker_") ||
+      String(t.source || "").startsWith("webhook_") ||
+      Boolean(t.brokerName && t.brokerName !== "manual" && t.brokerName !== "csv" && t.brokerName !== "null");
+    const isExplicitlyVerified = meta.verificationStatus === "VERIFIED" || meta.integrityCheck?.status === "VERIFIED";
+    const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+
+    if (isFlagged) return false;
+    return isDirectBroker || isExplicitlyVerified;
+  });
+
+  // Aggregate ONLY verified trade P&Ls
   let totalProfitUsd = 0;
   let totalProfitInr = 0;
   let winningTrades = 0;
   let totalGrossGainsUsd = 0;
   let totalGrossLossesUsd = 0;
-  let hasCsvSource = false;
-  let hasBrokerApi = false;
 
-  trades.forEach((t) => {
+  const tradesToCount = verifiedTrades;
+
+  tradesToCount.forEach((t) => {
     const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
     const fees = Number(t.fees ?? 0);
     const netPnl = rawPnl - fees;
@@ -203,24 +238,16 @@ export async function calculateUserLeaderboardMetrics(
     } else if (netPnl < 0) {
       totalGrossLossesUsd += Math.abs(pnlUsd);
     }
-
-    if (t.source === "csv") hasCsvSource = true;
-    if (t.source === "broker_api") hasBrokerApi = true;
   });
 
-  const totalTrades = trades.length;
+  const totalTrades = tradesToCount.length;
   const winRate = totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0;
   const profitFactor = totalGrossLossesUsd > 0 ? totalGrossGainsUsd / totalGrossLossesUsd : totalGrossGainsUsd > 0 ? 99.99 : 0;
 
   // Formula: Return % = (Total Profit ÷ Total Starting Capital) × 100
-  const returnPercent = (totalProfitUsd / totalStartingCapitalUsd) * 100;
+  const returnPercent = totalStartingCapitalUsd > 0 ? (totalProfitUsd / totalStartingCapitalUsd) * 100 : 0;
 
-  // Verified / Unverified determination
-  const isVerified = user.isVerifiedTrader || (hasBrokerApi && !hasCsvSource);
-  const verificationBadge: "VERIFIED" | "UNVERIFIED" = isVerified ? "VERIFIED" : "UNVERIFIED";
-
-  // Anti-Cheat Fairness Checks:
-  // Return > 500% in a week or single-trade 1000% anomalies are flagged for admin review
+  // Anti-Cheat Fairness Checks & Anomaly Detection:
   let isFlagged = false;
   let flagReason: string | null = null;
 
@@ -235,9 +262,34 @@ export async function calculateUserLeaderboardMetrics(
     flagReason = `Single-trade anomaly (+${returnPercent.toFixed(1)}% on only 1 trade)`;
   }
 
-  // User tier resolution
-  const activeSub = user.subscriptions[0];
-  const tier = activeSub?.planType?.toLowerCase() || "basic";
+  // Check if any trade has integrity anomaly
+  const hasTradeAnomaly = trades.some((t) => {
+    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+    return meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+  });
+
+  if (hasTradeAnomaly && !isFlagged) {
+    isFlagged = true;
+    flagReason = "Price or mathematical anomaly detected in trade records";
+  }
+
+  // 3-State Verification Determination:
+  // 1. "FLAGGED": Trades/traders with found anomalies are marked as found anomalies, NOT verified!
+  // 2. "VERIFIED": Trades verified from connected broker APIs with zero anomalies.
+  // 3. "UNVERIFIED": Trades not verified through a broker.
+  let verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
+  let isVerified = false;
+
+  if (isFlagged) {
+    verificationBadge = "FLAGGED";
+    isVerified = false;
+  } else if (verifiedTrades.length > 0) {
+    verificationBadge = "VERIFIED";
+    isVerified = true;
+  } else {
+    verificationBadge = "UNVERIFIED";
+    isVerified = false;
+  }
 
   return {
     userId: user.id,
@@ -260,7 +312,7 @@ export async function calculateUserLeaderboardMetrics(
     profitFactor: parseFloat(profitFactor.toFixed(2)),
     isFlagged,
     flagReason,
-    accountsIncluded: ["Binary", "Gold", "Indian Market"],
+    accountsIncluded: accountsIncludedNames.length > 0 ? accountsIncludedNames : user.accounts.map((a) => a.name || "Trading Account"),
   };
 }
 
@@ -271,8 +323,24 @@ export async function recomputeLeaderboardForPeriod(
   period: "daily" | "weekly" | "monthly" | "allTime",
   category: string = "unified"
 ) {
+  // Only query users who have an active Pro or Premium subscription
   const users = await prisma.user.findMany({
-    where: { isBanned: false },
+    where: {
+      isBanned: false,
+      OR: [
+        {
+          subscriptions: {
+            some: {
+              status: "active",
+              planType: { in: ["pro", "premium", "monthly", "yearly"] },
+            },
+          },
+        },
+        {
+          role: "admin",
+        },
+      ],
+    },
     select: { id: true },
   });
 
@@ -281,7 +349,7 @@ export async function recomputeLeaderboardForPeriod(
   for (const u of users) {
     try {
       const calc = await calculateUserLeaderboardMetrics(u.id, period, category);
-      if (calc) {
+      if (calc && calc.totalTrades > 0) {
         calculated.push(calc);
       }
     } catch (err) {
@@ -291,6 +359,18 @@ export async function recomputeLeaderboardForPeriod(
 
   // Sort descending by returnPercent
   calculated.sort((a, b) => b.returnPercent - a.returnPercent);
+
+  // Clean up any stale or non-eligible entries from the database cache
+  const validUserIds = calculated.map((c) => c.userId);
+  await prisma.leaderboardEntry.deleteMany({
+    where: {
+      period,
+      category,
+      userId: {
+        notIn: validUserIds,
+      },
+    },
+  });
 
   const { start, end } = getPeriodDateRange(period);
 

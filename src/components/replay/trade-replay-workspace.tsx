@@ -178,7 +178,8 @@ export function TradeReplayWorkspace({
 
   const formatPrice = (val: any) => {
     if (val === null || val === undefined || isNaN(Number(val))) return "-";
-    return `${currSym}${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+    const locale = isINR ? "en-IN" : "en-US";
+    return `${currSym}${Number(val).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
   };
 
   return (

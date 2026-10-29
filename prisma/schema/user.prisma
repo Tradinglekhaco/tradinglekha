@@ -36,6 +36,7 @@ model User {
   flaggedLeaderboardSubmissions  LeaderboardFlaggedUser[]
   referralsGiven                 UserReferral[] @relation("ReferralsGiven")
   referralsReceived              UserReferral[] @relation("ReferralsReceived")
+  brokerConnections              BrokerConnection[]
 
   @@index([disciplineScore(sort: Desc)])
   @@map("users")

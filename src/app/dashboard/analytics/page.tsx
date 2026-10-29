@@ -1,40 +1,68 @@
 "use client";
+
 import { useState, useEffect, useMemo } from "react";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Calendar, 
-  Filter, 
-  PieChart, 
-  Activity, 
-  RefreshCw, 
-  Target, 
-  HeartHandshake,
+import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
+import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
+import {
+  BarChart3,
+  TrendingUp,
+  TrendingDown,
+  Calendar,
+  Filter,
+  RefreshCw,
+  Target,
   ShieldAlert,
-  ArrowUpRight,
-  Scale,
+  CheckCircle2,
+  AlertTriangle,
   Sparkles,
+  Clock,
+  ArrowUpRight,
+  Activity,
+  Check,
+  ChevronDown,
   Layers,
-  Clock
+  Flame,
+  Award
 } from "lucide-react";
-import { BarChart } from "@/components/charts/bar-chart";
-import { Bar } from "@/components/charts/bar";
-import { Grid } from "@/components/charts/grid";
-import { BarXAxis } from "@/components/charts/bar-x-axis";
-import { BarYAxis } from "@/components/charts/bar-y-axis";
-import { EquityChart } from "@/components/equity-chart";
-import { ExecutionDiagnosticsSection } from "@/components/analytics/execution-diagnostics";
-import { AreaChart, Area, XAxis as RXAxis, YAxis as RYAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer } from "recharts";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Cell,
+  CartesianGrid,
+  AreaChart,
+  Area,
+  ReferenceLine
+} from "recharts";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [trades, setTrades] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>({});
-  const [activeTab, setActiveTab] = useState<string>("diagnostics");
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
+  const { rate } = useExchangeRate();
 
+  // Window selection state: "month" | "week" | "custom" | "all"
+  const [windowMode, setWindowMode] = useState<"month" | "week" | "custom" | "all">("month");
+  
+  // Default selected month is current month in YYYY-MM
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+
+  // Custom date range state
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
+
+  // Behavioral mode toggle: "edge" (Positive Notes) | "leak" (Negative Notes)
+  const [behavioralTab, setBehavioralTab] = useState<"edge" | "leak">("edge");
+
+  // Sync currency from local storage & window events
   useEffect(() => {
     const saved = localStorage.getItem("tradinglekha_currency");
     if (saved === "USD" || saved === "INR") {
@@ -50,458 +78,947 @@ export default function AnalyticsPage() {
     return () => window.removeEventListener("currencyChanged", onCurrencyChanged);
   }, []);
 
-  const fetchAnalytics = async () => {
+  const handleCurrencyChange = (newCurr: "USD" | "INR") => {
+    setCurrency(newCurr);
+    localStorage.setItem("tradinglekha_currency", newCurr);
+    window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: newCurr } }));
+  };
+
+  const fetchTrades = async () => {
     setLoading(true);
     try {
-      const [statsRes, tradesRes] = await Promise.all([
-        fetch('/api/trades/stats'),
-        fetch('/api/trades')
-      ]);
-      const statsData = await statsRes.json();
-      const tradesData = await tradesRes.json();
-      if (!statsData.error) setStats(statsData);
-      if (Array.isArray(tradesData)) setTrades(tradesData);
+      const res = await fetch("/api/trades");
+      const tradesData = await res.json();
+      if (Array.isArray(tradesData)) {
+        setTrades(tradesData);
+      }
     } catch (err) {
-      console.error(err);
+      console.error("Failed to fetch trades for analytics", err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAnalytics();
+    fetchTrades();
   }, []);
 
-  // Financial calculations
-  const netPnl = trades.reduce((acc, t) => acc + (Number(t.realizedPnl) || 0), 0);
-  const winningTrades = trades.filter(t => Number(t.realizedPnl) > 0);
-  const winRate = trades.length > 0 ? (winningTrades.length / trades.length) * 100 : 0;
-  const grossProfit = stats?.grossProfit || 1;
-  const grossLoss = Math.abs(stats?.grossLoss || 1);
-  const profitFactor = (grossLoss === 0 || grossProfit === 0) ? 0 : grossProfit / grossLoss;
+  // Compute available calendar months from trades history
+  const availableMonths = useMemo(() => {
+    const monthSet = new Set<string>();
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    monthSet.add(currentMonthKey);
 
+    trades.forEach((t) => {
+      const d = new Date(t.closedAt || t.openedAt);
+      if (!isNaN(d.getTime())) {
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        monthSet.add(key);
+      }
+    });
+
+    return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  }, [trades]);
+
+  // Window title / label
+  const windowLabel = useMemo(() => {
+    if (windowMode === "month") {
+      const [year, month] = selectedMonth.split("-");
+      const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+      return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    }
+    if (windowMode === "week") return "Current Week";
+    if (windowMode === "all") return "All Time";
+    if (windowMode === "custom") {
+      if (customStartDate && customEndDate) return `${customStartDate} → ${customEndDate}`;
+      if (customStartDate) return `From ${customStartDate}`;
+      if (customEndDate) return `Up to ${customEndDate}`;
+      return "Custom Period";
+    }
+    return "Selected Window";
+  }, [windowMode, selectedMonth, customStartDate, customEndDate]);
+
+  // Filter trades based on the active timeframe window
+  const filteredTrades = useMemo(() => {
+    if (windowMode === "all") return trades;
+
+    return trades.filter((t) => {
+      const d = new Date(t.closedAt || t.openedAt);
+      if (isNaN(d.getTime())) return false;
+
+      if (windowMode === "month") {
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return key === selectedMonth;
+      }
+
+      if (windowMode === "week") {
+        const now = new Date();
+        const startOfWeek = new Date(now);
+        const day = startOfWeek.getDay();
+        const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1); // Monday
+        startOfWeek.setDate(diff);
+        startOfWeek.setHours(0, 0, 0, 0);
+        return d >= startOfWeek;
+      }
+
+      if (windowMode === "custom") {
+        if (!customStartDate && !customEndDate) return true;
+        const start = customStartDate ? new Date(customStartDate) : new Date(0);
+        start.setHours(0, 0, 0, 0);
+        const end = customEndDate ? new Date(customEndDate) : new Date();
+        end.setHours(23, 59, 59, 999);
+        return d >= start && d <= end;
+      }
+
+      return true;
+    });
+  }, [trades, windowMode, selectedMonth, customStartDate, customEndDate]);
+
+  // Convert each trade's P&L and fees to the active currency
+  const convertedTrades = useMemo(() => {
+    return filteredTrades.map((t) => {
+      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+      const fees = Number(t.fees ?? 0);
+      const origPnl = rawPnl - fees;
+      const origCurr = detectTradeCurrency(t);
+      const convPnl = convertPnl(origPnl, origCurr, currency, rate);
+
+      return {
+        ...t,
+        netPnl: convPnl,
+        origPnl,
+        origCurr,
+      };
+    });
+  }, [filteredTrades, currency, rate]);
+
+  // Financial Metrics for the chosen window
   const currSym = currency === "USD" ? "$" : "₹";
+  const numLocale = currency === "INR" ? "en-IN" : "en-US";
 
-  // Monthly Bar Chart Data
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const monthlyMap = trades.reduce((acc, t) => {
-    const d = new Date(t.closedAt || t.openedAt);
-    const monthName = months[d.getMonth()];
-    acc[monthName] = (acc[monthName] || 0) + (Number(t.realizedPnl) || 0);
-    return acc;
-  }, {} as Record<string, number>);
-  const monthlyData = Object.keys(monthlyMap).sort((a,b) => months.indexOf(a) - months.indexOf(b)).map(k => ({ name: k, value: monthlyMap[k] }));
+  const totalTrades = convertedTrades.length;
+  let grossProfit = 0;
+  let grossLoss = 0;
+  let netPnl = 0;
+  let winningCount = 0;
+  let losingCount = 0;
+  let followedPlanCount = 0;
+  let bestTrade = 0;
+  let worstTrade = 0;
+
+  convertedTrades.forEach((t) => {
+    const tradeNet = t.netPnl;
+    netPnl += tradeNet;
+
+    if (tradeNet > 0) {
+      winningCount++;
+      grossProfit += tradeNet;
+      if (tradeNet > bestTrade || bestTrade === 0) bestTrade = tradeNet;
+    } else if (tradeNet < 0) {
+      losingCount++;
+      grossLoss += Math.abs(tradeNet);
+      if (tradeNet < worstTrade || worstTrade === 0) worstTrade = tradeNet;
+    }
+
+    if (t.followedPlan !== false) {
+      followedPlanCount++;
+    }
+  });
+
+  const winRate = totalTrades > 0 ? (winningCount / totalTrades) * 100 : 0;
+  const planAdherenceRate = totalTrades > 0 ? (followedPlanCount / totalTrades) * 100 : 100;
+  const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? 99.99 : 0) : grossProfit / grossLoss;
+  const avgTradePnl = totalTrades > 0 ? netPnl / totalTrades : 0;
+
+  // Format Helper with Indian numbering support
+  const formatMoney = (val: number) => {
+    const isNeg = val < 0;
+    const abs = Math.abs(val);
+    const formatted = abs.toLocaleString(numLocale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `${isNeg ? "-" : "+"}${currSym}${formatted}`;
+  };
+
+  // Behavioral Habit & Discipline Calculations for this window
+  const { leakCounts, edgeCounts } = useMemo(() => {
+    const leaks: Record<string, { count: number; totalCost: number }> = {};
+    const edges: Record<string, { count: number; totalGain: number }> = {};
+
+    convertedTrades.forEach((t) => {
+      const pnl = t.netPnl;
+      const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
+
+      const checkLeak = (key: string, name: string) => {
+        if (tag && tag.toLowerCase().includes(key)) {
+          if (!leaks[name]) leaks[name] = { count: 0, totalCost: 0 };
+          leaks[name].count += 1;
+          if (pnl < 0) leaks[name].totalCost += Math.abs(pnl);
+        }
+      };
+
+      const checkEdge = (key: string, name: string) => {
+        if (tag && tag.toLowerCase().includes(key)) {
+          if (!edges[name]) edges[name] = { count: 0, totalGain: 0 };
+          edges[name].count += 1;
+          if (pnl > 0) edges[name].totalGain += pnl;
+        }
+      };
+
+      checkLeak("revenge", "Revenge Trading");
+      checkLeak("fomo", "FOMO Entry");
+      checkLeak("moved stop", "Moved Stop Loss");
+      checkLeak("overtrad", "Overtrading");
+      checkLeak("early exit", "Premature Exit");
+      checkLeak("oversize", "Oversized Position");
+      checkLeak("checklist", "Ignored Checklist");
+
+      checkEdge("followed plan", "Followed Plan Strictly");
+      checkEdge("patient", "Patient Confirmation");
+      checkEdge("let winner", "Let Winner Run");
+      checkEdge("a+ setup", "A+ Setup Execution");
+      checkEdge("honored stop", "Honored Stop Loss");
+      checkEdge("disciplin", "Disciplined Sizing");
+
+      if (t.followedPlan === false) {
+        if (!leaks["Rule Breach / Plan Deviation"]) {
+          leaks["Rule Breach / Plan Deviation"] = { count: 0, totalCost: 0 };
+        }
+        leaks["Rule Breach / Plan Deviation"].count += 1;
+        if (pnl < 0) leaks["Rule Breach / Plan Deviation"].totalCost += Math.abs(pnl);
+      } else {
+        if (!edges["Followed Trading Plan"]) {
+          edges["Followed Trading Plan"] = { count: 0, totalGain: 0 };
+        }
+        edges["Followed Trading Plan"].count += 1;
+        if (pnl > 0) edges["Followed Trading Plan"].totalGain += pnl;
+      }
+    });
+
+    return { leakCounts: leaks, edgeCounts: edges };
+  }, [convertedTrades]);
+
+  const sortedLeaks = useMemo(() => {
+    return Object.entries(leakCounts).sort((a, b) => b[1].count - a[1].count);
+  }, [leakCounts]);
+
+  const sortedEdges = useMemo(() => {
+    return Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
+  }, [edgeCounts]);
+
+  // Equity Trajectory Data for the window
+  const equityChartData = useMemo(() => {
+    if (convertedTrades.length === 0) return [];
+
+    const sorted = [...convertedTrades].sort(
+      (a, b) => new Date(a.closedAt || a.openedAt).getTime() - new Date(b.closedAt || b.openedAt).getTime()
+    );
+
+    let cumulative = 0;
+    return sorted.map((t, idx) => {
+      cumulative += t.netPnl;
+      const d = new Date(t.closedAt || t.openedAt);
+      const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return {
+        tradeIndex: idx + 1,
+        date: label,
+        equity: Math.round(cumulative * 100) / 100,
+      };
+    });
+  }, [convertedTrades]);
+
+  // Daily P&L Distribution Data (Fixed for all PnL magnitudes with trade counts)
+  const dailyPnlData = useMemo(() => {
+    const map: Record<string, { date: string; displayDate: string; pnl: number; tradesCount: number; wins: number; losses: number }> = {};
+
+    convertedTrades.forEach((t) => {
+      const d = new Date(t.closedAt || t.openedAt);
+      if (isNaN(d.getTime())) return;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const displayDate = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+      if (!map[key]) {
+        map[key] = { date: key, displayDate, pnl: 0, tradesCount: 0, wins: 0, losses: 0 };
+      }
+      map[key].pnl += t.netPnl;
+      map[key].tradesCount += 1;
+      if (t.netPnl > 0) map[key].wins += 1;
+      else if (t.netPnl < 0) map[key].losses += 1;
+    });
+
+    return Object.values(map).sort((a, b) => a.date.localeCompare(b.date));
+  }, [convertedTrades]);
+
+  // Setup / Strategy Performance for this window
+  const setupPerformance = useMemo(() => {
+    const map: Record<string, { count: number; wins: number; losses: number; pnl: number }> = {};
+
+    convertedTrades.forEach((t) => {
+      const name = t.setup || t.setupLegacy || "Discretionary";
+      const pnl = t.netPnl;
+
+      if (!map[name]) {
+        map[name] = { count: 0, wins: 0, losses: 0, pnl: 0 };
+      }
+      map[name].count += 1;
+      map[name].pnl += pnl;
+      if (pnl > 0) map[name].wins += 1;
+      else if (pnl < 0) map[name].losses += 1;
+    });
+
+    return Object.entries(map).sort((a, b) => b[1].pnl - a[1].pnl);
+  }, [convertedTrades]);
+
+  // BlurGlideMenu data for "Choose Month" and Timeframes matching the Trade Logs style
+  const monthFilterMenuData = useMemo(() => {
+    return {
+      rows: [
+        {
+          id: "timeframe-presets",
+          label: "Timeframe Presets",
+          icon: Clock,
+          panel: {
+            rows: [
+              {
+                id: "this-month-preset",
+                label: "This Month",
+                action: () => {
+                  const now = new Date();
+                  setSelectedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+                  setWindowMode("month");
+                },
+              },
+              {
+                id: "last-month-preset",
+                label: "Last Month",
+                action: () => {
+                  const now = new Date();
+                  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                  setSelectedMonth(`${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`);
+                  setWindowMode("month");
+                },
+              },
+              {
+                id: "this-week-preset",
+                label: "This Week",
+                action: () => setWindowMode("week"),
+              },
+              {
+                id: "all-time-preset",
+                label: "All Time",
+                action: () => setWindowMode("all"),
+              },
+            ],
+          },
+        },
+        {
+          id: "calendar-months",
+          label: "Choose Calendar Month",
+          icon: Calendar,
+          panel: {
+            search: "Search month...",
+            rows: availableMonths.map((m) => {
+              const [year, month] = m.split("-");
+              const label = new Date(parseInt(year), parseInt(month) - 1, 1).toLocaleDateString("en-US", {
+                month: "long",
+                year: "numeric",
+              });
+              return {
+                id: m,
+                label,
+                action: () => {
+                  setSelectedMonth(m);
+                  setWindowMode("month");
+                },
+              };
+            }),
+          },
+        },
+      ],
+    };
+  }, [availableMonths]);
 
   return (
-    <div className={`space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-16 transition-all ${loading ? 'opacity-70 pointer-events-none' : 'opacity-100'}`}>
+    <div className={`space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-16 transition-all ${loading ? "opacity-70 pointer-events-none" : "opacity-100"}`}>
       
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* 1. Header & Time Window Selection Bar with Currency Toggle */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card/60 p-4 sm:p-5 rounded-2xl border border-border shadow-xs backdrop-blur-xs">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Analytics</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Execution diagnostics, equity dynamics, strategy attribution, and multi-horizon session analysis.
+          <div className="flex items-center gap-2 mb-1">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
+              {windowLabel}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Clear, real-time performance breakdown, equity curves, and behavioral discipline metrics.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
-          <div className="px-2.5 py-1 rounded-lg bg-secondary text-xs font-mono font-medium border border-border text-muted-foreground">
-            {trades.length} trades recorded
-          </div>
-          <button 
-            onClick={fetchAnalytics} 
-            disabled={loading}
-            className="p-2 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 border border-border/60"
-            title="Refresh Analytics"
-          >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          </button>
-        </div>
-      </div>
 
-      {/* Hero Financial KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Net P&L */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden group hover:border-border/90 transition-all">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Net Realized P&L</span>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-              netPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
-            }`}>
-              {netPnl >= 0 ? "PROFIT" : "DRAWDOWN"}
-            </span>
+        {/* Currency Switcher & Time Window Controls */}
+        <div className="flex flex-wrap items-center gap-3">
+          
+          {/* Currency Toggle [ USD ($) ] [ INR (₹) ] */}
+          <div className="flex bg-secondary p-1 rounded-xl border border-border shadow-2xs">
+            <button
+              onClick={() => handleCurrencyChange("USD")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                currency === "USD"
+                  ? "bg-card text-foreground shadow-xs font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              USD ($)
+            </button>
+            <button
+              onClick={() => handleCurrencyChange("INR")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                currency === "INR"
+                  ? "bg-card text-foreground shadow-xs font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              INR (₹)
+            </button>
           </div>
-          <div className={`text-2xl font-bold font-mono tracking-tight my-1 ${
-            netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
-          }`}>
-            {netPnl >= 0 ? "+" : "-"}{currSym}{formatNumberSystem(Math.abs(netPnl), currency)}
-          </div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-2">
-            <span className="text-emerald-500 font-semibold">{winningTrades.length}W</span>
-            <span>•</span>
-            <span className="text-rose-500 font-semibold">{trades.length - winningTrades.length}L</span>
-            <span className="text-muted-foreground/60">({trades.length} Total)</span>
-          </div>
-        </div>
 
-        {/* Card 2: Profit Factor */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden group hover:border-border/90 transition-all">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Profit Factor</span>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-              profitFactor >= 2.0 ? "bg-emerald-500/10 text-emerald-500" :
-              profitFactor >= 1.3 ? "bg-blue-500/10 text-blue-500" :
-              profitFactor >= 1.0 ? "bg-amber-500/10 text-amber-500" : "bg-rose-500/10 text-rose-500"
-            }`}>
-              {profitFactor >= 2.0 ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
-            </span>
+          {/* Quick Preset Buttons */}
+          <div className="flex bg-secondary p-1 rounded-xl border border-border">
+            <button
+              onClick={() => {
+                setWindowMode("month");
+                const now = new Date();
+                setSelectedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                windowMode === "month" && selectedMonth === `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`
+                  ? "bg-card text-foreground shadow-xs font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              This Month
+            </button>
+            <button
+              onClick={() => setWindowMode("week")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                windowMode === "week" ? "bg-card text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              This Week
+            </button>
+            <button
+              onClick={() => setWindowMode("all")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                windowMode === "all" ? "bg-card text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              All Time
+            </button>
           </div>
-          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
-            {profitFactor.toFixed(2)}
-          </div>
-          <div className="text-xs text-muted-foreground mt-2">
-            Gross: <span className="text-emerald-500">+{currSym}{formatCompactNumber(grossProfit, currency)}</span> / <span className="text-rose-500">-{currSym}{formatCompactNumber(grossLoss, currency)}</span>
-          </div>
-        </div>
 
-        {/* Card 3: Win Rate */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden group hover:border-border/90 transition-all">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Win Rate</span>
-            <span className="text-xs text-muted-foreground font-mono">
-              {winRate.toFixed(1)}%
-            </span>
-          </div>
-          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
-            {winRate.toFixed(1)}%
-          </div>
-          <div className="w-full bg-secondary h-1.5 rounded-full mt-3 overflow-hidden">
-            <div 
-              className="bg-emerald-500 h-full rounded-full transition-all duration-500" 
-              style={{ width: `${Math.min(100, Math.max(0, winRate))}%` }} 
+          {/* Choose Month Dropdown - Exact BlurGlideMenu matching Trade Logs */}
+          <div className="z-50 relative">
+            <BlurGlideMenu
+              triggerClassName="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-foreground bg-secondary hover:bg-secondary/80 border border-border rounded-xl shadow-xs transition-all cursor-pointer"
+              triggerText={
+                <>
+                  <Calendar size={14} className="text-primary" />
+                  <span>{windowMode === "month" ? windowLabel : "Choose Month"}</span>
+                </>
+              }
+              menuData={monthFilterMenuData}
             />
           </div>
-        </div>
 
-        {/* Card 4: Max Drawdown */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden group hover:border-border/90 transition-all">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Max Drawdown</span>
-            <span className="text-xs text-rose-400 font-mono">
-              PEAK DROP
-            </span>
-          </div>
-          <div className="text-2xl font-bold font-mono text-rose-500 tracking-tight my-1">
-            -{currSym}{formatNumberSystem(Math.abs(stats?.maxDrawdown || 0), currency)}
-          </div>
-          <div className="text-xs text-muted-foreground mt-2 truncate">
-            {stats?.maxDrawdownDate ? `Deepest on ${new Date(stats.maxDrawdownDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "No severe drawdown"}
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex overflow-x-auto border-b border-border no-scrollbar gap-2">
-        {[
-          { id: "diagnostics", label: "Execution Diagnostics", icon: <Scale size={14} /> },
-          { id: "overview", label: "Equity & Performance", icon: <BarChart3 size={14} /> },
-          { id: "setups", label: "Setups & Strategy", icon: <Target size={14} /> },
-          { id: "psychology", label: "Psychology & Mindset", icon: <HeartHandshake size={14} /> },
-        ].map((tab) => (
-          <button 
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`py-3 px-3.5 text-xs font-semibold whitespace-nowrap transition-colors relative flex items-center gap-2 ${
-              activeTab === tab.id 
-                ? 'text-foreground font-bold' 
-                : 'text-muted-foreground hover:text-foreground'
+          {/* Custom Date Range Toggle */}
+          <button
+            onClick={() => setWindowMode(windowMode === "custom" ? "month" : "custom")}
+            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
+              windowMode === "custom"
+                ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                : "bg-secondary text-muted-foreground hover:text-foreground border-border"
             }`}
           >
-            <span className={activeTab === tab.id ? 'text-primary' : 'text-muted-foreground'}>
-              {tab.icon}
-            </span>
-            <span>{tab.label}</span>
-            {activeTab === tab.id && (
-              <motion.div 
-                layoutId="analytics-tab-indicator" 
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" 
-              />
-            )}
+            <Calendar size={13} />
+            <span>Dates</span>
           </button>
-        ))}
+
+          {/* Snappy Refresh */}
+          <button
+            onClick={fetchTrades}
+            disabled={loading}
+            className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer"
+            title="Refresh Data"
+          >
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+          </button>
+        </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        {/* TAB 1: EXECUTION DIAGNOSTICS & BEHAVIORAL LEAKS */}
-        {activeTab === 'diagnostics' && (
+      {/* Custom Date Range Picker Strip (if active) */}
+      <AnimatePresence>
+        {windowMode === "custom" && (
           <motion.div
-            key="diagnostics"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
           >
-            <ExecutionDiagnosticsSection />
-          </motion.div>
-        )}
-
-        {/* TAB 2: EQUITY CURVE & DRAWDOWN CHARTS */}
-        {activeTab === 'overview' && (
-          <motion.div
-            key="overview"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
-            {/* Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-                <div className="flex items-center justify-between mb-5">
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">Cumulative Equity Curve</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Account capital growth over active trading days</p>
-                  </div>
-                  <Activity className="text-muted-foreground" size={16} />
-                </div>
-                <div className="h-64">
-                  <EquityChart trades={trades} timeframe="90D" currency={currency} />
-                </div>
+            <div className="flex flex-wrap items-center gap-3 p-4 rounded-xl bg-secondary/40 border border-border text-xs">
+              <span className="font-semibold text-foreground flex items-center gap-1">
+                <Calendar size={14} className="text-primary" /> Filter Period:
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground">From:</span>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="bg-card px-2.5 py-1.5 rounded-lg border border-border text-foreground font-mono focus:outline-hidden"
+                />
               </div>
-
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-                <div className="flex items-center justify-between mb-5">
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">Drawdown Velocity</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Distance below peak equity watermark</p>
-                  </div>
-                  <TrendingUp className="text-muted-foreground" size={16} />
-                </div>
-                <div className="h-64">
-                  <DrawdownChart trades={trades} currency={currency} />
-                </div>
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground">To:</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="bg-card px-2.5 py-1.5 rounded-lg border border-border text-foreground font-mono focus:outline-hidden"
+                />
               </div>
-            </div>
-
-            {/* Monthly Performance Histogram */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="font-bold text-sm text-foreground">Monthly P&L Distribution</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">Net realized return per calendar month</p>
-                </div>
-              </div>
-              
-              <div className="w-full h-[280px]">
-                <BarChart data={monthlyData} xDataKey="name" aspectRatio="3/1">
-                  <Grid horizontal={true} strokeDasharray="3 3" />
-                  <BarXAxis />
-                  <BarYAxis />
-                  <Bar dataKey="value" fill="#10b981" />
-                </BarChart>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* TAB 3: SETUPS & STRATEGY */}
-        {activeTab === 'setups' && (
-          <motion.div
-            key="setups"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-4"
-          >
-            <div className="p-6 rounded-2xl border border-border bg-card shadow-xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">Strategy & Setup Attribution</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">Performance segmented by setups defined in your playbook.</p>
-                </div>
-                <Target size={16} className="text-muted-foreground" />
-              </div>
-
-              {Object.keys(stats?.setupStats || {}).length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {Object.entries(stats.setupStats).map(([setupName, s]: [string, any]) => (
-                    <div key={setupName} className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-foreground">{setupName}</span>
-                        <span className={`text-xs font-mono font-bold ${s.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                          {s.pnl >= 0 ? "+" : ""}{currSym}{formatNumberSystem(Math.abs(s.pnl), currency)}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground flex justify-between">
-                        <span>{s.count} trades</span>
-                        <span>{s.wins}W - {s.losses}L ({s.count > 0 ? Math.round((s.wins / s.count) * 100) : 0}%)</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs text-muted-foreground py-8 text-center border border-dashed border-border rounded-xl">
-                  Tag your trades with setups to track strategy performance here.
-                </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-
-        {/* TAB 4: PSYCHOLOGY & MINDSET */}
-        {activeTab === 'psychology' && (
-          <motion.div
-            key="psychology"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-4"
-          >
-            <div className="p-6 rounded-2xl border border-border bg-card shadow-xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">Psychological State Correlation</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">Correlation between emotional state tags and bottom-line P&L outcomes.</p>
-                </div>
-                <HeartHandshake size={16} className="text-muted-foreground" />
-              </div>
-
-              {Object.keys(stats?.emotionStats || {}).length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {Object.entries(stats.emotionStats).map(([emotionName, em]: [string, any]) => (
-                    <div key={emotionName} className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-foreground capitalize">{emotionName}</span>
-                        <span className={`text-xs font-mono font-bold ${em.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                          {em.pnl >= 0 ? "+" : ""}{currSym}{formatNumberSystem(Math.abs(em.pnl), currency)}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground flex justify-between">
-                        <span>{em.count} trades</span>
-                        <span>{em.wins}W - {em.losses}L ({em.count > 0 ? Math.round((em.wins / em.count) * 100) : 0}%)</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs text-muted-foreground py-8 text-center border border-dashed border-border rounded-xl">
-                  Log emotional state when recording trades to visualize mindset impact here.
-                </div>
+              {(customStartDate || customEndDate) && (
+                <button
+                  onClick={() => {
+                    setCustomStartDate("");
+                    setCustomEndDate("");
+                  }}
+                  className="text-xs text-muted-foreground hover:text-foreground underline ml-auto cursor-pointer"
+                >
+                  Clear dates
+                </button>
               )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-    </div>
-  );
-}
+      {/* 2. Core Financial KPI Cards (Strictly for this window) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Card 1: Net P&L in Indian or USD Numbering System */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
+            <span>Net Realized P&L</span>
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                netPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+              }`}
+            >
+              {netPnl >= 0 ? "PROFIT" : "DRAWDOWN"}
+            </span>
+          </div>
+          <div
+            className={`text-2xl font-bold font-mono tracking-tight my-1 ${
+              netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
+            }`}
+          >
+            {formatMoney(netPnl)}
+          </div>
+          <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-2">
+            <span className="text-emerald-500 font-semibold">{winningCount}W</span>
+            <span>•</span>
+            <span className="text-rose-500 font-semibold">{losingCount}L</span>
+            <span className="text-muted-foreground/60">({totalTrades} trades)</span>
+          </div>
+        </div>
 
-function DrawdownChart({ trades = [], currency = 'USD' }: { trades?: any[], currency?: string }) {
-  const chartData = useMemo(() => {
-    if (!trades || trades.length === 0) return [];
+        {/* Card 2: Win Rate */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
+            <span>Win Rate</span>
+            <span className="text-xs font-mono font-bold text-foreground">
+              {winRate.toFixed(1)}%
+            </span>
+          </div>
+          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
+            {winRate.toFixed(1)}%
+          </div>
+          <div className="w-full bg-secondary h-2 rounded-full mt-3 overflow-hidden">
+            <div
+              className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.min(100, Math.max(0, winRate))}%` }}
+            />
+          </div>
+        </div>
 
-    let peak = 0;
-    let cumulative = 0;
-    
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const daysLimit = 90;
-    
-    const cutoffDate = new Date(now.getTime() - (daysLimit - 1) * msPerDay);
-    const tradesInRange = trades.filter(t => new Date(t.closedAt || t.openedAt) >= cutoffDate);
-    
-    const dailyPnL: Record<string, number> = {};
-    tradesInRange.forEach(t => {
-      const d = new Date(t.closedAt || t.openedAt);
-      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      if (!dailyPnL[key]) dailyPnL[key] = 0;
-      dailyPnL[key] += Number(t.realizedPnl) || 0;
-    });
+        {/* Card 3: Profit Factor */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
+            <span>Profit Factor</span>
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                profitFactor >= 2.0
+                  ? "bg-emerald-500/10 text-emerald-500"
+                  : profitFactor >= 1.3
+                  ? "bg-blue-500/10 text-blue-500"
+                  : profitFactor >= 1.0
+                  ? "bg-amber-500/10 text-amber-500"
+                  : "bg-rose-500/10 text-rose-500"
+              }`}
+            >
+              {profitFactor >= 2.0 ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
+            </span>
+          </div>
+          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
+            {profitFactor.toFixed(2)}
+          </div>
+          <div className="text-xs text-muted-foreground mt-2 truncate">
+            Gross: <span className="text-emerald-500">+{currSym}{formatCompactNumber(grossProfit, currency)}</span> / <span className="text-rose-500">-{currSym}{formatCompactNumber(grossLoss, currency)}</span>
+          </div>
+        </div>
 
-    const result: { date: string; drawdown: number }[] = [];
+        {/* Card 4: Trade Extremes & Average */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
+            <span>Average Trade P&L</span>
+            <span className="text-[10px] font-mono text-muted-foreground">EXTREMES</span>
+          </div>
+          <div
+            className={`text-2xl font-bold font-mono tracking-tight my-1 ${
+              avgTradePnl >= 0 ? "text-emerald-500" : "text-rose-500"
+            }`}
+          >
+            {formatMoney(avgTradePnl)}
+          </div>
+          <div className="text-xs text-muted-foreground mt-2 flex justify-between">
+            <span className="text-emerald-500 font-semibold truncate">Best: +{currSym}{formatCompactNumber(bestTrade, currency)}</span>
+            <span className="text-rose-500 font-semibold truncate">Worst: -{currSym}{formatCompactNumber(Math.abs(worstTrade), currency)}</span>
+          </div>
+        </div>
+      </div>
 
-    for (let i = daysLimit - 1; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * msPerDay);
-      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      const displayDate = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      
-      const pnl = dailyPnL[key] || 0;
-      cumulative += pnl;
-      if (cumulative > peak) {
-        peak = cumulative;
-      }
-      
-      result.push({
-        date: displayDate,
-        drawdown: Math.round((cumulative - peak) * 100) / 100,
-      });
-    }
+      {/* 3. Behavioral Discipline & Habits Analysis (Dashboard Style for this window) */}
+      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Award className="text-primary" size={18} />
+              <h2 className="text-base font-bold text-foreground">Behavioral Discipline &amp; Habit Audit</h2>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Psychological note tracking and rule compliance for {windowLabel}.
+            </p>
+          </div>
 
-    return result;
-  }, [trades]);
+          {/* Positive vs Negative Notes Toggle */}
+          <div className="flex items-center gap-2">
+            <div className="flex bg-secondary p-1 rounded-xl border border-border text-xs">
+              <button
+                onClick={() => setBehavioralTab("edge")}
+                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  behavioralTab === "edge"
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span>🟢 Strengths &amp; Edges</span>
+              </button>
+              <button
+                onClick={() => setBehavioralTab("leak")}
+                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  behavioralTab === "leak"
+                    ? "bg-rose-500/15 text-rose-500 shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span>🔴 Leaks &amp; Anomalies</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
-  if (chartData.length === 0) {
-    return <div className="flex items-center justify-center h-full min-h-[200px] w-full text-xs text-muted-foreground font-medium border border-dashed border-border rounded-xl">Not enough trade data</div>;
-  }
+        {/* Plan Compliance Meter */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-secondary/30 border border-border/70">
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
+              Trading Plan Compliance
+            </span>
+            <div className="flex items-center gap-2">
+              <span className={`text-xl font-bold font-mono ${planAdherenceRate >= 80 ? "text-emerald-500" : "text-amber-500"}`}>
+                {planAdherenceRate.toFixed(1)}% Followed Plan
+              </span>
+              <span className="text-xs text-muted-foreground">
+                ({followedPlanCount} of {totalTrades} executions)
+              </span>
+            </div>
+          </div>
+          <div className="w-full sm:w-64 bg-secondary h-2.5 rounded-full overflow-hidden border border-border/50">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                planAdherenceRate >= 80 ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+              style={{ width: `${Math.min(100, Math.max(0, planAdherenceRate))}%` }}
+            />
+          </div>
+        </div>
 
-  const minDrawdown = Math.min(...chartData.map(d => d.drawdown), 0);
-  const maxDrawdown = 0;
+        {/* Behavioral Items Grid: Strengths vs Leaks */}
+        <div>
+          {behavioralTab === "edge" ? (
+            <div>
+              {sortedEdges.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {sortedEdges.map(([edgeName, edgeData]) => (
+                    <div
+                      key={edgeName}
+                      className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400">
+                          {edgeName}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-emerald-500">
+                          +{currSym}{formatCompactNumber(edgeData.totalGain, currency)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Maintained across <span className="font-bold text-foreground">{edgeData.count}</span> trades in this timeframe.
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+                  No positive habit notes recorded for this period. Mark trades with positive execution notes to track strengths.
+                </div>
+              )}
+            </div>
+          ) : (
+            <div>
+              {sortedLeaks.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {sortedLeaks.map(([leakName, leakData]) => (
+                    <div
+                      key={leakName}
+                      className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs text-rose-500">
+                          {leakName}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-rose-500">
+                          -{currSym}{formatCompactNumber(leakData.totalCost, currency)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Triggered in <span className="font-bold text-foreground">{leakData.count}</span> trades in this timeframe.
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-xs text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 bg-emerald-500/5 rounded-xl font-medium">
+                  ✓ Zero behavioral leaks or rule breaches detected during {windowLabel}!
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
-  return (
-    <div className="w-full h-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-          <defs>
-            <linearGradient id="drawdownGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.25} />
-              <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
-          <RXAxis 
-            dataKey="date" 
-            tickLine={false} 
-            axisLine={false} 
-            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} 
-            interval="preserveStartEnd" 
-          />
-          <RYAxis 
-            domain={[minDrawdown, maxDrawdown]} 
-            tickLine={false} 
-            axisLine={false} 
-            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-            tickFormatter={(val: any) => `${currency === 'INR' ? '₹' : '$'}${formatCompactNumber(Math.abs(val), currency)}`}
-          />
-          <RTooltip 
-            content={({ active, payload }: any) => {
-              if (active && payload && payload.length) {
-                const data = payload[0].payload;
-                return (
-                  <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
-                    <p className="text-muted-foreground mb-1 font-sans">{data.date}</p>
-                    <p className="font-bold text-rose-500">
-                      -{currency === 'INR' ? '₹' : '$'}{formatNumberSystem(Math.abs(data.drawdown), currency)}
-                    </p>
+      {/* 4. Real Interactive Performance Charts for this Window */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Chart A: Cumulative Equity Curve */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-bold text-sm text-foreground">Cumulative P&amp;L Trajectory</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Sequential realized returns ({currency}) during {windowLabel}</p>
+            </div>
+            <Activity className="text-primary" size={16} />
+          </div>
+
+          <div className="h-64 w-full">
+            {equityChartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={equityChartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="equityGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={netPnl >= 0 ? "#10b981" : "#f43f5e"} stopOpacity={0.25} />
+                      <stop offset="95%" stopColor={netPnl >= 0 ? "#10b981" : "#f43f5e"} stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
+                  <XAxis
+                    dataKey="date"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tickFormatter={(val: number) => {
+                      if (val === 0) return `${currSym}0`;
+                      const sign = val < 0 ? "-" : "";
+                      return `${sign}${currSym}${formatCompactNumber(Math.abs(val), currency)}`;
+                    }}
+                  />
+                  <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" opacity={0.5} />
+                  <Tooltip
+                    content={({ active, payload }: any) => {
+                      if (active && payload && payload.length) {
+                        const d = payload[0].payload;
+                        return (
+                          <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
+                            <p className="text-muted-foreground mb-1 font-sans">{d.date} (Trade #{d.tradeIndex})</p>
+                            <p className={`font-bold ${d.equity >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                              {formatMoney(d.equity)}
+                            </p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="equity"
+                    stroke={netPnl >= 0 ? "#10b981" : "#f43f5e"}
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#equityGrad)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+                No closed trades during this period
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Chart B: Daily Net P&L Distribution (Fixed for all PnL magnitudes with minPointSize & ReferenceLine) */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-bold text-sm text-foreground">Daily Net P&amp;L Distribution</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Day-by-day profits and drawdowns ({currency})</p>
+            </div>
+            <BarChart3 className="text-primary" size={16} />
+          </div>
+
+          <div className="h-64 w-full">
+            {dailyPnlData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={dailyPnlData} margin={{ top: 15, right: 15, left: -10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
+                  <XAxis
+                    dataKey="displayDate"
+                    tickLine={false}
+                    axisLine={{ stroke: "hsl(var(--border))", strokeOpacity: 0.7 }}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tickFormatter={(val: number) => {
+                      if (val === 0) return `${currSym}0`;
+                      const sign = val < 0 ? "-" : "";
+                      return `${sign}${currSym}${formatCompactNumber(Math.abs(val), currency)}`;
+                    }}
+                  />
+                  <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" opacity={0.6} />
+                  <Tooltip
+                    content={({ active, payload }: any) => {
+                      if (active && payload && payload.length) {
+                        const d = payload[0].payload;
+                        return (
+                          <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
+                            <p className="text-muted-foreground mb-1 font-sans font-medium">{d.displayDate}</p>
+                            <p className={`font-bold text-sm ${d.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                              {formatMoney(d.pnl)}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground mt-1 font-sans">
+                              {d.tradesCount} trade{d.tradesCount !== 1 ? "s" : ""} ({d.wins}W • {d.losses}L)
+                            </p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Bar
+                    dataKey="pnl"
+                    minPointSize={6}
+                    radius={[3, 3, 0, 0]}
+                  >
+                    {dailyPnlData.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+                No trading activity on these dates
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 5. Setups & Strategy Attribution */}
+      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Strategy &amp; Setup Attribution</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Net performance by setup for {windowLabel}.
+            </p>
+          </div>
+          <Target size={16} className="text-primary" />
+        </div>
+
+        {setupPerformance.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+            {setupPerformance.map(([setupName, s]) => {
+              const setupWinRate = s.count > 0 ? (s.wins / s.count) * 100 : 0;
+              return (
+                <div
+                  key={setupName}
+                  className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2 hover:border-border/80 transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-foreground">{setupName}</span>
+                    <span className={`text-xs font-mono font-bold ${s.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {formatMoney(s.pnl)}
+                    </span>
                   </div>
-                );
-              }
-              return null;
-            }} 
-          />
-          <Area 
-            type="monotone" 
-            dataKey="drawdown" 
-            stroke="#f43f5e" 
-            strokeWidth={1.5} 
-            fillOpacity={1} 
-            fill="url(#drawdownGradient)" 
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+                  <div className="text-[11px] text-muted-foreground flex justify-between">
+                    <span>{s.count} trades</span>
+                    <span>
+                      {s.wins}W - {s.losses}L ({setupWinRate.toFixed(0)}%)
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-xs text-muted-foreground py-8 text-center border border-dashed border-border rounded-xl">
+            No tagged setups found in this timeframe. Tag trades with setups in your playbook to see attribution.
+          </div>
+        )}
+      </div>
+
     </div>
   );
 }

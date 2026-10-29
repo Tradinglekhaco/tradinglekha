@@ -30,6 +30,24 @@ export function formatNumberSystem(
   return new Intl.NumberFormat(locale, options).format(amount);
 }
 
+// Utility function to format Net P&L with sign, currency symbol, and Indian/US numbering system
+export function formatNetPnl(
+  amount: number,
+  currency = "USD",
+  options?: Intl.NumberFormatOptions
+) {
+  const isNeg = amount < 0;
+  const isINR = currency === "INR";
+  const sym = isINR ? "₹" : "$";
+  const locale = isINR ? "en-IN" : "en-US";
+  const formatted = Math.abs(amount).toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    ...options,
+  });
+  return `${isNeg ? "-" : "+"}${sym}${formatted}`;
+}
+
 // Utility function to format large numbers to compact (K/M/B or K/L/Cr)
 export function formatCompactNumber(
   amount: number,

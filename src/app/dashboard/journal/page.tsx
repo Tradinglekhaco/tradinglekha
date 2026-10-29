@@ -2,7 +2,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -48,7 +48,7 @@ const TradeSkeleton = () => (
 
 function JournalContent() {
   const searchParams = useSearchParams();
-  const tradeParam = searchParams.get('trade');
+  const tradeParam = searchParams.get('trade') || searchParams.get('tradeId');
   
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
@@ -61,19 +61,45 @@ function JournalContent() {
   const { rate: liveRate } = useExchangeRate();
   const USD_TO_INR = liveRate || 86.5;
 
-  // When trade param changes, update expanded id
+  // When trade param changes or trades are loaded, ensure the trade is visible, account is switched, and trade is expanded
   useEffect(() => {
+    const targetAccount = searchParams.get('account');
+    if (targetAccount && (targetAccount === 'profile_1' || targetAccount === 'profile_2' || targetAccount === 'profile_3')) {
+      setActiveAccountId(targetAccount);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('tradinglekha_active_account', targetAccount);
+        window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAccount } }));
+      }
+    }
+
     if (tradeParam) {
       setExpandedId(tradeParam);
-      // Wait for UI to render
-      setTimeout(() => {
+      
+      // If the trade belongs to another account, automatically switch to that particular account
+      if (trades.length > 0) {
+        const found = trades.find((t: any) => t.id === tradeParam);
+        if (found) {
+          const cat = getTradeAccountCategory(found);
+          if (cat && (cat === 'profile_1' || cat === 'profile_2' || cat === 'profile_3')) {
+            setActiveAccountId(cat);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('tradinglekha_active_account', cat);
+              window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: cat } }));
+            }
+          }
+        }
+      }
+
+      // Smoothly scroll to the trade element once rendered
+      const timer = setTimeout(() => {
         const el = document.getElementById(`trade-${tradeParam}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
-      }, 500);
+      }, 350);
+      return () => clearTimeout(timer);
     }
-  }, [tradeParam]);
+  }, [tradeParam, searchParams, trades]);
 
   const fetchTradesFromDB = async (showSkeleton = false) => {
     if (showSkeleton) setLoading(true);
@@ -367,20 +393,22 @@ function JournalContent() {
                   }
 
                   const isLoss = activePnl < 0;
-                  const formattedAbs = Math.abs(activePnl).toLocaleString("en-US", {
+                  const activeLocale = activeSymbol === "₹" || displayCurrency === "INR" ? "en-IN" : "en-US";
+                  const formattedAbs = Math.abs(activePnl).toLocaleString(activeLocale, {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   });
                   const formattedPnlWithSign = `${isLoss ? "-" : "+"}${activeSymbol}${formattedAbs}`;
 
+                  const origLocale = isINR || origCurrency === "INR" ? "en-IN" : "en-US";
                   const entryStr = trade.entryPrice
-                    ? `executed at ${origSymbol}${Number(trade.entryPrice).toLocaleString("en-US", {
+                    ? `executed at ${origSymbol}${Number(trade.entryPrice).toLocaleString(origLocale, {
                         minimumFractionDigits: Number(trade.entryPrice) % 1 === 0 ? 0 : 2,
                         maximumFractionDigits: 4,
                       })}`
                     : "executed";
                   const exitStr = trade.exitPrice
-                    ? `${origSymbol}${Number(trade.exitPrice).toLocaleString("en-US", {
+                    ? `${origSymbol}${Number(trade.exitPrice).toLocaleString(origLocale, {
                         minimumFractionDigits: Number(trade.exitPrice) % 1 === 0 ? 0 : 2,
                         maximumFractionDigits: 4,
                       })}`
@@ -430,6 +458,43 @@ function JournalContent() {
                                 </span>
                               );
                             })()}
+                            {(() => {
+                              const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
+                              const source = String(trade.source || "").toLowerCase();
+                              const brokerName = String(trade.brokerName || "").toLowerCase().trim();
+                              const isDirectBroker =
+                                Boolean(trade.brokerTradeId) ||
+                                Boolean((trade as any).syncedAt) ||
+                                source.startsWith("broker_") ||
+                                source.startsWith("webhook_") ||
+                                (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+                              const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+                              const isExplicitlyVerified = meta.verificationStatus === "VERIFIED" || meta.integrityCheck?.status === "VERIFIED";
+
+                              if (isFlagged) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={meta.integrityCheck?.flaggedReasons?.join(", ") || "Anomaly detected in trade execution"}>
+                                    <AlertTriangle size={13} className="stroke-[2.5]" />
+                                    <span>Found Anomalies</span>
+                                  </span>
+                                );
+                              }
+
+                              if (isDirectBroker || isExplicitlyVerified) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                    <Check size={13} className="stroke-[2.5]" />
+                                    <span>Verified</span>
+                                  </span>
+                                );
+                              }
+
+                              return (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75 bg-secondary/60 px-2 py-0.5 rounded border border-border/60">
+                                  <span>Unverified</span>
+                                </span>
+                              );
+                            })()}
                           </div>
                           <p
                             className={`text-sm text-muted-foreground leading-relaxed ${
@@ -448,7 +513,7 @@ function JournalContent() {
                           {isConverted && (
                             <span className="text-[10px] text-muted-foreground font-mono">
                               Orig: {rawPnl < 0 ? "-" : "+"}{origSymbol}
-                              {Math.abs(rawPnl).toLocaleString("en-US", {
+                              {Math.abs(rawPnl).toLocaleString(origLocale, {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,
                               })}

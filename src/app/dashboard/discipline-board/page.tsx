@@ -3,8 +3,8 @@ import { ProFeatureLock } from "@/components/pro-feature-lock";
 import { DisciplineBoardClient } from "@/components/discipline-board/discipline-board-client";
 
 export const metadata = {
-  title: "Discipline Engine & Board | TradingLekha",
-  description: "Rank process discipline, risk limits, and journal quality across 6 weighted pillars. Process over raw profit.",
+  title: "Discipline Command Center | TradingLekha",
+  description: "Audit execution discipline, risk limits, and journal quality across 6 institutional pillars. Process over raw profit.",
 };
 
 export default async function DisciplineBoardPage() {
@@ -16,9 +16,9 @@ export default async function DisciplineBoardPage() {
   return (
     <ProFeatureLock 
       isPro={isPro} 
-      title="Discipline Engine & Board" 
+      title="Discipline Command Center" 
       featureName="Process-Weighted Discipline Engine"
-      description="Compete on execution discipline, risk management, and journal completeness rather than raw gambling leverage. Unlock the 6-pillar Discipline Engine with Pro."
+      description="Master execution discipline, risk management, and journal completeness across 6 institutional pillars. Build repeatable, professional trading habits."
     >
       <div className="animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out pb-12 w-full">
         <DisciplineBoardClient />

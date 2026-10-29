@@ -27,7 +27,8 @@ import {
   User,
   Shield,
   Briefcase,
-  ArrowRight
+  ArrowRight,
+  AlertTriangle
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
@@ -53,7 +54,9 @@ export interface LeaderboardItem {
   winRate: number;
   profitFactor?: number | null;
   isVerified: boolean;
-  verificationBadge: "VERIFIED" | "UNVERIFIED";
+  verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
+  isFlagged?: boolean;
+  flagReason?: string | null;
   accountsIncluded: string[];
   winStreak?: number;
   bio?: string;
@@ -183,10 +186,11 @@ export default function LeaderboardPage() {
     }
     const val = currency === "USD" ? item.totalProfitUsd : item.totalProfitInr;
     const isNeg = val < 0;
+    const locale = currency === "INR" ? "en-IN" : "en-US";
     if (compact) {
       return `${isNeg ? "-" : ""}${currSym}${Math.abs(val) % 1 === 0 ? Math.abs(val) : Math.abs(val).toFixed(1)}`;
     }
-    return `${isNeg ? "-" : ""}${currSym}${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `${isNeg ? "-" : ""}${currSym}${Math.abs(val).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
   const copyProfileLink = (trader: LeaderboardItem) => {
@@ -300,176 +304,226 @@ export default function LeaderboardPage() {
               </div>
 
             </div>
-          ) : top3.length >= 3 ? (
+          ) : top3.length > 0 ? (
             <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
               
               {/* Rank 2 (Left) - Clickable to Open Profile */}
-              <div 
-                onClick={() => setSelectedTrader(top3[1])}
-                className="w-1/3 flex flex-col items-center cursor-pointer group"
-              >
-                <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                  <div 
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-secondary/70 dark:bg-[#18181b] border-2 border-border/80 dark:border-[#27272a] p-1.5 overflow-hidden shadow-xs mb-2.5 flex items-center justify-center transition-all group-hover:border-foreground/40"
-                    style={{ backgroundColor: getAvatarBg(top3[1].avatarUrl) }}
-                  >
-                    <img 
-                      src={getAvatarUrl(top3[1], "Abram")} 
-                      alt={top3[1].name} 
-                      className="w-full h-full object-cover scale-105"
-                    />
+              {top3[1] ? (
+                <div 
+                  onClick={() => setSelectedTrader(top3[1])}
+                  className="w-1/3 flex flex-col items-center cursor-pointer group"
+                >
+                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
+                    <PlanAvatarRing plan={top3[1].tier} shape="rounded-2xl" className="mb-2">
+                      <div 
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-secondary/70 dark:bg-[#18181b] p-1.5 overflow-hidden flex items-center justify-center transition-all"
+                        style={{ backgroundColor: getAvatarBg(top3[1].avatarUrl) }}
+                      >
+                        <img 
+                          src={getAvatarUrl(top3[1], "Trader2")} 
+                          alt={top3[1].name} 
+                          className="w-full h-full object-cover scale-105"
+                        />
+                      </div>
+                    </PlanAvatarRing>
+                    <div className="flex items-center gap-1.5 max-w-[130px]">
+                      <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate group-hover:text-primary transition-colors">
+                        {top3[1].name}
+                      </span>
+                      <PlanBadge plan={top3[1].tier} size="xs" />
+                    </div>
+                    <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                      Win Rate: {top3[1].winRate}%
+                    </span>
                   </div>
-                  <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate max-w-[120px] group-hover:text-primary transition-colors">
-                    {top3[1].name}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
-                    Win Rate: {top3[1].winRate}%
-                  </span>
-                </div>
 
-                {/* Pedestal Box 2 (Medium Height) */}
-                <div className="w-full h-32 sm:h-36 rounded-2xl border border-slate-300 dark:border-slate-700/80 bg-gradient-to-b from-slate-100 to-slate-50 dark:from-[#18181b] dark:to-[#0f0f12] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-slate-400 transition-colors">
-                  <span className="text-3xl sm:text-4xl font-black text-slate-600 dark:text-slate-300 font-mono leading-none">
-                    2
-                  </span>
-                  <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
-                    {formatProfit(top3[1], true)}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                    +{top3[1].returnPercent}% Return
-                  </span>
+                  {/* Pedestal Box 2 (Medium Height) */}
+                  <div className="w-full h-32 sm:h-36 rounded-2xl border border-slate-300 dark:border-slate-700/80 bg-gradient-to-b from-slate-100 to-slate-50 dark:from-[#18181b] dark:to-[#0f0f12] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-slate-400 transition-colors">
+                    <span className="text-3xl sm:text-4xl font-black text-slate-600 dark:text-slate-300 font-mono leading-none">
+                      2
+                    </span>
+                    <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
+                      {formatProfit(top3[1], true)}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                      +{top3[1].returnPercent}% Return
+                    </span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="w-1/3 flex flex-col items-center opacity-40">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-dashed border-border/80 mb-3 flex items-center justify-center text-xs text-muted-foreground font-mono">
+                    #2
+                  </div>
+                  <div className="w-full h-32 sm:h-36 rounded-2xl border border-dashed border-border/60 flex flex-col items-center justify-center p-3 text-[11px] text-muted-foreground text-center">
+                    Awaiting Rank 2
+                  </div>
+                </div>
+              )}
 
               {/* Rank 1 (Center - Elevated & Crowned) - Clickable */}
-              <div 
-                onClick={() => setSelectedTrader(top3[0])}
-                className="w-1/3 flex flex-col items-center -translate-y-2 cursor-pointer group"
-              >
-                <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                  <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-bold uppercase mb-2 shadow-2xs">
-                    <Medal size={11} className="stroke-[2.5]" />
-                    <span>Rank 1</span>
+              {top3[0] && (
+                <div 
+                  onClick={() => setSelectedTrader(top3[0])}
+                  className="w-1/3 flex flex-col items-center -translate-y-2 cursor-pointer group"
+                >
+                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
+                    <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-bold uppercase mb-2 shadow-2xs">
+                      <Medal size={11} className="stroke-[2.5]" />
+                      <span>Rank 1</span>
+                    </div>
+                    <PlanAvatarRing plan={top3[0].tier} shape="rounded-2xl" className="mb-2">
+                      <div 
+                        className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-500/10 dark:bg-[#1a1408] p-1.5 overflow-hidden flex items-center justify-center shadow-md shadow-amber-500/10"
+                        style={{ backgroundColor: getAvatarBg(top3[0].avatarUrl) }}
+                      >
+                        <img 
+                          src={getAvatarUrl(top3[0], "Leader")} 
+                          alt={top3[0].name} 
+                          className="w-full h-full object-cover scale-105"
+                        />
+                      </div>
+                    </PlanAvatarRing>
+                    <div className="flex items-center gap-1.5 max-w-[150px]">
+                      <span className="font-bold text-xs sm:text-base text-foreground text-center truncate group-hover:text-amber-500 transition-colors">
+                        {top3[0].name}
+                      </span>
+                      <PlanBadge plan={top3[0].tier} size="xs" />
+                    </div>
+                    <span className="text-[11px] text-amber-500 dark:text-amber-400 font-semibold mt-0.5">
+                      Win Rate: {top3[0].winRate}%
+                    </span>
                   </div>
-                  <div 
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-500/10 dark:bg-[#1a1408] border-2 border-amber-500/80 p-1.5 overflow-hidden shadow-md shadow-amber-500/10 mb-2.5 flex items-center justify-center group-hover:border-amber-400 transition-all"
-                    style={{ backgroundColor: getAvatarBg(top3[0].avatarUrl) }}
-                  >
-                    <img 
-                      src={getAvatarUrl(top3[0], "Kianna")} 
-                      alt={top3[0].name} 
-                      className="w-full h-full object-cover scale-105"
-                    />
-                  </div>
-                  <span className="font-bold text-xs sm:text-base text-foreground text-center truncate max-w-[140px] group-hover:text-amber-500 transition-colors">
-                    {top3[0].name}
-                  </span>
-                  <span className="text-[11px] text-amber-500 dark:text-amber-400 font-semibold mt-0.5">
-                    Win Rate: {top3[0].winRate}%
-                  </span>
-                </div>
 
-                {/* Pedestal Box 1 (Tallest Height) */}
-                <div className="w-full h-40 sm:h-48 rounded-2xl border-2 border-amber-500/50 dark:border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-amber-500/5 dark:from-[#1a1408] dark:to-[#0f0c05] flex flex-col items-center justify-center p-4 shadow-sm relative overflow-hidden group-hover:border-amber-500/70 transition-colors">
-                  <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono leading-none">
-                    1
-                  </span>
-                  <span className="text-base sm:text-lg font-black text-[#10b981] dark:text-[#22c55e] font-mono mt-2">
-                    {formatProfit(top3[0], true)}
-                  </span>
-                  <span className="text-xs text-amber-500 font-bold font-mono mt-1">
-                    +{top3[0].returnPercent}% Return
-                  </span>
+                  {/* Pedestal Box 1 (Tallest Height) */}
+                  <div className="w-full h-40 sm:h-48 rounded-2xl border-2 border-amber-500/50 dark:border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-amber-500/5 dark:from-[#1a1408] dark:to-[#0f0c05] flex flex-col items-center justify-center p-4 shadow-sm relative overflow-hidden group-hover:border-amber-500/70 transition-colors">
+                    <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono leading-none">
+                      1
+                    </span>
+                    <span className="text-base sm:text-lg font-black text-[#10b981] dark:text-[#22c55e] font-mono mt-2">
+                      {formatProfit(top3[0], true)}
+                    </span>
+                    <span className="text-xs text-amber-500 font-bold font-mono mt-1">
+                      +{top3[0].returnPercent}% Return
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Rank 3 (Right) - Clickable */}
-              <div 
-                onClick={() => setSelectedTrader(top3[2])}
-                className="w-1/3 flex flex-col items-center cursor-pointer group"
-              >
-                <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                  <div 
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-orange-500/10 dark:bg-[#1a110a] border-2 border-orange-500/70 p-1.5 overflow-hidden shadow-xs mb-2.5 flex items-center justify-center transition-all group-hover:border-orange-400"
-                    style={{ backgroundColor: getAvatarBg(top3[2].avatarUrl) }}
-                  >
-                    <img 
-                      src={getAvatarUrl(top3[2], "Alfonso")} 
-                      alt={top3[2].name} 
-                      className="w-full h-full object-cover scale-105"
-                    />
+              {top3[2] ? (
+                <div 
+                  onClick={() => setSelectedTrader(top3[2])}
+                  className="w-1/3 flex flex-col items-center cursor-pointer group"
+                >
+                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
+                    <PlanAvatarRing plan={top3[2].tier} shape="rounded-2xl" className="mb-2">
+                      <div 
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-orange-500/10 dark:bg-[#1a110a] p-1.5 overflow-hidden flex items-center justify-center transition-all"
+                        style={{ backgroundColor: getAvatarBg(top3[2].avatarUrl) }}
+                      >
+                        <img 
+                          src={getAvatarUrl(top3[2], "Trader3")} 
+                          alt={top3[2].name} 
+                          className="w-full h-full object-cover scale-105"
+                        />
+                      </div>
+                    </PlanAvatarRing>
+                    <div className="flex items-center gap-1.5 max-w-[130px]">
+                      <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate group-hover:text-orange-500 transition-colors">
+                        {top3[2].name}
+                      </span>
+                      <PlanBadge plan={top3[2].tier} size="xs" />
+                    </div>
+                    <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
+                      Win Rate: {top3[2].winRate}%
+                    </span>
                   </div>
-                  <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate max-w-[120px] group-hover:text-orange-500 transition-colors">
-                    {top3[2].name}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
-                    Win Rate: {top3[2].winRate}%
-                  </span>
-                </div>
 
-                {/* Pedestal Box 3 (Shortest Height) */}
-                <div className="w-full h-28 sm:h-32 rounded-2xl border border-amber-800/30 dark:border-amber-800/40 bg-gradient-to-b from-amber-950/5 to-transparent dark:from-[#1a110a] dark:to-[#0d0906] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-amber-700/50 transition-colors">
-                  <span className="text-3xl sm:text-4xl font-black text-amber-700 dark:text-amber-500 font-mono leading-none">
-                    3
-                  </span>
-                  <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
-                    {formatProfit(top3[2], true)}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                    +{top3[2].returnPercent}% Return
-                  </span>
+                  {/* Pedestal Box 3 (Shortest Height) */}
+                  <div className="w-full h-28 sm:h-32 rounded-2xl border border-amber-800/30 dark:border-amber-800/40 bg-gradient-to-b from-amber-950/5 to-transparent dark:from-[#1a110a] dark:to-[#0d0906] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-amber-700/50 transition-colors">
+                    <span className="text-3xl sm:text-4xl font-black text-amber-700 dark:text-amber-500 font-mono leading-none">
+                      3
+                    </span>
+                    <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
+                      {formatProfit(top3[2], true)}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                      +{top3[2].returnPercent}% Return
+                    </span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="w-1/3 flex flex-col items-center opacity-40">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-dashed border-border/80 mb-3 flex items-center justify-center text-xs text-muted-foreground font-mono">
+                    #3
+                  </div>
+                  <div className="w-full h-28 sm:h-32 rounded-2xl border border-dashed border-border/60 flex flex-col items-center justify-center p-3 text-[11px] text-muted-foreground text-center">
+                    Awaiting Rank 3
+                  </div>
+                </div>
+              )}
 
             </div>
           ) : (
             <div className="p-12 text-center border border-dashed border-border rounded-2xl bg-card text-muted-foreground text-xs">
-              No trades logged for this period yet.
+              No verified broker trades logged for this period yet.
             </div>
           )}
         </div>
 
-        {/* Right Column: Monthly Prizes Card (4 cols) */}
+        {/* Right Column: Sponsored Block (4 cols) */}
         <div className="lg:col-span-4">
           <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
-                <Trophy size={18} />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
+                  <Sparkles size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-foreground">Sponsored Block</h3>
+                  <p className="text-[11px] text-muted-foreground">Verified Trader Rewards & Challenges</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-foreground">Monthly Prizes</h3>
-                <p className="text-[11px] text-muted-foreground">Top 10 traders receive USDC</p>
-              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                Sponsored
+              </span>
             </div>
 
-            {loading ? (
-              /* Monthly Prizes Skeleton */
-              <div className="space-y-3 pt-1 animate-pulse">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <div className="w-8 h-4 bg-secondary/80 rounded-md" />
-                    <div className={`h-4 rounded-md ${i <= 3 ? "w-14 bg-emerald-500/20" : "w-12 bg-secondary/60"}`} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3 pt-1 text-xs sm:text-sm font-mono">
+            {/* Blurred prize content with "Looking for a Sponsor" / "Coming Soon" overlay */}
+            <div className="relative rounded-xl overflow-hidden border border-border/50 dark:border-[#1e1e24] bg-secondary/15 p-4 min-h-[310px] flex items-center justify-center">
+              {/* Underlying Blurred Prize Silhouette */}
+              <div className="w-full space-y-3 filter blur-[7px] opacity-25 select-none pointer-events-none font-mono text-xs">
                 {PRIZE_POOL.map((prize, idx) => (
                   <div key={prize.rank} className="flex items-center justify-between">
-                    <span className={`${
-                      idx < 3 ? "font-bold text-foreground" : "text-muted-foreground font-medium"
-                    }`}>
-                      {prize.rank}
+                    <span className={idx < 3 ? "font-bold text-foreground" : "text-muted-foreground"}>
+                      {prize.rank} Place
                     </span>
-                    <span className={`font-mono ${
-                      idx < 3 ? "text-[#10b981] dark:text-[#22c55e] font-bold" : "text-foreground font-medium"
-                    }`}>
-                      {currency === "USD" ? `$${prize.amountUsd}` : `₹${prize.amountInr.toLocaleString()}`}
+                    <span className={idx < 3 ? "text-emerald-500 font-bold" : "text-foreground"}>
+                      {currency === "USD" ? `$${prize.amountUsd}` : `₹${prize.amountInr.toLocaleString("en-IN")}`}
                     </span>
                   </div>
                 ))}
               </div>
-            )}
+
+              {/* Overlay Badge */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 bg-background/40 dark:bg-[#0c0c0e]/50 backdrop-blur-[2px]">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center mb-3 shadow-lg shadow-amber-500/10">
+                  <Crown size={22} className="stroke-[2.2]" />
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
+                  Looking for a Sponsor
+                </span>
+                <p className="text-xs text-muted-foreground font-medium max-w-[210px] leading-relaxed">
+                  Partner with TradingLekha to sponsor verified top performers & monthly challenges.
+                </p>
+                <div className="mt-4 flex items-center gap-2">
+                  <span className="text-[10px] font-mono font-bold text-foreground/80 px-2.5 py-1 rounded-lg bg-card border border-border/70 shadow-2xs">
+                    Coming Soon
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -591,17 +645,19 @@ export default function LeaderboardPage() {
                       {item.rank}
                     </div>
 
-                    {/* Notionist Avatar Box */}
-                    <div 
-                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-secondary/60 dark:bg-[#1c1c21] border border-border/60 dark:border-[#27272a] overflow-hidden shrink-0 flex items-center justify-center p-1 transition-transform group-hover:scale-105"
-                      style={{ backgroundColor: getAvatarBg(item.avatarUrl) }}
-                    >
-                      <img
-                        src={getAvatarUrl(item, item.name)}
-                        alt={item.name}
-                        className="w-full h-full object-cover scale-105"
-                      />
-                    </div>
+                    {/* Notionist Avatar Box with Plan Ring */}
+                    <PlanAvatarRing plan={item.tier} shape="rounded-xl">
+                      <div 
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-secondary/60 dark:bg-[#1c1c21] overflow-hidden shrink-0 flex items-center justify-center p-1 transition-transform group-hover:scale-105"
+                        style={{ backgroundColor: getAvatarBg(item.avatarUrl) }}
+                      >
+                        <img
+                          src={getAvatarUrl(item, item.name)}
+                          alt={item.name}
+                          className="w-full h-full object-cover scale-105"
+                        />
+                      </div>
+                    </PlanAvatarRing>
 
                     {/* Trader Name & Badges */}
                     <div className="min-w-0 space-y-1">
@@ -610,21 +666,31 @@ export default function LeaderboardPage() {
                           {item.name}
                         </span>
 
+                        {/* Plan Badge (Pro = Blue, Premium = Gold) */}
+                        <PlanBadge plan={item.tier} size="xs" />
+
                         {/* Win Streak Badge - Clean, Non-Glossy */}
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                           <Flame size={10} className="fill-rose-500 text-rose-500" />
                           <span>{item.winStreak || 5} Streak</span>
                         </span>
 
-                        {/* Verification Tag - Clean Institutional */}
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold uppercase ${
-                          item.isVerified
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
-                            : "bg-secondary text-muted-foreground border border-border/60"
-                        }`}>
-                          {item.isVerified ? <CheckCircle2 size={10} /> : null}
-                          {item.verificationBadge}
-                        </span>
+                        {/* Verification Status */}
+                        {item.isFlagged || item.verificationBadge === "FLAGGED" ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={item.flagReason || "Anomalous execution detected"}>
+                            <AlertTriangle size={11} className="stroke-[2.5]" />
+                            <span>Found Anomalies</span>
+                          </span>
+                        ) : item.isVerified || item.verificationBadge === "VERIFIED" ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
+                            <span>Verified</span>
+                            <Check size={12} className="stroke-[2.5]" />
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/75">
+                            <span>Unverified</span>
+                          </span>
+                        )}
 
                         {isCurrentUser && (
                           <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase">
@@ -635,7 +701,7 @@ export default function LeaderboardPage() {
 
                       {/* Sub-metrics with Clean Dots */}
                       <p className="text-[11px] text-muted-foreground font-mono truncate">
-                        Win Rate: <strong className="text-foreground font-medium">{item.winRate}%</strong> • PF: {item.profitFactor || 2.1} • Trades: {item.totalTrades} • Return: <span className="text-[#10b981] dark:text-[#22c55e] font-bold">+{item.returnPercent}%</span>
+                        Win Rate: <strong className="text-foreground font-medium">{item.winRate}%</strong> • PF: {item.profitFactor || 2.1} • {item.totalTrades} Verified Trades • Return: <span className="text-[#10b981] dark:text-[#22c55e] font-bold">+{item.returnPercent}%</span>
                       </p>
                     </div>
                   </div>
@@ -673,12 +739,13 @@ export default function LeaderboardPage() {
                   <span className="text-xs sm:text-sm font-bold text-foreground truncate">
                     {currentUserEntry.name} (Your Position)
                   </span>
+                  <PlanBadge plan={currentUserEntry.tier} size="xs" />
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500">
                     +{currentUserEntry.returnPercent}% Return
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground font-mono truncate">
-                  Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Trades • Tap to view profile
+                  Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Verified Trades • Tap to view profile
                 </p>
               </div>
             </div>
@@ -755,14 +822,21 @@ export default function LeaderboardPage() {
                       </span>
 
                       {/* Verified Status */}
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
-                        selectedTrader.isVerified
-                          ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/25"
-                          : "bg-secondary text-muted-foreground border border-border/60"
-                      }`}>
-                        {selectedTrader.isVerified ? <CheckCircle2 size={10} /> : null}
-                        {selectedTrader.verificationBadge}
-                      </span>
+                      {selectedTrader.isFlagged || selectedTrader.verificationBadge === "FLAGGED" ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={selectedTrader.flagReason || "Anomalous execution detected"}>
+                          <AlertTriangle size={11} className="stroke-[2.5]" />
+                          <span>Found Anomalies</span>
+                        </span>
+                      ) : selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED" ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
+                          <span>Verified</span>
+                          <Check size={12} className="stroke-[2.5]" />
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/75">
+                          <span>Unverified</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Bio */}
@@ -826,8 +900,8 @@ export default function LeaderboardPage() {
                       </span>
                       <span className="text-[10px] text-muted-foreground font-sans block">
                         {selectedTrader.winningTrades 
-                          ? `${selectedTrader.winningTrades} Wins / ${selectedTrader.totalTrades} Trades` 
-                          : `${selectedTrader.totalTrades} Total Trades`}
+                          ? `${selectedTrader.winningTrades} Wins / ${selectedTrader.totalTrades} Verified Trades` 
+                          : `${selectedTrader.totalTrades} Verified Trades`}
                       </span>
                     </div>
 
@@ -850,8 +924,12 @@ export default function LeaderboardPage() {
                 {/* Markets & Execution Profile */}
                 <div className="p-3.5 rounded-2xl border border-border bg-secondary/20 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-muted-foreground font-sans">Markets Included:</span>
-                    <span className="font-bold text-foreground font-sans">Binary, Gold, Indian Market</span>
+                    <span className="font-semibold text-muted-foreground font-sans">Accounts Included:</span>
+                    <span className="font-bold text-foreground font-sans truncate max-w-[240px]">
+                      {selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
+                        ? selectedTrader.accountsIncluded.join(", ")
+                        : "Primary Trading Account"}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-muted-foreground font-sans">Competition Window:</span>
