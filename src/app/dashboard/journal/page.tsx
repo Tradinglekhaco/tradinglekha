@@ -2,7 +2,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -53,6 +53,7 @@ function JournalContent() {
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
   const [trades, setTrades] = useState<any[]>([]);
+  const [viewingScreenshotTrade, setViewingScreenshotTrade] = useState<any | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
@@ -495,6 +496,22 @@ function JournalContent() {
                                 </span>
                               );
                             })()}
+
+                            {/* Trade Screenshot Indicator Pill */}
+                            {trade.screenshotUrl && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setViewingScreenshotTrade(trade);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 transition-all cursor-pointer group shrink-0"
+                                title="View trade terminal screenshot"
+                              >
+                                <ImageIcon size={11} className="group-hover:scale-110 transition-transform" />
+                                <span>Screenshot</span>
+                              </button>
+                            )}
                           </div>
                           <p
                             className={`text-sm text-muted-foreground leading-relaxed ${
@@ -565,6 +582,61 @@ function JournalContent() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Trade Screenshot Full-Screen Lightbox with Deep Blur */}
+      {viewingScreenshotTrade && viewingScreenshotTrade.screenshotUrl && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
+          onClick={() => setViewingScreenshotTrade(null)}
+          data-lenis-prevent="true"
+        >
+          <div
+            className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="text-base font-bold text-foreground font-mono">
+                  {viewingScreenshotTrade.symbol}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Trade Terminal Screenshot
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {viewingScreenshotTrade.screenshotUrl.startsWith("http") && (
+                  <a
+                    href={viewingScreenshotTrade.screenshotUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
+                    title="Open original screenshot in full resolution"
+                  >
+                    <span>Open Original Screenshot</span>
+                    <ExternalLink size={13} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingScreenshotTrade(null)}
+                  className="p-1.5 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  title="Close viewer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={viewingScreenshotTrade.screenshotUrl}
+                alt={viewingScreenshotTrade.symbol}
+                className="max-w-full max-h-[76vh] object-contain select-none rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

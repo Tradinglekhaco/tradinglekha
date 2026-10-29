@@ -24,6 +24,9 @@ import {
   Check,
   ListFilter,
   Search,
+  Image as ImageIcon,
+  ZoomIn,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumberSystem } from "@/lib/utils";
@@ -288,6 +291,12 @@ export function LogTradeModal({
     existingTrade?.tradeMetadata?.result || "Win"
   );
 
+  // Trade Screenshot & Lightbox View State
+  const [screenshotUrl, setScreenshotUrl] = useState<string>(
+    existingTrade?.screenshotUrl || ""
+  );
+  const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -389,6 +398,7 @@ export function LogTradeModal({
             : "85"
         );
         setBinaryResult(existingTrade.tradeMetadata?.result || "Win");
+        setScreenshotUrl(existingTrade.screenshotUrl || "");
       } else {
         const userProfs = getUserProfiles();
         setAvailableProfiles(userProfs);
@@ -468,8 +478,10 @@ export function LogTradeModal({
     try {
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
       const compressedBase64 = await compressImageForVision(file, 1200, 0.78);
+      // Immediately set preview so user sees their chart
+      setScreenshotUrl(compressedBase64);
 
-      setProcessStep("Analyzing with AI Vision...");
+      setProcessStep("Uploading & Analyzing with AI Vision...");
       const res = await fetch("/api/ai/ocr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -479,6 +491,10 @@ export function LogTradeModal({
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json.error || "Failed to extract trade details");
+      }
+
+      if (json.screenshotUrl || json.data?.screenshotUrl) {
+        setScreenshotUrl(json.screenshotUrl || json.data.screenshotUrl);
       }
 
       applyExtractedData(json.data, "Screenshot AI");
@@ -996,6 +1012,11 @@ export function LogTradeModal({
       setTradeMode("NORMAL");
     }
 
+    // Capture Screenshot if returned
+    if (data.screenshotUrl) {
+      setScreenshotUrl(data.screenshotUrl);
+    }
+
     toast.success(`Trade auto-filled from ${sourceName}!`, {
       description: `${data.symbol || "Asset"} ${data.side || "Trade"} • Entry: ${data.entryPrice || "--"} | Exit: ${data.exitPrice || "--"} • Timestamps extracted.`,
     });
@@ -1004,6 +1025,15 @@ export function LogTradeModal({
   const handleQuickPreset = async (presetKey: string) => {
     setIsProcessing(true);
     setProcessStep(`Loading sample ${presetKey} slip...`);
+    const sampleImages: Record<string, string> = {
+      zerodha: "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=1600&q=80",
+      groww: "https://images.unsplash.com/photo-1642543492481-44e81e3914a7?auto=format&fit=crop&w=1600&q=80",
+      mt5: "https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=1600&q=80",
+      quotex: "https://images.unsplash.com/photo-1621416894569-0f39ed31d247?auto=format&fit=crop&w=1600&q=80",
+    };
+    if (sampleImages[presetKey]) {
+      setScreenshotUrl(sampleImages[presetKey]);
+    }
     try {
       const res = await fetch("/api/ai/ocr", {
         method: "POST",
@@ -1061,6 +1091,7 @@ export function LogTradeModal({
       entryTime: parsedEntryTime,
       exitTime: parsedExitTime,
       currency: tradeCurrency,
+      screenshotUrl: screenshotUrl || existingTrade?.screenshotUrl || null,
       status: "CLOSED",
       timeframe,
       setup: setup.trim() || null,
@@ -1374,30 +1405,94 @@ export function LogTradeModal({
                         accept="image/png,image/jpeg,image/webp,image/jpg"
                         className="hidden"
                       />
-                      <div
-                        onClick={!isProcessing ? () => fileInputRef.current?.click() : undefined}
-                        className="border-2 border-dashed border-border hover:border-foreground/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-primary/5 hover:border-primary/50 transition-all cursor-pointer group"
-                      >
-                        {isProcessing ? (
-                          <div className="flex flex-col items-center py-2">
-                            <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin mb-2" />
-                            <p className="text-xs text-primary font-bold">{processStep || "Extracting..."}</p>
-                            <p className="text-[11px] text-muted-foreground mt-0.5">Capturing prices and timestamps</p>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-2 group-hover:scale-110 transition-transform">
-                              <UploadCloud size={20} />
+
+                      {/* If screenshot exists, display interactive thumbnail preview */}
+                      {screenshotUrl ? (
+                        <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                onClick={() => setIsLightboxOpen(true)}
+                                className="relative aspect-video w-28 sm:w-36 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-sm hover:ring-2 hover:ring-primary transition-all"
+                                title="Click to enlarge trade screenshot"
+                              >
+                                <img
+                                  src={screenshotUrl}
+                                  alt="Trade Screenshot Preview"
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                  <span className="flex items-center gap-1 text-[11px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs">
+                                    <ZoomIn size={12} /> Enlarge
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 mb-1">
+                                  <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                                  <span className="text-xs font-bold text-foreground">Trade Screenshot Attached</span>
+                                </div>
+                                <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                                  Parameters extracted below. Saved with trade and visible in your Screenshots gallery.
+                                </p>
+                              </div>
                             </div>
-                            <h3 className="text-sm font-bold text-foreground">
-                              Drop Execution Terminal Screenshot
-                            </h3>
-                            <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                              Supports Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, or Quotex slips.
-                            </p>
-                          </>
-                        )}
-                      </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                              <button
+                                type="button"
+                                onClick={() => setIsLightboxOpen(true)}
+                                className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                              >
+                                <ZoomIn size={13} />
+                                <span>Inspect</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                              >
+                                <UploadCloud size={13} />
+                                <span>Replace</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setScreenshotUrl("")}
+                                className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                                title="Remove screenshot"
+                              >
+                                <X size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={!isProcessing ? () => fileInputRef.current?.click() : undefined}
+                          className="border-2 border-dashed border-border hover:border-foreground/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-primary/5 hover:border-primary/50 transition-all cursor-pointer group"
+                        >
+                          {isProcessing ? (
+                            <div className="flex flex-col items-center py-2">
+                              <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin mb-2" />
+                              <p className="text-xs text-primary font-bold">{processStep || "Extracting..."}</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">Capturing prices and timestamps</p>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-2 group-hover:scale-110 transition-transform">
+                                <UploadCloud size={20} />
+                              </div>
+                              <h3 className="text-sm font-bold text-foreground">
+                                Drop Execution Terminal Screenshot
+                              </h3>
+                              <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
+                                Supports Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, or Quotex slips.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
 
                       {/* Quick Presets */}
                       <div className="mt-3 pt-2.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-2">
@@ -2511,6 +2606,54 @@ export function LogTradeModal({
                 </div>
               </div>
             </div>
+
+            {/* High-Resolution Screenshot Lightbox Viewer */}
+            {isLightboxOpen && screenshotUrl && (
+              <div
+                className="fixed inset-0 z-[1001] flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-2xl animate-in fade-in duration-200"
+                onClick={() => setIsLightboxOpen(false)}
+                data-lenis-prevent="true"
+              >
+                <div
+                  className="relative max-w-5xl max-h-[92vh] w-full bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-border bg-card">
+                    <div className="flex items-center gap-2 text-foreground font-semibold text-xs">
+                      <ImageIcon size={15} className="text-primary" />
+                      <span>Trade Terminal Screenshot Inspection</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {screenshotUrl.startsWith("http") && (
+                        <a
+                          href={screenshotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold border border-border transition-colors cursor-pointer"
+                        >
+                          <span>Open Original</span>
+                          <ExternalLink size={13} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsLightboxOpen(false)}
+                        className="p-1 rounded-lg hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex-1 bg-zinc-950 p-4 flex items-center justify-center overflow-auto max-h-[80vh]">
+                    <img
+                      src={screenshotUrl}
+                      alt="Full Trade Screenshot"
+                      className="max-w-full max-h-[76vh] object-contain select-none rounded-lg"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>,
           document.body
         )}

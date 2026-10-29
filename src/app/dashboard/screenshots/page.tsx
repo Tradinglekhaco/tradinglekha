@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -180,6 +181,7 @@ const SEED_SCREENSHOT_TRADES = [
 ];
 
 export default function ScreenshotsPage() {
+  const [mounted, setMounted] = useState(false);
   const [trades, setTrades] = useState<any[]>(SEED_SCREENSHOT_TRADES);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -187,7 +189,11 @@ export default function ScreenshotsPage() {
   const [displayCurrency, setDisplayCurrency] = useState<"NATIVE" | "INR" | "USD">("NATIVE");
   const [zoomLevel, setZoomLevel] = useState(1);
 
-  // Load user trades from API
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Load user trades from API & keep updated via real-time events
   useEffect(() => {
     async function loadTrades() {
       try {
@@ -234,6 +240,14 @@ export default function ScreenshotsPage() {
       }
     }
     loadTrades();
+
+    const handleRefresh = () => { loadTrades(); };
+    window.addEventListener("tradeSaved", handleRefresh);
+    window.addEventListener("tradeConfirmed", handleRefresh);
+    return () => {
+      window.removeEventListener("tradeSaved", handleRefresh);
+      window.removeEventListener("tradeConfirmed", handleRefresh);
+    };
   }, []);
 
   // Filtered dataset
@@ -508,83 +522,95 @@ export default function ScreenshotsPage() {
         </div>
       )}
 
-      {/* Structured, Clean Modal Overview */}
-      <AnimatePresence>
-        {selectedTrade && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80">
-            {/* Backdrop */}
+      {/* Structured, Premium Lightbox Modal Overview with Deep Blur */}
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {selectedTrade && (
             <div
-              className="absolute inset-0"
-              onClick={() => setSelectedIndex(null)}
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.15 }}
-              className="relative z-10 w-full max-w-5xl max-h-[92vh] bg-card border border-border rounded-2xl shadow-xl overflow-hidden flex flex-col"
+              className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
+              data-lenis-prevent="true"
             >
-              {/* Modal Header */}
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
-                <div className="flex items-center gap-3">
-                  <span className="text-base font-bold text-foreground font-mono">
-                    {selectedTrade.symbol}
-                  </span>
-                  <span
-                    className={`text-xs font-bold px-2 py-0.5 rounded ${
-                      selectedTrade.side === "LONG"
-                        ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                        : "text-rose-600 dark:text-rose-400 bg-rose-500/10"
-                    }`}
-                  >
-                    {selectedTrade.side}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatDate(selectedTrade.openedAt)}
-                  </span>
+              {/* Deep Backdrop */}
+              <div
+                className="absolute inset-0"
+                onClick={() => setSelectedIndex(null)}
+              />
+
+              <motion.div
+                initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98, y: 8 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative z-10 w-full max-w-5xl max-h-[92vh] bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+              >
+                {/* Modal Header */}
+                <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-base font-bold text-foreground font-mono">
+                      {selectedTrade.symbol}
+                    </span>
+                    <span
+                      className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                        selectedTrade.side === "LONG"
+                          ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
+                          : "text-rose-500 bg-rose-500/10 border-rose-500/20"
+                      }`}
+                    >
+                      {selectedTrade.side}
+                    </span>
+                    <span className="text-xs text-muted-foreground hidden sm:inline">
+                      {formatDate(selectedTrade.openedAt)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* The Prominent 'Open Original Screenshot' Button Requested by the User */}
+                    {selectedTrade.screenshotUrl && (
+                      <a
+                        href={selectedTrade.screenshotUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
+                        title="Open original screenshot in full resolution"
+                      >
+                        <span>Open Original Screenshot</span>
+                        <ExternalLink size={13} />
+                      </a>
+                    )}
+
+                    <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border">
+                      <button
+                        type="button"
+                        onClick={handlePrev}
+                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
+                        title="Previous trade (Left Arrow)"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <span className="text-xs font-mono text-muted-foreground px-1">
+                        {(selectedIndex ?? 0) + 1} / {filteredTrades.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
+                        title="Next trade (Right Arrow)"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIndex(null)}
+                      className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-xl transition-colors cursor-pointer ml-1"
+                      title="Close viewer (Escape)"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={handlePrev}
-                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                    title="Previous trade"
-                  >
-                    <ChevronLeft size={18} />
-                  </button>
-                  <span className="text-xs font-mono text-muted-foreground px-1">
-                    {(selectedIndex ?? 0) + 1} / {filteredTrades.length}
-                  </span>
-                  <button
-                    onClick={handleNext}
-                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                    title="Next trade"
-                  >
-                    <ChevronRight size={18} />
-                  </button>
-
-                  <div className="w-px h-4 bg-border mx-1" />
-
-                  <a
-                    href={selectedTrade.screenshotUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                    title="Open original screenshot"
-                  >
-                    <ExternalLink size={16} />
-                  </a>
-
-                  <button
-                    onClick={() => setSelectedIndex(null)}
-                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                    title="Close"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
 
               {/* Modal Body */}
               <div className="flex-1 overflow-y-auto space-y-4 p-5">
@@ -743,7 +769,9 @@ export default function ScreenshotsPage() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+    )}
     </div>
   );
 }

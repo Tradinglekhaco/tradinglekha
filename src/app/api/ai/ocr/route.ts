@@ -6,6 +6,7 @@ import { getUser } from "@/lib/auth";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { checkAndConsumeAiScan, getAiScanUsage } from "@/lib/ai-quota";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
+import { uploadTradeScreenshot } from "@/lib/screenshots/upload-service";
 
 export async function GET() {
   try {
@@ -74,6 +75,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Image data is required" }, { status: 400 });
     }
 
+    // Persist / Upload screenshot to Cloudinary (or compressed data URI fallback)
+    let uploadedScreenshotUrl = "";
+    if (finalImage) {
+      try {
+        const uploadRes = await uploadTradeScreenshot(finalImage, {
+          folder: `tradinglekha/user_${user.id}/trade_screenshots`,
+          tags: ["ocr", "trade_screenshot"],
+        });
+        uploadedScreenshotUrl = uploadRes.url;
+      } catch (uploadErr) {
+        console.warn("Screenshot upload failed during OCR:", uploadErr);
+        uploadedScreenshotUrl = finalImage;
+      }
+    }
+
     // Check and consume monthly AI scan quota
     const quotaResult = await checkAndConsumeAiScan(user.id, (user.tier as any) || "basic");
     if (!quotaResult.allowed) {
@@ -136,7 +152,8 @@ export async function POST(req: Request) {
         });
 
         return NextResponse.json({
-          data: { ...result.object, integrityCheck },
+          data: { ...result.object, integrityCheck, screenshotUrl: uploadedScreenshotUrl || undefined },
+          screenshotUrl: uploadedScreenshotUrl || undefined,
           logId: log.id,
           source: "vision_ai",
           quota: quotaResult,
@@ -261,7 +278,11 @@ export async function POST(req: Request) {
       source: "ocr_heuristic",
     });
 
-    const enrichedFallback = { ...fallbackData, integrityCheck };
+    const enrichedFallback = {
+      ...fallbackData,
+      integrityCheck,
+      screenshotUrl: uploadedScreenshotUrl || undefined,
+    };
 
     try {
       const { PrismaClient } = await import("@prisma/client");
@@ -276,6 +297,7 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({
         data: enrichedFallback,
+        screenshotUrl: uploadedScreenshotUrl || undefined,
         logId: log.id,
         source: "local_engine",
         quota: quotaResult,
@@ -283,6 +305,7 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({
         data: enrichedFallback,
+        screenshotUrl: uploadedScreenshotUrl || undefined,
         source: "local_engine",
         quota: quotaResult,
       });

@@ -29,6 +29,7 @@ const tradeSchema = z.object({
   setup: z.string().optional().nullable(),
   
   timeframe: z.string().optional().nullable(),
+  screenshotUrl: z.string().optional().nullable(),
   entryReason: z.string().optional().nullable(),
   exitReason: z.string().optional().nullable(),
   lessonLearned: z.string().optional().nullable(),
@@ -361,6 +362,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       riskAmount: riskAmount,
       riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward && data.riskReward > 0 ? data.riskReward : null),
       timeframe: data.timeframe,
+      screenshotUrl: data.screenshotUrl || json.screenshotUrl || null,
       setupLegacy: data.setup ?? null,
       setupId: setupId,
       tradeMetadata: {
