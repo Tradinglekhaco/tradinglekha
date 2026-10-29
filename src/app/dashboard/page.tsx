@@ -56,6 +56,28 @@ const item: Variants = {
   },
 };
 
+function normalizeTrade(t: any) {
+  const isIndian =
+    t.currency === "INR" ||
+    (t.symbol &&
+      (t.symbol.endsWith(".NS") ||
+        t.symbol.endsWith(".BO") ||
+        ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
+          String(t.symbol).toUpperCase()
+        )));
+  const origCurr = isIndian ? "INR" : (t.originalCurrency || t.currency || "USD").toUpperCase();
+  const rawPnl = Number(
+    t.originalPnl !== undefined && t.originalPnl !== null
+      ? t.originalPnl
+      : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
+  );
+  return {
+    ...t,
+    originalCurrency: origCurr,
+    originalPnl: rawPnl,
+  };
+}
+
 export default function Home() {
   const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
@@ -117,28 +139,6 @@ export default function Home() {
     if (from === "INR" && to === "USD") return val / USD_TO_INR;
     return val;
   }, [USD_TO_INR]);
-
-  const normalizeTrade = useCallback((t: any) => {
-    const isIndian =
-      t.currency === "INR" ||
-      (t.symbol &&
-        (t.symbol.endsWith(".NS") ||
-          t.symbol.endsWith(".BO") ||
-          ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
-            String(t.symbol).toUpperCase()
-          )));
-    const origCurr = isIndian ? "INR" : (t.originalCurrency || t.currency || "USD").toUpperCase();
-    const rawPnl = Number(
-      t.originalPnl !== undefined && t.originalPnl !== null
-        ? t.originalPnl
-        : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
-    );
-    return {
-      ...t,
-      originalCurrency: origCurr,
-      originalPnl: rawPnl,
-    };
-  }, []);
 
   const handleCurrencyChange = (newCurr: "USD" | "INR") => {
     if (newCurr === currency) return;
@@ -262,7 +262,7 @@ export default function Home() {
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     };
-  }, [normalizeTrade]);
+  }, []);
 
   // Derive displayTrades strictly based on active account and current currency in memory
   const displayTrades = useMemo(() => {

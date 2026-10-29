@@ -13,6 +13,7 @@ import {
 } from "@/lib/trade-accounts";
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
+import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
 
 /* ---------- small pieces ---------- */
 const NoteIcon = () => (
@@ -59,7 +60,7 @@ const pct = (w: number, n: number) => `${+((w / n) * 100).toFixed(2)}%`;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function CalendarClient({ trades, initialAccounts }: { trades: any[]; initialAccounts?: any[] }) {
+export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[]; initialAccounts?: any[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryDate = searchParams.get('date');
@@ -140,7 +141,7 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
     }
   };
 
-  // Synchronize client trades with localStorage cache and live events
+  // Synchronize client trades with localStorage cache, background dedupedFetch, and live events
   useEffect(() => {
     const cached = localStorage.getItem('tradinglekha_trades');
     if (cached) {
@@ -151,6 +152,25 @@ export function CalendarClient({ trades, initialAccounts }: { trades: any[]; ini
         }
       } catch {}
     }
+
+    async function syncTrades() {
+      try {
+        const data = await dedupedFetch<any[]>('/api/trades', { tags: ["trades"] });
+        if (Array.isArray(data)) {
+          setTradeList((current) => {
+            const { items, changed } = reconcileTrades(current, data);
+            if (!changed) return current;
+            try {
+              localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+            } catch {}
+            return items;
+          });
+        }
+      } catch (err) {
+        console.error("Failed to sync calendar trades", err);
+      }
+    }
+    syncTrades();
 
     const onTradeSaved = (e: any) => {
       if (e.detail) {

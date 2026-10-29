@@ -61,7 +61,20 @@ function mapScreenshots(rawList: any[]) {
 
 export default function ScreenshotsPage() {
   const [mounted, setMounted] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return false;
+          }
+        }
+      } catch {}
+    }
+    return true;
+  });
   const [trades, setTrades] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
       try {

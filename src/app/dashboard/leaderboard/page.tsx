@@ -82,8 +82,24 @@ export default function LeaderboardPage() {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "allTime">("monthly");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<any>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("tl_lb_monthly_false");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("tl_lb_monthly_false");
+        if (cached) return false;
+      } catch {}
+    }
+    return true;
+  });
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   
