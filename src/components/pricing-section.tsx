@@ -19,26 +19,65 @@ export function PricingSection({
   const [clientUser, setClientUser] = useState<any>(user || null);
 
   useEffect(() => {
-    if (!user) {
-      const hasCookie = document.cookie.includes("tradle_session=");
-      if (hasCookie) {
-        fetch("/api/user/profile")
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (data?.user) setClientUser(data.user);
-          })
-          .catch(() => {});
+    // 1. Immediately read cached local tier / user if available to prevent flash
+    try {
+      const cachedTier = localStorage.getItem("tradinglekha_tier");
+      const cachedUserStr = localStorage.getItem("tradinglekha_user");
+      if (cachedUserStr) {
+        const parsed = JSON.parse(cachedUserStr);
+        if (parsed) {
+          setClientUser((prev: any) => prev || parsed);
+        }
+      } else if (cachedTier) {
+        setClientUser((prev: any) => prev || { tier: cachedTier, plan: cachedTier.toUpperCase() });
       }
-    }
+    } catch {}
+
+    // 2. Fresh fetch from server (always runs because httpOnly cookie is sent automatically)
+    fetch("/api/user/profile")
+      .then((res) => {
+        if (res.ok) return res.json();
+        if (res.status === 401 && !user) {
+          setClientUser(null);
+        }
+        return null;
+      })
+      .then((data) => {
+        if (data?.user) {
+          setClientUser(data.user);
+          try {
+            const resolved = (
+              data.user.tier ||
+              data.user.plan ||
+              (data.user.isPremium ? "premium" : data.user.isPro ? "pro" : "basic")
+            ).toLowerCase();
+            localStorage.setItem("tradinglekha_tier", resolved);
+            localStorage.setItem("tradinglekha_user", JSON.stringify(data.user));
+          } catch {}
+        }
+      })
+      .catch(() => {});
   }, [user]);
 
   const loggedIn = Boolean(clientUser || user || isLoggedIn);
-  const resolvedTier: "basic" | "pro" | "premium" = (
+  
+  let resolvedTier: "basic" | "pro" | "premium" = "basic";
+  const rawTier = String(
     clientUser?.tier ||
+    clientUser?.plan ||
     user?.tier ||
+    user?.plan ||
     userTier ||
     (clientUser?.isPremium || user?.isPremium ? "premium" : (clientUser?.isPro || user?.isPro || isPro) ? "pro" : "basic")
-  ).toLowerCase() as any;
+  ).toLowerCase();
+
+  if (rawTier === "premium" || rawTier === "yearly") {
+    resolvedTier = "premium";
+  } else if (rawTier === "pro" || rawTier === "monthly") {
+    resolvedTier = "pro";
+  } else {
+    resolvedTier = "basic";
+  }
 
   // Initialize selected plan: if logged in, select user's plan; otherwise default to Pro (index 1)
   const [activePlan, setActivePlan] = useState<number>(() => {

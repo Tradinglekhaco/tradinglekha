@@ -7,10 +7,12 @@ export function PublicNavAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
-    // Check if session cookie exists or cached in localStorage
-    const hasSessionCookie = document.cookie.includes("tradle_session=");
-    const cachedUser = localStorage.getItem("tradinglekha_user_profiles");
-    if (hasSessionCookie || cachedUser) {
+    // Check if cached in localStorage
+    const cachedUser =
+      localStorage.getItem("tradinglekha_user") ||
+      localStorage.getItem("tradinglekha_tier") ||
+      localStorage.getItem("tradinglekha_user_profiles");
+    if (cachedUser) {
       setIsLoggedIn(true);
     }
 
