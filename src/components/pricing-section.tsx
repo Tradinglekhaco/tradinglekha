@@ -66,7 +66,7 @@ export function PricingSection({
       desc: "For traders establishing disciplined daily journaling in a single primary market.",
       price: 0,
       period: "forever",
-      billingNote: "Free forever \u2022 No credit card required",
+      billingNote: "Free forever • No credit card required",
       badge: null,
       badgeColor: "",
       specs: [
@@ -90,10 +90,10 @@ export function PricingSection({
     {
       name: "Pro",
       subtitle: "Monthly Plan",
-      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for \u20B9199.",
+      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for ₹199.",
       price: 199,
       period: "/mo",
-      billingNote: "Billed monthly \u2022 Instant activation \u2022 Cancel anytime",
+      billingNote: "Billed monthly • Instant activation • Cancel anytime",
       badge: "Most Affordable",
       badgeColor: "bg-sky-600 text-white",
       specs: [
@@ -118,10 +118,10 @@ export function PricingSection({
     {
       name: "Premium",
       subtitle: "Yearly Plan (Pro Yearly)",
-      desc: "Buy the Pro plan yearly for \u20B91,499 and get automatically upgraded to Premium with all features.",
+      desc: "Buy the Pro plan yearly for ₹1,499 and get automatically upgraded to Premium with all features.",
       price: 1499,
       period: "/yr",
-      billingNote: "Billed \u20B91,499 yearly (Just \u20B9125/mo) \u2022 Save 37%",
+      billingNote: "Billed ₹1,499 yearly (Just ₹125/mo) • Save 37%",
       badge: "Most Popular",
       badgeColor: "bg-emerald-500 text-white",
       specs: [
@@ -156,7 +156,7 @@ export function PricingSection({
         </p>
         
         <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/20">
-          Tip: Purchasing Pro yearly (\u20B91,499/yr) automatically unlocks the full Premium plan (Save 37%)
+          Tip: Purchasing Pro yearly (₹1,499/yr) automatically unlocks the full Premium plan (Save 37%)
         </p>
 
         {/* User plan status indicator — ONLY visible when user is logged in */}
