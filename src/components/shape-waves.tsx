@@ -4,23 +4,19 @@ import React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Logo } from "@/components/logo";
-import { ShieldCheck, Mail, ArrowUpRight } from "lucide-react";
+import { Mail } from "lucide-react";
 
 const footerLinks = {
-  Product: [
-    { label: "Dashboard Overview", href: "/dashboard" },
-    { label: "Trade Journal", href: "/dashboard/journal" },
-    { label: "Performance Analytics", href: "/dashboard/analytics" },
-    { label: "Discipline Board", href: "/dashboard/discipline-board" },
-    { label: "Playbook Engine", href: "/dashboard/playbook" },
-    { label: "Calendar Heatmap", href: "/dashboard/calendar" },
-    { label: "Screenshot Gallery", href: "/dashboard/screenshots" },
+  "Explore Demos": [
+    { label: "Dashboard Demo", href: "/#features" },
+    { label: "Trade Journal Demo", href: "/#features" },
+    { label: "Discipline Board Demo", href: "/#features" },
+    { label: "Cumulative P&L Demo", href: "/#features" },
   ],
   Company: [
     { label: "About Us", href: "/about" },
-    { label: "Pricing & Plans", href: "/pricing" },
-    { label: "Wall of Love (Reviews)", href: "/#wall-of-love" },
-    { label: "Features Breakdown", href: "/#features" },
+    { label: "Pricing", href: "/pricing" },
+    { label: "Wall of Love", href: "/#wall-of-love" },
   ],
   Legal: [
     { label: "Privacy Policy", href: "/privacy" },
@@ -30,9 +26,9 @@ const footerLinks = {
 
 export function ShapeWaves() {
   return (
-    <footer className="relative w-full overflow-hidden bg-white dark:bg-[#09090B] py-20 border-t border-black/5 dark:border-white/10 text-foreground transition-colors">
+    <footer className="relative w-full overflow-hidden bg-white dark:bg-[#09090B] pt-12 pb-8 border-t border-black/5 dark:border-white/10 text-foreground transition-colors mt-auto">
       {/* Background Animated Waves */}
-      <div className="absolute inset-0 z-0 opacity-30 dark:opacity-20 pointer-events-none">
+      <div className="absolute inset-0 z-0 opacity-25 dark:opacity-15 pointer-events-none">
         <svg
           className="absolute w-full h-[200%] top-[-50%] left-0"
           viewBox="0 0 1440 800"
@@ -57,23 +53,6 @@ export function ShapeWaves() {
               ease: "linear",
             }}
           />
-          <motion.path
-            d="M0,500 C280,700 480,300 720,500 C960,700 1160,300 1440,500 L1440,800 L0,800 Z"
-            fill="currentColor"
-            className="text-emerald-500/15"
-            animate={{
-              d: [
-                "M0,500 C280,700 480,300 720,500 C960,700 1160,300 1440,500 L1440,800 L0,800 Z",
-                "M0,500 C280,300 480,700 720,500 C960,300 1160,700 1440,500 L1440,800 L0,800 Z",
-                "M0,500 C280,700 480,300 720,500 C960,700 1160,300 1440,500 L1440,800 L0,800 Z",
-              ],
-            }}
-            transition={{
-              duration: 16,
-              repeat: Infinity,
-              ease: "linear",
-            }}
-          />
         </svg>
       </div>
 
@@ -81,40 +60,33 @@ export function ShapeWaves() {
       <div className="relative z-10 max-w-[1200px] mx-auto px-6">
         
         {/* Top grid */}
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-10 mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 mb-10">
           
-          {/* Brand & Mission Statement (col-span-2) */}
+          {/* Brand & Tagline */}
           <div className="md:col-span-2 flex flex-col items-start">
-            <Link href="/" className="flex items-center mb-5 -ml-2">
-              <Logo className="h-10 md:h-12 w-auto" />
+            <Link href="/" className="flex items-center mb-4 -ml-2">
+              <Logo className="h-9 md:h-11 w-auto" />
             </Link>
-            <p className="text-xs md:text-sm text-muted-foreground max-w-sm leading-relaxed mb-6 font-medium">
-              The disciplined trade journal engineered for active Indian & global traders. Measure process, stop revenge trading, and protect your capital.
+            <p className="text-xs text-muted-foreground max-w-sm leading-relaxed font-medium">
+              The AI-powered trading journal that measures process over random profit, eliminates revenge trading, and protects your edge.
             </p>
-
-            <div className="flex items-center gap-2 text-xs text-muted-foreground font-semibold bg-black/[0.03] dark:bg-white/[0.03] px-3 py-1.5 rounded-full border border-black/5 dark:border-white/5">
-              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>Zero-broker credential storage guarantee</span>
-            </div>
           </div>
 
-          {/* Navigation Links Columns (col-span-4) */}
-          <div className="md:col-span-4 grid grid-cols-2 sm:grid-cols-3 gap-8">
+          {/* Links */}
+          <div className="md:col-span-3 grid grid-cols-2 sm:grid-cols-3 gap-6">
             {Object.entries(footerLinks).map(([category, links]) => (
               <div key={category}>
-                <h4 className="text-xs font-bold text-foreground mb-4 uppercase tracking-wider">
+                <h4 className="text-xs font-bold text-foreground mb-3 uppercase tracking-wider">
                   {category}
                 </h4>
-                <ul className="space-y-2.5">
+                <ul className="space-y-2">
                   {links.map((link) => (
                     <li key={link.label}>
                       <Link
                         href={link.href}
-                        className="text-xs text-muted-foreground hover:text-foreground transition-colors font-medium flex items-center gap-1 group"
+                        className="text-xs text-muted-foreground hover:text-foreground transition-colors font-medium"
                       >
-                        <span className="group-hover:translate-x-0.5 transition-transform">
-                          {link.label}
-                        </span>
+                        {link.label}
                       </Link>
                     </li>
                   ))}
@@ -125,18 +97,8 @@ export function ShapeWaves() {
 
         </div>
 
-        {/* Regulatory & Risk Disclaimer Box */}
-        <div className="p-4 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5 mb-10 text-[11px] text-muted-foreground leading-relaxed">
-          <strong className="text-foreground font-semibold block mb-1">
-            Important Disclaimer & Regulatory Disclosure:
-          </strong>
-          Tradinglekha is strictly an analytical trade journal, performance tracking platform, and educational utility. 
-          We are not a SEBI-registered Research Analyst, Investment Advisor, or Broker. No information on this website constitutes financial, trading, or investment advice. 
-          Trading financial markets—including Equities, Futures & Options (F&O), Commodities, Forex, and Crypto—involves substantial risk of capital loss.
-        </div>
-
         {/* Bottom Bar: Copyright & Social Links */}
-        <div className="border-t border-black/5 dark:border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="border-t border-black/5 dark:border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">
             &copy; {new Date().getFullYear()} Tradinglekha. All rights reserved.
           </p>

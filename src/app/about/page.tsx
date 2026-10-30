@@ -1,25 +1,18 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo } from "@/components/logo";
-import { getUser } from "@/lib/auth";
+import { PublicNavAuth } from "@/components/public-nav-auth";
 import { FinalCta } from "@/components/final-cta";
 import { ShapeWaves } from "@/components/shape-waves";
 import { 
   ArrowRight, 
-  ShieldCheck, 
   BrainCircuit, 
   Target, 
-  Flame, 
   CheckCircle2, 
-  Lock, 
-  TrendingUp, 
-  Users 
+  Lock 
 } from "lucide-react";
 
-export default async function AboutPage() {
-  const user = await getUser();
-  const isLoggedIn = !!user;
-
+export default function AboutPage() {
   const team = [
     {
       name: "Vipul",
@@ -70,7 +63,7 @@ export default async function AboutPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-hidden relative">
+    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-hidden relative flex flex-col justify-between">
       
       {/* Floating Premium Navbar */}
       <header className="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex items-center justify-between px-5 md:px-6 py-3 md:py-4 transition-all">
@@ -85,36 +78,14 @@ export default async function AboutPage() {
         </nav>
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />
-          {isLoggedIn ? (
-            <Link
-              href="/dashboard"
-              className="text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap shrink-0"
-            >
-              Go to Dashboard &rarr;
-            </Link>
-          ) : (
-            <div className="flex items-center gap-3 shrink-0">
-              <Link
-                href="/auth/login"
-                className="text-sm font-bold text-zinc-500 dark:text-zinc-400 hover:text-foreground transition-colors hidden sm:inline-block whitespace-nowrap shrink-0"
-              >
-                Log in
-              </Link>
-              <Link
-                href="/auth/signup"
-                className="text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white px-5 py-2.5 rounded-full hover:scale-105 transition-transform shadow-md whitespace-nowrap shrink-0"
-              >
-                Get Started
-              </Link>
-            </div>
-          )}
+          <PublicNavAuth />
         </div>
       </header>
 
-      <main className="pt-32 pb-20 flex flex-col items-center">
+      <main className="pt-32 pb-16 flex flex-col items-center flex-1">
         
         {/* Hero Section */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-16 md:py-24">
+        <section className="w-full max-w-[1200px] mx-auto px-6 py-12 md:py-20">
           <h1 className="text-5xl md:text-[76px] lg:text-[88px] leading-[1.05] font-black tracking-tighter text-foreground mb-6">
             Trading is psychology. <br />
             <span className="text-emerald-500">The rest is data.</span>
@@ -148,7 +119,7 @@ export default async function AboutPage() {
         </section>
 
         {/* The Problem vs Solution Card Grid */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-12">
+        <section className="w-full max-w-[1200px] mx-auto px-6 py-10">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             
             {/* The Old Way */}
@@ -214,8 +185,8 @@ export default async function AboutPage() {
         </section>
 
         {/* Built by Traders Team Section */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-20">
-          <div className="text-center max-w-2xl mx-auto mb-16">
+        <section className="w-full max-w-[1200px] mx-auto px-6 py-16">
+          <div className="text-center max-w-2xl mx-auto mb-14">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 block mb-2">
               The Creators
             </span>
@@ -228,7 +199,7 @@ export default async function AboutPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {team.map((member, i) => (
+            {team.map((member) => (
               <div
                 key={member.name}
                 className="rounded-[2rem] bg-white/70 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 p-6 flex flex-col justify-between shadow-xs hover:border-emerald-500/30 transition-all backdrop-blur-md"
@@ -258,8 +229,8 @@ export default async function AboutPage() {
         </section>
 
         {/* Core Values */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-16">
-          <div className="text-center max-w-2xl mx-auto mb-16">
+        <section className="w-full max-w-[1200px] mx-auto px-6 py-12">
+          <div className="text-center max-w-2xl mx-auto mb-14">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 block mb-2">
               Our Principles
             </span>
@@ -290,8 +261,9 @@ export default async function AboutPage() {
         </section>
 
         <FinalCta />
-        <ShapeWaves />
       </main>
+
+      <ShapeWaves />
     </div>
   );
 }

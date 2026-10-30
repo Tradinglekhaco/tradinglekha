@@ -1,14 +1,11 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo } from "@/components/logo";
-import { getUser } from "@/lib/auth";
+import { PublicNavAuth } from "@/components/public-nav-auth";
 import { ShapeWaves } from "@/components/shape-waves";
-import { ShieldCheck, Lock, EyeOff, FileText, Database, UserCheck, Mail } from "lucide-react";
+import { ShieldCheck, Lock, EyeOff, UserCheck, Mail } from "lucide-react";
 
-export default async function PrivacyPage() {
-  const user = await getUser();
-  const isLoggedIn = !!user;
-
+export default function PrivacyPage() {
   const keyPrinciples = [
     {
       title: "Zero Broker Passwords",
@@ -33,7 +30,7 @@ export default async function PrivacyPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-hidden relative">
+    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-hidden relative flex flex-col justify-between">
       
       {/* Floating Premium Navbar */}
       <header className="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex items-center justify-between px-5 md:px-6 py-3 md:py-4 transition-all">
@@ -48,42 +45,20 @@ export default async function PrivacyPage() {
         </nav>
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />
-          {isLoggedIn ? (
-            <Link
-              href="/dashboard"
-              className="text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap shrink-0"
-            >
-              Go to Dashboard &rarr;
-            </Link>
-          ) : (
-            <div className="flex items-center gap-3 shrink-0">
-              <Link
-                href="/auth/login"
-                className="text-sm font-bold text-zinc-500 dark:text-zinc-400 hover:text-foreground transition-colors hidden sm:inline-block whitespace-nowrap shrink-0"
-              >
-                Log in
-              </Link>
-              <Link
-                href="/auth/signup"
-                className="text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white px-5 py-2.5 rounded-full hover:scale-105 transition-transform shadow-md whitespace-nowrap shrink-0"
-              >
-                Get Started
-              </Link>
-            </div>
-          )}
+          <PublicNavAuth />
         </div>
       </header>
 
-      <main className="pt-32 pb-20 flex flex-col items-center">
+      <main className="pt-32 pb-16 flex flex-col items-center flex-1">
         
-        {/* Hero Header */}
+        {/* Hero Header — clean, no AI slop pills */}
         <section className="w-full max-w-[1000px] mx-auto px-6 py-12 md:py-16">
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-black tracking-tight text-foreground mb-4">
             Privacy Policy
           </h1>
 
-          <p className="text-muted-foreground text-sm md:text-base leading-relaxed font-medium mb-8">
-            Last Updated & Effective: October 30, 2026 • Version 2.4
+          <p className="text-muted-foreground text-sm leading-relaxed font-medium mb-8">
+            Last Updated: October 2026 • Version 2.4
           </p>
 
           <p className="text-base md:text-lg text-foreground/90 leading-relaxed font-medium">
@@ -115,7 +90,7 @@ export default async function PrivacyPage() {
         </section>
 
         {/* Detailed Sections */}
-        <section className="w-full max-w-[1000px] mx-auto px-6 py-8 space-y-12 text-sm leading-relaxed text-foreground/80 font-normal">
+        <section className="w-full max-w-[1000px] mx-auto px-6 py-6 space-y-10 text-sm leading-relaxed text-foreground/80 font-normal">
           
           {/* Section 1 */}
           <div className="p-8 rounded-[2rem] bg-white/70 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 shadow-xs">
@@ -202,25 +177,6 @@ export default async function PrivacyPage() {
           <div className="p-8 rounded-[2rem] bg-white/70 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 shadow-xs">
             <h2 className="text-xl font-bold text-foreground mb-4 flex items-center gap-2">
               <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 text-xs font-black flex items-center justify-center">5</span>
-              Your Rights & Data Portability
-            </h2>
-            <p className="text-muted-foreground leading-relaxed mb-4">
-              You maintain full legal ownership over your trading journal:
-            </p>
-            <ul className="list-disc pl-5 space-y-2 text-muted-foreground">
-              <li>
-                <strong className="text-foreground">1-Click CSV Export:</strong> You can download all your verified trade logs at any time in standardized CSV format.
-              </li>
-              <li>
-                <strong className="text-foreground">Account Deletion:</strong> You have the right to request permanent deletion of your profile and all associated trade logs, notes, and screenshots at any time via Settings or by contacting our team.
-              </li>
-            </ul>
-          </div>
-
-          {/* Section 6 */}
-          <div className="p-8 rounded-[2rem] bg-white/70 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 shadow-xs">
-            <h2 className="text-xl font-bold text-foreground mb-4 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-500 text-xs font-black flex items-center justify-center">6</span>
               Contact & Privacy Officer
             </h2>
             <p className="text-muted-foreground leading-relaxed mb-4">
@@ -235,9 +191,9 @@ export default async function PrivacyPage() {
           </div>
 
         </section>
-
-        <ShapeWaves />
       </main>
+
+      <ShapeWaves />
     </div>
   );
 }

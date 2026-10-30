@@ -92,9 +92,12 @@ export function CinematicHero({ user }: { user: any }) {
               )}
             </MagneticButton>
             <MagneticButton>
-              <button className="bg-transparent text-zinc-900 dark:text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2">
-                <Play size={16} className="fill-current" /> Watch Demo
-              </button>
+              <Link
+                href="/#features"
+                className="bg-transparent text-zinc-900 dark:text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2"
+              >
+                <Play size={16} className="fill-current" /> Explore Demos
+              </Link>
             </MagneticButton>
           </motion.div>
         </motion.section>
