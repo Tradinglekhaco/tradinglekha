@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { Check, CheckCircle2 } from "lucide-react";
 
 export function PricingSection({
   user,
@@ -32,18 +33,31 @@ export function PricingSection({
   }, [user]);
 
   const loggedIn = Boolean(clientUser || user || isLoggedIn);
-  const resolvedTier = (
+  const resolvedTier: "basic" | "pro" | "premium" = (
     clientUser?.tier ||
     user?.tier ||
     userTier ||
     (clientUser?.isPremium || user?.isPremium ? "premium" : (clientUser?.isPro || user?.isPro || isPro) ? "pro" : "basic")
-  ).toLowerCase();
+  ).toLowerCase() as any;
 
+  // Initialize selected plan: if logged in, select user's plan; otherwise default to Pro (index 1)
   const [activePlan, setActivePlan] = useState<number>(() => {
-    if (loggedIn && resolvedTier === "premium") return 2;
-    if (loggedIn && resolvedTier === "basic") return 0;
+    if (loggedIn) {
+      if (resolvedTier === "premium") return 2;
+      if (resolvedTier === "basic") return 0;
+      return 1;
+    }
     return 1;
   });
+
+  // Keep activePlan in sync if clientUser resolves after mount
+  useEffect(() => {
+    if (loggedIn) {
+      if (resolvedTier === "premium") setActivePlan(2);
+      else if (resolvedTier === "basic") setActivePlan(0);
+      else setActivePlan(1);
+    }
+  }, [loggedIn, resolvedTier]);
 
   const plans = [
     {
@@ -52,7 +66,7 @@ export function PricingSection({
       desc: "For traders establishing disciplined daily journaling in a single primary market.",
       price: 0,
       period: "forever",
-      billingNote: "Free forever • No credit card required",
+      billingNote: "Free forever \u2022 No credit card required",
       badge: null,
       badgeColor: "",
       specs: [
@@ -76,10 +90,10 @@ export function PricingSection({
     {
       name: "Pro",
       subtitle: "Monthly Plan",
-      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for ₹199.",
+      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for \u20B9199.",
       price: 199,
       period: "/mo",
-      billingNote: "Billed monthly • Instant activation • Cancel anytime",
+      billingNote: "Billed monthly \u2022 Instant activation \u2022 Cancel anytime",
       badge: "Most Affordable",
       badgeColor: "bg-sky-600 text-white",
       specs: [
@@ -104,10 +118,10 @@ export function PricingSection({
     {
       name: "Premium",
       subtitle: "Yearly Plan (Pro Yearly)",
-      desc: "Buy the Pro plan yearly for ₹1,499 and get automatically upgraded to Premium with all features.",
+      desc: "Buy the Pro plan yearly for \u20B91,499 and get automatically upgraded to Premium with all features.",
       price: 1499,
       period: "/yr",
-      billingNote: "Billed ₹1,499 yearly (Just ₹125/mo) • Save 37%",
+      billingNote: "Billed \u20B91,499 yearly (Just \u20B9125/mo) \u2022 Save 37%",
       badge: "Most Popular",
       badgeColor: "bg-emerald-500 text-white",
       specs: [
@@ -142,14 +156,33 @@ export function PricingSection({
         </p>
         
         <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/20">
-          Tip: Purchasing Pro yearly (₹1,499/yr) automatically unlocks the full Premium plan (Save 37%)
+          Tip: Purchasing Pro yearly (\u20B91,499/yr) automatically unlocks the full Premium plan (Save 37%)
         </p>
+
+        {/* User plan status indicator — ONLY visible when user is logged in */}
+        {loggedIn && (
+          <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-foreground">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            <span>
+              Your Active Plan: <strong className="text-emerald-500 uppercase">{resolvedTier}</strong>
+            </span>
+            <span className="text-muted-foreground">({plans.find(p => p.planKey === resolvedTier)?.name || resolvedTier} Tier)</span>
+            <Link href="/dashboard" className="text-emerald-600 dark:text-emerald-400 underline ml-1">
+              Go to Dashboard &rarr;
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Plans Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto items-center">
         {plans.map((plan, i) => {
           const isActive = activePlan === i;
+          const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
+          const isIncludedInPlan =
+            loggedIn &&
+            ((resolvedTier === "premium" && (plan.planKey === "basic" || plan.planKey === "pro")) ||
+              (resolvedTier === "pro" && plan.planKey === "basic"));
 
           return (
             <motion.div
@@ -161,50 +194,75 @@ export function PricingSection({
                 opacity: isActive ? 1 : 0.65,
                 zIndex: isActive ? 10 : 0,
               }}
-              whileHover={!isActive ? { scale: 1.01, opacity: 0.9 } : {}}
-              transition={{ type: "spring", stiffness: 350, damping: 25 }}
-              className={`relative flex flex-col p-8 rounded-3xl cursor-pointer transition-all ${
+              whileHover={!isActive ? { opacity: 0.88, scale: 0.99 } : {}}
+              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              className={`cursor-pointer rounded-3xl p-8 flex flex-col relative overflow-hidden transition-colors duration-300 ${
                 isActive
-                  ? 'bg-sky-50 dark:bg-sky-950/30 border-2 border-sky-400 dark:border-sky-500 shadow-2xl shadow-sky-500/10'
-                  : 'bg-card border border-border shadow-sm'
+                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-400 dark:border-sky-500/50 shadow-2xl shadow-sky-500/10'
+                  : 'bg-card text-foreground border border-border shadow-sm'
               }`}
             >
               {/* Top Badges */}
-              <div className="flex items-center justify-between mb-4 min-h-[28px]">
-                {plan.badge ? (
-                  <span
-                    className={`text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full ${plan.badgeColor}`}
-                  >
-                    {plan.badge}
-                  </span>
-                ) : <span />}
-                
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest bg-secondary px-2.5 py-1 rounded-md border border-border">
+              {isUserCurrentPlan ? (
+                <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-xs flex items-center gap-1">
+                  <Check className="w-3 h-3 stroke-[3]" /> Active Plan
+                </div>
+              ) : plan.badge ? (
+                <div
+                  className={`absolute top-0 right-0 ${plan.badgeColor} text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-xs`}
+                >
+                  {plan.badge}
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between mb-2">
+                <h3
+                  className={`text-2xl font-bold ${
+                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                  }`}
+                >
+                  {plan.name}
+                </h3>
+                <span
+                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                    isActive
+                      ? 'bg-sky-200/50 text-sky-800 dark:text-sky-200 border-sky-300 dark:border-sky-700'
+                      : 'bg-secondary text-muted-foreground border-border'
+                  }`}
+                >
                   {plan.subtitle}
                 </span>
               </div>
 
-              {/* Title & Description */}
-              <h3 className="text-2xl font-bold tracking-tight text-foreground mb-2">
-                {plan.name}
-              </h3>
-              <p className="text-xs text-muted-foreground mb-6 min-h-[32px] leading-relaxed">
+              <p
+                className={`text-xs mb-6 min-h-[34px] leading-relaxed ${
+                  isActive ? 'text-sky-800 dark:text-sky-300' : 'text-muted-foreground'
+                }`}
+              >
                 {plan.desc}
               </p>
 
-              {/* Price & Billing Note */}
-              <div className="flex items-baseline mb-1">
-                <span className="text-2xl font-bold text-foreground">₹</span>
-                <div className="text-4xl md:text-5xl font-black tracking-tight text-foreground flex overflow-hidden">
+              {/* Rolling Numbers Price */}
+              <div className="mb-1 flex items-center h-[54px] overflow-hidden">
+                <span
+                  className={`text-4xl md:text-5xl font-bold ${
+                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                  }`}
+                >
+                  {'\u20B9'}
+                </span>
+                <div className="relative flex items-center h-full overflow-hidden">
                   <AnimatePresence mode="popLayout">
-                    {plan.price.toString().split('').map((digit, index) => (
+                    {plan.price.toString().split('').map((digit, idx) => (
                       <motion.span
-                        key={`${digit}-${index}`}
-                        initial={{ y: 20, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: -20, opacity: 0 }}
-                        transition={{ duration: 0.3, delay: index * 0.05 }}
-                        className="inline-block"
+                        key={`${digit}-${idx}-${plan.price}`}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.35, ease: "easeOut" }}
+                        className={`text-4xl md:text-5xl font-extrabold tracking-tight ${
+                          isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
+                        }`}
                       >
                         {digit}
                       </motion.span>
@@ -295,7 +353,7 @@ export function PricingSection({
                 ))}
               </ul>
 
-              {/* Action Button: Status-aware for logged in users */}
+              {/* Action Button: status-aware for logged in users */}
               {(() => {
                 let btnText = plan.ctaText;
                 let btnHref = plan.ctaHref;
@@ -304,10 +362,7 @@ export function PricingSection({
                   if (resolvedTier === plan.planKey) {
                     btnText = "Current Plan (Dashboard)";
                     btnHref = "/dashboard";
-                  } else if (
-                    (resolvedTier === "premium" && (plan.planKey === "basic" || plan.planKey === "pro")) ||
-                    (resolvedTier === "pro" && plan.planKey === "basic")
-                  ) {
+                  } else if (isIncludedInPlan) {
                     btnText = "Included in Your Plan";
                     btnHref = "/dashboard";
                   } else {
