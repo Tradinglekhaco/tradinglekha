@@ -1,8 +1,22 @@
-﻿'use client';
+'use client';
 
 import { useState, useRef, useEffect } from 'react';
 import { motion, useMotionValue } from 'framer-motion';
-import { LayoutDashboard, Target, BookOpen, BarChart3, BrainCircuit, Plus } from 'lucide-react';
+import { 
+  LayoutDashboard, 
+  BookOpen, 
+  BarChart3, 
+  Target, 
+  Camera, 
+  Plus, 
+  Bell, 
+  ChevronDown, 
+  TrendingUp, 
+  ArrowUpRight, 
+  CheckCircle2, 
+  Image as ImageIcon 
+} from 'lucide-react';
+import { Logo } from '@/components/logo';
 
 export function BeforeAfterSlider() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -11,12 +25,14 @@ export function BeforeAfterSlider() {
 
   useEffect(() => {
     if (containerRef.current) {
-      setContainerWidth(containerRef.current.offsetWidth);
-      x.set(containerRef.current.offsetWidth / 2);
+      const width = containerRef.current.offsetWidth;
+      setContainerWidth(width);
+      x.set(width * 0.52);
     }
     const handleResize = () => {
       if (containerRef.current) {
-        setContainerWidth(containerRef.current.offsetWidth);
+        const width = containerRef.current.offsetWidth;
+        setContainerWidth(width);
       }
     };
     window.addEventListener('resize', handleResize);
@@ -24,150 +40,319 @@ export function BeforeAfterSlider() {
   }, [x]);
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32 flex flex-col items-center">
-      <div className="text-center mb-16">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">The ultimate <span className="text-emerald-500">upgrade.</span></h2>
-        <p className="text-lg text-muted-foreground">Stop fighting with broken formulas and scattered screenshots.</p>
+    <section className="w-full max-w-[1240px] mx-auto px-6 py-28 flex flex-col items-center relative z-20">
+      <div className="text-center mb-16 max-w-2xl">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-4 border border-emerald-500/20">
+          <TrendingUp className="w-3.5 h-3.5" /> Direct Evolution
+        </div>
+        <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">
+          The ultimate <span className="text-emerald-500">upgrade.</span>
+        </h2>
+        <p className="text-base md:text-lg text-muted-foreground leading-relaxed">
+          Drag the slider to compare broken spreadsheet formulas with Tradinglekha's automated, high-fidelity trader journal.
+        </p>
       </div>
-      
-      <div className="w-full max-w-5xl bg-secondary rounded-[24px] border border-border p-2 shadow-sm">
-        <div 
-          ref={containerRef} 
-          className="w-full h-[400px] md:h-[600px] relative rounded-[20px] overflow-hidden cursor-ew-resize border border-border bg-card shadow-sm"
+
+      <div className="w-full bg-black/[0.03] dark:bg-white/[0.02] rounded-[2.5rem] border border-black/10 dark:border-white/10 p-2 md:p-3 shadow-xl">
+        <div
+          ref={containerRef}
+          className="w-full h-[520px] md:h-[640px] relative rounded-[2rem] overflow-hidden cursor-ew-resize border border-black/10 dark:border-white/10 bg-card shadow-inner"
         >
-          {/* BEFORE (Messy Spreadsheet) */}
-          <div className="absolute inset-0 bg-[#f9fafb] p-8 overflow-hidden select-none">
-            <h3 className="text-xl font-bold text-gray-400 mb-6 font-mono tracking-tight">Q3_TRADING_LOG_FINAL_v2.xlsx</h3>
-            <div className="w-full h-full border border-gray-200 bg-white flex flex-col shadow-sm rounded-lg overflow-hidden">
-              {/* Spreadsheet Header */}
-              <div className="flex bg-gray-100 border-b border-gray-200 font-bold text-[10px] text-gray-500 uppercase h-8 items-center">
-                 <div className="w-12 border-r border-gray-200 h-full flex items-center justify-center">#</div>
-                 <div className="w-24 border-r border-gray-200 h-full flex items-center px-2">DATE</div>
-                 <div className="w-24 border-r border-gray-200 h-full flex items-center px-2">ASSET</div>
-                 <div className="w-24 border-r border-gray-200 h-full flex items-center px-2">DIR</div>
-                 <div className="w-24 border-r border-gray-200 h-full flex items-center px-2">ENTRY</div>
-                 <div className="w-32 border-r border-gray-200 h-full flex items-center px-2">P&L</div>
-                 <div className="flex-1 px-2 flex items-center">NOTES</div>
+          {/* ================= BEFORE (Messy Excel Spreadsheet) ================= */}
+          <div className="absolute inset-0 bg-[#f9fafb] text-gray-800 p-4 md:p-8 overflow-hidden select-none">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-xs font-bold">
+                  .XLSX
+                </span>
+                <h3 className="text-sm md:text-base font-bold text-gray-600 font-mono tracking-tight">
+                  Q4_F&O_JOURNAL_V3_FINAL_DONT_DELETE.xlsx
+                </h3>
               </div>
-              {/* Fake spreadsheet rows with diverse, realistic data */}
+              <span className="text-[11px] text-rose-500 font-mono bg-rose-50 px-2 py-1 rounded border border-rose-200">
+                #REF! Formula Error in Cell G14
+              </span>
+            </div>
+
+            <div className="w-full h-full border border-gray-200 bg-white flex flex-col shadow-sm rounded-xl overflow-hidden font-mono text-[11px]">
+              {/* Spreadsheet Column Headers */}
+              <div className="flex bg-gray-100 border-b border-gray-200 font-bold text-[10px] text-gray-500 uppercase h-8 items-center shrink-0">
+                <div className="w-10 border-r border-gray-200 h-full flex items-center justify-center bg-gray-200 text-gray-600">
+                  #
+                </div>
+                <div className="w-24 border-r border-gray-200 h-full flex items-center px-2">DATE</div>
+                <div className="w-28 border-r border-gray-200 h-full flex items-center px-2">SYMBOL</div>
+                <div className="w-20 border-r border-gray-200 h-full flex items-center px-2">TYPE</div>
+                <div className="w-20 border-r border-gray-200 h-full flex items-center px-2">ENTRY</div>
+                <div className="w-20 border-r border-gray-200 h-full flex items-center px-2">EXIT</div>
+                <div className="w-28 border-r border-gray-200 h-full flex items-center px-2">GROSS P&L</div>
+                <div className="w-28 border-r border-gray-200 h-full flex items-center px-2 text-rose-600">
+                  FEES / STT?
+                </div>
+                <div className="flex-1 px-2 flex items-center">MANUAL NOTES & EXCUSES</div>
+              </div>
+
+              {/* Rows */}
               {[
-                { date: "2026-10-01", asset: "BANKNIFTY", dir: "LONG", entry: "51240", pnl: "+1,420.00", win: true, note: "Clean breakout retest, followed plan" },
-                { date: "2026-10-02", asset: "NIFTY50", dir: "SHORT", entry: "24850", pnl: "-680.00", win: false, note: "Early exit, got scared by 5m wick" },
-                { date: "2026-10-03", asset: "RELIANCE", dir: "LONG", entry: "2980", pnl: "+2,150.00", win: true, note: "Target 1 hit at resistance" },
-                { date: "2026-10-06", asset: "TCS", dir: "LONG", entry: "4210", pnl: "-320.00", win: false, note: "SL hit, strict discipline maintained" },
-                { date: "2026-10-07", asset: "HDFCBANK", dir: "SHORT", entry: "1675", pnl: "+1,890.00", win: true, note: "Gap down continuation setup" },
-                { date: "2026-10-08", asset: "BANKNIFTY", dir: "LONG", entry: "51480", pnl: "-1,100.00", win: false, note: "FOMO chased the candle, mistake" },
-                { date: "2026-10-09", asset: "INFY", dir: "SHORT", entry: "1890", pnl: "+3,240.00", win: true, note: "Post-earnings breakdown short" },
-                { date: "2026-10-10", asset: "TATAMOTORS", dir: "LONG", entry: "965", pnl: "+850.00", win: true, note: "Daily EMA bounce, partial profit" },
-                { date: "2026-10-13", asset: "NIFTY50", dir: "LONG", entry: "24920", pnl: "+1,760.00", win: true, note: "VWAP reclaim trade" },
-                { date: "2026-10-14", asset: "ICICIBANK", dir: "SHORT", entry: "1245", pnl: "-450.00", win: false, note: "Choppy session, cut loss fast" },
-                { date: "2026-10-15", asset: "SBIN", dir: "LONG", entry: "815", pnl: "+1,120.00", win: true, note: "Morning pullback entry confirmed" },
-                { date: "2026-10-15", asset: "BANKNIFTY", dir: "SHORT", entry: "51120", pnl: "+2,480.00", win: true, note: "Double top breakdown executed" }
+                { date: '2026-10-24', sym: 'NIFTY50', type: 'LONG', in: '24,850', out: '24,970', pnl: '+18,000.00', tax: '??', win: true, note: 'Breakout clean, but forgot to log brokerage charges' },
+                { date: '2026-10-25', sym: 'BANKNIFTY', type: 'SHORT', in: '51,200', out: '51,050', pnl: '+9,000.00', tax: '??', win: true, note: 'Exited early out of fear, missed 200 pts move' },
+                { date: '2026-10-26', sym: 'RELIANCE', type: 'LONG', in: '2,980', out: '3,015', pnl: '+3,500.00', tax: '??', win: true, note: 'Target 1 hit at resistance line' },
+                { date: '2026-10-27', sym: 'TCS', type: 'SHORT', in: '4,210', out: '4,235', pnl: '-1,250.00', tax: '??', win: false, note: 'Strict stop loss honored. Need to review entry candle' },
+                { date: '2026-10-28', sym: 'BANKNIFTY', type: 'LONG', in: '51,480', out: '51,100', pnl: '-9,500.00', tax: '??', win: false, note: '#VALUE! Revenge trade after 2:00 PM, overleveraged' },
+                { date: '2026-10-29', sym: 'HDFCBANK', type: 'LONG', in: '1,675', out: '1,698', pnl: '+1,840.00', tax: '??', win: true, note: 'Gap fill completed, clean risk management' },
+                { date: '2026-10-30', sym: 'NIFTY50', type: 'SHORT', in: '24,940', out: '24,880', pnl: '+4,500.00', tax: '??', win: true, note: 'Reversal setup at morning high VWAP' },
+                { date: '2026-10-30', sym: 'TATAMOTORS', type: 'LONG', in: '965', out: '978', pnl: '+2,600.00', tax: '??', win: true, note: 'Daily EMA bounce continuation' },
               ].map((row, i) => (
-                <div key={i} className="flex border-b border-gray-100 h-10 w-[150%] md:w-full items-center text-xs font-mono text-gray-600">
-                  <div className="w-12 border-r border-gray-100 bg-gray-50 h-full flex items-center justify-center text-gray-400">{i + 1}</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">{row.date}</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2 font-bold text-gray-800">{row.asset}</div>
-                  <div className={`w-24 border-r border-gray-100 h-full flex items-center px-2 font-semibold ${row.dir === 'LONG' ? 'text-blue-600' : 'text-purple-600'}`}>{row.dir}</div>
-                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2">{row.entry}</div>
-                  <div className={`w-32 border-r border-gray-100 h-full flex items-center px-2 font-bold ${row.win ? 'text-emerald-600' : 'text-red-500'}`}>{row.pnl}</div>
-                  <div className="flex-1 px-2 flex items-center truncate opacity-70">{row.note}</div>
+                <div
+                  key={i}
+                  className="flex border-b border-gray-100 h-9 w-[160%] md:w-full items-center text-[11px] text-gray-700 hover:bg-gray-50 shrink-0"
+                >
+                  <div className="w-10 border-r border-gray-200 bg-gray-50 h-full flex items-center justify-center text-gray-400 font-bold">
+                    {i + 1}
+                  </div>
+                  <div className="w-24 border-r border-gray-100 h-full flex items-center px-2 text-gray-500">
+                    {row.date}
+                  </div>
+                  <div className="w-28 border-r border-gray-100 h-full flex items-center px-2 font-bold text-gray-900">
+                    {row.sym}
+                  </div>
+                  <div
+                    className={`w-20 border-r border-gray-100 h-full flex items-center px-2 font-bold ${
+                      row.type === 'LONG' ? 'text-blue-600' : 'text-purple-600'
+                    }`}
+                  >
+                    {row.type}
+                  </div>
+                  <div className="w-20 border-r border-gray-100 h-full flex items-center px-2 text-gray-600">
+                    {row.in}
+                  </div>
+                  <div className="w-20 border-r border-gray-100 h-full flex items-center px-2 text-gray-600">
+                    {row.out}
+                  </div>
+                  <div
+                    className={`w-28 border-r border-gray-100 h-full flex items-center px-2 font-black ${
+                      row.win ? 'text-emerald-600' : 'text-rose-600 bg-rose-50'
+                    }`}
+                  >
+                    {row.pnl}
+                  </div>
+                  <div className="w-28 border-r border-gray-100 h-full flex items-center px-2 text-gray-400 italic">
+                    {row.tax}
+                  </div>
+                  <div className="flex-1 px-2 flex items-center truncate text-gray-500">
+                    {row.note}
+                  </div>
                 </div>
               ))}
+
+              <div className="mt-auto bg-amber-50 border-t border-amber-200 p-3 text-amber-800 text-[11px] flex items-center justify-between">
+                <span>⚠️ Note: Missing brokerage, STT & slippage. Net profits overestimated by ~34%.</span>
+                <span className="font-bold underline cursor-pointer">Re-calculate formulas</span>
+              </div>
             </div>
           </div>
-          
-          {/* AFTER (Tradinglekha Dashboard Replica) */}
-          <motion.div 
-            className="absolute inset-0 bg-background overflow-hidden border-r-4 border-emerald-500 z-10 shadow-[8px_0_30px_rgba(0,0,0,0.15)]"
+
+          {/* ================= AFTER (Real TradingLekha Dashboard) ================= */}
+          <motion.div
+            className="absolute inset-0 bg-[#FDFCF8] dark:bg-[#09090B] overflow-hidden border-r-4 border-emerald-500 z-10 shadow-[10px_0_35px_rgba(0,0,0,0.25)]"
             style={{ width: x }}
           >
             <div style={{ width: containerWidth }} className="h-full absolute left-0 top-0 select-none flex">
-                
-                {/* Mini Sidebar */}
-                <div className="w-[120px] md:w-[180px] h-full border-r border-border/50 bg-secondary/20 flex flex-col pt-6 pb-4">
-                   <div className="flex items-center gap-2 px-4 mb-8">
-                     <div className="w-6 h-6 bg-emerald-500 rounded-md flex shrink-0 items-center justify-center shadow-lg"><div className="w-3 h-3 bg-white rounded-sm" /></div>
-                     <h3 className="hidden md:block font-bold text-foreground tracking-tight">Tradinglekha</h3>
-                   </div>
-                   <div className="flex flex-col gap-1 px-2">
-                     <div className="w-full py-2 px-2 bg-emerald-500/10 text-emerald-600 rounded-md flex gap-2 items-center text-xs font-bold"><LayoutDashboard size={14} className="shrink-0"/> <span>Dashboard</span></div>
-                     <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><BookOpen size={14} className="shrink-0"/> <span>Journal</span></div>
-                     <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><BarChart3 size={14} className="shrink-0"/> <span>Analytics</span></div>
-                     <div className="w-full py-2 px-2 text-muted-foreground rounded-md flex gap-2 items-center text-xs font-bold"><Target size={14} className="shrink-0"/> <span>Discipline</span></div>
-                   </div>
+              
+              {/* --- Dashboard Left Sidebar --- */}
+              <div className="w-[150px] md:w-[210px] h-full border-r border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl flex flex-col pt-5 pb-4 shrink-0">
+                <div className="px-4 mb-6 flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center text-white font-black text-xs shadow-md">
+                    TL
+                  </div>
+                  <span className="font-bold text-sm tracking-tight text-foreground">
+                    Tradinglekha
+                  </span>
                 </div>
 
-                {/* Main Content Area */}
-                <div className="flex-1 flex flex-col bg-background">
-                    {/* Mini Header */}
-                    <div className="h-12 border-b border-border/50 flex justify-between items-center px-4 md:px-6">
-                        <div className="text-xs font-bold text-muted-foreground hidden sm:block">Dashboard Overview</div>
-                        <div className="flex items-center gap-3 ml-auto">
-                           <div className="w-6 h-6 bg-emerald-500 text-white rounded flex items-center justify-center"><Plus size={12}/></div>
-                           <div className="w-6 h-6 bg-zinc-200 dark:bg-zinc-800 rounded-full" />
-                        </div>
-                    </div>
-                    {/* Content */}
-                    <div className="p-4 md:p-6 flex-1 flex flex-col gap-4 overflow-hidden">
-                         {/* Stats Row */}
-                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                             <div className="bg-card border border-border/50 rounded-lg p-3 shadow-sm flex flex-col gap-1">
-                                <span className="text-[10px] uppercase text-muted-foreground font-bold">Net P&L</span>
-                                <span className="text-lg font-black text-emerald-500">₹84,250</span>
-                             </div>
-                             <div className="bg-card border border-border/50 rounded-lg p-3 shadow-sm flex flex-col gap-1">
-                                <span className="text-[10px] uppercase text-muted-foreground font-bold">Win Rate</span>
-                                <span className="text-lg font-black text-foreground">68.4%</span>
-                             </div>
-                             <div className="bg-card border border-border/50 rounded-lg p-3 shadow-sm flex flex-col gap-1 hidden md:flex">
-                                <span className="text-[10px] uppercase text-muted-foreground font-bold">Profit Factor</span>
-                                <span className="text-lg font-black text-foreground">2.41</span>
-                             </div>
-                             <div className="bg-card border border-border/50 rounded-lg p-3 shadow-sm flex flex-col gap-1 hidden sm:flex">
-                                <span className="text-[10px] uppercase text-muted-foreground font-bold">Avg Win/Loss</span>
-                                <span className="text-lg font-black text-emerald-500">1.82</span>
-                             </div>
-                         </div>
-                         
-                         {/* Chart and Recent Trades */}
-                         <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-3 min-h-0">
-                             <div className="md:col-span-2 bg-card border border-border/50 rounded-lg p-4 shadow-sm flex flex-col relative overflow-hidden hidden sm:flex">
-                                <div className="text-xs font-bold mb-4">Cumulative P&L</div>
-                                {/* Simple SVG Chart representation */}
-                                <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="w-full h-full text-emerald-500 opacity-20">
-                                   <path d="M0 40 L 10 35 L 20 38 L 30 25 L 40 28 L 50 15 L 60 10 L 70 12 L 80 5 L 90 2 L 100 0 L 100 40 Z" fill="currentColor"/>
-                                </svg>
-                                <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="absolute bottom-4 left-4 right-4 w-[calc(100%-2rem)] h-[calc(100%-3rem)] text-emerald-500">
-                                   <polyline points="0,40 10,35 20,38 30,25 40,28 50,15 60,10 70,12 80,5 90,2 100,0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                                </svg>
-                             </div>
-                             
-                             <div className="bg-card border border-border/50 rounded-lg p-3 shadow-sm flex flex-col gap-2 overflow-hidden">
-                                <div className="text-xs font-bold mb-1">Recent Trades</div>
-                                {[
-                                   { sym: 'NIFTY50', side: 'LONG', pnl: '+₹4,250' },
-                                   { sym: 'BANKNIFTY', side: 'SHORT', pnl: '-₹1,120' },
-                                   { sym: 'RELIANCE', side: 'LONG', pnl: '+₹3,890' },
-                                   { sym: 'HDFCBANK', side: 'SHORT', pnl: '+₹1,450' }
-                                ].map((trade, idx) => (
-                                   <div key={idx} className="flex justify-between items-center text-[10px] md:text-xs py-1.5 border-b border-border/30 last:border-0">
-                                      <div className="flex items-center gap-1.5">
-                                         <span className={"w-1.5 h-1.5 rounded-full " + (trade.side === 'LONG' ? 'bg-emerald-500' : 'bg-rose-500')}/>
-                                         <span className="font-bold">{trade.sym}</span>
-                                      </div>
-                                      <span className={"font-bold " + (trade.pnl.startsWith('+') ? 'text-emerald-500' : 'text-rose-500')}>{trade.pnl}</span>
-                                   </div>
-                                ))}
-                             </div>
-                         </div>
-                    </div>
+                <div className="flex flex-col gap-1 px-2.5">
+                  {[
+                    { label: 'Overview', icon: LayoutDashboard, active: true },
+                    { label: 'Journal', icon: BookOpen, active: false },
+                    { label: 'Analytics', icon: BarChart3, active: false },
+                    { label: 'Discipline', icon: Target, active: false },
+                    { label: 'Screenshots', icon: Camera, active: false },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.label}
+                        className={`w-full py-2 px-2.5 rounded-xl flex items-center gap-2.5 text-xs font-bold transition-all ${
+                          item.active
+                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Icon size={14} className="shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                    );
+                  })}
                 </div>
+
+                <div className="mt-auto px-3 pt-3 border-t border-black/5 dark:border-white/5">
+                  <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <div className="truncate text-[10px]">
+                      <span className="font-bold text-foreground block truncate">Main Account</span>
+                      <span className="text-muted-foreground">F&O Trading</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* --- Dashboard Main Content Area --- */}
+              <div className="flex-1 flex flex-col bg-[#FDFCF8] dark:bg-[#09090B] overflow-hidden">
+                
+                {/* Topbar Header */}
+                <div className="h-12 border-b border-black/5 dark:border-white/10 flex items-center justify-between px-4 md:px-6 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-md shrink-0">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-foreground">Dashboard</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                      Live Sync
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="hidden sm:flex items-center bg-black/5 dark:bg-white/5 p-0.5 rounded-lg text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500 text-white">30D</span>
+                      <span className="px-2 py-0.5 text-muted-foreground">90D</span>
+                    </div>
+                    <div className="px-3 py-1 bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs">
+                      <Plus size={12} />
+                      <span className="hidden sm:inline">Log Trade</span>
+                    </div>
+                    <div className="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center border border-emerald-500/20">
+                      V
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dashboard Scrollable Body */}
+                <div className="p-3 md:p-5 flex-1 flex flex-col gap-3.5 overflow-hidden">
+                  
+                  {/* Real 4 Metric Cards */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="bg-card border border-black/5 dark:border-white/10 rounded-2xl p-3 shadow-xs">
+                      <span className="text-[10px] uppercase text-muted-foreground font-bold tracking-wider block">
+                        Net P&L (Realized)
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-base md:text-lg font-black text-emerald-500">
+                          +₹1,42,850
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.2 rounded">
+                          +22.4%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-card border border-black/5 dark:border-white/10 rounded-2xl p-3 shadow-xs">
+                      <span className="text-[10px] uppercase text-muted-foreground font-bold tracking-wider block">
+                        Win Rate
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-base md:text-lg font-black text-foreground">
+                          68.4%
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-bold">
+                          42W - 19L
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-card border border-black/5 dark:border-white/10 rounded-2xl p-3 shadow-xs hidden sm:block">
+                      <span className="text-[10px] uppercase text-muted-foreground font-bold tracking-wider block">
+                        Profit Factor
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-base md:text-lg font-black text-foreground">
+                          2.48
+                        </span>
+                        <span className="text-[10px] text-emerald-500 font-bold">
+                          Healthy Edge
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-card border border-black/5 dark:border-white/10 rounded-2xl p-3 shadow-xs">
+                      <span className="text-[10px] uppercase text-muted-foreground font-bold tracking-wider block">
+                        Discipline Score
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-base md:text-lg font-black text-emerald-500">
+                          92%
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-bold">
+                          14d Streak
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Real Trades Table with Authentic Journal Rows */}
+                  <div className="bg-card border border-black/5 dark:border-white/10 rounded-2xl p-3 flex-1 flex flex-col overflow-hidden shadow-xs">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-black/5 dark:border-white/5">
+                      <span className="text-xs font-bold text-foreground">Recent Verified Journal Trades</span>
+                      <span className="text-[10px] text-muted-foreground">Auto-calculated charges & STT</span>
+                    </div>
+
+                    <div className="flex-1 flex flex-col gap-1 overflow-hidden font-sans">
+                      {[
+                        { sym: 'NIFTY50', setup: 'Breakout Retest', side: 'BUY', qty: 150, pnl: '+₹18,000.00', win: true },
+                        { sym: 'BANKNIFTY', setup: 'Double Top Short', side: 'SELL', qty: 60, pnl: '+₹9,000.00', win: true },
+                        { sym: 'RELIANCE', setup: 'VWAP Reclaim', side: 'BUY', qty: 100, pnl: '+₹3,500.00', win: true },
+                        { sym: 'TCS', setup: 'Stop Loss Hit', side: 'SELL', qty: 50, pnl: '-₹1,250.00', win: false },
+                        { sym: 'HDFCBANK', setup: 'Gap Fill Entry', side: 'BUY', qty: 80, pnl: '+₹1,840.00', win: true },
+                        { sym: 'TATAMOTORS', setup: 'Daily EMA Bounce', side: 'BUY', qty: 120, pnl: '+₹2,600.00', win: true },
+                      ].map((t, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between py-1.5 px-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] text-xs transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                t.side === 'BUY' ? 'bg-emerald-500' : 'bg-rose-500'
+                              }`}
+                            />
+                            <span className="font-bold text-foreground text-xs">{t.sym}</span>
+                            <span className="text-[10px] text-muted-foreground bg-black/5 dark:bg-white/5 px-1.5 py-0.5 rounded">
+                              {t.setup}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <span className="text-[10px] text-muted-foreground hidden md:inline">
+                              {t.qty} Qty
+                            </span>
+                            <span
+                              className={`font-black text-xs font-mono ${
+                                t.win ? 'text-emerald-500' : 'text-rose-500'
+                              }`}
+                            >
+                              {t.pnl}
+                            </span>
+                            <ImageIcon size={12} className="text-zinc-400" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
             </div>
           </motion.div>
-          
-          {/* Draggable Handle */}{/* Draggable Handle */}
-          <motion.div 
+
+          {/* ================= Draggable Center Handle ================= */}
+          <motion.div
             className="absolute top-0 bottom-0 w-12 -ml-6 z-20 flex items-center justify-center cursor-grab active:cursor-grabbing"
             style={{ x }}
             drag="x"
@@ -175,10 +360,10 @@ export function BeforeAfterSlider() {
             dragElastic={0}
             dragMomentum={false}
           >
-            <div className="w-12 h-12 bg-white border-4 border-emerald-500 rounded-full shadow-[0_0_20px_rgba(16,185,129,0.5)] flex items-center justify-center">
+            <div className="w-11 h-11 bg-white dark:bg-zinc-900 border-4 border-emerald-500 rounded-full shadow-[0_0_25px_rgba(16,185,129,0.5)] flex items-center justify-center">
               <div className="flex gap-1">
-                <div className="w-1 h-4 bg-emerald-500 rounded-full" />
-                <div className="w-1 h-4 bg-emerald-500 rounded-full" />
+                <div className="w-1 h-3.5 bg-emerald-500 rounded-full" />
+                <div className="w-1 h-3.5 bg-emerald-500 rounded-full" />
               </div>
             </div>
           </motion.div>
