@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Globe, ShieldCheck, ChevronRight, MessageSquare, Lock, LayoutDashboard, Check } from "lucide-react";
+import { Globe, ShieldCheck, Lock, LayoutDashboard, Check } from "lucide-react";
 
 export function PricingDemos() {
   // Demo 1: Multi-Currency
@@ -58,7 +58,7 @@ export function PricingDemos() {
         {/* Pro Demo: Multi-Currency */}
         <div className="bg-card border border-border rounded-3xl p-6 shadow-sm flex flex-col">
           <div className="flex items-center gap-3 mb-4">
-            <Globe className="w-5 h-5 text-sky-500" />
+            <Globe className="w-5 h-5 text-emerald-500" />
             <h3 className="font-semibold text-foreground">Multi-Currency</h3>
           </div>
           <p className="text-sm text-muted-foreground mb-6">Pro isolates your ledgers.</p>
@@ -74,7 +74,7 @@ export function PricingDemos() {
                    {currency === curr && (
                      <motion.div
                        layoutId="pricing-demo-currency"
-                       className="absolute inset-0 bg-sky-500 rounded"
+                       className="absolute inset-0 bg-emerald-500 rounded"
                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                      />
                    )}
@@ -90,19 +90,19 @@ export function PricingDemos() {
         {/* Pro Demo: Segregation */}
         <div className="bg-card border border-border rounded-3xl p-6 shadow-sm flex flex-col">
           <div className="flex items-center gap-3 mb-4">
-            <LayoutDashboard className="w-5 h-5 text-sky-500" />
+            <LayoutDashboard className="w-5 h-5 text-emerald-500" />
             <h3 className="font-semibold text-foreground">Account Segregation</h3>
           </div>
           <p className="text-sm text-muted-foreground mb-6">Pro unlocks multiple distinct accounts.</p>
           
           <div className="mt-auto flex flex-col gap-2">
-            <button onClick={() => setActiveAccount("options")} className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all ${activeAccount === "options" ? "border-sky-500 bg-sky-500/5" : "border-border hover:border-muted-foreground/30"}`}>
+            <button onClick={() => setActiveAccount("options")} className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all ${activeAccount === "options" ? "border-emerald-500 bg-emerald-500/5" : "border-border hover:border-muted-foreground/30"}`}>
                <span className="text-sm font-semibold">{accountData.options.name}</span>
-               {activeAccount === "options" && <Check className="w-4 h-4 text-sky-500" />}
+               {activeAccount === "options" && <Check className="w-4 h-4 text-emerald-500" />}
             </button>
-            <button onClick={() => setActiveAccount("equity")} className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all ${activeAccount === "equity" ? "border-sky-500 bg-sky-500/5" : "border-border hover:border-muted-foreground/30"}`}>
+            <button onClick={() => setActiveAccount("equity")} className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all ${activeAccount === "equity" ? "border-emerald-500 bg-emerald-500/5" : "border-border hover:border-muted-foreground/30"}`}>
                <span className="text-sm font-semibold">{accountData.equity.name}</span>
-               {activeAccount === "equity" && <Check className="w-4 h-4 text-sky-500" />}
+               {activeAccount === "equity" && <Check className="w-4 h-4 text-emerald-500" />}
             </button>
             <div className="mt-2 text-center text-xs font-bold text-emerald-500 bg-emerald-500/10 py-1.5 rounded-lg border border-emerald-500/20">
                Live PnL: {accountData[activeAccount].pnl}

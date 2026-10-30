@@ -78,10 +78,6 @@ export default async function PrivacyPage() {
         
         {/* Hero Header */}
         <section className="w-full max-w-[1000px] mx-auto px-6 py-12 md:py-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-6 border border-emerald-500/20">
-            <ShieldCheck className="w-3.5 h-3.5" /> Privacy & Data Protection Policy
-          </div>
-
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-black tracking-tight text-foreground mb-4">
             Privacy Policy
           </h1>

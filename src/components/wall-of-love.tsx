@@ -292,9 +292,6 @@ export function WallOfLove() {
       className="w-full max-w-[1240px] mx-auto px-6 py-28 flex flex-col items-center border-t border-black/5 dark:border-white/10 relative z-20"
     >
       <div className="mb-12 max-w-2xl text-center flex flex-col items-center">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-4 border border-emerald-500/20">
-          <ShieldCheck className="w-3.5 h-3.5" /> 1,200+ Verified Traders Worldwide
-        </div>
         <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
           Less guessing, more{" "}
           <span className="text-emerald-500">consistent discipline.</span>

@@ -42,9 +42,6 @@ export function BeforeAfterSlider() {
   return (
     <section className="w-full max-w-[1240px] mx-auto px-6 py-28 flex flex-col items-center relative z-20">
       <div className="text-center mb-16 max-w-2xl">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-4 border border-emerald-500/20">
-          <TrendingUp className="w-3.5 h-3.5" /> Direct Evolution
-        </div>
         <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">
           The ultimate <span className="text-emerald-500">upgrade.</span>
         </h2>

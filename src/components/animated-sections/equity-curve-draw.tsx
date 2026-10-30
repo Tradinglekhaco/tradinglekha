@@ -56,10 +56,6 @@ export function EquityCurveDraw() {
       <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center">
         {/* Left Column: Context & Value Proposition */}
         <div className="w-full lg:w-5/12 flex flex-col gap-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider w-fit border border-emerald-500/20">
-            <TrendingUp className="w-3.5 h-3.5" /> Cumulative Equity Engine
-          </div>
-
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
             Your edge, <span className="text-emerald-500">quantified.</span>
           </h2>

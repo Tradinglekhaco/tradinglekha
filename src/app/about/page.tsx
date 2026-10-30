@@ -115,10 +115,6 @@ export default async function AboutPage() {
         
         {/* Hero Section */}
         <section className="w-full max-w-[1200px] mx-auto px-6 py-16 md:py-24">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-6 border border-emerald-500/20">
-            <Users className="w-3.5 h-3.5" /> About Tradinglekha
-          </div>
-
           <h1 className="text-5xl md:text-[76px] lg:text-[88px] leading-[1.05] font-black tracking-tighter text-foreground mb-6">
             Trading is psychology. <br />
             <span className="text-emerald-500">The rest is data.</span>
