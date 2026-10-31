@@ -208,6 +208,7 @@ export interface DedupedFetchOptions extends RequestInit {
   cacheTtlMs?: number; // Defaults to 300,000ms (5 minutes) for GET requests
   tags?: string[];
   forceRefresh?: boolean;
+  silent401?: boolean;
 }
 
 /**
@@ -223,7 +224,7 @@ export async function dedupedFetch<T = any>(
 ): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
-  const { cacheTtlMs = 5 * 60 * 1000, tags = ["general"], forceRefresh = false, ...fetchOptions } = options;
+  const { cacheTtlMs = 5 * 60 * 1000, tags = ["general"], forceRefresh = false, silent401 = false, ...fetchOptions } = options;
 
   // For non-GET mutations, bust cache for provided tags and bypass deduping
   if (!isGet) {
@@ -334,8 +335,13 @@ export async function dedupedFetch<T = any>(
         const retryRes = await fetch(url, { ...fetchOptions, headers: retryHeaders });
 
         if (!retryRes.ok) {
+          if (silent401 && retryRes.status === 401) {
+            return null as T;
+          }
           const errText = await retryRes.text().catch(() => "");
-          throw new Error(`HTTP ${retryRes.status}: ${errText || retryRes.statusText}`);
+          const err: any = new Error(`HTTP ${retryRes.status}: ${errText || retryRes.statusText}`);
+          err.status = retryRes.status;
+          throw err;
         }
 
         const freshEtag = retryRes.headers.get("etag");
@@ -351,8 +357,13 @@ export async function dedupedFetch<T = any>(
       }
 
       if (!res.ok) {
+        if (silent401 && res.status === 401) {
+          return null as T;
+        }
         const errText = await res.text().catch(() => "");
-        throw new Error(`HTTP ${res.status}: ${errText || res.statusText}`);
+        const err: any = new Error(`HTTP ${res.status}: ${errText || res.statusText}`);
+        err.status = res.status;
+        throw err;
       }
 
       const etagHeader = res.headers.get("etag");

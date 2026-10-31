@@ -27,13 +27,21 @@ export function SubscriptionStatusBanner() {
       try {
         const json = await dedupedFetch<RetentionData>("/api/jobs/data-retention", {
           cacheTtlMs: 2 * 60 * 1000,
-          tags: ["subscription", "retention"]
+          tags: ["subscription", "retention"],
+          silent401: true,
         });
-        if (json) {
+        if (json && typeof json === "object" && "tier" in json) {
           setData(json);
+        } else {
+          setData(null);
         }
-      } catch (err) {
-        console.error("Failed to load subscription status banner:", err);
+      } catch (err: any) {
+        // Silently ignore 401 Unauthorized or abort errors
+        if (err?.message?.includes("401") || err?.status === 401) {
+          setData(null);
+          return;
+        }
+        console.warn("Could not check subscription retention status:", err?.message || err);
       } finally {
         setLoading(false);
       }

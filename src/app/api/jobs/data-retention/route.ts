@@ -6,7 +6,7 @@ export async function GET() {
   try {
     const user = await getUser();
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(null, { status: 200 });
     }
 
     const retention = await getUserRetentionStatus(user.id);

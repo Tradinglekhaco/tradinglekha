@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useTheme } from "next-themes";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
 import { 
@@ -82,6 +83,32 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const { rate } = useExchangeRate();
+
+  // Dark/light mode theme awareness for SVG chart scales
+  const { resolvedTheme } = useTheme();
+  const [isDark, setIsDark] = useState<boolean>(true);
+
+  useEffect(() => {
+    const updateTheme = () => {
+      const isDarkMode =
+        document.documentElement.classList.contains("dark") ||
+        resolvedTheme === "dark";
+      setIsDark(isDarkMode);
+    };
+    updateTheme();
+    const observer = new MutationObserver(updateTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
+  }, [resolvedTheme]);
+
+  // Pure white in dark mode, dark slate in light mode
+  const scaleColor = isDark ? "#FFFFFF" : "#1F2937";
+  const gridColor = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.08)";
+  const zeroLineColor = isDark ? "rgba(255, 255, 255, 0.45)" : "rgba(0, 0, 0, 0.35)";
+  const axisLineColor = isDark ? "rgba(255, 255, 255, 0.25)" : "rgba(0, 0, 0, 0.15)";
 
   // Window selection state: "month" | "week" | "custom" | "all"
   const [windowMode, setWindowMode] = useState<"month" | "week" | "custom" | "all">("month");
@@ -1033,24 +1060,24 @@ export default function AnalyticsPage() {
                       <stop offset="95%" stopColor={netPnl >= 0 ? "#10b981" : "#f43f5e"} stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis
                     dataKey="date"
                     tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={{ stroke: axisLineColor }}
+                    tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                   />
                   <YAxis
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                     tickFormatter={(val: number) => {
                       if (val === 0) return `${currSym}0`;
                       const sign = val < 0 ? "-" : "";
                       return `${sign}${currSym}${formatCompactNumber(Math.abs(val), currency)}`;
                     }}
                   />
-                  <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" opacity={0.5} />
+                  <ReferenceLine y={0} stroke={zeroLineColor} strokeDasharray="2 2" strokeWidth={1.5} />
                   <Tooltip
                     content={({ active, payload }: any) => {
                       if (active && payload && payload.length) {
@@ -1099,24 +1126,24 @@ export default function AnalyticsPage() {
             {dailyPnlData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dailyPnlData} margin={{ top: 15, right: 15, left: -10, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis
                     dataKey="displayDate"
                     tickLine={false}
-                    axisLine={{ stroke: "hsl(var(--border))", strokeOpacity: 0.7 }}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={{ stroke: axisLineColor }}
+                    tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                   />
                   <YAxis
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                     tickFormatter={(val: number) => {
                       if (val === 0) return `${currSym}0`;
                       const sign = val < 0 ? "-" : "";
                       return `${sign}${currSym}${formatCompactNumber(Math.abs(val), currency)}`;
                     }}
                   />
-                  <ReferenceLine y={0} stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" opacity={0.6} />
+                  <ReferenceLine y={0} stroke={zeroLineColor} strokeDasharray="2 2" strokeWidth={1.5} />
                   <Tooltip
                     content={({ active, payload }: any) => {
                       if (active && payload && payload.length) {
