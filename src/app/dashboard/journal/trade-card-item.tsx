@@ -1,0 +1,375 @@
+"use client";
+
+import React, { memo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  TrendingUp,
+  TrendingDown,
+  ChevronDown,
+  Hash,
+  Zap,
+  AlertTriangle,
+  Check,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  Edit,
+  Trash2,
+  Lock,
+  PlayCircle,
+} from "lucide-react";
+import { Button } from "@/components/base/buttons/button";
+import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
+import { ExpandedTradeDetails } from "./expanded-trade-details";
+
+export interface TradeCardItemProps {
+  trade: any;
+  isExpanded: boolean;
+  onToggle: (id: string) => void;
+  onEdit: (trade: any) => void;
+  onDelete: (id: string) => void;
+  onOpenScreenshot: (trade: any) => void;
+  displayCurrency: "ORIGINAL" | "USD" | "INR";
+  USD_TO_INR: number;
+  mounted: boolean;
+}
+
+export const TradeCardItem = memo(function TradeCardItem({
+  trade,
+  isExpanded,
+  onToggle,
+  onEdit,
+  onDelete,
+  onOpenScreenshot,
+  displayCurrency,
+  USD_TO_INR,
+  mounted,
+}: TradeCardItemProps) {
+  const isINR =
+    trade.currency === "INR" ||
+    (trade.symbol &&
+      (trade.symbol.endsWith(".NS") ||
+        trade.symbol.endsWith(".BO") ||
+        [
+          "RELIANCE",
+          "TCS",
+          "INFY",
+          "HDFCBANK",
+          "ICICIBANK",
+          "NIFTY",
+          "BANKNIFTY",
+          "TATAMOTORS",
+          "SBIN",
+        ].includes(String(trade.symbol).toUpperCase())));
+  const origCurrency = isINR ? "INR" : "USD";
+  const origSymbol = isINR ? "₹" : "$";
+
+  const rawPnl = Number(
+    trade.realizedPnl !== undefined && trade.realizedPnl !== null
+      ? trade.realizedPnl
+      : trade.pnl || 0
+  );
+
+  let activePnl = rawPnl;
+  let activeSymbol = origSymbol;
+  let isConverted = false;
+
+  if (displayCurrency === "USD" && origCurrency === "INR") {
+    activePnl = rawPnl / USD_TO_INR;
+    activeSymbol = "$";
+    isConverted = true;
+  } else if (displayCurrency === "INR" && origCurrency === "USD") {
+    activePnl = rawPnl * USD_TO_INR;
+    activeSymbol = "₹";
+    isConverted = true;
+  }
+
+  const isLoss = activePnl < 0;
+  const activeLocale =
+    activeSymbol === "₹" || displayCurrency === "INR" ? "en-IN" : "en-US";
+  const formattedAbs = Math.abs(activePnl).toLocaleString(activeLocale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const formattedPnlWithSign = `${isLoss ? "-" : "+"}${activeSymbol}${formattedAbs}`;
+
+  const origLocale = isINR || origCurrency === "INR" ? "en-IN" : "en-US";
+  const entryStr = trade.entryPrice
+    ? `executed at ${origSymbol}${Number(trade.entryPrice).toLocaleString(origLocale, {
+        minimumFractionDigits: Number(trade.entryPrice) % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 4,
+      })}`
+    : "executed";
+  const exitStr = trade.exitPrice
+    ? `${origSymbol}${Number(trade.exitPrice).toLocaleString(origLocale, {
+        minimumFractionDigits: Number(trade.exitPrice) % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 4,
+      })}`
+    : "Open";
+
+  const accCat = getTradeAccountCategory(trade);
+  const meta =
+    trade.tradeMetadata && typeof trade.tradeMetadata === "object"
+      ? trade.tradeMetadata
+      : {};
+  const source = String(trade.source || "").toLowerCase();
+  const brokerName = String(trade.brokerName || "").toLowerCase().trim();
+  const isDirectBroker =
+    Boolean(trade.brokerTradeId) ||
+    Boolean((trade as any).syncedAt) ||
+    source.startsWith("broker_") ||
+    source.startsWith("webhook_") ||
+    (Boolean(brokerName) &&
+      brokerName !== "manual" &&
+      brokerName !== "csv" &&
+      brokerName !== "null");
+  const isFlagged =
+    meta.verificationStatus === "FLAGGED" ||
+    meta.integrityCheck?.status === "FLAGGED";
+  const isExplicitlyVerified =
+    meta.verificationStatus === "VERIFIED" ||
+    meta.integrityCheck?.status === "VERIFIED";
+
+  const isCsv =
+    trade.source === "csv_import" ||
+    trade.source === "csv" ||
+    Boolean(meta.csvFileName) ||
+    Boolean(meta.csvRowNumber);
+
+  return (
+    <div
+      id={`trade-${trade.id}`}
+      className={`rounded-xl border border-border bg-card p-5 transition-all duration-200 shadow-sm ${
+        isExpanded ? "ring-1 ring-border shadow-md" : "sm:hover:shadow-md"
+      }`}
+    >
+      <div className="flex gap-4 cursor-pointer" onClick={() => onToggle(trade.id)}>
+        <div
+          className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border ${
+            !isLoss
+              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
+              : "bg-rose-500/10 border-rose-500/20 text-rose-500"
+          }`}
+        >
+          {!isLoss ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col justify-center">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-lg font-bold text-foreground">{trade.symbol}</span>
+            <span
+              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                trade.side === "LONG"
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+              }`}
+            >
+              {trade.side === "LONG" ? "Long" : "Short"}
+            </span>
+            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/50">
+              {origCurrency === "INR" ? "INR (₹)" : "USD ($)"}
+            </span>
+
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono ${
+                accCat === "profile_2" || accCat === "binary"
+                  ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20"
+                  : accCat === "profile_3" ||
+                    accCat === "additional" ||
+                    accCat === "other"
+                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+              }`}
+              suppressHydrationWarning
+            >
+              {trade.accountName || (mounted ? getAccountName(accCat) : "Primary Account")}
+            </span>
+
+            {/* Broker Trade ID Pill */}
+            {Boolean(trade.brokerTradeId) && (
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/80 shrink-0"
+                title={`Broker Trade ID: ${trade.brokerTradeId}`}
+              >
+                <Hash size={10} className="text-muted-foreground" />
+                <span>
+                  {trade.brokerTradeId.length > 14
+                    ? `${trade.brokerTradeId.slice(0, 12)}…`
+                    : trade.brokerTradeId}
+                </span>
+              </span>
+            )}
+
+            {/* Broker Platform Identification */}
+            {Boolean(brokerName) &&
+              brokerName !== "manual" &&
+              brokerName !== "csv" &&
+              brokerName !== "null" && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0 font-sans"
+                  title={`Broker Platform: ${trade.brokerName}`}
+                >
+                  <Zap size={10} className="fill-indigo-500/30 text-indigo-500" />
+                  <span>{trade.brokerName}</span>
+                </span>
+              )}
+
+            {/* Verification Status Pill */}
+            {isFlagged ? (
+              <span
+                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20"
+                title={
+                  meta.integrityCheck?.flaggedReasons?.join(", ") ||
+                  "Anomaly detected in trade execution"
+                }
+              >
+                <AlertTriangle size={13} className="stroke-[2.5]" />
+                <span>Found Anomalies</span>
+              </span>
+            ) : isDirectBroker || isExplicitlyVerified ? (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                <Check size={13} className="stroke-[2.5]" />
+                <span>Verified</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75 bg-secondary/60 px-2 py-0.5 rounded border border-border/60">
+                <span>Unverified</span>
+              </span>
+            )}
+
+            {/* CSV Import Pill */}
+            {isCsv && (
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 shrink-0 font-sans"
+                title={`Imported from CSV statement${meta.csvFileName ? `: ${meta.csvFileName}` : ""}`}
+              >
+                <FileSpreadsheet size={11} />
+                <span>CSV</span>
+              </span>
+            )}
+
+            {/* Trade Screenshot Indicator Pill */}
+            {trade.screenshotUrl && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenScreenshot(trade);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 transition-all cursor-pointer group shrink-0"
+                title="View trade terminal screenshot"
+              >
+                <ImageIcon size={11} className="group-hover:scale-110 transition-transform" />
+                <span>Screenshot</span>
+              </button>
+            )}
+          </div>
+          <p
+            className={`text-sm text-muted-foreground leading-relaxed ${
+              isExpanded ? "" : "line-clamp-2"
+            }`}
+          >
+            {trade.aiAnalysis ||
+              `Trade ${entryStr} and exited at ${exitStr}. Net PnL: ${formattedPnlWithSign}`}
+          </p>
+        </div>
+
+        <div className="flex flex-col items-end justify-center shrink-0">
+          <span className={`text-lg font-bold ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
+            {formattedPnlWithSign}
+          </span>
+          {isConverted && (
+            <span className="text-[10px] text-muted-foreground font-mono">
+              Orig: {rawPnl < 0 ? "-" : "+"}
+              {origSymbol}
+              {Math.abs(rawPnl).toLocaleString(origLocale, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label="Toggle trade details"
+            className="text-muted-foreground sm:hover:text-foreground pt-1 transition-colors"
+          >
+            <ChevronDown
+              size={20}
+              className={`transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                isExpanded ? "rotate-180 text-foreground" : "rotate-0"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{
+              height: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.24, ease: "easeOut" },
+            }}
+            className="overflow-hidden"
+          >
+            <div className="mt-6 pt-6 border-t border-border space-y-6">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-sm font-bold text-foreground">Trade Details</h3>
+                <div className="flex gap-2 items-center flex-wrap justify-end">
+                  {/* Locked Trade Replay Button with Warm Orange Tint & Coming Soon Tooltip */}
+                  <div className="relative group/replay">
+                    <button
+                      type="button"
+                      disabled
+                      className="h-8 px-2.5 sm:px-3 text-xs font-semibold rounded-lg bg-orange-500/10 hover:bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/30 flex items-center gap-1.5 transition-all cursor-not-allowed opacity-90 hover:opacity-100 shadow-2xs"
+                      title="Coming soon"
+                    >
+                      <PlayCircle size={13} className="text-orange-500 shrink-0" />
+                      <span>Replay Trade</span>
+                      <Lock size={11} className="text-orange-500/80 shrink-0" />
+                      <span className="text-[9px] px-1 py-0.2 rounded bg-orange-500 text-white font-bold tracking-wider uppercase">
+                        Soon
+                      </span>
+                    </button>
+
+                    {/* Floating Tooltip */}
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/replay:flex items-center gap-1 px-2 py-1 bg-popover text-popover-foreground text-[11px] font-medium rounded-md shadow-md border border-border whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                      <Lock size={10} className="text-orange-500" />
+                      <span>Coming soon</span>
+                    </div>
+                  </div>
+
+                  <Button
+                    color="secondary"
+                    size="sm"
+                    className="h-8 px-3 text-xs cursor-pointer"
+                    iconLeading={<Edit size={14} />}
+                    onClick={() => onEdit(trade)}
+                  >
+                    Edit Trade
+                  </Button>
+                  <Button
+                    color="secondary-destructive"
+                    size="sm"
+                    className="h-8 px-3 text-xs sm:hover:bg-rose-500/10 sm:hover:text-rose-500 text-muted-foreground border border-transparent sm:hover:border-rose-500/20 cursor-pointer"
+                    iconLeading={<Trash2 size={14} />}
+                    onClick={() => onDelete(trade.id)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </div>
+
+              <ExpandedTradeDetails
+                trade={trade}
+                onOpenScreenshot={() => onOpenScreenshot(trade)}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+});

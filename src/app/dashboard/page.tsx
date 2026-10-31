@@ -27,6 +27,7 @@ import { Gauge } from "@/components/charts/gauge";
 import { format } from "date-fns";
 import { EquityChart } from "@/components/equity-chart";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import { PremiumFeatureModal } from "@/components/premium-feature-modal";
 import { SubscriptionStatusBanner } from "@/components/subscription-status-banner";
 import { 
@@ -37,22 +38,22 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { getClientCache, setClientCache, dedupedFetch, reconcileTrades } from "@/lib/client-cache";
+import { getClientCache, setClientCache, dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
 
 const container: Variants = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
-    transition: { staggerChildren: 0.1 },
+    transition: { staggerChildren: 0.03 },
   },
 };
 
 const item: Variants = {
-  hidden: { opacity: 0, y: 20 },
+  hidden: { opacity: 0, y: 8 },
   show: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring", stiffness: 300, damping: 24 },
+    transition: { type: "spring", stiffness: 260, damping: 22, mass: 0.5 },
   },
 };
 
@@ -113,20 +114,9 @@ export default function Home() {
   });
   const [showProModal, setShowProModal] = useState(false);
 
-  // Progressive staged rendering: reveal dashboard components one by one calmly without overloading
-  const [renderStage, setRenderStage] = useState<number>(1);
-
-  useEffect(() => {
-    // Stage 1 (Top metrics) loads immediately
-    // Stage 2 (Equity chart & Factor gauge) smoothly glides in
-    const t1 = setTimeout(() => setRenderStage(2), 70);
-    // Stage 3 (Daily P&L breakdown & Recent Trades) smoothly glides in
-    const t2 = setTimeout(() => setRenderStage(3), 160);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
+  // Lightweight immediate rendering
+  const [renderStage] = useState<number>(3);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const { rate: liveUsdToInr } = useExchangeRate();
   const USD_TO_INR = liveUsdToInr || 95.00;
@@ -161,26 +151,41 @@ export default function Home() {
     return true;
   });
 
-  const fetchDashboardData = async (showSkeleton = false) => {
-    if (showSkeleton && rawTrades.length === 0) setLoading(true);
+  const fetchDashboardData = async (force = false) => {
+    if (force) {
+      setIsRefreshing(true);
+      invalidateClientCache(["trades", "dashboard"]);
+      try {
+        localStorage.removeItem("tradinglekha_trades");
+      } catch {}
+    } else if (rawTrades.length === 0) {
+      setLoading(true);
+    }
+
     try {
-      const tradesData = await dedupedFetch<any[]>(`/api/trades`, { tags: ["trades"] });
+      const tradesData = await dedupedFetch<any[]>(`/api/trades`, { 
+        tags: ["trades"],
+        forceRefresh: force 
+      });
 
       if (Array.isArray(tradesData)) {
         const normalized = tradesData.map(normalizeTrade);
         setRawTrades((current: any[]) => {
           const { items, changed } = reconcileTrades(current, normalized);
-          if (!changed) return current;
+          if (!changed && !force) return current;
           try {
             localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
           } catch {}
           return items;
         });
+        if (force) toast.success("Dashboard data refreshed");
       }
     } catch (err) {
       console.error("Failed to fetch data", err);
+      if (force) toast.error("Failed to refresh data");
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
@@ -508,7 +513,9 @@ export default function Home() {
       variants={container}
       initial="hidden"
       animate="show"
-      className="space-y-6 pb-12"
+      className={`space-y-6 pb-12 transition-all duration-200 ${
+        isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""
+      }`}
     >
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
@@ -523,20 +530,20 @@ export default function Home() {
             </h1>
             <button 
               onClick={() => fetchDashboardData(true)} 
-              disabled={loading}
-              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+              disabled={isRefreshing || loading}
+              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               title="Refresh Data"
             >
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={16} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
           </div>
           <div className="flex flex-wrap gap-2 sm:gap-3 items-center">
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span className="text-foreground">
+              <span className="text-foreground" suppressHydrationWarning>
                 {getAccountName(activeAccountId)}
               </span>
-              <span className="text-muted-foreground">• {displayTrades.length} trades</span>
+              <span className="text-muted-foreground" suppressHydrationWarning>• {displayTrades.length} trades</span>
             </div>
             <div className="flex items-center gap-2">
               <div 

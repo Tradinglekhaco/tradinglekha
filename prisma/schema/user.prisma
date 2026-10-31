@@ -54,6 +54,8 @@ model UserSubscription {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId, status])
+  @@index([userId])
   @@map("user_subscriptions")
 }
 

@@ -34,7 +34,7 @@ import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
 import { PlanBadge } from "@/components/plan-identifier";
-import { getClientCache, setClientCache, dedupedFetch } from "@/lib/client-cache";
+import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 
 interface Pillar {
   key: string;
@@ -386,20 +386,30 @@ export function DisciplineBoardClient() {
     return () => clearTimeout(timer);
   }, []);
 
-  const fetchDisciplineData = async (weekKeyToFetch?: string) => {
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchDisciplineData = async (weekKeyToFetch?: string, force = false) => {
     const targetWeek = weekKeyToFetch || selectedWeek;
     const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
 
-    const cached = getClientCache<DisciplineApiResponse>(cacheKey);
-    if (cached) {
-      setData(cached);
-      setLoading(false);
-    } else if (!data) {
-      setLoading(true);
+    if (force) {
+      setIsRefreshing(true);
+      invalidateClientCache(["discipline"]);
+    } else {
+      const cached = getClientCache<DisciplineApiResponse>(cacheKey);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else if (!data) {
+        setLoading(true);
+      }
     }
 
     try {
-      const json = await dedupedFetch<DisciplineApiResponse>(`/api/discipline?week=${targetWeek}&timeframe=${timeframe}`, { tags: ["discipline"] });
+      const json = await dedupedFetch<DisciplineApiResponse>(
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}`,
+        { tags: ["discipline"], forceRefresh: force }
+      );
       if (json) {
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
@@ -407,11 +417,14 @@ export function DisciplineBoardClient() {
         if (json.weeklyData?.weekKey) {
           setSelectedWeek(json.weeklyData.weekKey);
         }
+        if (force) toast.success("Discipline data refreshed");
       }
     } catch (err) {
       console.error("Failed to fetch discipline data", err);
+      if (force) toast.error("Failed to refresh discipline data");
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
@@ -550,7 +563,7 @@ export function DisciplineBoardClient() {
   });
 
   return (
-    <div className="space-y-6 pb-20 w-full">
+    <div className={`space-y-6 pb-20 w-full transition-all duration-200 ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-5">
         <div>
@@ -636,12 +649,12 @@ export function DisciplineBoardClient() {
           )}
 
           <button
-            onClick={() => fetchDisciplineData(selectedWeek)}
-            disabled={loading}
+            onClick={() => fetchDisciplineData(selectedWeek, true)}
+            disabled={isRefreshing || loading}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
             title="Refresh discipline stats"
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={13} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>

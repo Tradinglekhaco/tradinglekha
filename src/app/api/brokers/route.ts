@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
 import { SUPPORTED_BROKERS } from "@/lib/brokers/types";
 import { randomBytes } from "crypto";
 import { encryptBrokerSecret, maskIdentifier } from "@/lib/security/broker-crypto";
-
-const prisma = new PrismaClient();
 
 export async function GET(req: NextRequest) {
   try {

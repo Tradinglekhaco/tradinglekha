@@ -112,3 +112,92 @@ export function throttle<T extends (...args: any[]) => void>(func: T, limit: num
   };
 }
 
+/**
+ * Safely parses any date input (ISO, space-separated, DD/MM/YYYY, epoch) into a valid ISO string.
+ * Never throws RangeError: Invalid time value.
+ */
+export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
+  const defaultFallback = fallbackIso || new Date().toISOString();
+  if (val === null || val === undefined || val === "") return defaultFallback;
+
+  if (val instanceof Date) {
+    return isNaN(val.getTime()) ? defaultFallback : val.toISOString();
+  }
+
+  if (typeof val === "number") {
+    if (isNaN(val)) return defaultFallback;
+    // Epoch seconds (10 digits) vs milliseconds (13 digits)
+    const ms = val < 10000000000 ? val * 1000 : val;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? defaultFallback : d.toISOString();
+  }
+
+  if (typeof val !== "string") return defaultFallback;
+
+  const trimmed = val.trim();
+  if (!trimmed || trimmed === "Invalid Date" || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "undefined") {
+    return defaultFallback;
+  }
+
+  // 1. Try native Date parse
+  let d = new Date(trimmed);
+  if (!isNaN(d.getTime())) {
+    return d.toISOString();
+  }
+
+  // 2. Try replacing space with 'T' (e.g. "2026-10-01 10:07:43" -> "2026-10-01T10:07:43")
+  if (trimmed.includes(" ")) {
+    d = new Date(trimmed.replace(" ", "T"));
+    if (!isNaN(d.getTime())) {
+      return d.toISOString();
+    }
+  }
+
+  // 3. Match DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+  const dmyMatch = trimmed.match(/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  if (dmyMatch) {
+    const [, day, month, year, hours = "0", mins = "0", secs = "0"] = dmyMatch;
+    d = new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hours),
+      Number(mins),
+      Number(secs)
+    );
+    if (!isNaN(d.getTime())) {
+      return d.toISOString();
+    }
+  }
+
+  // 4. Match YYYY/MM/DD or YYYY.MM.DD
+  const ymdMatch = trimmed.match(/^(\d{4})[\/\.](\d{1,2})[\/\.](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  if (ymdMatch) {
+    const [, year, month, day, hours = "0", mins = "0", secs = "0"] = ymdMatch;
+    d = new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hours),
+      Number(mins),
+      Number(secs)
+    );
+    if (!isNaN(d.getTime())) {
+      return d.toISOString();
+    }
+  }
+
+  // 5. Epoch string (e.g. "1774872000" or "1774872000000")
+  if (/^\d+$/.test(trimmed)) {
+    const num = Number(trimmed);
+    const ms = num < 10000000000 ? num * 1000 : num;
+    d = new Date(ms);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString();
+    }
+  }
+
+  return defaultFallback;
+}
+
+

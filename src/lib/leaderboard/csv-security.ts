@@ -1,8 +1,6 @@
 import crypto from "crypto";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { checkBhavcopyRange, checkMarketHours } from "../verification/integrity-service";
-
-const prisma = new PrismaClient();
 
 export interface CsvSecurityCheckResult {
   passed: boolean;

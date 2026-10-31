@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
+import { generateTradeFingerprint, findExistingDbTrades } from "@/lib/csv/trade-deduplication";
 
 const tradeSchema = z.object({
   symbol: z.string().min(1),
@@ -46,50 +47,57 @@ export async function GET(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Fast ETag check: query trade count, latest creation, and latest sync/update in parallel (<2ms)
-  const [tradeCount, latestCreated, latestSynced] = await Promise.all([
-    prisma.trade.count({ where: { userId: user.id } }),
-    prisma.trade.findFirst({
+  const ifNoneMatch = req.headers.get("if-none-match");
+
+  // Ultra-fast conditional check if browser provided ETag
+  if (ifNoneMatch) {
+    const latestTrade = await prisma.trade.findFirst({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    }),
-    prisma.trade.findFirst({
-      where: { userId: user.id, syncedAt: { not: null } },
-      orderBy: { syncedAt: "desc" },
-      select: { syncedAt: true },
-    }),
-  ]);
-
-  const createdTime = latestCreated?.createdAt ? latestCreated.createdAt.getTime() : 0;
-  const syncedTime = latestSynced?.syncedAt ? latestSynced.syncedAt.getTime() : 0;
-  const etag = `W/"trades_${user.id}_${tradeCount}_${createdTime}_${syncedTime}"`;
-
-  const ifNoneMatch = req.headers.get("if-none-match");
-  if (ifNoneMatch && ifNoneMatch === etag) {
-    return new NextResponse(null, {
-      status: 304,
-      headers: {
-        "ETag": etag,
-        "Cache-Control": "private, no-cache, stale-while-revalidate=15",
-      },
+      select: { id: true, createdAt: true },
     });
+
+    const latestTime = latestTrade?.createdAt ? latestTrade.createdAt.getTime() : 0;
+    const etag = `W/"trades_${user.id}_${latestTrade?.id || 'none'}_${latestTime}"`;
+
+    if (ifNoneMatch === etag) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          "ETag": etag,
+          "Cache-Control": "private, no-cache, stale-while-revalidate=30",
+        },
+      });
+    }
   }
 
+  // Pre-sorted fetch using compound index (userId, openedAt DESC) and user accounts in parallel
   const [trades, userAccounts] = await Promise.all([
     prisma.trade.findMany({
       where: { userId: user.id },
       include: {
-        account: true,
-        setup: true,
+        account: { select: { id: true, name: true } },
+        setup: { select: { id: true, name: true } },
       },
       orderBy: { openedAt: "desc" },
     }),
     prisma.account.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "asc" },
+      select: { id: true, name: true },
     }),
   ]);
+
+  let maxCreatedAt = 0;
+  let latestId = 'none';
+  for (const t of trades) {
+    const tTime = t.createdAt ? t.createdAt.getTime() : 0;
+    if (tTime > maxCreatedAt) {
+      maxCreatedAt = tTime;
+      latestId = t.id;
+    }
+  }
+  const etag = `W/"trades_${user.id}_${latestId}_${maxCreatedAt}"`;
 
   const mappedTrades = trades.map((t) => {
     let cat = "profile_1";
@@ -264,14 +272,20 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
   
   // If Binary Options, override PnL
-  if (data.assetClass === 'Binary') {
-    const stake = data.size || 0;
-    const payout = parseNum(data.tradeMetadata?.payoutPercent) || 0;
-    const result = data.tradeMetadata?.result;
-    if (result === 'Win' || result === 'ITM') {
-      pnl = stake * (payout / 100);
+  if (data.assetClass === 'Binary' || json.tradeMode === 'BINARY') {
+    if (json.realizedPnl !== undefined && json.realizedPnl !== null) {
+      pnl = parseNum(json.realizedPnl);
     } else {
-      pnl = -stake;
+      const stake = data.size || 0;
+      const payout = parseNum(data.tradeMetadata?.payoutPercent) || 0;
+      const result = data.tradeMetadata?.result;
+      if (result === 'Win' || result === 'ITM') {
+        pnl = stake * (payout / 100);
+      } else if (result === 'Tie') {
+        pnl = 0;
+      } else {
+        pnl = -stake;
+      }
     }
   }
 
@@ -317,12 +331,28 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
 
   // Deduplication check
-  const allowDuplicate =
-    json.allowDuplicate === true ||
-    (data as any).allowDuplicate === true ||
-    data.source === "csv_import" ||
-    data.source === "csv" ||
-    json.batch === true;
+  // 1. Strict Broker Trade ID check
+  const brokerId = String(
+    json.brokerTradeId ||
+    (data.tradeMetadata as any)?.brokerTradeId ||
+    (data as any).brokerTradeId ||
+    ""
+  ).trim();
+
+  if (brokerId) {
+    const existingTicket = await prisma.trade.findFirst({
+      where: {
+        userId: user.id,
+        brokerTradeId: { equals: brokerId, mode: "insensitive" },
+      },
+      select: { id: true, brokerTradeId: true, openedAt: true, symbol: true },
+    });
+    if (existingTicket) {
+      throw new Error(`Duplicate trade detected: Broker Trade #${brokerId} (${existingTicket.symbol}) was already logged on ${new Date(existingTicket.openedAt).toLocaleDateString()}.`);
+    }
+  }
+
+  // 2. Strict Parameter Fingerprint check (+- 3 mins)
   const windowStart = new Date(entryTime.getTime() - 3 * 60 * 1000);
   const windowEnd = new Date(entryTime.getTime() + 3 * 60 * 1000);
 
@@ -347,9 +377,9 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   let copiedFromTradeId: string | null = null;
 
   if (duplicateTrade) {
-    if (duplicateTrade.accountId === targetAccountId && !allowDuplicate) {
+    if (duplicateTrade.accountId === targetAccountId) {
       throw new Error(`Duplicate trade detected: ${data.symbol} (${data.side}) was already logged at this time.`);
-    } else if (duplicateTrade.accountId !== targetAccountId) {
+    } else {
       isCopiedTrade = true;
       copiedFromTradeId = duplicateTrade.id;
     }
@@ -369,7 +399,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     Boolean(json.brokerTradeId) ||
     Boolean((data.tradeMetadata as any)?.brokerTradeId);
 
-  const integrityCheck = await verifyTradeIntegrityAsync({
+  const integrityCheck = verifyTradeIntegrity({
     symbol: data.symbol,
     side: data.side,
     assetClass: data.assetClass,
@@ -440,6 +470,8 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       status: data.status ?? "CLOSED",
       assetClass: data.assetClass,
       currency: data.currency || json.currency || user.defaultCurrency || 'USD',
+      brokerTradeId: (data.tradeMetadata as any)?.brokerTradeId || json.brokerTradeId || (data as any).brokerTradeId || null,
+      brokerName: isDirectBroker ? (connectedBroker?.brokerName || json.brokerName || "broker") : null,
     }
   });
 
@@ -450,6 +482,285 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   };
 }
 
+// High-performance bulk trade processor (inserts hundreds of trades in a single multi-row SQL operation)
+async function processBatchTrades(user: any, items: any[]) {
+  if (!items || items.length === 0) return { count: 0, trades: [] };
+
+  // 1. Fetch user accounts once
+  let userAccounts = await prisma.account.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "asc" },
+  });
+
+  if (userAccounts.length === 0) {
+    const primary = await prisma.account.create({
+      data: { userId: user.id, name: "Primary Account", currency: user.defaultCurrency || "INR" },
+    });
+    userAccounts = [primary];
+  }
+
+  let primaryAcc = userAccounts[0];
+  let secondaryAcc = userAccounts[1];
+  let additionalAcc = userAccounts[2];
+
+  const hasBinaryOrSecondary = items.some((t: any) => {
+    const raw = String(t.accountId || t.accountCategory || "").toLowerCase();
+    return raw === "profile_2" || raw === "secondary" || raw === "binary" || t.assetClass === "Binary" || t.tradeMode === "BINARY";
+  });
+
+  if (hasBinaryOrSecondary && !secondaryAcc) {
+    secondaryAcc = await prisma.account.create({
+      data: { userId: user.id, name: "Binary Account", accountType: "Binary", currency: user.defaultCurrency || "USD" },
+    });
+    userAccounts.push(secondaryAcc);
+  } else if (!secondaryAcc) {
+    secondaryAcc = primaryAcc;
+  }
+
+  if (!additionalAcc) {
+    additionalAcc = primaryAcc;
+  }
+
+  // 2. Resolve setups in one batch
+  const setupNames = Array.from(new Set(
+    items
+      .map((t: any) => (t.setup || "").trim())
+      .filter((s: string) => s.length > 0)
+  ));
+
+  const setupMap = new Map<string, string>();
+  if (setupNames.length > 0) {
+    const normalizedList = setupNames.map(s => s.toLowerCase());
+    const existing = await prisma.setup.findMany({
+      where: { userId: user.id, nameNormalized: { in: normalizedList } },
+      select: { id: true, nameNormalized: true },
+    });
+    existing.forEach(s => { if (s.nameNormalized) setupMap.set(s.nameNormalized, s.id); });
+
+    const missing = setupNames.filter(s => !setupMap.has(s.toLowerCase()));
+    if (missing.length > 0) {
+      await prisma.setup.createMany({
+        data: missing.map(m => ({
+          userId: user.id,
+          name: m,
+          nameNormalized: m.toLowerCase(),
+        })),
+        skipDuplicates: true,
+      });
+      const created = await prisma.setup.findMany({
+        where: { userId: user.id, nameNormalized: { in: missing.map(m => m.toLowerCase()) } },
+        select: { id: true, nameNormalized: true },
+      });
+      created.forEach(s => { if (s.nameNormalized) setupMap.set(s.nameNormalized, s.id); });
+    }
+  }
+
+  // 3. Transform all trades in-memory (<2ms for 200 trades) with Deduplication Safeguards
+  const parseNum = (val: any) => (val === null || val === undefined || val === '') ? null : parseFloat(val);
+
+  // Cross-check against existing database records to block redundant imports
+  const existingDbMatches = await findExistingDbTrades(user.id, items, prisma);
+  const seenBatchFingerprints = new Set<string>();
+  const preparedTrades: any[] = [];
+  let skippedDuplicatesCount = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+
+    // Check 1: Already exists in database for this user
+    if (existingDbMatches.has(i)) {
+      skippedDuplicatesCount++;
+      continue;
+    }
+
+    // Check 2: Intra-batch duplicate of an earlier row
+    const fp = generateTradeFingerprint(item);
+    if (seenBatchFingerprints.has(fp)) {
+      skippedDuplicatesCount++;
+      continue;
+    }
+    seenBatchFingerprints.add(fp);
+    const sym = String(item.symbol || "UNKNOWN").toUpperCase();
+    const side = String(item.side || "LONG").toUpperCase() === "SHORT" ? "SHORT" : "LONG";
+    const entry = parseNum(item.entryPrice) || 0;
+    const exit = parseNum(item.exitPrice);
+    const qty = parseNum(item.size) || 1;
+    const mult = parseNum(item.multiplier) || 1;
+    const fees = parseNum(item.fees) || 0;
+    const sl = parseNum(item.stopLoss);
+    const tp = parseNum(item.target);
+
+    const isBinaryItem =
+      item.assetClass === "Binary" ||
+      item.tradeMode === "BINARY" ||
+      (item.tradeMetadata && item.tradeMetadata.tradeMode === "BINARY");
+    const resolvedAsset = isBinaryItem ? "Binary" : (item.assetClass || "Equity");
+
+    // Compute PnL
+    let pnl = parseNum(item.realizedPnl ?? item.pnl);
+    if (pnl === null && exit !== null) {
+      if (isBinaryItem) {
+        const stake = qty;
+        const payout = parseNum(item.payoutPercent || item.tradeMetadata?.payoutPercent) || 0;
+        const result = item.binaryResult || item.tradeMetadata?.binaryResult;
+        if (result === "Win" || result === "ITM") {
+          pnl = stake * (payout / 100);
+        } else if (result === "Tie") {
+          pnl = 0;
+        } else {
+          pnl = -stake;
+        }
+      } else {
+        pnl = side === "LONG" ? (exit - entry) * qty * mult - fees : (entry - exit) * qty * mult - fees;
+      }
+    }
+
+    let riskAmount = parseNum(item.riskAmount);
+    if (isBinaryItem) {
+      riskAmount = qty;
+    } else if (sl !== null && riskAmount === null) {
+      riskAmount = Math.abs(entry - sl) * qty * mult;
+    }
+
+    let rMultiple = null;
+    if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+      rMultiple = pnl / riskAmount;
+    }
+
+    let plannedRr = null;
+    if (tp !== null && sl !== null && entry !== sl) {
+      plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
+    }
+
+    const entryTime = item.entryTime ? new Date(item.entryTime) : (item.openedAt ? new Date(item.openedAt) : new Date());
+    const exitTime = item.exitTime ? new Date(item.exitTime) : (item.closedAt ? new Date(item.closedAt) : (exit !== null ? entryTime : null));
+    const holdMinutes = (entryTime && exitTime) ? Math.max(0, Math.round((exitTime.getTime() - entryTime.getTime()) / 60000)) : null;
+
+    // Resolve Account
+    const rawTarget = String(item.accountId || item.accountCategory || "profile_1").toLowerCase();
+    let targetAcc = primaryAcc;
+    let targetCat: "profile_1" | "profile_2" | "profile_3" = "profile_1";
+
+    if (rawTarget === "profile_2" || rawTarget === "secondary" || rawTarget === "binary" || isBinaryItem) {
+      targetAcc = secondaryAcc;
+      targetCat = "profile_2";
+    } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
+      targetAcc = additionalAcc;
+      targetCat = "profile_3";
+    } else {
+      const direct = userAccounts.find(a => a.id === item.accountId);
+      if (direct) {
+        targetAcc = direct;
+        const dIdx = userAccounts.indexOf(direct);
+        targetCat = dIdx === 1 ? "profile_2" : dIdx === 2 ? "profile_3" : "profile_1";
+      }
+    }
+
+    const setupId = item.setup ? setupMap.get(item.setup.trim().toLowerCase()) || null : null;
+    const resolvedBrokerTradeId = item.brokerTradeId || item.tradeMetadata?.brokerTradeId || null;
+
+    // Fast synchronous integrity check (0.01ms offline math/polarity)
+    const integrityCheck = verifyTradeIntegrity({
+      symbol: sym,
+      side,
+      assetClass: resolvedAsset,
+      entryPrice: entry,
+      exitPrice: exit,
+      size: qty,
+      multiplier: mult,
+      fees,
+      realizedPnl: pnl,
+      entryTime,
+      exitTime,
+      openedAt: entryTime,
+      brokerTradeId: resolvedBrokerTradeId,
+      brokerName: item.brokerName || null,
+      source: item.source || "csv_import",
+    });
+
+    preparedTrades.push({
+      userId: user.id,
+      accountId: targetAcc.id,
+      symbol: sym,
+      side,
+      assetClass: resolvedAsset,
+      currency: item.currency || user.defaultCurrency || "INR",
+      status: item.status || "CLOSED",
+      size: qty,
+      entryPrice: entry,
+      exitPrice: exit,
+      realizedPnl: pnl,
+      pnl: pnl,
+      fees: fees,
+      stopLoss: sl,
+      target: tp,
+      riskAmount: riskAmount,
+      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) || null),
+      plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
+      rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
+      hasStop: sl !== null,
+      hasTarget: tp !== null,
+      timeframe: item.timeframe || "5m",
+      entryTime,
+      exitTime,
+      openedAt: entryTime,
+      closedAt: exitTime,
+      holdMinutes,
+      setupId,
+      setupLegacy: item.setup || null,
+      emotion: item.emotion || null,
+      followedPlan: item.followedPlan !== false,
+      brokenRuleIds: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds : [],
+      entryReason: item.entryReason || item.notes || null,
+      exitReason: item.exitReason || null,
+      lessonLearned: item.lessonLearned || null,
+      source: item.source || "csv_import",
+      multiplier: mult,
+      brokerTradeId: resolvedBrokerTradeId,
+      brokerName: item.brokerName || null,
+      screenshotUrl: item.screenshotUrl || null,
+      mistakes: Array.isArray(item.mistakes) ? item.mistakes : [],
+      psychology: item.psychology || null,
+      tradeMetadata: {
+        ...(item.tradeMetadata || {}),
+        accountCategory: targetCat,
+        accountId: targetCat,
+        accountName: targetAcc.name,
+        brokerTradeId: resolvedBrokerTradeId,
+        brokerName: item.brokerName || null,
+        integrityCheck,
+        verificationStatus: integrityCheck.status,
+      },
+    });
+  }
+
+  if (preparedTrades.length === 0) {
+    return {
+      count: 0,
+      trades: [],
+      skippedDuplicates: skippedDuplicatesCount,
+    };
+  }
+
+  // 4. Ultra-fast Bulk Insertion with createManyAndReturn
+  const CHUNK_SIZE = 250;
+  const createdRecords: any[] = [];
+
+  for (let i = 0; i < preparedTrades.length; i += CHUNK_SIZE) {
+    const chunk = preparedTrades.slice(i, i + CHUNK_SIZE);
+    const result = await prisma.trade.createManyAndReturn({
+      data: chunk,
+    });
+    createdRecords.push(...result);
+  }
+
+  return {
+    count: createdRecords.length,
+    trades: createdRecords,
+    skippedDuplicates: skippedDuplicatesCount,
+  };
+}
+
 export async function POST(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -457,42 +768,22 @@ export async function POST(req: NextRequest) {
   try {
     const json = await req.json();
 
-    // Check for batch submission (e.g. from multi-trade CSV import)
+    // High-performance batch submission (e.g. from multi-trade CSV import)
     if (json.batch === true && Array.isArray(json.trades)) {
-      const userAccounts = await prisma.account.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "asc" },
-      });
+      const batchResult = await processBatchTrades(user, json.trades);
 
-      const createdTrades: any[] = [];
-      const errors: string[] = [];
-
-      for (const item of json.trades) {
-        try {
-          const res = await processAndCreateTrade(
-            user,
-            { ...item, batch: true, allowDuplicate: true },
-            userAccounts
-          );
-          createdTrades.push(res);
-        } catch (err: any) {
-          console.warn("Batch trade item error:", err.message);
-          errors.push(err.message || String(err));
-        }
-      }
-
-      // Enqueue async job to recompute insights once
+      // Enqueue async job to recompute insights once in background
       fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
         method: 'POST',
         body: JSON.stringify({ userId: user.id }),
         headers: { 'Content-Type': 'application/json' }
-      }).catch(console.error);
+      }).catch(() => {});
 
       return NextResponse.json({
         success: true,
-        count: createdTrades.length,
-        trades: createdTrades,
-        errors: errors.length > 0 ? errors : undefined,
+        count: batchResult.count,
+        trades: batchResult.trades,
+        skippedDuplicates: batchResult.skippedDuplicates,
       }, { status: 201 });
     }
 

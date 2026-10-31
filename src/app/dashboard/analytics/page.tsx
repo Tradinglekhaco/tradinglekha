@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
-import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
+import { dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
+import { toast } from "sonner";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import {
   BarChart3,
@@ -131,23 +132,39 @@ export default function AnalyticsPage() {
     window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: newCurr } }));
   };
 
-  const fetchTrades = async () => {
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchTrades = async (force = false) => {
+    if (force) {
+      setIsRefreshing(true);
+      invalidateClientCache(["trades", "analytics"]);
+      try {
+        localStorage.removeItem("tradinglekha_trades");
+      } catch {}
+    }
+
     try {
-      const tradesData = await dedupedFetch<any[]>("/api/trades", { tags: ["trades"] });
+      const tradesData = await dedupedFetch<any[]>("/api/trades", { 
+        tags: ["trades"],
+        forceRefresh: force 
+      });
       if (Array.isArray(tradesData)) {
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, tradesData);
-          if (!changed) return current;
+          if (!changed && !force) return current;
           try {
             localStorage.setItem("tradinglekha_trades", JSON.stringify(items));
           } catch {}
           return items;
         });
+        if (force) toast.success("Analytics data refreshed");
       }
     } catch (err) {
       console.error("Failed to fetch trades for analytics", err);
+      if (force) toast.error("Failed to refresh analytics data");
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
@@ -493,7 +510,7 @@ export default function AnalyticsPage() {
   }, [availableMonths]);
 
   return (
-    <div className={`space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-16 transition-all ${loading ? "opacity-70 pointer-events-none" : "opacity-100"}`}>
+    <div className={`space-y-6 animate-in fade-in duration-300 pb-16 transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
       
       {/* 1. Header & Time Window Selection Bar with Currency Toggle */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card/60 p-4 sm:p-5 rounded-2xl border border-border shadow-xs backdrop-blur-xs">
@@ -599,12 +616,12 @@ export default function AnalyticsPage() {
 
           {/* Snappy Refresh */}
           <button
-            onClick={fetchTrades}
-            disabled={loading}
+            onClick={() => fetchTrades(true)}
+            disabled={isRefreshing || loading}
             className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer"
             title="Refresh Data"
           >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
           </button>
         </div>
       </div>

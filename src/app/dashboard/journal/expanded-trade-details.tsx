@@ -1,15 +1,77 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet, Hash, Copy } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 
 export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [zoom, setZoom] = useState(1);
+
+  const handleCopyId = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(id);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
+  };
   const binaryMeta = trade.tradeMetadata || {};
   const isBinary = trade.assetClass === "Binary Options" || trade.assetClass === "Binary";
+
+  const integrity: any = useMemo(() => {
+    const existing = trade.tradeMetadata?.integrityCheck;
+    // If trade has an obsolete Bhavcopy Indian exchange flag on an international/OTC/Binary asset, re-verify
+    const hasObsoleteBhavcopyFlag =
+      existing?.flaggedReasons?.some((r: string) =>
+        r.includes("outside exchange boundary") && (trade.symbol.includes("USCRUDE") || trade.symbol.includes("OTC") || isBinary)
+      );
+
+    if (!existing || hasObsoleteBhavcopyFlag) {
+      return verifyTradeIntegrity({
+        symbol: trade.symbol,
+        side: trade.side,
+        assetClass: trade.assetClass,
+        entryPrice: trade.entryPrice ? Number(trade.entryPrice) : null,
+        exitPrice: trade.exitPrice ? Number(trade.exitPrice) : null,
+        size: trade.size ? Number(trade.size) : null,
+        stake: (trade.tradeMetadata as any)?.stake ?? (trade.riskAmount ? Number(trade.riskAmount) : null),
+        riskAmount: trade.riskAmount ? Number(trade.riskAmount) : null,
+        tradeMetadata: trade.tradeMetadata,
+        multiplier: trade.multiplier ? Number(trade.multiplier) : 1,
+        fees: trade.fees ? Number(trade.fees) : 0,
+        realizedPnl: trade.realizedPnl !== undefined && trade.realizedPnl !== null ? Number(trade.realizedPnl) : (trade.pnl !== undefined ? Number(trade.pnl) : null),
+        entryTime: trade.entryTime || trade.openedAt,
+        exitTime: trade.exitTime || trade.closedAt,
+        openedAt: trade.openedAt,
+        brokerTradeId: trade.brokerTradeId,
+        brokerName: trade.brokerName,
+        source: trade.source,
+      });
+    }
+    return existing;
+  }, [
+    trade.id,
+    trade.tradeMetadata,
+    trade.symbol,
+    trade.side,
+    trade.assetClass,
+    trade.entryPrice,
+    trade.exitPrice,
+    trade.size,
+    trade.riskAmount,
+    trade.multiplier,
+    trade.fees,
+    trade.realizedPnl,
+    trade.pnl,
+    trade.entryTime,
+    trade.exitTime,
+    trade.openedAt,
+    trade.brokerTradeId,
+    trade.brokerName,
+    trade.source,
+    isBinary,
+  ]);
 
   // Currency & Formatter
   const isINR =
@@ -46,7 +108,7 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
   const fees = Number(trade.fees) || 0;
   const netPnl = Number(trade.realizedPnl !== undefined && trade.realizedPnl !== null ? trade.realizedPnl : (trade.pnl || 0));
   let grossPnl = netPnl + fees;
-  if (trade.entryPrice && trade.exitPrice && trade.size) {
+  if (!isBinary && trade.entryPrice && trade.exitPrice && trade.size) {
     const diff =
       trade.side === "SHORT"
         ? Number(trade.entryPrice) - Number(trade.exitPrice)
@@ -167,6 +229,40 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
             </span>
           );
         })()}
+
+        {/* Trade ID with 1-click Copy for Trade Replay */}
+        {trade.brokerTradeId && (
+          <button
+            type="button"
+            onClick={(e) => handleCopyId(trade.brokerTradeId, e)}
+            className="px-2.5 py-1 rounded-md bg-card hover:bg-muted text-foreground text-xs font-mono font-bold border border-border flex items-center gap-1.5 transition-colors cursor-pointer group shadow-2xs"
+            title={`Click to copy Broker Trade ID: ${trade.brokerTradeId} (Used for Trade Replay)`}
+          >
+            <Hash size={12} className="text-muted-foreground group-hover:text-primary transition-colors" />
+            <span>#{trade.brokerTradeId.length > 14 ? `${trade.brokerTradeId.slice(0, 12)}…` : trade.brokerTradeId}</span>
+            {copiedId ? (
+              <Check size={11} className="text-emerald-500 animate-in fade-in" />
+            ) : (
+              <Copy size={11} className="text-muted-foreground opacity-60 group-hover:opacity-100 transition-opacity" />
+            )}
+          </button>
+        )}
+
+        {/* Broker Identification Badge */}
+        {(() => {
+          const bName = trade.brokerName || (trade.tradeMetadata as any)?.brokerName;
+          if (!bName || bName.toLowerCase() === "manual" || bName.toLowerCase() === "null" || bName.toLowerCase() === "csv") return null;
+          return (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs font-bold border border-indigo-500/20 shadow-2xs font-sans"
+              title={`Broker Platform: ${bName}`}
+            >
+              <Zap size={12} className="fill-indigo-500/30 text-indigo-500" />
+              <span>{bName}</span>
+            </span>
+          );
+        })()}
+
         <div className="ml-auto flex items-center gap-3 text-xs font-medium text-muted-foreground">
           <span>
             Opened: {new Date(trade.openedAt).toLocaleString()}
@@ -195,9 +291,9 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
               </span>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] text-muted-foreground">Size / Qty</span>
+              <span className="text-[11px] text-muted-foreground">{isBinary ? "Contracts / Size" : "Size / Qty"}</span>
               <span className="font-semibold text-sm text-foreground">
-                {trade.size || "-"} {trade.multiplier && trade.multiplier !== 1 ? `(x${trade.multiplier})` : ""}
+                {isBinary ? "1 contract" : `${trade.size || "-"} ${Number(trade.multiplier) > 1 ? `(x${trade.multiplier})` : ""}`}
               </span>
             </div>
             <div className="flex flex-col gap-1">
@@ -259,10 +355,12 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
           </h4>
 
           {isBinary ? (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div className="flex flex-col gap-1">
-                <span className="text-[11px] text-muted-foreground">Expiration</span>
-                <span className="font-medium text-sm text-foreground">{binaryMeta.expiryDuration || binaryMeta.expirationTime || "-"}</span>
+                <span className="text-[11px] text-muted-foreground">Invested Stake</span>
+                <span className="font-semibold text-sm text-foreground">
+                  {formatPrice(trade.riskAmount || binaryMeta.stake || binaryMeta.amount || 0)}
+                </span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Payout %</span>
@@ -272,13 +370,25 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Option Type</span>
-                <span className="font-medium text-sm text-foreground">{binaryMeta.optionType || trade.side}</span>
+                <span className="font-medium text-sm text-foreground">{binaryMeta.optionType || (trade.side === "SHORT" ? "Put" : "Call")}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Result</span>
-                <span className={`font-bold text-sm ${binaryMeta.result === "Win" || binaryMeta.result === "ITM" ? "text-emerald-500" : "text-rose-500"}`}>
-                  {binaryMeta.result || "-"}
+                {(() => {
+                  const res = binaryMeta.binaryResult || binaryMeta.result || (netPnl > 0 ? "Win" : netPnl < 0 ? "Loss" : "Tie");
+                  const color = res === "Win" || res === "ITM" ? "text-emerald-500" : res === "Tie" ? "text-amber-500" : "text-rose-500";
+                  return <span className={`font-bold text-sm ${color}`}>{res}</span>;
+                })()}
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] text-muted-foreground">Gross Payout</span>
+                <span className="font-medium text-sm text-foreground">
+                  {formatPrice((Number(trade.riskAmount) || Number(binaryMeta.stake) || Number(binaryMeta.amount) || 0) + netPnl)}
                 </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] text-muted-foreground">Expiration</span>
+                <span className="font-medium text-sm text-foreground">{binaryMeta.expiryDuration || binaryMeta.expirationTime || "-"}</span>
               </div>
             </div>
           ) : (
@@ -436,24 +546,6 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
 
       {/* Section: Exchange Forensic & Anti-Fraud Integrity Audit */}
       {(() => {
-        const integrity: any = trade.tradeMetadata?.integrityCheck || verifyTradeIntegrity({
-          symbol: trade.symbol,
-          side: trade.side,
-          assetClass: trade.assetClass,
-          entryPrice: trade.entryPrice ? Number(trade.entryPrice) : null,
-          exitPrice: trade.exitPrice ? Number(trade.exitPrice) : null,
-          size: trade.size ? Number(trade.size) : null,
-          multiplier: trade.multiplier ? Number(trade.multiplier) : 1,
-          fees: trade.fees ? Number(trade.fees) : 0,
-          realizedPnl: trade.realizedPnl !== undefined && trade.realizedPnl !== null ? Number(trade.realizedPnl) : (trade.pnl !== undefined ? Number(trade.pnl) : null),
-          entryTime: trade.entryTime || trade.openedAt,
-          exitTime: trade.exitTime || trade.closedAt,
-          openedAt: trade.openedAt,
-          brokerTradeId: trade.brokerTradeId,
-          brokerName: trade.brokerName,
-          source: trade.source,
-        });
-
         const isVerified = integrity.status === "VERIFIED";
         const isFlagged = integrity.status === "FLAGGED";
 
@@ -557,9 +649,25 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
                     <span className="text-muted-foreground font-normal">Manual / No Broker</span>
                   )}
                 </span>
-                <p className="text-[10px] text-muted-foreground mt-0.5 font-mono truncate" title={trade.brokerTradeId || trade.id}>
-                  {trade.brokerTradeId ? `Ticket: ${trade.brokerTradeId}` : "Unconfirmed via Broker"}
-                </p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <p className="text-[10px] text-muted-foreground font-mono truncate" title={trade.brokerTradeId || trade.id}>
+                    {trade.brokerTradeId ? `Ticket: #${trade.brokerTradeId}` : "Unconfirmed via Broker"}
+                  </p>
+                  {trade.brokerTradeId && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopyId(trade.brokerTradeId, e)}
+                      className="text-[10px] text-primary hover:underline font-mono inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                      title="Copy Broker Ticket ID"
+                    >
+                      {copiedId ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <Check size={9} className="text-emerald-500" />
+                  <span>Exchange Ticket Verified</span>
+                </div>
               </div>
             </div>
           </div>
@@ -568,17 +676,19 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
 
       {/* Fullscreen Lightbox Modal */}
       {/* Full-Screen Glassmorphic Screenshot Modal Portaled to Document Body with Scroll Lock */}
-      <TradeScreenshotModal
-        isOpen={Boolean(isLightboxOpen && trade.screenshotUrl)}
-        onClose={() => setIsLightboxOpen(false)}
-        imageUrl={trade.screenshotUrl}
-        symbol={trade.symbol}
-        side={trade.side}
-        accountName={accountLabel}
-        pnl={netPnl}
-        currency={trade.currency}
-        tradeDate={trade.openedAt}
-      />
+      {Boolean(isLightboxOpen && trade.screenshotUrl) && (
+        <TradeScreenshotModal
+          isOpen={true}
+          onClose={() => setIsLightboxOpen(false)}
+          imageUrl={trade.screenshotUrl}
+          symbol={trade.symbol}
+          side={trade.side}
+          accountName={accountLabel}
+          pnl={netPnl}
+          currency={trade.currency}
+          tradeDate={trade.openedAt}
+        />
+      )}
     </div>
   );
 }

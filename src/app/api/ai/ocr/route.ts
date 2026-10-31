@@ -3,9 +3,10 @@ import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { getUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { checkAndConsumeAiScan, getAiScanUsage } from "@/lib/ai-quota";
-import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
+import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { uploadTradeScreenshot } from "@/lib/screenshots/upload-service";
 
 export async function GET() {
@@ -75,20 +76,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Image data is required" }, { status: 400 });
     }
 
-    // Persist / Upload screenshot to Cloudinary (or compressed data URI fallback)
-    let uploadedScreenshotUrl = "";
-    if (finalImage) {
+    // Asynchronously begin screenshot upload in parallel with AI analysis (zero blocking delay)
+    const screenshotPromise = (async () => {
+      if (!finalImage || finalImage.startsWith("http")) return finalImage || "";
       try {
         const uploadRes = await uploadTradeScreenshot(finalImage, {
           folder: `tradinglekha/user_${user.id}/trade_screenshots`,
           tags: ["ocr", "trade_screenshot"],
         });
-        uploadedScreenshotUrl = uploadRes.url;
+        return uploadRes.url;
       } catch (uploadErr) {
         console.warn("Screenshot upload failed during OCR:", uploadErr);
-        uploadedScreenshotUrl = finalImage;
+        return finalImage;
       }
-    }
+    })();
 
     // Check and consume monthly AI scan quota
     const quotaResult = await checkAndConsumeAiScan(user.id, (user.tier as any) || "basic");
@@ -108,26 +109,27 @@ export async function POST(req: Request) {
 
     if (apiKey && finalImage && !preset) {
       try {
-        // High efficiency, low-token vision extraction with gpt-4o-mini
-        const result = await generateObject({
-          model: openai("gpt-4o-mini"),
-          schema: extractionSchema,
-          system: "You are an ultra-precise trading OCR engine. Extract financial parameters from broker terminal screenshots (Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, Quotex, Binance, etc.) with 100% precision. CRITICAL: Strictly determine trade direction (side): 'LONG' for Buy/B/Call/CE/Bullish or green buy tags; 'SHORT' for Sell/S/Put/PE/Bearish or red sell tags. Accurately extract entry and exit timestamps when visible.",
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: "Parse this trade screenshot. Extract: symbol, side (strictly 'LONG' for Buy/Call or 'SHORT' for Sell/Put), timeframe (e.g. 5m, 15m), size/quantity, entryPrice, exitPrice, stopLoss (or trigger price), target, entryTime, exitTime, realizedPnl, brokerDetected, tradeMode." },
-                { type: "image", image: finalImage },
-              ],
-            },
-          ],
-        });
+        // High efficiency vision extraction with gpt-4o-mini in parallel with image upload
+        const [result, uploadedScreenshotUrl] = await Promise.all([
+          generateObject({
+            model: openai("gpt-4o-mini"),
+            schema: extractionSchema,
+            system: "You are an ultra-precise trading OCR engine. Extract financial parameters from broker terminal screenshots (Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, Quotex, Binance, etc.) with 100% precision. CRITICAL: Strictly determine trade direction (side): 'LONG' for Buy/B/Call/CE/Bullish or green buy tags; 'SHORT' for Sell/S/Put/PE/Bearish or red sell tags. Accurately extract entry and exit timestamps when visible.",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: "Parse this trade screenshot. Extract: symbol, side (strictly 'LONG' for Buy/Call or 'SHORT' for Sell/Put), timeframe (e.g. 5m, 15m), size/quantity, entryPrice, exitPrice, stopLoss (or trigger price), target, entryTime, exitTime, realizedPnl, brokerDetected, tradeMode." },
+                  { type: "image", image: finalImage },
+                ],
+              },
+            ],
+          }),
+          screenshotPromise,
+        ]);
 
-        const { PrismaClient } = await import("@prisma/client");
-        const prisma = new PrismaClient();
-
-        const integrityCheck = await verifyTradeIntegrityAsync({
+        // Fast synchronous integrity check (0.01ms offline math/polarity)
+        const integrityCheck = verifyTradeIntegrity({
           symbol: result.object.symbol,
           side: result.object.side,
           assetClass: result.object.assetClass,
@@ -263,7 +265,9 @@ export async function POST(req: Request) {
       };
     }
 
-    const integrityCheck = await verifyTradeIntegrityAsync({
+    const uploadedScreenshotUrl = await screenshotPromise;
+
+    const integrityCheck = verifyTradeIntegrity({
       symbol: fallbackData.symbol,
       side: fallbackData.side,
       assetClass: fallbackData.assetClass,
@@ -285,8 +289,6 @@ export async function POST(req: Request) {
     };
 
     try {
-      const { PrismaClient } = await import("@prisma/client");
-      const prisma = new PrismaClient();
       const log = await prisma.aiExtractionLog.create({
         data: {
           userId: user.id,

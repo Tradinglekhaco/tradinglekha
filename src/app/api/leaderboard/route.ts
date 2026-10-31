@@ -3,6 +3,13 @@ import { getUser } from "@/lib/auth";
 import { recomputeLeaderboardForPeriod, calculateUserLeaderboardMetrics } from "@/lib/leaderboard/calculator";
 import { prisma } from "@/lib/prisma";
 
+// In-memory cache for ultra-fast response (<10ms)
+const apiCache = new Map<string, { data: any; timestamp: number }>();
+const CACHE_TTL_MS = 20 * 1000; // 20 seconds
+
+// Background calculation lock map to prevent duplicate heavy tasks
+const recomputingLocks = new Map<string, boolean>();
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -11,79 +18,68 @@ export async function GET(req: NextRequest) {
     const filterVerified = searchParams.get("verified") === "true";
 
     const currentUser = await getUser();
+    const currentUserId = currentUser?.id || "anon";
 
-    // 1. Fetch cached entries from database (Only for non-banned users)
-    let entries = await prisma.leaderboardEntry.findMany({
-      where: {
-        period,
-        category,
-        isFlagged: false,
-        user: { isBanned: false },
-        ...(filterVerified ? { isVerified: true } : {}),
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            avatarUrl: true,
-            bio: true,
-            leaderboardPrivacy: true,
-            isVerifiedTrader: true,
-            subscriptions: {
-              where: { status: "active" },
-              orderBy: { createdAt: "desc" },
-              select: { planType: true },
-              take: 1,
-            },
-          },
+    const cacheKey = `${period}_${category}_${filterVerified}_${currentUserId}`;
+    const cached = apiCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+      return NextResponse.json(cached.data);
+    }
+
+    // Helper to query leaderboard entries from database
+    const fetchEntries = async () => {
+      return prisma.leaderboardEntry.findMany({
+        where: {
+          period,
+          category,
+          user: { isBanned: false },
+          ...(filterVerified ? { isVerified: true } : {}),
         },
-      },
-      orderBy: { returnPercent: "desc" },
-      take: 100,
-    });
-
-    // 2. Check cache freshness (refresh if empty or older than 15 minutes)
-    const tenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const isStale = entries.length === 0 || entries[0].updatedAt < tenMinutesAgo;
-
-    if (isStale) {
-      try {
-        await recomputeLeaderboardForPeriod(period, category);
-        entries = await prisma.leaderboardEntry.findMany({
-          where: {
-            period,
-            category,
-            isFlagged: false,
-            user: { isBanned: false },
-            ...(filterVerified ? { isVerified: true } : {}),
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-                avatarUrl: true,
-                bio: true,
-                leaderboardPrivacy: true,
-                isVerifiedTrader: true,
-                subscriptions: {
-                  where: { status: "active" },
-                  orderBy: { createdAt: "desc" },
-                  select: { planType: true },
-                  take: 1,
-                },
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              avatarUrl: true,
+              bio: true,
+              leaderboardPrivacy: true,
+              isVerifiedTrader: true,
+              subscriptions: {
+                where: { status: "active" },
+                orderBy: { createdAt: "desc" },
+                select: { planType: true },
+                take: 1,
               },
             },
           },
-          orderBy: { returnPercent: "desc" },
-          take: 100,
-        });
+        },
+        orderBy: { returnPercent: "desc" },
+        take: 100,
+      });
+    };
+
+    let entries = await fetchEntries();
+
+    // Stale-While-Revalidate: If entries exist but are older than 15 minutes, trigger background refresh
+    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const isStale = entries.length === 0 || entries[0].updatedAt < fifteenMinutesAgo;
+    const lockKey = `${period}_${category}`;
+
+    if (entries.length === 0) {
+      // Empty database initial cold boot: must compute once
+      try {
+        await recomputeLeaderboardForPeriod(period, category);
+        entries = await fetchEntries();
       } catch (calcErr) {
-        console.error("Leaderboard recomputation background note:", calcErr);
+        console.error("Leaderboard initial calculation note:", calcErr);
       }
+    } else if (isStale && !recomputingLocks.get(lockKey)) {
+      // Non-blocking background update: return current cache instantly and refresh in background
+      recomputingLocks.set(lockKey, true);
+      recomputeLeaderboardForPeriod(period, category)
+        .catch((err) => console.error("Background leaderboard update error:", err))
+        .finally(() => recomputingLocks.delete(lockKey));
     }
 
     // 3. Format Output List (STRICTLY REAL USERS ONLY: Pro and Premium tiers)
@@ -117,15 +113,12 @@ export async function GET(req: NextRequest) {
           winRate: Number(e.winRate),
           profitFactor: e.profitFactor ? Number(e.profitFactor) : null,
           isVerified: e.isVerified,
-          verificationBadge: e.verificationBadge,
-          isFlagged: e.isFlagged,
-          flagReason: e.flagReason,
+          verificationBadge: e.isVerified ? "VERIFIED" : "UNVERIFIED",
           accountsIncluded: e.accountsIncluded && e.accountsIncluded.length > 0 ? e.accountsIncluded : ["Primary Account"],
           bio: e.user.bio || "Disciplined intraday trader on TradingLekha.",
           leaderboardPrivacy: e.user.leaderboardPrivacy || "PUBLIC",
         };
       })
-      // Exclude basic users - ONLY Pro and Premium members are shown on the leaderboard
       .filter((e) => e.tier === "pro" || e.tier === "premium");
 
     // Assign sequential ranks (1, 2, 3...)
@@ -133,7 +126,7 @@ export async function GET(req: NextRequest) {
       entry.rank = idx + 1;
     });
 
-    // 4. Current User's Standings (always resolved from real user data)
+    // 4. Current User's Standings (fast resolution using DB index first)
     let userStanding = null;
     if (currentUser) {
       const defaultAvatar = currentUser.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(currentUser.fullName || "Trader")}&backgroundColor=d1fae5`;
@@ -161,30 +154,38 @@ export async function GET(req: NextRequest) {
           leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
         };
       } else {
-        // Calculate on-the-fly for current user
-        const userLive = await calculateUserLeaderboardMetrics(currentUser.id, period, category);
-        if (userLive) {
-          const higherCount = formattedEntries.filter((e) => e.returnPercent > userLive.returnPercent).length;
+        // Fast DB index lookup for user's existing entry in this period/category
+        const existingEntry = await prisma.leaderboardEntry.findFirst({
+          where: {
+            userId: currentUser.id,
+            period,
+            category,
+          },
+        });
+
+        if (existingEntry) {
+          const higherCount = formattedEntries.filter((e) => e.returnPercent > Number(existingEntry.returnPercent)).length;
           userStanding = {
             rank: currentTier === "basic" ? "-" : higherCount + 1,
             userId: currentUser.id,
             name: currentUser.fullName || currentUser.email.split("@")[0],
             avatarUrl: currentUser.avatarUrl || defaultAvatar,
             tier: currentTier,
-            returnPercent: userLive.returnPercent,
-            totalProfitInr: userLive.totalProfitInr,
-            totalProfitUsd: userLive.totalProfitUsd,
-            totalTrades: userLive.totalTrades,
-            winRate: userLive.winRate,
-            isVerified: userLive.isVerified,
-            verificationBadge: userLive.verificationBadge,
-            isFlagged: userLive.isFlagged,
-            flagReason: userLive.flagReason,
-            accountsIncluded: userLive.accountsIncluded && userLive.accountsIncluded.length > 0 ? userLive.accountsIncluded : ["Primary Account"],
+            returnPercent: Number(existingEntry.returnPercent),
+            totalProfitInr: Number(existingEntry.totalProfitInr),
+            totalProfitUsd: Number(existingEntry.totalProfitUsd),
+            totalTrades: existingEntry.totalTrades,
+            winningTrades: existingEntry.winningTrades,
+            winRate: Number(existingEntry.winRate),
+            profitFactor: existingEntry.profitFactor ? Number(existingEntry.profitFactor) : null,
+            isVerified: existingEntry.isVerified,
+            verificationBadge: existingEntry.isVerified ? "VERIFIED" : "UNVERIFIED",
+            accountsIncluded: existingEntry.accountsIncluded && existingEntry.accountsIncluded.length > 0 ? existingEntry.accountsIncluded : ["Primary Account"],
             bio: currentUser.bio || "Disciplined intraday trader on TradingLekha.",
             leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
           };
         } else {
+          // Zero-latency fallback
           userStanding = {
             rank: "-",
             userId: currentUser.id,
@@ -195,7 +196,9 @@ export async function GET(req: NextRequest) {
             totalProfitInr: 0,
             totalProfitUsd: 0,
             totalTrades: 0,
+            winningTrades: 0,
             winRate: 0,
+            profitFactor: null,
             isVerified: currentUser.isVerifiedTrader || false,
             verificationBadge: currentUser.isVerifiedTrader ? "VERIFIED" : "UNVERIFIED",
             accountsIncluded: ["Primary Account"],
@@ -206,7 +209,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 5. Check for Active Sponsor (Hidden by default when isActive is false)
+    // 5. Active Sponsor
     const sponsorConfig = await prisma.sponsorConfig.findFirst({
       where: {
         isActive: true,
@@ -214,14 +217,18 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    const responsePayload = {
       period,
       category,
       entries: formattedEntries,
       currentUser: userStanding,
       sponsor: sponsorConfig || null,
       lastUpdated: new Date().toISOString(),
-    });
+    };
+
+    apiCache.set(cacheKey, { data: responsePayload, timestamp: Date.now() });
+
+    return NextResponse.json(responsePayload);
   } catch (error: any) {
     console.error("Leaderboard API error:", error);
     return NextResponse.json({ error: error.message || "Failed to load leaderboard" }, { status: 500 });

@@ -33,7 +33,7 @@ export interface ExtractedTradeData {
  * Resizes screenshot to max 1280px wide/high and sets jpeg quality to 0.75,
  * reducing vision tokens by 70-80% compared to raw 4K/retina uploads.
  */
-export function compressImageForVision(file: File, maxDim = 1200, quality = 0.78): Promise<string> {
+export function compressImageForVision(file: File, maxDim = 1000, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined") {
       resolve("");

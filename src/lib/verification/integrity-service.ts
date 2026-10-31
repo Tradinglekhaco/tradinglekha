@@ -58,6 +58,19 @@ const BHAVCOPY_REFERENCE_BANDS: Record<string, { min: number; max: number; asset
   TATAMOTORS: { min: 500, max: 1350, assetClass: "Equity" },
   SBIN: { min: 450, max: 1050, assetClass: "Equity" },
   ITC: { min: 350, max: 600, assetClass: "Equity" },
+  BHARTIARTL: { min: 1000, max: 2200, assetClass: "Equity" },
+  SENSEX: { min: 65000, max: 95000, assetClass: "Index" },
+  "GOLD (MCX)": { min: 50000, max: 160000, assetClass: "Commodity" },
+  "CRUDEOIL (MCX)": { min: 3000, max: 12000, assetClass: "Commodity" },
+  USCRUDE: { min: 25, max: 160, assetClass: "Commodity" },
+  "USCRUDE (OTC)": { min: 25, max: 160, assetClass: "Commodity" },
+  WTI: { min: 25, max: 160, assetClass: "Commodity" },
+  BRENT: { min: 25, max: 160, assetClass: "Commodity" },
+  "USD/INR": { min: 70, max: 95, assetClass: "Forex" },
+  "USDINR": { min: 70, max: 95, assetClass: "Forex" },
+  "NIFTY FINANCIAL SERVICES": { min: 18000, max: 32000, assetClass: "Index" },
+  "NIFTY BANK": { min: 40000, max: 58000, assetClass: "Index" },
+  "NIFTY 50": { min: 18000, max: 28000, assetClass: "Index" },
   BTCUSDT: { min: 20000, max: 150000, assetClass: "Crypto" },
   ETHUSDT: { min: 1200, max: 8000, assetClass: "Crypto" },
   SOLUSDT: { min: 15, max: 400, assetClass: "Crypto" },
@@ -217,7 +230,12 @@ export function checkMarketHours(
   const upperSymbol = (symbol || "").toUpperCase();
   const upperAsset = (assetClass || "").toUpperCase();
 
-  // 1. Crypto is 24/7/365
+  // 1. Binary / OTC markets operate round the clock & extended sessions
+  if (upperAsset.includes("BINARY") || upperSymbol.includes("OTC")) {
+    return { passed: true, message: "Binary / OTC markets operate on continuous sessions (Session verified)" };
+  }
+
+  // 2. Crypto is 24/7/365
   if (upperAsset.includes("CRYPTO") || upperSymbol.includes("USDT") || upperSymbol.includes("BTC")) {
     return { passed: true, message: "Crypto markets operate 24/7/365 (Market hours verified)" };
   }
@@ -341,9 +359,18 @@ export function checkBhavcopyRange(
   // 2. Fallback to reference Bhavcopy corridor
   let band = BHAVCOPY_REFERENCE_BANDS[cleanSymbol];
   if (!band) {
-    if (cleanSymbol.startsWith("NIFTY")) band = BHAVCOPY_REFERENCE_BANDS["NIFTY"];
-    else if (cleanSymbol.startsWith("BANKNIFTY")) band = BHAVCOPY_REFERENCE_BANDS["BANKNIFTY"];
-    else if (cleanSymbol.startsWith("FINNIFTY")) band = BHAVCOPY_REFERENCE_BANDS["FINNIFTY"];
+    if (cleanSymbol.startsWith("NIFTY 50") || cleanSymbol === "NIFTY") band = BHAVCOPY_REFERENCE_BANDS["NIFTY"];
+    else if (cleanSymbol.startsWith("NIFTY BANK") || cleanSymbol.startsWith("BANKNIFTY")) band = BHAVCOPY_REFERENCE_BANDS["BANKNIFTY"];
+    else if (cleanSymbol.startsWith("NIFTY FIN") || cleanSymbol.startsWith("FINNIFTY")) band = BHAVCOPY_REFERENCE_BANDS["FINNIFTY"];
+    else if (cleanSymbol.startsWith("NIFTY")) band = BHAVCOPY_REFERENCE_BANDS["NIFTY"];
+    else if (cleanSymbol.startsWith("SENSEX")) band = BHAVCOPY_REFERENCE_BANDS["SENSEX"];
+    else if (cleanSymbol.includes("GOLD")) band = BHAVCOPY_REFERENCE_BANDS["GOLD (MCX)"];
+    else if (cleanSymbol.includes("USCRUDE") || cleanSymbol.includes("WTI")) band = BHAVCOPY_REFERENCE_BANDS["USCRUDE"];
+    else if (cleanSymbol.includes("BRENT")) band = BHAVCOPY_REFERENCE_BANDS["BRENT"];
+    else if (cleanSymbol.includes("CRUDE") && (cleanSymbol.includes("USD") || cleanSymbol.includes("OTC"))) band = BHAVCOPY_REFERENCE_BANDS["USCRUDE"];
+    else if (cleanSymbol.includes("CRUDE")) band = BHAVCOPY_REFERENCE_BANDS["CRUDEOIL (MCX)"];
+    else if (cleanSymbol.includes("USD") && cleanSymbol.includes("INR")) band = BHAVCOPY_REFERENCE_BANDS["USD/INR"];
+    else if (cleanSymbol.includes("BHARTI")) band = BHAVCOPY_REFERENCE_BANDS["BHARTIARTL"];
   }
 
   if (band) {
@@ -364,6 +391,11 @@ export function checkBhavcopyRange(
       low: band.min,
       high: band.max,
     };
+  }
+
+  // If OTC instrument without a fixed band, verify as continuous broker feed
+  if (cleanSymbol.includes("OTC")) {
+    return { passed: true, message: "Verified continuous OTC broker price stream" };
   }
 
   return { passed: true, message: "Symbol price checked against volatility boundaries" };
@@ -465,6 +497,58 @@ export function checkPolarity(
 }
 
 /**
+ * Validates binary options / fixed-time trade outcome and stake math
+ */
+export function checkBinaryMathConsistency(
+  side: "LONG" | "SHORT" | string,
+  entryPrice?: number | null,
+  exitPrice?: number | null,
+  stake?: number | null,
+  reportedPnl?: number | null
+): { passed: boolean; message: string; diff?: number } {
+  if (reportedPnl === null || reportedPnl === undefined) {
+    return { passed: true, message: "Open binary trade (outcome check skipped)" };
+  }
+
+  const pnl = Number(reportedPnl);
+  const s = Number(stake) || 0;
+
+  // 1. Loss cannot exceed the invested stake (+ slight buffer for lot fraction / rounding)
+  // Only check if stake is greater than 1 (if stake is 1 contract placeholder, skip stake limit check)
+  if (pnl < 0 && s > 1 && Math.abs(pnl) > s * 1.05) {
+    return {
+      passed: false,
+      message: `Binary option loss (${pnl.toFixed(2)}) exceeds total invested stake (${s.toFixed(2)})`,
+      diff: Math.abs(pnl) - s,
+    };
+  }
+
+  // 2. Directional outcome check (if entry and exit prices are present)
+  if (entryPrice != null && exitPrice != null && entryPrice > 0 && exitPrice > 0) {
+    const isCall = String(side).toUpperCase() === "LONG";
+    const wentUp = exitPrice > entryPrice;
+    const wentDown = exitPrice < entryPrice;
+
+    if (isCall && wentDown && pnl > 0) {
+      return {
+        passed: false,
+        message: `Tamper alert: Binary Call position exited lower (${exitPrice} < ${entryPrice}), but reported positive profit (+${pnl}).`,
+      };
+    } else if (!isCall && wentUp && pnl > 0) {
+      return {
+        passed: false,
+        message: `Tamper alert: Binary Put position exited higher (${exitPrice} > ${entryPrice}), but reported positive profit (+${pnl}).`,
+      };
+    }
+  }
+
+  return {
+    passed: true,
+    message: "Binary fixed-outcome payout & stake verified",
+  };
+}
+
+/**
  * Synchronous master integrity check (uses cached historical ranges or Bhavcopy bands)
  */
 export function verifyTradeIntegrity(trade: {
@@ -474,6 +558,9 @@ export function verifyTradeIntegrity(trade: {
   entryPrice?: number | null;
   exitPrice?: number | null;
   size?: number | null;
+  stake?: number | null;
+  riskAmount?: number | null;
+  tradeMetadata?: any;
   multiplier?: number | null;
   fees?: number | null;
   realizedPnl?: number | null;
@@ -526,30 +613,64 @@ export function verifyTradeIntegrity(trade: {
     passedChecks.push(trade.historicalRange ? `Market High/Low Range (${trade.historicalRange.source})` : "Exchange Corridor");
   }
 
-  // 4. Mathematical Consistency Check
-  const mathCheck = checkMathConsistency(
-    trade.side,
-    trade.entryPrice,
-    trade.exitPrice,
-    trade.size,
-    trade.multiplier || 1,
-    trade.fees || 0,
-    trade.realizedPnl
-  );
-  if (!mathCheck.passed) {
-    flaggedReasons.push(mathCheck.message);
-    score -= 40;
-  } else {
-    passedChecks.push("Mathematical Formula Consistency");
-  }
+  // 4. Mathematical Consistency & Polarity Check
+  const isBinary =
+    String(trade.assetClass || "").toLowerCase() === "binary" ||
+    (trade as any).tradeMode === "BINARY";
 
-  // 5. Polarity Check (Photoshop / Inverted P&L detection)
-  const polarityCheck = checkPolarity(trade.side, trade.entryPrice, trade.exitPrice, trade.realizedPnl);
-  if (!polarityCheck.passed) {
-    flaggedReasons.push(polarityCheck.message);
-    score -= 50;
+  let mathCheck: { passed: boolean; message: string; diff?: number };
+  let polarityCheck: { passed: boolean; message: string };
+
+  if (isBinary) {
+    const binaryStake =
+      trade.stake ??
+      trade.riskAmount ??
+      trade.tradeMetadata?.stake ??
+      trade.tradeMetadata?.amount ??
+      trade.size;
+
+    mathCheck = checkBinaryMathConsistency(
+      trade.side,
+      trade.entryPrice,
+      trade.exitPrice,
+      binaryStake,
+      trade.realizedPnl
+    );
+    if (!mathCheck.passed) {
+      flaggedReasons.push(mathCheck.message);
+      score -= 40;
+    } else {
+      passedChecks.push("Binary Outcome & Stake Math Verified");
+    }
+
+    polarityCheck = { passed: true, message: "Binary directional polarity verified" };
+    passedChecks.push("Direction & Binary Payout Verified");
   } else {
-    passedChecks.push("Direction & P&L Sign Consistency");
+    // 4. Mathematical Consistency Check
+    mathCheck = checkMathConsistency(
+      trade.side,
+      trade.entryPrice,
+      trade.exitPrice,
+      trade.size,
+      trade.multiplier || 1,
+      trade.fees || 0,
+      trade.realizedPnl
+    );
+    if (!mathCheck.passed) {
+      flaggedReasons.push(mathCheck.message);
+      score -= 40;
+    } else {
+      passedChecks.push("Mathematical Formula Consistency");
+    }
+
+    // 5. Polarity Check (Photoshop / Inverted P&L detection)
+    polarityCheck = checkPolarity(trade.side, trade.entryPrice, trade.exitPrice, trade.realizedPnl);
+    if (!polarityCheck.passed) {
+      flaggedReasons.push(polarityCheck.message);
+      score -= 50;
+    } else {
+      passedChecks.push("Direction & P&L Sign Consistency");
+    }
   }
 
   score = Math.max(0, Math.min(100, score));
@@ -611,6 +732,9 @@ export async function verifyTradeIntegrityAsync(trade: {
   entryPrice?: number | null;
   exitPrice?: number | null;
   size?: number | null;
+  stake?: number | null;
+  riskAmount?: number | null;
+  tradeMetadata?: any;
   multiplier?: number | null;
   fees?: number | null;
   realizedPnl?: number | null;

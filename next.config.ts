@@ -17,6 +17,18 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
+  compress: true,
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "framer-motion",
+      "date-fns",
+      "@untitledui/icons",
+      "react-aria-components",
+      "@react-aria/utils",
+    ],
+  },
   async headers() {
     return [
       {

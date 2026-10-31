@@ -73,6 +73,39 @@ export function invalidateClientCache(tags: string[]): void {
   for (const [key, entry] of memoryCache.entries()) {
     if (entry.tags.some((t) => tagSet.has(t))) {
       memoryCache.delete(key);
+      etagMap.delete(key);
+    }
+  }
+
+  // Proactively clear well-known endpoints associated with these tags from etagMap
+  if (tagSet.has("trades")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/trades")) etagMap.delete(k);
+    }
+  }
+  if (tagSet.has("discipline")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/discipline")) etagMap.delete(k);
+    }
+  }
+  if (tagSet.has("analytics")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/analytics") || k.startsWith("/api/trades")) etagMap.delete(k);
+    }
+  }
+  if (tagSet.has("dashboard")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/trades") || k.startsWith("/api/analytics") || k.startsWith("/api/discipline")) etagMap.delete(k);
+    }
+  }
+  if (tagSet.has("leaderboard")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/leaderboard")) etagMap.delete(k);
+    }
+  }
+  if (tagSet.has("user-profile")) {
+    for (const k of Array.from(etagMap.keys())) {
+      if (k.startsWith("/api/user/profile")) etagMap.delete(k);
     }
   }
 
@@ -87,6 +120,8 @@ export function invalidateClientCache(tags: string[]): void {
             const parsed: CacheEntry<any> = JSON.parse(sessionStorage.getItem(k) || "{}");
             if (parsed.tags && parsed.tags.some((t) => tagSet.has(t))) {
               keysToRemove.push(k);
+              const urlKey = k.replace("tl_cache_", "");
+              etagMap.delete(urlKey);
             }
           } catch {
             keysToRemove.push(k);
@@ -94,6 +129,11 @@ export function invalidateClientCache(tags: string[]): void {
         }
       }
       keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+
+      // Persist the updated etagMap
+      const obj: Record<string, string> = {};
+      etagMap.forEach((v, k) => { obj[k] = v; });
+      sessionStorage.setItem("tl_etags", JSON.stringify(obj));
     } catch {}
   }
 }
@@ -170,8 +210,18 @@ export async function dedupedFetch<T = any>(
     return res.json();
   }
 
-  // Check client cache first (instant 0ms)
-  if (!forceRefresh && cacheTtlMs > 0) {
+  // If forceRefresh is requested, clear any stored ETag for this URL
+  if (forceRefresh) {
+    etagMap.delete(url);
+    if (typeof window !== "undefined") {
+      try {
+        const obj: Record<string, string> = {};
+        etagMap.forEach((v, k) => { obj[k] = v; });
+        sessionStorage.setItem("tl_etags", JSON.stringify(obj));
+      } catch {}
+    }
+  } else if (cacheTtlMs > 0) {
+    // Check client cache first (instant 0ms)
     const cached = getClientCache<T>(url, cacheTtlMs);
     if (cached !== null) {
       return cached;
@@ -186,19 +236,73 @@ export async function dedupedFetch<T = any>(
   const promise = (async () => {
     try {
       const headers = new Headers(fetchOptions.headers || {});
-      const existingEtag = etagMap.get(url);
-      if (existingEtag && !headers.has("If-None-Match")) {
-        headers.set("If-None-Match", existingEtag);
+      if (forceRefresh) {
+        // Hard refresh: bypass ETags and browser cache completely
+        headers.delete("If-None-Match");
+        headers.set("Cache-Control", "no-cache");
+      } else {
+        const existingEtag = etagMap.get(url);
+        if (existingEtag && !headers.has("If-None-Match")) {
+          headers.set("If-None-Match", existingEtag);
+        }
       }
 
       const res = await fetch(url, { ...fetchOptions, headers });
 
       // Handle 304 Not Modified: Backend confirmed zero changes!
       if (res.status === 304) {
-        const cached = getClientCache<T>(url, 24 * 60 * 60 * 1000);
+        // 1. Try to find cached entry in memory or sessionStorage
+        let cached = getClientCache<T>(url, 24 * 60 * 60 * 1000);
+
+        // 2. Fallback to localStorage for trades if sessionStorage was cleared
+        if (cached === null && url.startsWith("/api/trades") && typeof window !== "undefined") {
+          try {
+            const rawLocal = localStorage.getItem("tradinglekha_trades");
+            if (rawLocal) {
+              const parsed = JSON.parse(rawLocal);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                cached = parsed as T;
+                setClientCache(url, cached, tags);
+              }
+            }
+          } catch {}
+        }
+
         if (cached !== null) {
           return cached;
         }
+
+        // 3. Stale/orphaned ETag: Server responded 304 but client cache was evicted.
+        // Recover gracefully without throwing by fetching full 200 payload without ETag.
+        etagMap.delete(url);
+        if (typeof window !== "undefined") {
+          try {
+            const obj: Record<string, string> = {};
+            etagMap.forEach((v, k) => { obj[k] = v; });
+            sessionStorage.setItem("tl_etags", JSON.stringify(obj));
+          } catch {}
+        }
+
+        const retryHeaders = new Headers(fetchOptions.headers || {});
+        retryHeaders.delete("If-None-Match");
+        retryHeaders.set("Cache-Control", "no-cache");
+        const retryRes = await fetch(url, { ...fetchOptions, headers: retryHeaders });
+
+        if (!retryRes.ok) {
+          const errText = await retryRes.text().catch(() => "");
+          throw new Error(`HTTP ${retryRes.status}: ${errText || retryRes.statusText}`);
+        }
+
+        const freshEtag = retryRes.headers.get("etag");
+        if (freshEtag) {
+          saveEtag(url, freshEtag);
+        }
+
+        const freshData = await retryRes.json();
+        if (cacheTtlMs > 0) {
+          setClientCache(url, freshData, tags);
+        }
+        return freshData as T;
       }
 
       if (!res.ok) {

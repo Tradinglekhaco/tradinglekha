@@ -6,6 +6,22 @@ import { prisma } from "@/lib/prisma";
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
 const key = new TextEncoder().encode(secretKey);
 
+interface CachedUserEntry {
+  user: any;
+  timestamp: number;
+}
+
+const userSessionCache = new Map<string, CachedUserEntry>();
+const USER_CACHE_TTL_MS = 60 * 1000; // 60 seconds high-speed server RAM cache
+
+export function invalidateUserSessionCache(userId?: string) {
+  if (userId) {
+    userSessionCache.delete(userId);
+  } else {
+    userSessionCache.clear();
+  }
+}
+
 export async function signToken(payload: any, rememberMe: boolean = false) {
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
@@ -52,6 +68,12 @@ export async function getSession() {
 export const getUser = cache(async () => {
   const session = await getSession();
   if (!session || !session.userId) return null;
+
+  const userId = session.userId as string;
+  const cached = userSessionCache.get(userId);
+  if (cached && Date.now() - cached.timestamp < USER_CACHE_TTL_MS) {
+    return cached.user;
+  }
 
   try {
     const user = await prisma.user.findUnique({
@@ -130,7 +152,7 @@ export const getUser = cache(async () => {
     const isPremium = tier === "premium";
     const totalTrades = (user as any)._count?.trades ?? 0;
 
-    return {
+    const fullUser = {
       ...user,
       isPro,
       isPremium,
@@ -140,12 +162,19 @@ export const getUser = cache(async () => {
       subscriptionPeriodStart,
       subscriptionPeriodEnd,
     };
+
+    userSessionCache.set(userId, { user: fullUser, timestamp: Date.now() });
+    return fullUser;
   } catch (error) {
     return null;
   }
 });
 
 export async function clearSession() {
+  const session = await getSession();
+  if (session?.userId) {
+    invalidateUserSessionCache(session.userId as string);
+  }
   const cookieStore = await cookies();
   cookieStore.delete("tradle_session");
 }

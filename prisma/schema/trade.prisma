@@ -95,6 +95,8 @@ model Trade {
   executions Execution[]
 
   @@index([userId])
+  @@index([userId, openedAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
   @@index([openedAt])
   @@index([brokerTradeId])
   @@map("trades")

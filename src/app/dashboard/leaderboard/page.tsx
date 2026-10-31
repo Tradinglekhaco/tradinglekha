@@ -36,7 +36,6 @@ import { useExchangeRate } from "@/lib/exchange-rate";
 import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
-import { DotPattern } from "@/components/ui/dot-pattern";
 
 export interface LeaderboardItem {
   id: string;
@@ -122,23 +121,35 @@ export default function LeaderboardPage() {
     return () => window.removeEventListener("currencyChanged", onCurrencyChanged);
   }, []);
 
-  const fetchLeaderboard = async () => {
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchLeaderboard = async (force = false) => {
     try {
-      if (!data) setLoading(true);
+      if (force) {
+        setIsRefreshing(true);
+        try {
+          sessionStorage.removeItem(`tl_lb_${period}_${verifiedOnly}`);
+        } catch {}
+      } else if (!data) {
+        setLoading(true);
+      }
       const json = await dedupedFetch<any>(`/api/leaderboard?period=${period}&verified=${verifiedOnly}`, {
         cacheTtlMs: 30000,
         tags: ["leaderboard"],
+        forceRefresh: force,
       });
       if (json) {
         setData(json);
         try {
           sessionStorage.setItem(`tl_lb_${period}_${verifiedOnly}`, JSON.stringify(json));
         } catch {}
+        if (force) toast.success("Leaderboard refreshed");
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to fetch leaderboard data");
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
@@ -232,17 +243,7 @@ export default function LeaderboardPage() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 pb-28 relative font-sans">
-      
-      {/* Background Dot Matrix Pattern */}
-      <DotPattern 
-        width={22} 
-        height={22} 
-        cx={1} 
-        cy={1} 
-        cr={1} 
-        className="opacity-40 dark:opacity-30 pointer-events-none" 
-      />
+    <div className={`space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -273,12 +274,12 @@ export default function LeaderboardPage() {
           </button>
 
           <button
-            onClick={fetchLeaderboard}
-            disabled={loading}
+            onClick={() => fetchLeaderboard(true)}
+            disabled={isRefreshing || loading}
             className="p-2 rounded-xl border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors disabled:opacity-50 cursor-pointer"
             title="Refresh Leaderboard"
           >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
           </button>
         </div>
       </div>
@@ -708,12 +709,7 @@ export default function LeaderboardPage() {
                         </span>
 
                         {/* Verification Status */}
-                        {item.isFlagged || item.verificationBadge === "FLAGGED" ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={item.flagReason || "Anomalous execution detected"}>
-                            <AlertTriangle size={11} className="stroke-[2.5]" />
-                            <span>Found Anomalies</span>
-                          </span>
-                        ) : item.isVerified || item.verificationBadge === "VERIFIED" ? (
+                        {item.isVerified || item.verificationBadge === "VERIFIED" ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
                             <span>Verified</span>
                             <Check size={12} className="stroke-[2.5]" />
@@ -854,12 +850,7 @@ export default function LeaderboardPage() {
                       </span>
 
                       {/* Verified Status */}
-                      {selectedTrader.isFlagged || selectedTrader.verificationBadge === "FLAGGED" ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={selectedTrader.flagReason || "Anomalous execution detected"}>
-                          <AlertTriangle size={11} className="stroke-[2.5]" />
-                          <span>Found Anomalies</span>
-                        </span>
-                      ) : selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED" ? (
+                      {selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED" ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
                           <span>Verified</span>
                           <Check size={12} className="stroke-[2.5]" />
@@ -998,21 +989,12 @@ export default function LeaderboardPage() {
                         <span>Share Profile</span>
                       </button>
 
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href="/dashboard/settings#privacy"
-                          onClick={() => setSelectedTrader(null)}
-                          className="text-[11px] text-muted-foreground hover:text-foreground underline decoration-muted-foreground/40 font-medium"
-                        >
-                          Privacy Settings
-                        </Link>
-                        <button
-                          onClick={() => setSelectedTrader(null)}
-                          className="px-5 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
-                        >
-                          Close
-                        </button>
-                      </div>
+                      <button
+                        onClick={() => setSelectedTrader(null)}
+                        className="px-5 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        Close
+                      </button>
                     </div>
                   )}
                 </div>

@@ -28,12 +28,15 @@ import {
   ZoomIn,
   ExternalLink,
   Camera,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatNumberSystem } from "@/lib/utils";
+import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
 import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
+import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
+import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -55,10 +58,19 @@ export interface ParsedCsvTrade {
   assetClass: string;
   currency: "USD" | "INR";
   selected: boolean;
+  stake?: number | null;
+  income?: number | null;
   setup?: string;
   notes?: string;
   emotion?: string;
   screenshotUrl?: string;
+  brokerTradeId?: string | null;
+  brokerName?: string | null;
+  tradeMode?: "NORMAL" | "BINARY";
+  optionType?: "Call" | "Put" | null;
+  binaryResult?: "Win" | "Loss" | "Tie" | null;
+  payoutPercent?: number | null;
+  duplicateInfo?: DuplicateStatus;
 }
 
 export function LogTradeModal({
@@ -322,6 +334,10 @@ export function LogTradeModal({
     .reduce((sum, t) => sum + (t.realizedPnl ?? 0), 0);
   const csvWinsCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) > 0).length;
   const csvLossesCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) < 0).length;
+  const csvDuplicatesCount = csvTrades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
+  const alreadyLoggedCount = csvTrades.filter((t) => t.duplicateInfo?.duplicateType === "ALREADY_LOGGED").length;
+  const totalDuplicatesCount = csvDuplicatesCount + alreadyLoggedCount;
+  const uniqueTradesCount = Math.max(0, csvTrades.length - totalDuplicatesCount);
   const filteredCsvTrades = csvTrades.filter((t: ParsedCsvTrade) => {
     if (!csvSearchFilter.trim()) return true;
     const q = csvSearchFilter.toLowerCase();
@@ -331,6 +347,38 @@ export function LogTradeModal({
       (t.setup && t.setup.toLowerCase().includes(q))
     );
   });
+
+  // Dynamic Realized P&L Calculation for Visual Feedback
+  const calcNormalPnl = (() => {
+    if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
+      return currentCsvTrade.realizedPnl;
+    }
+    const e = parseFloat(entryPrice);
+    const ex = parseFloat(exitPrice);
+    const s = parseFloat(size);
+    const m = parseFloat(multiplier) || 1;
+    const f = parseFloat(fees) || 0;
+    if (!isNaN(e) && !isNaN(ex) && !isNaN(s)) {
+      return Number((side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f).toFixed(2));
+    }
+    return null;
+  })();
+
+  const calcBinaryPnl = (() => {
+    if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
+      return currentCsvTrade.realizedPnl;
+    }
+    const st = parseFloat(stakeAmount);
+    const po = parseFloat(payoutPercent);
+    if (!isNaN(st)) {
+      if (binaryResult === "Win" || binaryResult === "ITM") {
+        return !isNaN(po) ? Number((st * (po / 100)).toFixed(2)) : null;
+      } else if (binaryResult === "Loss" || binaryResult === "OTM") {
+        return -st;
+      }
+    }
+    return null;
+  })();
 
   // Close CSV dropdown on outside click
   useEffect(() => {
@@ -642,17 +690,25 @@ export function LogTradeModal({
     }
   };
 
-  // 2. Intelligent Multi-Row CSV Parser
+  // 2. Intelligent Multi-Row CSV Parser with Semantic Header Intelligence & Deduplication
   const parseCSVText = (text: string, fileName: string = "statement.csv"): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
-    const lines = text
+    const rawLines = text
       .split(/\r\n|\n|\r/)
       .map((l) => l.trim())
       .filter(Boolean);
-    if (lines.length < 2) throw new Error("CSV file must contain a header and at least one data row.");
+    if (rawLines.length < 2) throw new Error("CSV file must contain a header and at least one data row.");
 
-    // Detect delimiter: comma, semicolon, or tab
-    const firstLine = lines[0];
+    const firstLine = rawLines[0];
     const delimiter = firstLine.includes(";") ? ";" : firstLine.includes("\t") ? "\t" : ",";
+
+    const cleanCell = (raw: string): string => {
+      return (raw || "")
+        .trim()
+        .replace(/^=/, "") // Strip Excel formulas like ="RELIANCE"
+        .replace(/^["']|["']$/g, "")
+        .replace(/^\t+|\t+$/g, "")
+        .trim();
+    };
 
     const parseLine = (line: string): string[] => {
       const result: string[] = [];
@@ -663,37 +719,32 @@ export function LogTradeModal({
         if (char === '"' || char === "'") {
           inQuotes = !inQuotes;
         } else if (char === delimiter && !inQuotes) {
-          result.push(cur.trim().replace(/^["']|["']$/g, ""));
+          result.push(cleanCell(cur));
           cur = "";
         } else {
           cur += char;
         }
       }
-      result.push(cur.trim().replace(/^["']|["']$/g, ""));
+      result.push(cleanCell(cur));
       return result;
     };
 
-    const headers = parseLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+    const rawHeaders = parseLine(rawLines[0]);
+    const sampleRows: string[][] = [];
+    for (let i = 1; i < Math.min(rawLines.length, 15); i++) {
+      sampleRows.push(parseLine(rawLines[i]));
+    }
 
-    // Dictionary of column aliases
-    const aliases: Record<string, string[]> = {
-      symbol: ["symbol", "ticker", "tradingsymbol", "instrument", "asset", "scrip", "contract", "security", "pair", "item", "description", "name"],
-      side: ["side", "type", "direction", "action", "buysell", "transaction", "order", "tradetype", "transactiontype", "orderside"],
-      entryPrice: ["entryprice", "entry", "avgprice", "averageprice", "buyprice", "openprice", "price", "executionprice", "rate", "execprice", "strikeprice", "tradeprice"],
-      exitPrice: ["exitprice", "exit", "sellprice", "closeprice", "closingprice", "closedprice", "squareoffprice", "settleprice", "finalprice"],
-      size: ["qty", "quantity", "size", "lots", "shares", "contracts", "volume", "units", "executedqty", "filledqty", "tradedqty"],
-      entryTime: ["entrytime", "opentime", "openedat", "tradedate", "orderdate", "timestamp", "date", "entrydate", "filltime", "time", "orderexecutiontime"],
-      exitTime: ["exittime", "closetime", "closedat", "exitdate", "squareofftime", "settlementdate", "endtime", "closedtime"],
-      fees: ["fees", "commission", "brokerage", "charges", "taxes", "stt", "totalcharges", "exchangecharges", "seifees"],
-      stopLoss: ["stoploss", "sl", "stopprice", "triggerprice", "stop", "stoplossprice"],
-      target: ["target", "tp", "takeprofit", "limitprice", "targetprice"],
-      realizedPnl: ["realizedpnl", "pnl", "netpnl", "profit", "loss", "grosspnl", "realizedprofit", "netprofit"],
-      riskAmount: ["riskamount", "risk", "initialrisk", "maxloss"],
-      riskReward: ["riskreward", "rr", "plannedrr", "rewardrisk"],
-      timeframe: ["timeframe", "duration", "interval", "period"],
-      assetClass: ["assetclass", "segment", "market", "series", "instrumenttype"],
-      currency: ["currency", "curr", "denomination", "curncy"],
-    };
+    const { colMap, compactHeaders } = classifyCsvHeaders(rawHeaders, sampleRows);
+
+    const hasIncome = colMap.income !== -1;
+    const hasStake = (colMap as any).stake !== undefined && (colMap as any).stake !== -1;
+    const hasSize = colMap.size !== -1;
+    const isBinaryMode =
+      (hasIncome && (hasStake || hasSize)) ||
+      (compactHeaders.includes("profit") &&
+        compactHeaders.includes("type") &&
+        (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake")));
 
     const cleanNum = (val: string): number | null => {
       if (!val) return null;
@@ -707,8 +758,8 @@ export function LogTradeModal({
 
     const parsedTrades: ParsedCsvTrade[] = [];
 
-    for (let r = 1; r < lines.length; r++) {
-      const row = parseLine(lines[r]);
+    for (let r = 1; r < rawLines.length; r++) {
+      const row = parseLine(rawLines[r]);
       if (row.length === 0 || row.every((c) => !c.trim())) continue;
 
       // Skip summary / total rows
@@ -718,80 +769,193 @@ export function LogTradeModal({
         firstCell.startsWith("summary") ||
         firstCell.startsWith("grand") ||
         firstCell.includes("disclaimer") ||
-        firstCell.includes("page")
+        firstCell.includes("page") ||
+        firstCell.startsWith("subtotal")
       ) {
         continue;
       }
 
-      const getVal = (fieldKey: string): string => {
-        const candidates = aliases[fieldKey] || [fieldKey];
-        for (const cand of candidates) {
-          const idx = headers.findIndex((h) => h.includes(cand) || cand.includes(h));
-          if (idx !== -1 && row[idx] !== undefined && row[idx] !== "") {
-            return row[idx];
-          }
+      const getVal = (field: keyof typeof colMap): string => {
+        const idx = colMap[field];
+        if (idx !== undefined && idx !== -1 && row[idx] !== undefined && row[idx] !== null) {
+          return cleanCell(row[idx]);
         }
         return "";
       };
 
-      const symbol = getVal("symbol").toUpperCase();
-      if (!symbol && row.length < 3) continue;
+      // Extract symbol with ironclad anti-number protection
+      let rawSymbol = colMap.symbol !== -1 && row[colMap.symbol] ? cleanCell(row[colMap.symbol]) : "";
+      const isPureNumber = /^[\$₹€£]?\s*[\d,]+(\.\d+)?%?$/.test(rawSymbol);
+      const isDate = /^\d{4}-\d{2}-\d{2}/.test(rawSymbol);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSymbol);
+      const isAction = ["BUY", "SELL", "LONG", "SHORT", "UP", "DOWN", "CALL", "PUT", "WIN", "LOSS"].includes(rawSymbol.toUpperCase());
+
+      // If symbol is missing or erroneously pointed to a number/price, scan for first valid ticker cell
+      if (!rawSymbol || isPureNumber || isDate || isUuid || isAction) {
+        for (let c = 0; c < row.length; c++) {
+          if (c === colMap.entryPrice || c === colMap.exitPrice || c === colMap.size || c === colMap.income || c === colMap.brokerTradeId) {
+            continue;
+          }
+          const val = cleanCell(row[c]);
+          if (
+            val.length >= 2 &&
+            val.length <= 40 &&
+            /[a-zA-Z]/.test(val) &&
+            !/^\d{4}-\d{2}-\d{2}/.test(val) &&
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) &&
+            !["BUY", "SELL", "LONG", "SHORT", "UP", "DOWN", "CALL", "PUT", "WIN", "LOSS"].includes(val.toUpperCase())
+          ) {
+            rawSymbol = val;
+            break;
+          }
+        }
+      }
+
+      let symbol = cleanCell(rawSymbol).toUpperCase();
+      if (symbol.endsWith("-EQ") || symbol.endsWith("-BE") || symbol.endsWith("-SM") || symbol.endsWith("-BL")) {
+        symbol = symbol.slice(0, -3).trim();
+      }
+      if (symbol.includes(":") && symbol.length > 5) {
+        symbol = symbol.split(":").pop()?.trim() || symbol;
+      }
+      if (!symbol || /^[\$₹€£]?\s*[\d,]+(\.\d+)?$/.test(symbol)) {
+        symbol = `TRADE-${r}`;
+      }
 
       const rawSide = getVal("side").toUpperCase();
       let detectedSide: "LONG" | "SHORT" = "LONG";
-      if (rawSide.includes("SELL") || rawSide.includes("SHORT") || rawSide === "S" || rawSide.includes("PUT") || rawSide.includes("PE")) {
+      if (
+        rawSide.includes("SELL") ||
+        rawSide.includes("SHORT") ||
+        rawSide === "S" ||
+        rawSide.includes("PUT") ||
+        rawSide.includes("PE") ||
+        rawSide.includes("DOWN") ||
+        rawSide.includes("FALL") ||
+        rawSide.includes("LOWER") ||
+        rawSide.includes("BEAR")
+      ) {
         detectedSide = "SHORT";
       }
 
-      const rawCurr = getVal("currency").toUpperCase();
-      let detectedCurrency: "USD" | "INR" = "USD";
-      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
-        detectedCurrency = "INR";
-      } else if (
+      const INDIAN_INSTRUMENTS = [
+        "SENSEX", "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY",
+        "RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "SBIN", "BHARTIARTL",
+        "TATAMOTORS", "ITC", "KOTAKBANK", "LT", "HINDUNILVR", "AXISBANK", "MARUTI",
+        "BAJFINANCE", "ASIANPAINT", "TITAN", "WIPRO", "HCLTECH", "SUNPHARMA",
+        "MCX", "GOLD", "SILVER", "CRUDEOIL", "NATURALGAS", "COPPER", "USD/INR", "USDINR"
+      ];
+      const isIndianSymbol =
         symbol.endsWith(".NS") ||
         symbol.endsWith(".BO") ||
-        ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(symbol)
-      ) {
+        symbol.includes("(MCX)") ||
+        symbol.includes("MCX") ||
+        INDIAN_INSTRUMENTS.some((ind) => symbol.includes(ind));
+
+      let detectedCurrency: "USD" | "INR" = isIndianSymbol ? "INR" : "USD";
+      const rawCurr = getVal("currency").toUpperCase();
+      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
         detectedCurrency = "INR";
+      } else if (rawCurr.includes("USD") || rawCurr.includes("$")) {
+        detectedCurrency = "USD";
       }
 
       const extractedEntryPrice = cleanNum(getVal("entryPrice"));
       const extractedExitPrice = cleanNum(getVal("exitPrice"));
-      const extractedSize = cleanNum(getVal("size")) ?? 1;
+      const rawSize = cleanNum(getVal("size"));
+      const rawStake = cleanNum(getVal("stake" as any));
       const extractedFees = cleanNum(getVal("fees")) ?? 0;
-      const extractedStopLoss = cleanNum(getVal("stopLoss"));
-      const extractedTarget = cleanNum(getVal("target"));
-      let extractedPnl = cleanNum(getVal("realizedPnl"));
+      const extractedIncome = cleanNum(getVal("income"));
+      const rawProfit = getVal("profitOrPnl");
 
-      // Auto-calculate Realized PnL if not explicitly in CSV
-      if (extractedPnl === null && extractedEntryPrice !== null && extractedExitPrice !== null) {
-        if (detectedSide === "LONG") {
-          extractedPnl = Number(((extractedExitPrice - extractedEntryPrice) * extractedSize - extractedFees).toFixed(2));
+      let finalSize = 1;
+      let finalStake: number | null = null;
+
+      if (isBinaryMode) {
+        // In Binary options (Quotex, PocketOption, Deriv, etc.), contract size is always 1 contract
+        finalSize = 1;
+        // Stake is the monetary capital invested (e.g. ₹1,500)
+        finalStake = rawStake ?? rawSize ?? null;
+      } else {
+        // In Equities / Futures / Forex / Crypto:
+        if (rawSize !== null && rawSize > 0) {
+          finalSize = rawSize;
+          finalStake = rawStake ?? (extractedEntryPrice ? Number((rawSize * extractedEntryPrice).toFixed(2)) : null);
+        } else if (rawStake !== null && rawStake > 0) {
+          if (extractedEntryPrice && extractedEntryPrice > 0) {
+            finalSize = Math.max(1, Math.round(rawStake / extractedEntryPrice));
+            finalStake = rawStake;
+          } else {
+            finalSize = 1;
+            finalStake = rawStake;
+          }
         } else {
-          extractedPnl = Number(((extractedEntryPrice - extractedExitPrice) * extractedSize - extractedFees).toFixed(2));
+          finalSize = 1;
+          finalStake = null;
         }
       }
 
-      // Auto-calculate Risk Amount
-      let extractedRisk = cleanNum(getVal("riskAmount"));
-      if (extractedRisk === null && extractedEntryPrice !== null && extractedStopLoss !== null) {
-        extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * extractedSize).toFixed(2));
+      let extractedPnl: number | null = null;
+
+      if (isBinaryMode) {
+        if (extractedIncome !== null && finalStake !== null) {
+          extractedPnl = Number((extractedIncome - finalStake).toFixed(2));
+        } else if (rawProfit && !rawProfit.includes("%")) {
+          extractedPnl = cleanNum(rawProfit);
+        }
+      } else {
+        if (rawProfit && !rawProfit.includes("%")) {
+          extractedPnl = cleanNum(rawProfit);
+        } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
+          extractedPnl = detectedSide === "LONG"
+            ? Number(((extractedExitPrice - extractedEntryPrice) * finalSize - extractedFees).toFixed(2))
+            : Number(((extractedEntryPrice - extractedExitPrice) * finalSize - extractedFees).toFixed(2));
+        }
       }
 
-      // Auto-calculate Risk/Reward
-      let extractedRr = cleanNum(getVal("riskReward"));
-      if (extractedRr === null && extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
-        const r = Math.abs(extractedEntryPrice - extractedStopLoss);
-        const rew = Math.abs(extractedTarget - extractedEntryPrice);
-        if (r > 0) extractedRr = Number((rew / r).toFixed(2));
+      const extractedStopLoss = cleanNum(getVal("stopLoss"));
+      const extractedTarget = cleanNum(getVal("target"));
+
+      let extractedRisk = isBinaryMode ? finalStake : null;
+      if (!isBinaryMode && extractedEntryPrice !== null && extractedStopLoss !== null) {
+        extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * finalSize).toFixed(2));
+      } else if (!isBinaryMode && !extractedRisk && finalStake) {
+        extractedRisk = finalStake;
       }
+
+      let extractedRr: number | null = null;
+      if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
+        const rad = Math.abs(extractedEntryPrice - extractedStopLoss);
+        const rew = Math.abs(extractedTarget - extractedEntryPrice);
+        if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
+      }
+
+      const tradeId = getVal("brokerTradeId") || null;
+      const payoutPct = isBinaryMode && rawProfit ? cleanNum(rawProfit) : null;
+      const optionType = isBinaryMode ? (detectedSide === "SHORT" ? "Put" : "Call") : null;
+      const binaryResult = isBinaryMode
+        ? extractedPnl !== null
+          ? extractedPnl > 0
+            ? "Win"
+            : extractedPnl < 0
+            ? "Loss"
+            : "Tie"
+          : null
+        : null;
 
       parsedTrades.push({
         id: `csv-trade-${r}-${Date.now()}`,
         rowNumber: r,
         symbol: symbol || `TRADE-${r}`,
+        brokerTradeId: tradeId,
+        tradeMode: isBinaryMode ? "BINARY" : "NORMAL",
+        optionType,
+        binaryResult,
+        payoutPercent: payoutPct,
         side: detectedSide,
-        size: extractedSize,
+        size: finalSize,
+        stake: finalStake,
+        income: extractedIncome,
         entryPrice: extractedEntryPrice,
         exitPrice: extractedExitPrice,
         entryTime: getVal("entryTime"),
@@ -803,7 +967,7 @@ export function LogTradeModal({
         riskAmount: extractedRisk,
         riskReward: extractedRr,
         timeframe: getVal("timeframe") || "5m",
-        assetClass: getVal("assetClass") || (detectedCurrency === "INR" ? "Indian Equities" : "Forex/CFD"),
+        assetClass: isBinaryMode ? "Binary" : (getVal("assetClass") || (detectedCurrency === "INR" ? "Indian Equities" : "Forex/CFD")),
         currency: detectedCurrency,
         selected: true,
       });
@@ -813,9 +977,18 @@ export function LogTradeModal({
       throw new Error("No valid trade rows detected in CSV. Please verify column headers.");
     }
 
+    const sampleSymbols = parsedTrades.slice(0, 15).map((t) => t.symbol);
+    const detectedBroker = detectBrokerFromHeadersAndSymbols(rawHeaders, sampleSymbols, isBinaryMode);
+    for (const trade of parsedTrades) {
+      trade.brokerName = detectedBroker;
+    }
+
+    // Intra-CSV Duplicate Detection
+    const { trades: deduplicatedTrades } = detectIntraBatchDuplicates(parsedTrades);
+
     return {
-      trades: parsedTrades,
-      totalRows: lines.length - 1,
+      trades: deduplicatedTrades,
+      totalRows: rawLines.length - 1,
       fileName,
     };
   };
@@ -823,9 +996,10 @@ export function LogTradeModal({
   // Helper to load a selected CSV trade into form state
   const loadCsvTradeIntoForm = (trade: ParsedCsvTrade) => {
     if (!trade) return;
+    const isBinary = trade.tradeMode === "BINARY" || trade.assetClass === "Binary";
     setSymbol(trade.symbol.toUpperCase());
     setSide(trade.side);
-    setSize(String(trade.size));
+    setSize(String(isBinary ? 1 : trade.size));
     if (trade.entryPrice !== null) setEntryPrice(String(trade.entryPrice));
     if (trade.exitPrice !== null) setExitPrice(String(trade.exitPrice));
     
@@ -841,13 +1015,17 @@ export function LogTradeModal({
     setFees(String(trade.fees ?? 0));
     if (trade.stopLoss !== null) {
       setStopLoss(String(trade.stopLoss));
-    } else if (trade.entryPrice) {
+    } else if (trade.entryPrice && !isBinary) {
       const ep = Number(trade.entryPrice);
       const isShort = trade.side === "SHORT";
       setStopLoss((isShort ? ep * 1.015 : ep * 0.985).toFixed(2));
     }
     if (trade.target !== null) setTarget(String(trade.target));
-    if (trade.riskAmount !== null) setRiskAmount(String(trade.riskAmount));
+    if (isBinary && (trade.stake || trade.riskAmount)) {
+      setRiskAmount(String(trade.stake || trade.riskAmount));
+    } else if (trade.riskAmount !== null) {
+      setRiskAmount(String(trade.riskAmount));
+    }
     if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
     if (trade.timeframe) setTimeframe(trade.timeframe);
     if (trade.currency) setTradeCurrency(trade.currency);
@@ -855,7 +1033,7 @@ export function LogTradeModal({
     if (trade.notes) setNotes(trade.notes);
     if (trade.emotion) setEmotion(trade.emotion);
     setScreenshotUrl(trade.screenshotUrl || "");
-    setTradeMode("NORMAL");
+    setTradeMode(isBinary ? "BINARY" : "NORMAL");
   };
 
   const handleSelectCsvTrade = (idx: number) => {
@@ -877,7 +1055,24 @@ export function LogTradeModal({
   };
 
   const handleToggleAllCsvTrades = (selectAll: boolean) => {
-    setCsvTrades((prev) => prev.map((t) => ({ ...t, selected: selectAll })));
+    setCsvTrades((prev) =>
+      prev.map((t) => ({
+        ...t,
+        selected: selectAll ? !t.duplicateInfo?.isDuplicate : false,
+      }))
+    );
+  };
+
+  const handleSelectUniqueOnly = () => {
+    setCsvTrades((prev) =>
+      prev.map((t) => ({
+        ...t,
+        selected: !t.duplicateInfo?.isDuplicate,
+      }))
+    );
+    toast.info("Selected Unique Trades Only", {
+      description: `Excluded ${totalDuplicatesCount} duplicates to prevent redundancy.`,
+    });
   };
 
   const handleClearCsv = () => {
@@ -897,28 +1092,49 @@ export function LogTradeModal({
       return;
     }
 
+    // Exclude any duplicate trades from being saved to ensure zero data redundancy
+    const validTradesToSave = selectedTrades.filter((t) => !t.duplicateInfo?.isDuplicate);
+    const skippedCount = selectedTrades.length - validTradesToSave.length;
+
+    if (validTradesToSave.length === 0) {
+      toast.error("All selected trades are duplicates", {
+        description: "The trades you selected are already logged in your journal or duplicated within this CSV.",
+      });
+      return;
+    }
+
     setIsBatchSaving(true);
     const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
     const matchedProf = profs.find((p) => p.id === targetAccount);
 
-    const payloads = selectedTrades.map((t) => {
+    const payloads = validTradesToSave.map((t) => {
       const isCurrentTrade = t.id === currentCsvTrade?.id || t.rowNumber === currentCsvTrade?.rowNumber;
       const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
       const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice || null);
-      const s = isCurrentTrade && size ? parseFloat(size) : (t.size || 1);
+
+      const isBinaryTrade = t.tradeMode === "BINARY" || t.assetClass === "Binary";
+      const s = isBinaryTrade ? 1 : (isCurrentTrade && size ? parseFloat(size) : (t.size || 1));
       const f = isCurrentTrade && fees ? parseFloat(fees) : (t.fees || 0);
       const sym = isCurrentTrade && symbol ? symbol.toUpperCase() : t.symbol.toUpperCase();
       const currentSide = isCurrentTrade ? side : t.side;
       const currentSl = isCurrentTrade && stopLoss ? parseFloat(stopLoss) : t.stopLoss;
       const currentTp = isCurrentTrade && target ? parseFloat(target) : t.target;
 
-      const parsedOpenedAt = t.entryTime ? new Date(t.entryTime).toISOString() : new Date().toISOString();
-      const parsedClosedAt = t.exitTime ? new Date(t.exitTime).toISOString() : parsedOpenedAt;
+      const parsedOpenedAt = safeParseDateToIso(t.entryTime);
+      const parsedClosedAt = safeParseDateToIso(t.exitTime, parsedOpenedAt);
+
+      const resolvedAssetClass = isBinaryTrade ? "Binary" : (matchedProf?.marketType || t.assetClass || "Equity");
+      // Use the account chosen by the user in the CSV selector for all trades in this batch
+      const resolvedAccount = targetAccount;
+      const resolvedAccountName = matchedProf?.name || "Primary Profile";
+      const effectiveStake = isBinaryTrade 
+        ? (t.stake || t.riskAmount || (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : null))
+        : t.riskAmount;
 
       return {
         symbol: sym,
         side: currentSide,
-        assetClass: matchedProf?.marketType || t.assetClass || "Equity",
+        assetClass: resolvedAssetClass,
         entryPrice: entry,
         exitPrice: exit,
         size: s,
@@ -926,11 +1142,13 @@ export function LogTradeModal({
         fees: f,
         stopLoss: currentSl,
         target: currentTp,
-        riskAmount: t.riskAmount,
+        riskAmount: effectiveStake,
         riskReward: t.riskReward,
         realizedPnl:
           t.realizedPnl !== null
             ? t.realizedPnl
+            : isBinaryTrade
+            ? 0
             : currentSide === "LONG"
             ? exit
               ? (exit - entry) * s - f
@@ -950,17 +1168,28 @@ export function LogTradeModal({
         closedAt: parsedClosedAt,
         currency: t.currency || tradeCurrency,
         status: "CLOSED",
-        accountId: targetAccount,
-        accountCategory: targetAccount,
+        accountId: resolvedAccount,
+        accountCategory: resolvedAccount,
+        brokerTradeId: t.brokerTradeId || null,
+        brokerName: t.brokerName || null,
         source: "csv_import",
         screenshotUrl: isCurrentTrade && screenshotUrl ? screenshotUrl : (t.screenshotUrl || null),
-        allowDuplicate: true,
         tradeMetadata: {
-          accountCategory: targetAccount,
-          accountId: targetAccount,
-          accountName: matchedProf?.name || "Primary Profile",
+          accountCategory: resolvedAccount,
+          accountId: resolvedAccount,
+          accountName: resolvedAccountName,
           csvFileName,
           csvRowNumber: t.rowNumber,
+          brokerTradeId: t.brokerTradeId || null,
+          brokerName: t.brokerName || null,
+          tradeMode: isBinaryTrade ? "BINARY" : "NORMAL",
+          optionType: t.optionType || null,
+          result: t.binaryResult || null,
+          binaryResult: t.binaryResult || null,
+          payoutPercent: t.payoutPercent || null,
+          stake: effectiveStake,
+          amount: effectiveStake,
+          income: t.income,
         },
       };
     });
@@ -969,13 +1198,18 @@ export function LogTradeModal({
       const res = await fetch("/api/trades", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: true, trades: payloads, allowDuplicate: true }),
+        body: JSON.stringify({ batch: true, trades: payloads }),
       });
 
       if (res.ok) {
         const data = await res.json();
-        toast.success(`Successfully logged ${data.count || payloads.length} trades!`, {
-          description: `All selected trades from ${csvFileName} have been saved to your journal.`,
+        const totalSaved = data.count || payloads.length;
+        const totalSkipped = skippedCount + (data.skippedDuplicates || 0);
+
+        toast.success(`Successfully logged ${totalSaved} trades!`, {
+          description: totalSkipped > 0
+            ? `${totalSkipped} duplicate trades were excluded to prevent redundancy.`
+            : `All ${totalSaved} unique trades from ${csvFileName} have been saved to your journal.`,
         });
 
         // Invalidate client cache so all journal & overview pages immediately show the imported trades
@@ -1058,6 +1292,61 @@ export function LogTradeModal({
         toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
           description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
         });
+
+        const intraDupCount = parsed.trades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
+        if (intraDupCount > 0) {
+          toast.warning("Duplicate Trades in CSV", {
+            description: `${intraDupCount} duplicate trades were found repeated inside this file and automatically unselected.`,
+          });
+        }
+
+        // Asynchronous Database Duplicate Check
+        fetch("/api/trades/check-duplicates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            trades: parsed.trades.map((t) => ({
+              brokerTradeId: t.brokerTradeId,
+              symbol: t.symbol,
+              side: t.side,
+              entryPrice: t.entryPrice,
+              size: t.size,
+              entryTime: t.entryTime,
+              openedAt: t.entryTime,
+              rowNumber: t.rowNumber,
+            })),
+          }),
+        })
+          .then(async (dupRes) => {
+            if (!dupRes.ok) return;
+            const dupData = await dupRes.json();
+            if (dupData.systemDuplicates && Array.isArray(dupData.systemDuplicates)) {
+              const sysMap = new Map<number, DuplicateStatus>();
+              dupData.systemDuplicates.forEach((item: any) => {
+                sysMap.set(item.index, item.status);
+              });
+
+              setCsvTrades((prev) =>
+                prev.map((t, idx) => {
+                  if (sysMap.has(idx)) {
+                    return {
+                      ...t,
+                      selected: false,
+                      duplicateInfo: sysMap.get(idx),
+                    };
+                  }
+                  return t;
+                })
+              );
+
+              if (dupData.systemDuplicates.length > 0) {
+                toast.info("Existing Trades Detected", {
+                  description: `${dupData.systemDuplicates.length} trades are already logged in your journal and have been automatically unchecked to prevent redundancy.`,
+                });
+              }
+            }
+          })
+          .catch((dupErr) => console.warn("Check duplicates error:", dupErr));
       } catch (err: any) {
         toast.error("CSV Parse Error", { description: err.message || "Failed to parse CSV columns." });
       } finally {
@@ -1199,20 +1488,23 @@ export function LogTradeModal({
 
     setIsSaving(true);
 
-    const parsedOpenedAt = entryTime 
-      ? new Date(entryTime).toISOString() 
-      : (existingTrade?.openedAt || existingTrade?.entryTime || new Date().toISOString());
+    const parsedOpenedAt = safeParseDateToIso(
+      entryTime,
+      existingTrade?.openedAt || existingTrade?.entryTime || new Date().toISOString()
+    );
 
-    const parsedClosedAt = exitTime 
-      ? new Date(exitTime).toISOString() 
-      : (existingTrade?.closedAt || existingTrade?.exitTime || parsedOpenedAt);
+    const parsedClosedAt = safeParseDateToIso(
+      exitTime,
+      existingTrade?.closedAt || existingTrade?.exitTime || parsedOpenedAt
+    );
 
-    const parsedEntryTime = entryTime 
-      ? new Date(entryTime).toISOString() 
-      : (existingTrade?.entryTime || parsedOpenedAt);
+    const parsedEntryTime = safeParseDateToIso(
+      entryTime,
+      existingTrade?.entryTime || parsedOpenedAt
+    );
 
     const parsedExitTime = exitTime 
-      ? new Date(exitTime).toISOString() 
+      ? safeParseDateToIso(exitTime, existingTrade?.exitTime || parsedOpenedAt)
       : (existingTrade?.exitTime || null);
 
     const tradePayload: any = {
@@ -1412,7 +1704,7 @@ export function LogTradeModal({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-card border border-border rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+              className="bg-card border border-border rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
             >
               {/* Header */}
               <div className="px-6 py-4 border-b border-border flex justify-between items-center bg-card">
@@ -1426,7 +1718,7 @@ export function LogTradeModal({
                 </div>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors"
+                  className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1434,11 +1726,11 @@ export function LogTradeModal({
 
               {/* Account & Currency Switcher Bar */}
               <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-6 py-2 gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase shrink-0">
                     Account:
                   </span>
-                  <div className="flex bg-secondary p-1 rounded-lg border border-border relative overflow-x-auto max-w-[420px]">
+                  <div className="flex bg-secondary p-1 rounded-lg border border-border relative overflow-x-auto max-w-full">
                     {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => (
                       <button
                         key={acc.id}
@@ -1674,7 +1966,62 @@ export function LogTradeModal({
 
                   {/* CSV Tab */}
                   {ingestionTab === "CSV" && (
-                    <div>
+                    <div className="space-y-3.5">
+                      {/* Choose Account for CSV Trades */}
+                      <div className="p-3.5 rounded-xl bg-secondary/60 border border-border space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                            <Users size={14} className="text-emerald-500 shrink-0" />
+                            Choose the account where you want to add these CSV trades:
+                          </span>
+                          {(() => {
+                            const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
+                            const cur = profs.find((p) => p.id === targetAccount);
+                            return (
+                              <span className="text-[11px] text-muted-foreground">
+                                Destination: <strong className="text-foreground">{cur?.name || "Primary Profile"}</strong>
+                              </span>
+                            );
+                          })()}
+                        </div>
+                        <div className="flex bg-card p-1 rounded-lg border border-border/80 relative overflow-x-auto max-w-full">
+                          {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => (
+                            <button
+                              key={acc.id}
+                              type="button"
+                              onClick={() => handleAccountChange(acc.id)}
+                              className={`relative px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer shrink-0 ${
+                                targetAccount === acc.id
+                                  ? "text-foreground"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                              title={`${acc.name} (${acc.marketType} • ${acc.currency})`}
+                            >
+                              {targetAccount === acc.id && (
+                                <motion.div
+                                  layoutId="csv-modal-account-pill"
+                                  className="absolute inset-0 bg-secondary rounded-md shadow-2xs border border-border/70"
+                                  transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+                                />
+                              )}
+                              <span className="relative z-10 flex items-center gap-1.5">
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    acc.id === "profile_1"
+                                      ? "bg-emerald-500"
+                                      : acc.id === "profile_2"
+                                      ? "bg-blue-500"
+                                      : "bg-amber-500"
+                                  }`}
+                                />
+                                {acc.shortName || acc.name}
+                                <span className="text-[10px] opacity-60">({acc.currency})</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <input
                         type="file"
                         ref={csvInputRef}
@@ -1717,7 +2064,7 @@ export function LogTradeModal({
                                 {csvFileName || "statement.csv"}
                               </span>
                               <span className="text-[10px] text-muted-foreground font-mono">
-                                {csvTrades.length} Trades Parsed • {csvWinsCount}W / {csvLossesCount}L
+                                {csvTrades.length} Trades Parsed • {csvWinsCount}W / {csvLossesCount}L • Target: {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).find((p) => p.id === targetAccount)?.name || "Primary Profile"}
                               </span>
                             </div>
                           </div>
@@ -1749,7 +2096,7 @@ export function LogTradeModal({
                 {csvTrades.length > 0 && (
                   <div className="p-4 rounded-2xl border border-emerald-500/30 bg-card shadow-sm space-y-3.5 relative">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-2.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                         <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                           CSV Multi-Trade Inspector
@@ -1757,11 +2104,42 @@ export function LogTradeModal({
                         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                           {selectedCsvTradesCount} of {csvTrades.length} Selected
                         </span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-secondary text-foreground border border-border">
+                          Target Account: {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).find((p) => p.id === targetAccount)?.name || "Primary Profile"}
+                        </span>
+                        {csvDuplicatesCount > 0 && (
+                          <span
+                            className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center gap-1"
+                            title={`${csvDuplicatesCount} trade rows are identical to earlier rows in this CSV and auto-unchecked`}
+                          >
+                            <AlertTriangle size={10} />
+                            {csvDuplicatesCount} CSV Duplicate{csvDuplicatesCount > 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {alreadyLoggedCount > 0 && (
+                          <span
+                            className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/25 flex items-center gap-1"
+                            title={`${alreadyLoggedCount} trades were already logged in your Journal previously and auto-unchecked`}
+                          >
+                            <CheckCircle2 size={10} />
+                            {alreadyLoggedCount} Already Logged
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="text-muted-foreground">Batch Net P&amp;L:</span>
-                        <span className={`font-mono font-bold ${totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      <div className="flex items-center gap-3 text-xs shrink-0 whitespace-nowrap">
+                        {totalDuplicatesCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleSelectUniqueOnly}
+                            className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title="Auto-select only unique trades and exclude duplicates"
+                          >
+                            <span>Select Unique Only ({uniqueTradesCount})</span>
+                          </button>
+                        )}
+                        <span className="text-muted-foreground whitespace-nowrap">Batch Net P&amp;L:</span>
+                        <span className={`font-mono font-bold whitespace-nowrap ${totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                           {totalSelectedCsvPnl >= 0 ? "+" : ""}
                           {formatNumberSystem(totalSelectedCsvPnl, currentCsvTrade?.currency || tradeCurrency)}
                         </span>
@@ -1955,6 +2333,22 @@ export function LogTradeModal({
                                                 <Camera size={10} /> Chart
                                               </span>
                                             )}
+                                            {t.duplicateInfo?.duplicateType === "CSV_DUPLICATE" && (
+                                              <span
+                                                className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 shrink-0"
+                                                title={t.duplicateInfo.message}
+                                              >
+                                                Dup of #{t.duplicateInfo.duplicateOfIndex !== undefined ? t.duplicateInfo.duplicateOfIndex + 1 : ""}
+                                              </span>
+                                            )}
+                                            {t.duplicateInfo?.duplicateType === "ALREADY_LOGGED" && (
+                                              <span
+                                                className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25 shrink-0"
+                                                title={t.duplicateInfo.message}
+                                              >
+                                                In Journal
+                                              </span>
+                                            )}
                                           </div>
                                           <div className="text-[10px] text-muted-foreground font-mono mt-0.5 flex items-center gap-1">
                                             <span>Qty: {t.size}</span>
@@ -1985,6 +2379,32 @@ export function LogTradeModal({
                       </div>
                     </div>
 
+                    {/* Duplicate Warning Banner */}
+                    {currentCsvTrade?.duplicateInfo?.isDuplicate && (
+                      <div className={`p-3 rounded-xl border flex items-start gap-2.5 text-xs transition-all ${
+                        currentCsvTrade.duplicateInfo.duplicateType === "ALREADY_LOGGED"
+                          ? "bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300"
+                          : "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300"
+                      }`}>
+                        <AlertTriangle size={16} className={`shrink-0 mt-0.5 ${
+                          currentCsvTrade.duplicateInfo.duplicateType === "ALREADY_LOGGED" ? "text-purple-500" : "text-amber-500"
+                        }`} />
+                        <div className="flex-1 min-w-0">
+                          <span className="font-bold block text-foreground">
+                            {currentCsvTrade.duplicateInfo.duplicateType === "ALREADY_LOGGED"
+                              ? "Trade Already Logged in Journal"
+                              : "Duplicate Trade Row Detected in CSV"}
+                          </span>
+                          <p className="text-[11px] opacity-90 mt-0.5 font-mono leading-relaxed">
+                            {currentCsvTrade.duplicateInfo.message}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            This trade is automatically excluded from batch logging to avoid duplicate and redundant data.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Table View Toggle */}
                     <div className="pt-1">
                       <button
@@ -2014,6 +2434,7 @@ export function LogTradeModal({
                                 <th className="py-2 px-3">#</th>
                                 <th className="py-2 px-3">Symbol</th>
                                 <th className="py-2 px-3">Side</th>
+                                <th className="py-2 px-3">Status</th>
                                 <th className="py-2 px-3">Qty</th>
                                 <th className="py-2 px-3">Entry</th>
                                 <th className="py-2 px-3">Exit</th>
@@ -2023,12 +2444,14 @@ export function LogTradeModal({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
-                              {csvTrades.map((t, idx) => (
+                              {csvTrades.map((t, idx) => {
+                                const isDup = Boolean(t.duplicateInfo?.isDuplicate);
+                                return (
                                 <tr
                                   key={t.id}
                                   className={`hover:bg-secondary/20 transition-colors ${
                                     idx === selectedCsvIndex ? "bg-secondary/40 font-semibold" : ""
-                                  }`}
+                                  } ${isDup ? "opacity-75 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}
                                 >
                                   <td className="py-2 px-3">
                                     <input
@@ -2046,6 +2469,21 @@ export function LogTradeModal({
                                     }`}>
                                       {t.side}
                                     </span>
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    {t.duplicateInfo?.duplicateType === "ALREADY_LOGGED" ? (
+                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 whitespace-nowrap" title={t.duplicateInfo.message}>
+                                        In Journal
+                                      </span>
+                                    ) : t.duplicateInfo?.duplicateType === "CSV_DUPLICATE" ? (
+                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap" title={t.duplicateInfo.message}>
+                                        {t.duplicateInfo.duplicateOfIndex !== undefined ? `Dup of #${t.duplicateInfo.duplicateOfIndex + 1}` : "Duplicate"}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                                        Unique
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="py-2 px-3 font-mono">{t.size}</td>
                                   <td className="py-2 px-3 font-mono">{t.entryPrice ?? "--"}</td>
@@ -2097,7 +2535,8 @@ export function LogTradeModal({
                                     </button>
                                   </td>
                                 </tr>
-                              ))}
+                              );
+                              })}
                             </tbody>
                           </table>
                         </div>
@@ -2119,8 +2558,9 @@ export function LogTradeModal({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      {/* Row 1: Asset / Symbol (2 cols on lg) */}
+                      <div className="sm:col-span-2 lg:col-span-2">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Asset / Symbol *
                         </label>
@@ -2136,10 +2576,11 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      <div>
+                      {/* Timeframe (1 col) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
                           <span>Timeframe *</span>
-                          <span className="text-[10px] text-emerald-500 font-semibold lowercase">Auto-filled</span>
+                          <span className="text-[9px] text-emerald-500 font-semibold lowercase">Auto-filled</span>
                         </label>
                         <div className="flex gap-1.5 items-center">
                           <input
@@ -2147,7 +2588,7 @@ export function LogTradeModal({
                             onChange={(e) => setTimeframe(e.target.value)}
                             type="text"
                             placeholder="5m"
-                            className="w-24 px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
+                            className="w-16 px-2.5 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
                           />
                           <div className="flex gap-1 flex-wrap">
                             {["1m", "5m", "15m", "1h", "1D"].map((tf) => (
@@ -2155,7 +2596,7 @@ export function LogTradeModal({
                                 key={tf}
                                 type="button"
                                 onClick={() => setTimeframe(tf)}
-                                className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-all ${
+                                className={`px-1.5 py-1 text-[9px] font-bold rounded-md border transition-all ${
                                   (timeframe || "").toLowerCase() === tf.toLowerCase()
                                     ? "bg-secondary text-foreground border-border shadow-xs"
                                     : "text-muted-foreground border-transparent hover:text-foreground hover:bg-secondary/50"
@@ -2168,15 +2609,16 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      <div>
+                      {/* Direction / Side (1 col) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Direction / Side *
                         </label>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => setSide("LONG")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               side === "LONG"
                                 ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
@@ -2187,7 +2629,7 @@ export function LogTradeModal({
                           <button
                             type="button"
                             onClick={() => setSide("SHORT")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               side === "SHORT"
                                 ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
@@ -2198,6 +2640,7 @@ export function LogTradeModal({
                         </div>
                       </div>
 
+                      {/* Row 2: Quantity, Entry, Exit, Multiplier */}
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Quantity / Lots *
@@ -2220,7 +2663,9 @@ export function LogTradeModal({
                           Entry Price ({tradeCurrency === "USD" ? "$" : "₹"}) *
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground font-mono select-none">{tradeCurrency === "USD" ? "$" : "₹"}</span>
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground font-mono select-none">
+                            {tradeCurrency === "USD" ? "$" : "₹"}
+                          </span>
                           <input
                             value={entryPrice}
                             onChange={(e) => setEntryPrice(e.target.value)}
@@ -2237,7 +2682,9 @@ export function LogTradeModal({
                           Exit Price ({tradeCurrency === "USD" ? "$" : "₹"}) *
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground font-mono select-none">{tradeCurrency === "USD" ? "$" : "₹"}</span>
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground font-mono select-none">
+                            {tradeCurrency === "USD" ? "$" : "₹"}
+                          </span>
                           <input
                             value={exitPrice}
                             onChange={(e) => setExitPrice(e.target.value)}
@@ -2249,31 +2696,21 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* TIMESTAMPS: ENTRY & EXIT TIME */}
                       <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
-                          <Clock size={12} className="text-primary" /> Entry Timestamp
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Multiplier / Lot Size
                         </label>
                         <input
-                          value={entryTime}
-                          onChange={(e) => setEntryTime(e.target.value)}
-                          type="datetime-local"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
+                          value={multiplier}
+                          onChange={(e) => setMultiplier(e.target.value)}
+                          type="number"
+                          step="any"
+                          placeholder="1"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
-                          <Clock size={12} className="text-primary" /> Exit Timestamp
-                        </label>
-                        <input
-                          value={exitTime}
-                          onChange={(e) => setExitTime(e.target.value)}
-                          type="datetime-local"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
-                        />
-                      </div>
-
+                      {/* Row 3: Stop Loss, Take Profit, Fees, Calculated P&L Preview */}
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Stop Loss (SL)
@@ -2285,7 +2722,7 @@ export function LogTradeModal({
                             onChange={(e) => setStopLoss(e.target.value)}
                             type="number"
                             step="any"
-                            placeholder="e.g. 210.50"
+                            placeholder="Optional"
                             className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
                           />
                         </div>
@@ -2324,15 +2761,42 @@ export function LogTradeModal({
 
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Multiplier (Points / Lot)
+                          Estimated Net P&amp;L
+                        </label>
+                        <div className={`w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold flex items-center justify-between ${
+                          calcNormalPnl !== null
+                            ? calcNormalPnl >= 0
+                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
+                              : "bg-rose-500/10 border-rose-500/30 text-rose-500"
+                            : "bg-secondary/30 border-border text-muted-foreground"
+                        }`}>
+                          <span>{calcNormalPnl !== null ? (calcNormalPnl >= 0 ? "+" : "") + formatNumberSystem(calcNormalPnl, tradeCurrency) : "--"}</span>
+                          <span className="text-[10px] font-sans font-normal opacity-60">Live</span>
+                        </div>
+                      </div>
+
+                      {/* Row 4: Timestamps (2 cols each on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
+                          <Clock size={12} className="text-primary" /> Entry Timestamp
                         </label>
                         <input
-                          value={multiplier}
-                          onChange={(e) => setMultiplier(e.target.value)}
-                          type="number"
-                          step="any"
-                          placeholder="1"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          value={entryTime}
+                          onChange={(e) => setEntryTime(e.target.value)}
+                          type="datetime-local"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-1 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
+                          <Clock size={12} className="text-primary" /> Exit Timestamp
+                        </label>
+                        <input
+                          value={exitTime}
+                          onChange={(e) => setExitTime(e.target.value)}
+                          type="datetime-local"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
                     </div>
@@ -2346,8 +2810,9 @@ export function LogTradeModal({
                       <span className="text-[11px] text-muted-foreground font-mono">{symbol || "BINARY ASSET"}</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      {/* Asset / Pair (2 cols on lg) */}
+                      <div className="sm:col-span-2 lg:col-span-2">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Asset / Pair *
                         </label>
@@ -2360,7 +2825,8 @@ export function LogTradeModal({
                         />
                       </div>
 
-                      <div>
+                      {/* Expiry Duration (1 col) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Expiry Duration
                         </label>
@@ -2369,73 +2835,75 @@ export function LogTradeModal({
                           onChange={(e) => setExpiryDuration(e.target.value)}
                           type="text"
                           placeholder="e.g. 60s, 5m, 1h"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
-                      <div>
+                      {/* Option Type (1 col) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Option Type *
                         </label>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => setOptionType("Call")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               optionType === "Call" || optionType === "High"
                                 ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
                             }`}
                           >
-                            Call (Higher)
+                            Call
                           </button>
                           <button
                             type="button"
                             onClick={() => setOptionType("Put")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               optionType === "Put" || optionType === "Low"
                                 ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
                             }`}
                           >
-                            Put (Lower)
+                            Put
                           </button>
                         </div>
                       </div>
 
+                      {/* Row 2: Result, Stake, Payout %, Binary Net Return */}
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Result *
                         </label>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => setBinaryResult("Win")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               binaryResult === "Win" || binaryResult === "ITM"
                                 ? "bg-emerald-500 text-white border-emerald-600 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
                             }`}
                           >
-                            Win (ITM)
+                            Win
                           </button>
                           <button
                             type="button"
                             onClick={() => setBinaryResult("Loss")}
-                            className={`py-2 rounded-xl text-xs font-bold transition-all border ${
+                            className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               binaryResult === "Loss" || binaryResult === "OTM"
                                 ? "bg-rose-500 text-white border-rose-600 shadow-xs"
                                 : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
                             }`}
                           >
-                            Loss (OTM)
+                            Loss
                           </button>
                         </div>
                       </div>
 
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Stake Amount ({tradeCurrency === "USD" ? "$" : "₹"}) *
+                          Stake ({tradeCurrency === "USD" ? "$" : "₹"}) *
                         </label>
                         <input
                           value={stakeAmount}
@@ -2463,7 +2931,24 @@ export function LogTradeModal({
 
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Entry Timestamp
+                          Binary Net Return
+                        </label>
+                        <div className={`w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold flex items-center justify-between ${
+                          calcBinaryPnl !== null
+                            ? calcBinaryPnl >= 0
+                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
+                              : "bg-rose-500/10 border-rose-500/30 text-rose-500"
+                            : "bg-secondary/30 border-border text-muted-foreground"
+                        }`}>
+                          <span>{calcBinaryPnl !== null ? (calcBinaryPnl >= 0 ? "+" : "") + formatNumberSystem(calcBinaryPnl, tradeCurrency) : "--"}</span>
+                          <span className="text-[10px] font-sans font-normal opacity-60">Result</span>
+                        </div>
+                      </div>
+
+                      {/* Row 3: Timestamps (2 cols each on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
+                          <Clock size={12} className="text-primary" /> Entry Timestamp
                         </label>
                         <input
                           value={entryTime}
@@ -2473,9 +2958,9 @@ export function LogTradeModal({
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Exit Timestamp
+                      <div className="sm:col-span-1 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
+                          <Clock size={12} className="text-primary" /> Exit Timestamp
                         </label>
                         <input
                           value={exitTime}
@@ -2540,217 +3025,225 @@ export function LogTradeModal({
                     </div>
                   </div>
 
-                  {/* REDESIGNED RULE CHECKLIST */}
-                  <div className="bg-secondary/30 border border-border/80 rounded-2xl p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <CheckCircle2 size={14} className={followedPlan ? "text-emerald-500" : "text-amber-500"} />
-                          Pre-Trade Discipline Checklist
-                        </label>
-                        <p className="text-[11px] text-muted-foreground">
-                          {availableRules.length === 0
-                            ? "Confirm whether you adhered strictly to your trading rules."
-                            : `${availableRules.length - brokenRuleIds.length} of ${availableRules.length} rules adhered to.`}
-                        </p>
-                      </div>
+                  {/* SIDE-BY-SIDE: PRE-TRADE DISCIPLINE CHECKLIST & BEHAVIORAL REFLECTION */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                    {/* Left Column: Pre-Trade Discipline Checklist */}
+                    <div className="bg-secondary/30 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                              <CheckCircle2 size={14} className={followedPlan ? "text-emerald-500" : "text-amber-500"} />
+                              Pre-Trade Discipline Checklist
+                            </label>
+                            <p className="text-[11px] text-muted-foreground">
+                              {availableRules.length === 0
+                                ? "Confirm whether you adhered strictly to your trading rules."
+                                : `${availableRules.length - brokenRuleIds.length} of ${availableRules.length} rules adhered to.`}
+                            </p>
+                          </div>
 
-                      {availableRules.length > 0 && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            brokenRuleIds.length === 0
-                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
-                              : "bg-rose-500/10 text-rose-500 border-rose-500/30"
-                          }`}
-                        >
-                          {brokenRuleIds.length === 0 ? "100% Adherence" : `${brokenRuleIds.length} Violated`}
-                        </span>
-                      )}
-                    </div>
-
-                    {availableRules.length === 0 ? (
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setFollowedPlan(true)}
-                          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border ${
-                            followedPlan
-                              ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
-                              : "bg-card text-muted-foreground border-border hover:bg-secondary"
-                          }`}
-                        >
-                          Followed Plan 100%
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFollowedPlan(false)}
-                          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border ${
-                            !followedPlan
-                              ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
-                              : "bg-card text-muted-foreground border-border hover:bg-secondary"
-                          }`}
-                        >
-                          Broke Plan / Mistake
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
-                        {availableRules.map((r) => {
-                          const isFollowed = !brokenRuleIds.includes(r.id);
-                          return (
-                            <button
-                              key={r.id}
-                              type="button"
-                              onClick={() => {
-                                let updated: string[];
-                                if (isFollowed) {
-                                  updated = [...brokenRuleIds, r.id];
-                                } else {
-                                  updated = brokenRuleIds.filter((id) => id !== r.id);
-                                }
-                                setBrokenRuleIds(updated);
-                                setFollowedPlan(updated.length === 0);
-                              }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all border ${
-                                isFollowed
-                                  ? "bg-emerald-500/5 hover:bg-emerald-500/10 border-emerald-500/20 text-foreground"
-                                  : "bg-rose-500/10 hover:bg-rose-500/15 border-rose-500/30 text-rose-500"
+                          {availableRules.length > 0 && (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                brokenRuleIds.length === 0
+                                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                                  : "bg-rose-500/10 text-rose-500 border-rose-500/30"
                               }`}
                             >
-                              <span className="truncate pr-2 text-left">{r.text}</span>
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 flex items-center gap-1 ${
-                                  isFollowed
-                                    ? "bg-emerald-500/15 text-emerald-500"
-                                    : "bg-rose-500/20 text-rose-500"
-                                }`}
-                              >
-                                {isFollowed ? "Followed" : "Breached"}
+                              {brokenRuleIds.length === 0 ? "100% Adherence" : `${brokenRuleIds.length} Violated`}
+                            </span>
+                          )}
+                        </div>
+
+                        {availableRules.length === 0 ? (
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setFollowedPlan(true)}
+                              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                                followedPlan
+                                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
+                                  : "bg-card text-muted-foreground border-border hover:bg-secondary"
+                              }`}
+                            >
+                              Followed Plan 100%
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFollowedPlan(false)}
+                              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                                !followedPlan
+                                  ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
+                                  : "bg-card text-muted-foreground border-border hover:bg-secondary"
+                              }`}
+                            >
+                              Broke Plan / Mistake
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1 custom-scrollbar">
+                            {availableRules.map((r) => {
+                              const isFollowed = !brokenRuleIds.includes(r.id);
+                              return (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  onClick={() => {
+                                    let updated: string[];
+                                    if (isFollowed) {
+                                      updated = [...brokenRuleIds, r.id];
+                                    } else {
+                                      updated = brokenRuleIds.filter((id) => id !== r.id);
+                                    }
+                                    setBrokenRuleIds(updated);
+                                    setFollowedPlan(updated.length === 0);
+                                  }}
+                                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all border cursor-pointer ${
+                                    isFollowed
+                                      ? "bg-emerald-500/5 hover:bg-emerald-500/10 border-emerald-500/20 text-foreground"
+                                      : "bg-rose-500/10 hover:bg-rose-500/15 border-rose-500/30 text-rose-500"
+                                  }`}
+                                >
+                                  <span className="truncate pr-2 text-left">{r.text}</span>
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 flex items-center gap-1 ${
+                                      isFollowed
+                                        ? "bg-emerald-500/15 text-emerald-500"
+                                        : "bg-rose-500/20 text-rose-500"
+                                    }`}
+                                  >
+                                    {isFollowed ? "Followed" : "Breached"}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right Column: Trade Notes & Behavioral Reflection */}
+                    <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                              <FileText size={14} className="text-muted-foreground" />
+                              Trade Notes &amp; Behavioral Reflection
+                            </label>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
+                              Categorize as a Positive Edge or a Negative Leak for habit analytics.
+                            </p>
+                          </div>
+
+                          {/* Note Sentiment Toggle */}
+                          <div className="flex items-center gap-1 bg-secondary/80 p-0.5 rounded-xl border border-border shrink-0 relative">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNoteSentiment("POSITIVE");
+                                if (negativeLeakTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
+                              }}
+                              className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                                noteSentiment === "POSITIVE"
+                                  ? "text-emerald-500 font-bold"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {noteSentiment === "POSITIVE" && (
+                                <motion.div
+                                  layoutId="trade-note-sentiment-pill"
+                                  className="absolute inset-0 bg-emerald-500/15 border border-emerald-500/30 rounded-lg shadow-xs"
+                                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                                />
+                              )}
+                              <span className="relative z-10 flex items-center gap-1 text-[11px]">
+                                <CheckCircle2 size={12} />
+                                Positive
                               </span>
                             </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
-                          <FileText size={14} className="text-muted-foreground" />
-                          Trade Notes &amp; Behavioral Reflection
-                        </label>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Categorize as a Positive Edge or a Negative Leak for habit analytics.
-                        </p>
-                      </div>
-
-                      {/* Note Sentiment Toggle */}
-                      <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border shrink-0 relative">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNoteSentiment("POSITIVE");
-                            if (negativeLeakTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
-                          }}
-                          className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                            noteSentiment === "POSITIVE"
-                              ? "text-emerald-500 font-bold"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {noteSentiment === "POSITIVE" && (
-                            <motion.div
-                              layoutId="trade-note-sentiment-pill"
-                              className="absolute inset-0 bg-emerald-500/15 border border-emerald-500/30 rounded-lg shadow-xs"
-                              transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center gap-1.5">
-                            <CheckCircle2 size={13} />
-                            Positive Note
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNoteSentiment("NEGATIVE");
-                            if (positiveHabitTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
-                          }}
-                          className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                            noteSentiment === "NEGATIVE"
-                              ? "text-rose-500 font-bold"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {noteSentiment === "NEGATIVE" && (
-                            <motion.div
-                              layoutId="trade-note-sentiment-pill"
-                              className="absolute inset-0 bg-rose-500/15 border border-rose-500/30 rounded-lg shadow-xs"
-                              transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center gap-1.5">
-                            <AlertTriangle size={13} />
-                            Negative Note
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Quick Behavioral Tags */}
-                    <div>
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1.5">
-                        {noteSentiment === "POSITIVE" ? "Strengths & What Went Well:" : "Mistakes & Habit Leaks:"}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(noteSentiment === "POSITIVE" ? positiveHabitTags : negativeLeakTags).map((tag) => {
-                          const isSelected = selectedBehavioralTag === tag;
-                          return (
                             <button
-                              key={tag}
                               type="button"
                               onClick={() => {
-                                if (isSelected) {
-                                  setSelectedBehavioralTag("");
-                                } else {
-                                  setSelectedBehavioralTag(tag);
-                                  if (!notes.trim()) {
-                                    setNotes(tag);
-                                  } else if (!notes.toLowerCase().includes(tag.toLowerCase())) {
-                                    setNotes(`${notes.trim()} • ${tag}`);
-                                  }
-                                }
+                                setNoteSentiment("NEGATIVE");
+                                if (positiveHabitTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
                               }}
-                              className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-all ${
-                                isSelected
-                                  ? noteSentiment === "POSITIVE"
-                                    ? "bg-emerald-500 text-white border-emerald-600 shadow-xs font-semibold"
-                                    : "bg-rose-500 text-white border-rose-600 shadow-xs font-semibold"
-                                  : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60"
+                              className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                                noteSentiment === "NEGATIVE"
+                                  ? "text-rose-500 font-bold"
+                                  : "text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              {tag}
+                              {noteSentiment === "NEGATIVE" && (
+                                <motion.div
+                                  layoutId="trade-note-sentiment-pill"
+                                  className="absolute inset-0 bg-rose-500/15 border border-rose-500/30 rounded-lg shadow-xs"
+                                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                                />
+                              )}
+                              <span className="relative z-10 flex items-center gap-1 text-[11px]">
+                                <AlertTriangle size={12} />
+                                Negative
+                              </span>
                             </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                          </div>
+                        </div>
 
-                    {/* Custom Note Textarea */}
-                    <div className="relative">
-                      <textarea
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder={
-                          noteSentiment === "POSITIVE"
-                            ? "Describe what worked: e.g. Waited patiently for key level retest, honored stop loss, respected sizing..."
-                            : "Describe the issue: e.g. Revenge trade after morning loss, chased market due to FOMO, moved stop loss..."
-                        }
-                        className="w-full px-3.5 py-2.5 h-20 min-h-[64px] bg-card border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground resize-y font-normal"
-                      />
+                        {/* Quick Behavioral Tags */}
+                        <div>
+                          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
+                            {noteSentiment === "POSITIVE" ? "Strengths & What Went Well:" : "Mistakes & Habit Leaks:"}
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {(noteSentiment === "POSITIVE" ? positiveHabitTags : negativeLeakTags).map((tag) => {
+                              const isSelected = selectedBehavioralTag === tag;
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSelected) {
+                                      setSelectedBehavioralTag("");
+                                    } else {
+                                      setSelectedBehavioralTag(tag);
+                                      if (!notes.trim()) {
+                                        setNotes(tag);
+                                      } else if (!notes.toLowerCase().includes(tag.toLowerCase())) {
+                                        setNotes(`${notes.trim()} • ${tag}`);
+                                      }
+                                    }
+                                  }}
+                                  className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                                    isSelected
+                                      ? noteSentiment === "POSITIVE"
+                                        ? "bg-emerald-500 text-white border-emerald-600 shadow-xs font-semibold"
+                                        : "bg-rose-500 text-white border-rose-600 shadow-xs font-semibold"
+                                      : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60"
+                                  }`}
+                                >
+                                  {tag}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Custom Note Textarea */}
+                        <div className="relative">
+                          <textarea
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            placeholder={
+                              noteSentiment === "POSITIVE"
+                                ? "Describe what worked: e.g. Waited patiently for key level retest, honored stop loss, respected sizing..."
+                                : "Describe the issue: e.g. Revenge trade after morning loss, chased market due to FOMO, moved stop loss..."
+                            }
+                            className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground resize-y font-normal"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -2844,38 +3337,38 @@ export function LogTradeModal({
               </div>
 
               {/* Modal Footer */}
-              <div className="px-6 py-4 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-3 bg-card">
-                <div className="text-xs text-muted-foreground font-mono">
+              <div className="px-6 py-3.5 border-t border-border flex flex-wrap sm:flex-nowrap justify-between items-center gap-4 bg-card shrink-0">
+                <div className="text-xs text-muted-foreground font-mono shrink-0 whitespace-nowrap min-w-0">
                   {csvTrades.length > 0 ? (
-                    <span className="flex items-center gap-2">
-                      <span className="font-bold text-foreground">
+                    <div className="flex items-center gap-2 flex-nowrap whitespace-nowrap">
+                      <span className="font-bold text-foreground whitespace-nowrap">
                         {selectedCsvTradesCount} of {csvTrades.length} Trades Selected
                       </span>
-                      <span>•</span>
-                      <span>
-                        Batch Net:{" "}
+                      <span className="text-muted-foreground/60">•</span>
+                      <span className="whitespace-nowrap flex items-center gap-1">
+                        <span>Batch Net:</span>
                         <strong className={totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}>
                           {totalSelectedCsvPnl >= 0 ? "+" : ""}
                           {formatNumberSystem(totalSelectedCsvPnl, currentCsvTrade?.currency || tradeCurrency)}
                         </strong>
                       </span>
-                    </span>
+                    </div>
                   ) : tradeMode === "NORMAL" ? (
-                    <span>
+                    <span className="whitespace-nowrap">
                       {size} {symbol || "asset"} @ {entryPrice || "0"} to {exitPrice || "0"} ({tradeCurrency})
                     </span>
                   ) : (
-                    <span>
+                    <span className="whitespace-nowrap">
                       {stakeAmount ? `${tradeCurrency === "USD" ? "$" : "₹"}${stakeAmount}` : "0"} • {binaryResult} ({payoutPercent}%)
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto">
+                <div className="flex items-center gap-2 shrink-0 whitespace-nowrap self-end sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="px-4 py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
                   >
                     Cancel
                   </button>
@@ -2885,27 +3378,38 @@ export function LogTradeModal({
                       <button
                         type="button"
                         onClick={handleSaveTrade}
-                        disabled={isSaving || isBatchSaving}
-                        className="px-3.5 py-2.5 bg-secondary hover:bg-secondary/80 text-foreground font-bold rounded-xl text-xs transition-all border border-border cursor-pointer"
+                        disabled={isSaving || isBatchSaving || Boolean(currentCsvTrade?.duplicateInfo?.isDuplicate)}
+                        className={`px-3.5 py-2.5 font-bold rounded-xl text-xs transition-all border whitespace-nowrap ${
+                          currentCsvTrade?.duplicateInfo?.isDuplicate
+                            ? "bg-secondary/40 text-muted-foreground border-border cursor-not-allowed opacity-60"
+                            : "bg-secondary hover:bg-secondary/80 text-foreground border-border cursor-pointer"
+                        }`}
+                        title={
+                          currentCsvTrade?.duplicateInfo?.isDuplicate
+                            ? currentCsvTrade.duplicateInfo.message
+                            : "Save current inspected trade to journal"
+                        }
                       >
-                        Log Current Trade Only
+                        {currentCsvTrade?.duplicateInfo?.isDuplicate ? "Duplicate Excluded" : "Log Current Trade Only"}
                       </button>
 
                       <button
                         type="button"
                         onClick={handleBatchSaveCsvTrades}
                         disabled={isBatchSaving || selectedCsvTradesCount === 0}
-                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         {isBatchSaving ? (
                           <>
                             <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            <span>Logging {selectedCsvTradesCount} Trades...</span>
+                            <span>Logging {selectedCsvTradesCount} Unique Trades...</span>
                           </>
                         ) : (
                           <>
-                            <Zap size={13} />
-                            <span>Log All Selected ({selectedCsvTradesCount} Trades)</span>
+                            <Zap size={13} className="shrink-0" />
+                            <span>
+                              Log {selectedCsvTradesCount} Selected {totalDuplicatesCount > 0 ? `(${totalDuplicatesCount} Dups Excluded)` : "Trades"}
+                            </span>
                           </>
                         )}
                       </button>

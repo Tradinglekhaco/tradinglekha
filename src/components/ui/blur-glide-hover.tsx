@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 interface BlurGlideHoverProps {
@@ -26,12 +26,12 @@ export function BlurGlideHover({ items, renderItem, activeId, className, itemCla
         >
           {hoveredId === item.id && (
             <motion.div
-              layoutId="blur-glide-hover"
+              layoutId="glide-hover"
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, filter: 'blur(4px)' }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="absolute inset-0 z-[-1] rounded-lg bg-zinc-200/50 dark:bg-zinc-800/50 backdrop-blur-sm shadow-sm"
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="absolute inset-0 z-[-1] rounded-lg bg-secondary/80 border border-border/40 shadow-xs"
             />
           )}
           {renderItem(item, hoveredId === item.id, activeId === item.id)}

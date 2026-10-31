@@ -31,7 +31,6 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
 import { LogTradeModal } from "@/components/log-trade-modal";
-import { DotPattern } from "@/components/ui/dot-pattern";
 import { AccountSwitcher } from "@/components/account-switcher";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
@@ -50,10 +49,15 @@ export function DashboardClientLayout({
   user: any;
 }>) {
   const pathname = usePathname();
+  const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
+
+  useEffect(() => {
+    setOptimisticPath(null);
+  }, [pathname]);
 
   useEffect(() => {
     setCurrentAvatar(user?.avatarUrl);
@@ -88,6 +92,7 @@ export function DashboardClientLayout({
   }, []);
 
   const firstName = user?.fullName?.split(" ")[0] || "Trader";
+  const activeRoute = optimisticPath ?? pathname;
 
   const navSections = [
     {
@@ -97,19 +102,19 @@ export function DashboardClientLayout({
           href: "/dashboard",
           icon: <LayoutDashboard size={16} />,
           label: "Dashboard",
-          active: pathname === "/dashboard",
+          active: activeRoute === "/dashboard",
         },
         {
           href: "/dashboard/analytics",
           icon: <BarChart3 size={16} />,
           label: "Analytics",
-          active: pathname === "/dashboard/analytics",
+          active: activeRoute === "/dashboard/analytics",
         },
         {
           href: "/dashboard/calendar",
           icon: <CalendarIcon size={16} />,
           label: "Calendar",
-          active: pathname === "/dashboard/calendar",
+          active: activeRoute === "/dashboard/calendar",
         },
       ],
     },
@@ -120,26 +125,26 @@ export function DashboardClientLayout({
           href: "/dashboard/journal",
           icon: <BookOpen size={16} />,
           label: "Trade Logs",
-          active: pathname === "/dashboard/journal",
+          active: activeRoute === "/dashboard/journal",
         },
         {
           href: "/dashboard/playbook",
           icon: <BookOpen size={16} />,
           label: "Playbook",
-          active: pathname === "/dashboard/playbook",
+          active: activeRoute === "/dashboard/playbook",
           isProFeature: true,
         },
         {
           href: "/dashboard/screenshots",
           icon: <ImageIcon size={16} />,
           label: "Screenshots",
-          active: pathname === "/dashboard/screenshots",
+          active: activeRoute === "/dashboard/screenshots",
         },
         {
           href: "/dashboard/replay",
           icon: <PlayCircle size={16} />,
           label: "Trade Replay",
-          active: pathname === "/dashboard/replay",
+          active: activeRoute === "/dashboard/replay",
           badge: "SOON",
         },
       ],
@@ -151,20 +156,20 @@ export function DashboardClientLayout({
           href: "/dashboard/discipline-board",
           icon: <Target size={16} />,
           label: "Discipline Board",
-          active: pathname === "/dashboard/discipline-board",
+          active: activeRoute === "/dashboard/discipline-board",
           isProFeature: true,
         },
         {
           href: "/dashboard/leaderboard",
           icon: <Trophy size={16} />,
           label: "Leaderboard",
-          active: pathname === "/dashboard/leaderboard",
+          active: activeRoute === "/dashboard/leaderboard",
         },
         {
           href: "/dashboard/coach",
           icon: <GraduationCap size={16} />,
           label: "Coach",
-          active: pathname === "/dashboard/coach",
+          active: activeRoute === "/dashboard/coach",
           badge: "SOON",
         },
       ],
@@ -176,7 +181,7 @@ export function DashboardClientLayout({
           href: "/dashboard/settings",
           icon: <Settings size={16} />,
           label: "Settings & Profile",
-          active: pathname === "/dashboard/settings",
+          active: activeRoute === "/dashboard/settings",
         },
       ],
     },
@@ -201,7 +206,10 @@ export function DashboardClientLayout({
               icon={item.icon}
               label={item.label}
               active={item.active}
-              onClick={() => setIsMobileMenuOpen(false)}
+              onClick={() => {
+                setOptimisticPath(item.href);
+                setIsMobileMenuOpen(false);
+              }}
               isProFeature={item.isProFeature}
               badge={item.badge}
             />
@@ -291,14 +299,6 @@ export function DashboardClientLayout({
 
         {/* Main Content */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative z-10 overflow-hidden bg-background">
-          <DotPattern
-            width={20}
-            height={20}
-            cx={1}
-            cy={1}
-            cr={1.5}
-            className="opacity-50"
-          />
 
           {/* Topbar */}
           <header className="h-16 flex items-center justify-between px-4 md:px-8 border-b border-border bg-background/60 backdrop-blur-xl relative z-30">
@@ -466,7 +466,6 @@ function NavItem({
   return (
     <Link
       href={href}
-      prefetch={true}
       onClick={onClick}
       title={isCollapsed ? label : undefined} 
       className={`flex items-center rounded-lg text-sm font-medium transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2'} ${

@@ -1,8 +1,8 @@
 'use client';
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -19,10 +19,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/lightswind/alert-dialog";
 
-
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
+import { TradeCardItem } from "./trade-card-item";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { 
   AVAILABLE_ACCOUNTS, 
@@ -31,7 +31,7 @@ import {
   getAccountName
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
+import { dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
 
 const TradeSkeleton = () => (
   <div className="space-y-4 animate-pulse">
@@ -52,11 +52,21 @@ function JournalContent() {
   const searchParams = useSearchParams();
   const tradeParam = searchParams.get('trade') || searchParams.get('tradeId');
   
+  const [mounted, setMounted] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
+  const [tradeToEdit, setTradeToEdit] = useState<any | null>(null);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
   const [trades, setTrades] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       try {
+        const nav = performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming;
+        const isReload = nav?.type === 'reload';
+        if (isReload) return []; // Fresh load on page reload to avoid flashing stale cache
+
+        const tsStr = localStorage.getItem('tradinglekha_trades_ts');
+        const ts = tsStr ? parseInt(tsStr, 10) : 0;
+        if (Date.now() - ts > 45000) return []; // Invalidate local cache after 45s
+
         const cached = localStorage.getItem('tradinglekha_trades');
         if (cached) return JSON.parse(cached);
       } catch {}
@@ -70,6 +80,14 @@ function JournalContent() {
   const [loading, setLoading] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       try {
+        const nav = performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming;
+        const isReload = nav?.type === 'reload';
+        if (isReload) return true; // Show loading skeleton on reload
+
+        const tsStr = localStorage.getItem('tradinglekha_trades_ts');
+        const ts = tsStr ? parseInt(tsStr, 10) : 0;
+        if (Date.now() - ts > 45000) return true;
+
         const cached = localStorage.getItem('tradinglekha_trades');
         if (cached && JSON.parse(cached).length > 0) return false;
       } catch {}
@@ -120,16 +138,31 @@ function JournalContent() {
     }
   }, [tradeParam, searchParams, trades]);
 
-  const fetchTradesFromDB = async (showSkeleton = false) => {
-    if (showSkeleton && trades.length === 0) setLoading(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchTradesFromDB = async (force: boolean | "initial" = false) => {
+    const isForce = force === true;
+    if (isForce) {
+      setIsRefreshing(true);
+      invalidateClientCache(["trades", "journal"]);
+      try {
+        localStorage.removeItem('tradinglekha_trades');
+      } catch {}
+    } else if (trades.length === 0) {
+      setLoading(true);
+    }
     try {
-      const data = await dedupedFetch<any[]>('/api/trades', { tags: ["trades"] });
+      const data = await dedupedFetch<any[]>('/api/trades', { 
+        tags: ["trades"],
+        forceRefresh: isForce,
+      });
       if (Array.isArray(data)) {
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, data);
-          if (!changed) return current;
+          if (!changed && !isForce) return current;
           try {
             localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
           } catch {}
           return items;
         });
@@ -138,18 +171,20 @@ function JournalContent() {
       console.error("Failed to fetch trades", error);
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
   useEffect(() => {
-    // Initial Load
-    const cached = localStorage.getItem('tradinglekha_trades');
-    if (cached) {
-      setTrades(JSON.parse(cached));
-      setLoading(false);
-      fetchTradesFromDB(false); // background sync
-    } else {
+    // Initial Load - Check if fresh navigation or reload
+    const nav = typeof window !== 'undefined' ? (performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming) : null;
+    const isReload = nav?.type === 'reload';
+
+    if (isReload || trades.length === 0) {
+      // Force fresh fetch on reload or when state is empty, avoiding stale flash
       fetchTradesFromDB(true);
+    } else {
+      fetchTradesFromDB(false);
     }
 
     // Visibility Change Listener
@@ -217,6 +252,49 @@ function JournalContent() {
     };
   }, []);
 
+  const [isSyncingBroker, setIsSyncingBroker] = useState(false);
+
+  const handleSyncBroker = async () => {
+    setIsSyncingBroker(true);
+    try {
+      const res = await fetch("/api/brokers/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: activeAccountId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (data.hasConnectedBroker === false) {
+          toast.info("No Broker Connected", {
+            description: "Go to Settings -> Brokers to link your Dhan, Zerodha, or MetaTrader account.",
+          });
+        } else {
+          toast.error("Broker Sync Notice", {
+            description: data.error || data.message || "Failed to sync broker trades.",
+          });
+        }
+        return;
+      }
+
+      if (data.totalImported > 0) {
+        toast.success("Broker Sync Complete", {
+          description: `Successfully imported ${data.totalImported} new trade(s) from your last sync!`,
+        });
+        invalidateClientCache(["trades", "journal", "dashboard", "analytics"]);
+        await fetchTradesFromDB(true);
+      } else {
+        toast.info("Trade Log Up to Date", {
+          description: data.message || "All trades from your broker are already synced.",
+        });
+      }
+    } catch (err: any) {
+      console.error("Broker sync failed:", err);
+      toast.error("Broker Sync Error", { description: err.message || "Could not reach broker API." });
+    } finally {
+      setIsSyncingBroker(false);
+    }
+  };
+
   const handleDeleteTrade = async (id: string) => {
     
     
@@ -257,60 +335,129 @@ function JournalContent() {
     });
   };
 
-  const toggle = (id: string) => {
-    setExpandedId(prev => prev === id ? null : id);
-  };
+  const toggle = useCallback((id: string) => {
+    setExpandedId((prev) => (prev === id ? null : id));
+  }, []);
 
-  // Filter trades by active portfolio first
-  const accountTrades = filterTradesByAccount(trades, activeAccountId);
+  const handleEditTrade = useCallback((trade: any) => {
+    setTradeToEdit(trade);
+  }, []);
 
-  // Group trades by date
-  const filteredTrades = accountTrades.filter((trade: any) => {
-    if (filterType === "all") return true;
-    const tradeDate = new Date(trade.openedAt);
+  const handleRequestDelete = useCallback((id: string) => {
+    setTradeToDelete(id);
+  }, []);
+
+  const handleOpenScreenshot = useCallback((trade: any) => {
+    setViewingScreenshotTrade(trade);
+  }, []);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const currentAccountLabel = mounted 
+    ? getAccountName(activeAccountId) 
+    : (activeAccountId === "all" || activeAccountId === "consolidated" ? "Consolidated View" : "Primary Account");
+
+  // Progressive rendering batch size (keeps initial account mount instantaneous for 380+ trades)
+  const BATCH_SIZE = 35;
+  const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // Reset pagination when switching accounts or changing filters
+  useEffect(() => {
+    setVisibleCount(BATCH_SIZE);
+  }, [activeAccountId, filterType]);
+
+  // Memoized filter by active portfolio (0ms recalculation on expand/collapse)
+  const accountTrades = useMemo(() => {
+    return filterTradesByAccount(trades, activeAccountId);
+  }, [trades, activeAccountId]);
+
+  // Memoized filter by criteria (win, loss, time window)
+  const filteredTrades = useMemo(() => {
+    if (filterType === "all") return accountTrades;
     const now = new Date();
-    if (filterType === "win") return Number(trade.realizedPnl) >= 0;
-    if (filterType === "loss") return Number(trade.realizedPnl) < 0;
-    if (filterType === "today") return tradeDate.toDateString() === now.toDateString();
-    if (filterType === "week") {
-      const diffTime = Math.abs(now.getTime() - tradeDate.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-      return diffDays <= 7;
-    }
-    if (filterType === "month") return tradeDate.getMonth() === now.getMonth() && tradeDate.getFullYear() === now.getFullYear();
-    return true;
-  });
+    return accountTrades.filter((trade: any) => {
+      const tradeDate = new Date(trade.openedAt);
+      if (filterType === "win") return Number(trade.realizedPnl) >= 0;
+      if (filterType === "loss") return Number(trade.realizedPnl) < 0;
+      if (filterType === "today") return tradeDate.toDateString() === now.toDateString();
+      if (filterType === "week") {
+        const diffTime = Math.abs(now.getTime() - tradeDate.getTime());
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+        return diffDays <= 7;
+      }
+      if (filterType === "month") return tradeDate.getMonth() === now.getMonth() && tradeDate.getFullYear() === now.getFullYear();
+      return true;
+    });
+  }, [accountTrades, filterType]);
 
-  // Group trades by date
-  const groupedTrades = filteredTrades.reduce((acc: any, trade: any) => {
-    const date = new Date(trade.openedAt).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-    if (!acc[date]) acc[date] = [];
-    acc[date].push(trade);
-    return acc;
-  }, {});
+  // Progressive subset (avoids mounting 388 heavy DOM nodes at once)
+  const visibleTrades = useMemo(() => {
+    if (filteredTrades.length <= visibleCount) return filteredTrades;
+    const slice = filteredTrades.slice(0, visibleCount);
+    // If tradeParam / expandedId is not within first slice, ensure it's included
+    if (expandedId && !slice.some((t: any) => t.id === expandedId)) {
+      const target = filteredTrades.find((t: any) => t.id === expandedId);
+      if (target) slice.push(target);
+    }
+    return slice;
+  }, [filteredTrades, visibleCount, expandedId]);
+
+  // Group visible trades by date
+  const groupedTrades = useMemo(() => {
+    return visibleTrades.reduce((acc: any, trade: any) => {
+      const date = new Date(trade.openedAt).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      if (!acc[date]) acc[date] = [];
+      acc[date].push(trade);
+      return acc;
+    }, {});
+  }, [visibleTrades]);
+
+  // Auto-load more trades as user scrolls down
+  useEffect(() => {
+    if (visibleCount >= filteredTrades.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, filteredTrades.length));
+        }
+      },
+      { rootMargin: "400px" }
+    );
+
+    const el = sentinelRef.current;
+    if (el) observer.observe(el);
+    return () => {
+      if (el) observer.unobserve(el);
+    };
+  }, [visibleCount, filteredTrades.length]);
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out pb-12">
+    <div className={`space-y-8 animate-in fade-in duration-300 pb-12 transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
       
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Trade Logs</h1>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span className="text-foreground">
-                {getAccountName(activeAccountId)}
+              <span className="text-foreground" suppressHydrationWarning>
+                {currentAccountLabel}
               </span>
-              <span className="text-muted-foreground">• {accountTrades.length} trades</span>
+              <span className="text-muted-foreground" suppressHydrationWarning>
+                • {accountTrades.length} trades
+              </span>
             </div>
             <button 
               onClick={() => fetchTradesFromDB(true)} 
-              disabled={loading}
+              disabled={isRefreshing || loading}
               className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
               title="Refresh Data"
             >
-              <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={18} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
           </div>
           <p className="text-muted-foreground text-sm mt-1">Review your trade logs, performance, and insights.</p>
@@ -351,6 +498,17 @@ function JournalContent() {
     { id: "date", label: "By Date", panel: { rows: [{ id: "today", label: "Today", action: () => setFilterType("today") }, { id: "week", label: "This Week", action: () => setFilterType("week") }, { id: "month", label: "This Month", action: () => setFilterType("month") }] } },
     { id: "clear", label: "Clear Filters", action: () => setFilterType("all") }
   ] }} /></div>
+          <button
+            type="button"
+            onClick={handleSyncBroker}
+            disabled={isSyncingBroker || isRefreshing || loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+            title="Sync new trades since last sync from connected broker"
+          >
+            <Zap size={14} className={isSyncingBroker ? "animate-spin text-amber-500" : "text-emerald-500 fill-emerald-500/20"} />
+            <span>{isSyncingBroker ? "Syncing..." : "Sync Broker"}</span>
+          </button>
+
           <LogTradeModal 
             onTradeSaved={handleTradeSaved}
             customTrigger={
@@ -370,8 +528,8 @@ function JournalContent() {
              {filterType !== "all" ? (
                <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different date range.</div>
              ) : activeAccountId !== "all" ? (
-               <div className="text-sm text-muted-foreground/70">
-                 No trades recorded for {getAccountName(activeAccountId)}. Switch portfolios or log a trade for this account.
+               <div className="text-sm text-muted-foreground/70" suppressHydrationWarning>
+                 No trades recorded for {currentAccountLabel}. Switch portfolios or log a trade for this account.
                </div>
              ) : (
                <div className="text-sm text-muted-foreground/70">Start logging your trades to see them here.</div>
@@ -390,226 +548,39 @@ function JournalContent() {
               </div>
 
               <div className="space-y-4">
-                {groupedTrades[dateStr].map((trade: any) => {
-                  const isINR =
-                    trade.currency === "INR" ||
-                    (trade.symbol &&
-                      (trade.symbol.endsWith(".NS") ||
-                        trade.symbol.endsWith(".BO") ||
-                        ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
-                          String(trade.symbol).toUpperCase()
-                        )));
-                  const origCurrency = isINR ? "INR" : "USD";
-                  const origSymbol = isINR ? "₹" : "$";
-
-                  const rawPnl = Number(
-                    trade.realizedPnl !== undefined && trade.realizedPnl !== null
-                      ? trade.realizedPnl
-                      : trade.pnl || 0
-                  );
-
-                  let activePnl = rawPnl;
-                  let activeSymbol = origSymbol;
-                  let isConverted = false;
-
-                  if (displayCurrency === "USD" && origCurrency === "INR") {
-                    activePnl = rawPnl / USD_TO_INR;
-                    activeSymbol = "$";
-                    isConverted = true;
-                  } else if (displayCurrency === "INR" && origCurrency === "USD") {
-                    activePnl = rawPnl * USD_TO_INR;
-                    activeSymbol = "₹";
-                    isConverted = true;
-                  }
-
-                  const isLoss = activePnl < 0;
-                  const activeLocale = activeSymbol === "₹" || displayCurrency === "INR" ? "en-IN" : "en-US";
-                  const formattedAbs = Math.abs(activePnl).toLocaleString(activeLocale, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  });
-                  const formattedPnlWithSign = `${isLoss ? "-" : "+"}${activeSymbol}${formattedAbs}`;
-
-                  const origLocale = isINR || origCurrency === "INR" ? "en-IN" : "en-US";
-                  const entryStr = trade.entryPrice
-                    ? `executed at ${origSymbol}${Number(trade.entryPrice).toLocaleString(origLocale, {
-                        minimumFractionDigits: Number(trade.entryPrice) % 1 === 0 ? 0 : 2,
-                        maximumFractionDigits: 4,
-                      })}`
-                    : "executed";
-                  const exitStr = trade.exitPrice
-                    ? `${origSymbol}${Number(trade.exitPrice).toLocaleString(origLocale, {
-                        minimumFractionDigits: Number(trade.exitPrice) % 1 === 0 ? 0 : 2,
-                        maximumFractionDigits: 4,
-                      })}`
-                    : "Open";
-
-                  return (
-                    <div
-                      key={trade.id}
-                      id={`trade-${trade.id}`}
-                      className={`rounded-xl border border-border bg-card p-5 transition-all duration-200 shadow-sm ${
-                        expandedId === trade.id ? "ring-1 ring-border shadow-md" : "sm:hover:shadow-md"
-                      }`}
-                    >
-                      <div className="flex gap-4 cursor-pointer" onClick={() => toggle(trade.id)}>
-                        <div
-                          className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border ${
-                            !isLoss
-                              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
-                              : "bg-rose-500/10 border-rose-500/20 text-rose-500"
-                          }`}
-                        >
-                          {!isLoss ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
-                        </div>
-
-                        <div className="flex-1 min-w-0 flex flex-col justify-center">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-lg font-bold text-foreground">{trade.symbol}</span>
-                            <span
-                              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                                trade.side === "LONG"
-                                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                                  : "bg-rose-500/10 text-rose-500 border-rose-500/20"
-                              }`}
-                            >
-                              {trade.side === "LONG" ? "Long" : "Short"}
-                            </span>
-                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/50">
-                              {origCurrency === "INR" ? "INR (₹)" : "USD ($)"}
-                            </span>
-                            {(() => {
-                              const accCat = getTradeAccountCategory(trade);
-                              return (
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono ${
-                                  accCat === 'profile_2' || accCat === 'binary' ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20' : accCat === 'profile_3' || accCat === 'additional' || accCat === 'other' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                                }`}>
-                                  {trade.accountName || getAccountName(accCat)}
-                                </span>
-                              );
-                            })()}
-                            {(() => {
-                              const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
-                              const source = String(trade.source || "").toLowerCase();
-                              const brokerName = String(trade.brokerName || "").toLowerCase().trim();
-                              const isDirectBroker =
-                                Boolean(trade.brokerTradeId) ||
-                                Boolean((trade as any).syncedAt) ||
-                                source.startsWith("broker_") ||
-                                source.startsWith("webhook_") ||
-                                (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
-                              const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
-                              const isExplicitlyVerified = meta.verificationStatus === "VERIFIED" || meta.integrityCheck?.status === "VERIFIED";
-
-                              if (isFlagged) {
-                                return (
-                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20" title={meta.integrityCheck?.flaggedReasons?.join(", ") || "Anomaly detected in trade execution"}>
-                                    <AlertTriangle size={13} className="stroke-[2.5]" />
-                                    <span>Found Anomalies</span>
-                                  </span>
-                                );
-                              }
-
-                              if (isDirectBroker || isExplicitlyVerified) {
-                                return (
-                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                                    <Check size={13} className="stroke-[2.5]" />
-                                    <span>Verified</span>
-                                  </span>
-                                );
-                              }
-
-                              return (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75 bg-secondary/60 px-2 py-0.5 rounded border border-border/60">
-                                  <span>Unverified</span>
-                                </span>
-                              );
-                            })()}
-
-                            {/* CSV Import Pill */}
-                            {(() => {
-                              const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
-                              const isCsv = trade.source === "csv_import" || trade.source === "csv" || Boolean(meta.csvFileName) || Boolean(meta.csvRowNumber);
-                              if (!isCsv) return null;
-                              return (
-                                <span
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 shrink-0 font-sans"
-                                  title={`Imported from CSV statement${meta.csvFileName ? `: ${meta.csvFileName}` : ""}`}
-                                >
-                                  <FileSpreadsheet size={11} />
-                                  <span>CSV</span>
-                                </span>
-                              );
-                            })()}
-
-                            {/* Trade Screenshot Indicator Pill */}
-                            {trade.screenshotUrl && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setViewingScreenshotTrade(trade);
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 transition-all cursor-pointer group shrink-0"
-                                title="View trade terminal screenshot"
-                              >
-                                <ImageIcon size={11} className="group-hover:scale-110 transition-transform" />
-                                <span>Screenshot</span>
-                              </button>
-                            )}
-                          </div>
-                          <p
-                            className={`text-sm text-muted-foreground leading-relaxed ${
-                              expandedId === trade.id ? "" : "line-clamp-2"
-                            }`}
-                          >
-                            {trade.aiAnalysis ||
-                              `Trade ${entryStr} and exited at ${exitStr}. Net PnL: ${formattedPnlWithSign}`}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-col items-end justify-center shrink-0">
-                          <span className={`text-lg font-bold ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
-                            {formattedPnlWithSign}
-                          </span>
-                          {isConverted && (
-                            <span className="text-[10px] text-muted-foreground font-mono">
-                              Orig: {rawPnl < 0 ? "-" : "+"}{origSymbol}
-                              {Math.abs(rawPnl).toLocaleString(origLocale, {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </span>
-                          )}
-                          <button className="text-muted-foreground sm:hover:text-foreground pt-1 transition-colors">
-                            {expandedId === trade.id ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <AnimatePresence>
-                      {expandedId === trade.id && (
-                        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                          <div className="mt-6 pt-6 border-t border-border space-y-6">
-                            <div className="flex justify-between items-center mb-4">
-                              <h3 className="text-sm font-bold text-foreground">Trade Details</h3>
-                              <div className="flex gap-2 items-center flex-wrap justify-end"><LogTradeModal onTradeSaved={handleTradeSaved} existingTrade={trade} customTrigger={<Button color="secondary" size="sm" className="h-8 px-3 text-xs" iconLeading={<Edit size={14} />}>Edit Trade</Button>} /><Button color="secondary-destructive" size="sm" className="h-8 px-3 text-xs sm:hover:bg-rose-500/10 sm:hover:text-rose-500 text-muted-foreground border border-transparent sm:hover:border-rose-500/20" iconLeading={<Trash2 size={14} />} onClick={() => setTradeToDelete(trade.id)}>Delete</Button></div>
-                            </div>
-                            
-                            <ExpandedTradeDetails
-                              trade={trade}
-                              onOpenScreenshot={() => setViewingScreenshotTrade(trade)}
-                            />
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                    );
-                  })}
+                {groupedTrades[dateStr].map((trade: any) => (
+                  <TradeCardItem
+                    key={trade.id}
+                    trade={trade}
+                    isExpanded={expandedId === trade.id}
+                    onToggle={toggle}
+                    onEdit={handleEditTrade}
+                    onDelete={handleRequestDelete}
+                    onOpenScreenshot={handleOpenScreenshot}
+                    displayCurrency={displayCurrency}
+                    USD_TO_INR={USD_TO_INR}
+                    mounted={mounted}
+                  />
+                ))}
               </div>
             </section>
           ))
+        )}
+
+        {/* Progressive Load Sentinel for Large Accounts (e.g. Binary Account with 380+ trades) */}
+        {visibleCount < filteredTrades.length && (
+          <div ref={sentinelRef} className="py-6 flex flex-col items-center justify-center gap-2">
+            <p className="text-xs text-muted-foreground font-medium">
+              Showing {Math.min(visibleCount, filteredTrades.length)} of {filteredTrades.length} trades
+            </p>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, filteredTrades.length))}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all cursor-pointer shadow-2xs"
+            >
+              Load More Trades ({filteredTrades.length - visibleCount} remaining)
+            </button>
+          </div>
         )}
       </div>
 
@@ -632,17 +603,32 @@ function JournalContent() {
       </AlertDialog>
 
       {/* Trade Screenshot Full-Screen Lightbox Portaled to Document Body with Scroll Lock */}
-      <TradeScreenshotModal
-        isOpen={Boolean(viewingScreenshotTrade && viewingScreenshotTrade.screenshotUrl)}
-        onClose={() => setViewingScreenshotTrade(null)}
-        imageUrl={viewingScreenshotTrade?.screenshotUrl}
-        symbol={viewingScreenshotTrade?.symbol}
-        side={viewingScreenshotTrade?.side}
-        accountName={viewingScreenshotTrade?.accountName}
-        pnl={viewingScreenshotTrade?.pnl ?? viewingScreenshotTrade?.realizedPnl}
-        currency={viewingScreenshotTrade?.currency}
-        tradeDate={viewingScreenshotTrade?.openedAt || viewingScreenshotTrade?.entryTime}
-      />
+      {Boolean(viewingScreenshotTrade && viewingScreenshotTrade.screenshotUrl) && (
+        <TradeScreenshotModal
+          isOpen={true}
+          onClose={() => setViewingScreenshotTrade(null)}
+          imageUrl={viewingScreenshotTrade?.screenshotUrl}
+          symbol={viewingScreenshotTrade?.symbol}
+          side={viewingScreenshotTrade?.side}
+          accountName={viewingScreenshotTrade?.accountName}
+          pnl={viewingScreenshotTrade?.pnl ?? viewingScreenshotTrade?.realizedPnl}
+          currency={viewingScreenshotTrade?.currency}
+          tradeDate={viewingScreenshotTrade?.openedAt || viewingScreenshotTrade?.entryTime}
+        />
+      )}
+
+      {/* Shared Edit Trade Modal Mounted On-Demand */}
+      {tradeToEdit && (
+        <LogTradeModal
+          isOpen={true}
+          onClose={() => setTradeToEdit(null)}
+          existingTrade={tradeToEdit}
+          onTradeSaved={(saved) => {
+            setTradeToEdit(null);
+            handleTradeSaved(saved);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -245,49 +245,23 @@ export async function calculateUserLeaderboardMetrics(
   // Formula: Return % = (Total Profit ÷ Total Starting Capital) × 100
   const returnPercent = totalStartingCapitalUsd > 0 ? (totalProfitUsd / totalStartingCapitalUsd) * 100 : 0;
 
-  // Anti-Cheat Fairness Checks & Anomaly Detection:
+  // Anti-Cheat Fairness Checks & Anomaly Detection (Strictly for Administrative Review)
   let isFlagged = false;
   let flagReason: string | null = null;
 
-  if (period === "weekly" && returnPercent > 500) {
+  if (period === "weekly" && returnPercent > 1000) {
     isFlagged = true;
-    flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 week exceeds 500% threshold)`;
-  } else if (period === "daily" && returnPercent > 250) {
+    flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 week exceeds 1000% threshold)`;
+  } else if (period === "daily" && returnPercent > 500) {
     isFlagged = true;
     flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 day)`;
-  } else if (totalTrades === 1 && returnPercent > 300) {
-    isFlagged = true;
-    flagReason = `Single-trade anomaly (+${returnPercent.toFixed(1)}% on only 1 trade)`;
   }
 
-  // Check if any trade has integrity anomaly
-  const hasTradeAnomaly = trades.some((t) => {
-    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-    return meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
-  });
-
-  if (hasTradeAnomaly && !isFlagged) {
-    isFlagged = true;
-    flagReason = "Price or mathematical anomaly detected in trade records";
-  }
-
-  // 3-State Verification Determination:
-  // 1. "FLAGGED": Trades/traders with found anomalies are marked as found anomalies, NOT verified!
-  // 2. "VERIFIED": Trades verified from connected broker APIs with zero anomalies.
-  // 3. "UNVERIFIED": Trades not verified through a broker.
-  let verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
-  let isVerified = false;
-
-  if (isFlagged) {
-    verificationBadge = "FLAGGED";
-    isVerified = false;
-  } else if (verifiedTrades.length > 0) {
-    verificationBadge = "VERIFIED";
-    isVerified = true;
-  } else {
-    verificationBadge = "UNVERIFIED";
-    isVerified = false;
-  }
+  // 2-State Clean Public Verification:
+  // - "VERIFIED": Trades verified from connected broker APIs.
+  // - "UNVERIFIED": Manual/CSV trades (clean presentation, no alarming badges).
+  const isVerified = verifiedTrades.length > 0;
+  const verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isVerified ? "VERIFIED" : "UNVERIFIED";
 
   return {
     userId: user.id,

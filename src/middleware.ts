@@ -17,27 +17,33 @@ export async function middleware(req: NextRequest) {
       payload = verified.payload;
       isAuthenticated = true;
 
-      // Sliding session logic: If token is valid, refresh it if rememberMe is true.
+      // Sliding session logic: Only refresh if less than 7 days remaining out of 30 days
       if (payload.rememberMe) {
-        const expiresInMs = 30 * 24 * 60 * 60 * 1000;
-        const expires = new Date(Date.now() + expiresInMs);
-        payload.expires = expires.toISOString();
-        
-        const refreshedToken = await new SignJWT(payload)
-          .setProtectedHeader({ alg: "HS256" })
-          .setIssuedAt()
-          .setExpirationTime("30d")
-          .sign(key);
+        const expSeconds = payload.exp || 0;
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const sevenDaysSeconds = 7 * 24 * 60 * 60;
 
-        response.cookies.set({
-          name: "tradle_session",
-          value: refreshedToken,
-          expires: expires,
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "lax",
-          path: "/",
-        });
+        if (expSeconds - nowSeconds < sevenDaysSeconds) {
+          const expiresInMs = 30 * 24 * 60 * 60 * 1000;
+          const expires = new Date(Date.now() + expiresInMs);
+          payload.expires = expires.toISOString();
+          
+          const refreshedToken = await new SignJWT(payload)
+            .setProtectedHeader({ alg: "HS256" })
+            .setIssuedAt()
+            .setExpirationTime("30d")
+            .sign(key);
+
+          response.cookies.set({
+            name: "tradle_session",
+            value: refreshedToken,
+            expires: expires,
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+          });
+        }
       }
     } catch (error) {
       isAuthenticated = false;
