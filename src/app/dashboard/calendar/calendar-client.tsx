@@ -14,7 +14,7 @@ import {
 } from "@/lib/trade-accounts";
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
-import { dedupedFetch, reconcileTrades } from "@/lib/client-cache";
+import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from "@/lib/client-cache";
 
 /* ---------- small pieces ---------- */
 const NoteIcon = () => (
@@ -61,6 +61,107 @@ const pct = (w: number, n: number) => `${+((w / n) * 100).toFixed(2)}%`;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+interface CalendarDayCellProps {
+  d: number;
+  i: number;
+  info: any;
+  t: string;
+  weekend: boolean;
+  isHot: boolean;
+  isSelected: boolean;
+  isToday: boolean;
+  calendarCurrency: "USD" | "INR";
+  monthName: string;
+  style: React.CSSProperties;
+  cellRef: (el: HTMLButtonElement | null) => void;
+  onMouseEnter: () => void;
+  onFocus: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onClick: () => void;
+  showDot: boolean;
+}
+
+const CalendarDayCell = React.memo(function CalendarDayCell({
+  d,
+  info,
+  t,
+  weekend,
+  isHot,
+  isSelected,
+  isToday,
+  calendarCurrency,
+  monthName,
+  style,
+  cellRef,
+  onMouseEnter,
+  onFocus,
+  onKeyDown,
+  onClick,
+  showDot,
+}: CalendarDayCellProps) {
+  return (
+    <button
+      ref={cellRef}
+      className={`tc-cell t-${t}${weekend ? " wk" : ""}${isHot ? " hot" : ""}${isSelected ? " sel" : ""}${isToday ? " today" : ""}`}
+      style={style}
+      onMouseEnter={onMouseEnter}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      onClick={onClick}
+      aria-label={`${monthName} ${d}${info ? `, ${money(info.pnl, calendarCurrency)}, ${info.trades.length} trades` : ""}`}
+      aria-pressed={isSelected}
+    >
+      <span className="tc-num">{isToday ? "Today" : d}</span>
+      {info && (
+        <>
+          {info.note && <span className="tc-note"><NoteIcon /></span>}
+          <span className="tc-pnl">{short(info.pnl, calendarCurrency)}</span>
+          <div className="flex items-center justify-end gap-1 mt-0.5">
+            {info.hasRupeeTrades && calendarCurrency === 'USD' && (
+              <span 
+                className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
+                title="Contains trades originally executed in INR (₹)"
+              >
+                ₹
+              </span>
+            )}
+            {info.hasUsdTrades && calendarCurrency === 'INR' && (
+              <span 
+                className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
+                title="Contains trades originally executed in USD ($)"
+              >
+                $
+              </span>
+            )}
+            {/* Distinct colored dots for accounts traded on this day */}
+            {info.accountCategories && info.accountCategories.length > 0 && (
+              <div className="flex items-center gap-0.5 shrink-0" title={`Traded in: ${info.accountNames?.join(', ')}`}>
+                {info.accountCategories.map((cat: string, ci: number) => {
+                  const isP2 = cat === "profile_2" || cat === "secondary" || cat === "binary";
+                  const isP3 = cat === "profile_3" || cat === "additional" || cat === "other";
+                  return (
+                    <span
+                      key={ci}
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+            <span className="tc-meta">{info.trades.length} {info.trades.length === 1 ? "trade" : "trades"}</span>
+          </div>
+          <span className="tc-rate">{pct(info.wins, info.trades.length)}</span>
+        </>
+      )}
+      {showDot && (
+        <span className="tc-dot" title="No journal entry" />
+      )}
+    </button>
+  );
+});
+
 export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[]; initialAccounts?: any[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -106,25 +207,30 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     };
   }, []);
 
-  const [tradeList, setTradeList] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch {}
-    }
-    return trades || [];
-  });
+  const [tradeList, setTradeList] = useState<any[]>(trades || []);
 
   // Currency State & Live Exchange Rate
   const [calendarCurrency, setCalendarCurrency] = useState<'USD' | 'INR'>('USD');
   const { rate, loading: rateLoading, lastUpdated, refreshRate } = useExchangeRate();
 
-  // Load and listen to currency changes
+  // Load and listen to currency changes & cache
   useEffect(() => {
+    const memTrades = getTradesFromMemory();
+    if (memTrades && memTrades.length > 0) {
+      setTradeList(memTrades);
+    } else {
+      try {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setTradeList(parsed);
+            setTradesInMemory(parsed);
+          }
+        }
+      } catch {}
+    }
+
     const cachedCurr = (localStorage.getItem('tradinglekha_currency') || 'USD') as 'USD' | 'INR';
     if (cachedCurr === 'USD' || cachedCurr === 'INR') {
       setCalendarCurrency(cachedCurr);
@@ -148,6 +254,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     }
   };
 
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
+
   // Synchronize client trades with localStorage cache, background dedupedFetch, and live events
   useEffect(() => {
     const cached = localStorage.getItem('tradinglekha_trades');
@@ -161,6 +270,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     }
 
     async function syncTrades() {
+      lastFetchedRef.current = Date.now();
       try {
         const data = await dedupedFetch<any[]>('/api/trades', { tags: ["trades"] });
         if (Array.isArray(data)) {
@@ -179,6 +289,19 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     }
     syncTrades();
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const timeSince = Date.now() - lastFetchedRef.current;
+        if (timeSince > AUTO_REFRESH_INTERVAL) {
+          syncTrades();
+        }
+      }
+    };
+
+    const autoRefreshTimer = setInterval(() => {
+      syncTrades();
+    }, AUTO_REFRESH_INTERVAL);
+
     const onTradeSaved = (e: any) => {
       if (e.detail) {
         setTradeList((prev) => {
@@ -193,11 +316,30 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       }
     };
 
+    const onTradesBatchLogged = (e: any) => {
+      if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
+        setTradeList((prev) => {
+          const existingIds = new Set(prev.map((t: any) => t.id));
+          const newItems = e.detail.trades.filter((t: any) => !existingIds.has(t.id));
+          const combined = [...newItems, ...prev];
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('tradeSaved', onTradeSaved);
     window.addEventListener('globalTradeSaved', onTradeSaved);
+    window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
     return () => {
+      clearInterval(autoRefreshTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onTradeSaved);
       window.removeEventListener('globalTradeSaved', onTradeSaved);
+      window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
     };
   }, []);
 
@@ -489,12 +631,26 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                 const weekend = col === 0 || col === 6;
                 const row = Math.floor(i / 7);
                 const style = { animationDelay: `${(row + col) * 26}ms` };
+                const isHot = selected == null && i === hover;
+                const isSelected = selected === d;
+                const isToday = isTodayDate(d);
+                const showDot = !weekend && !(info && info.note) && d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
+
                 return (
-                  <button
+                  <CalendarDayCell
                     key={`${y}-${m}-${d}`}
-                    ref={(el) => { cells.current[i] = el; }}
-                    className={`tc-cell t-${t}${weekend ? " wk" : ""}${selected == null && i === hover ? " hot" : ""}${selected === d ? " sel" : ""}${isTodayDate(d) ? " today" : ""}`}
+                    d={d}
+                    i={i}
+                    info={info}
+                    t={t}
+                    weekend={weekend}
+                    isHot={isHot}
+                    isSelected={isSelected}
+                    isToday={isToday}
+                    calendarCurrency={calendarCurrency}
+                    monthName={MONTHS[m]}
                     style={style}
+                    cellRef={(el) => { cells.current[i] = el; }}
                     onMouseEnter={() => { if (selected == null) setHover(i); }}
                     onFocus={() => { if (selected == null) setHover(i); }}
                     onKeyDown={(e) => onKey(e, i)}
@@ -502,57 +658,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                       setSelected(selected === d ? null : d);
                       if (selected === d) setHover(null);
                     }}
-                    aria-label={`${MONTHS[m]} ${d}${info ? `, ${money(info.pnl, calendarCurrency)}, ${info.trades.length} trades` : ""}`}
-                    aria-pressed={selected === d}
-                  >
-                    <span className="tc-num">{isTodayDate(d) ? "Today" : d}</span>
-                    {info && (
-                      <>
-                        {info.note && <span className="tc-note"><NoteIcon /></span>}
-                        <span className="tc-pnl">{short(info.pnl, calendarCurrency)}</span>
-                        <div className="flex items-center justify-end gap-1 mt-0.5">
-                          {info.hasRupeeTrades && calendarCurrency === 'USD' && (
-                            <span 
-                              className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
-                              title="Contains trades originally executed in INR (₹)"
-                            >
-                              ₹
-                            </span>
-                          )}
-                          {info.hasUsdTrades && calendarCurrency === 'INR' && (
-                            <span 
-                              className="text-[8px] font-mono font-bold px-1 py-0.2 rounded bg-secondary text-muted-foreground border border-border"
-                              title="Contains trades originally executed in USD ($)"
-                            >
-                              $
-                            </span>
-                          )}
-                          {/* Distinct colored dots for accounts traded on this day */}
-                          {info.accountCategories && info.accountCategories.length > 0 && (
-                            <div className="flex items-center gap-0.5 shrink-0" title={`Traded in: ${info.accountNames?.join(', ')}`}>
-                              {info.accountCategories.map((cat: string, ci: number) => {
-                                const isP2 = cat === "profile_2" || cat === "secondary" || cat === "binary";
-                                const isP3 = cat === "profile_3" || cat === "additional" || cat === "other";
-                                return (
-                                  <span
-                                    key={ci}
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
-                                    }`}
-                                  />
-                                );
-                              })}
-                            </div>
-                          )}
-                          <span className="tc-meta">{info.trades.length} {info.trades.length === 1 ? "trade" : "trades"}</span>
-                        </div>
-                        <span className="tc-rate">{pct(info.wins, info.trades.length)}</span>
-                      </>
-                    )}
-                    {!weekend && !(info && info.note) && d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99) && (
-                      <span className="tc-dot" title="No journal entry" />
-                    )}
-                  </button>
+                    showDot={showDot}
+                  />
                 );
               })}
             </div>

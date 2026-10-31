@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
 import {
@@ -72,6 +72,129 @@ export interface ParsedCsvTrade {
   payoutPercent?: number | null;
   duplicateInfo?: DuplicateStatus;
 }
+
+interface CsvTradeRowProps {
+  t: ParsedCsvTrade;
+  idx: number;
+  isSelected: boolean;
+  tradeCurrency: string;
+  onToggleSelection: (idx: number) => void;
+  onSelectTrade: (idx: number) => void;
+  onOpenLightbox: (idx: number) => void;
+  onAttachChart: (idx: number) => void;
+}
+
+const CsvTradeRow = React.memo(function CsvTradeRow({
+  t,
+  idx,
+  isSelected,
+  tradeCurrency,
+  onToggleSelection,
+  onSelectTrade,
+  onOpenLightbox,
+  onAttachChart,
+}: CsvTradeRowProps) {
+  const isDup = Boolean(t.duplicateInfo?.isDuplicate);
+  return (
+    <tr
+      className={`hover:bg-secondary/20 transition-colors ${
+        isSelected ? "bg-secondary/40 font-semibold" : ""
+      } ${isDup ? "opacity-75 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}
+    >
+      <td className="py-2 px-3">
+        <input
+          type="checkbox"
+          checked={t.selected}
+          onChange={() => onToggleSelection(idx)}
+          className="cursor-pointer"
+        />
+      </td>
+      <td className="py-2 px-3 font-mono text-muted-foreground">#{idx + 1}</td>
+      <td className="py-2 px-3 font-bold text-foreground">{t.symbol}</td>
+      <td className="py-2 px-3">
+        <span
+          className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
+            t.side === "LONG"
+              ? "bg-emerald-500/10 text-emerald-500"
+              : "bg-rose-500/10 text-rose-500"
+          }`}
+        >
+          {t.side}
+        </span>
+      </td>
+      <td className="py-2 px-3">
+        {t.duplicateInfo?.duplicateType === "ALREADY_LOGGED" ? (
+          <span
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 whitespace-nowrap"
+            title={t.duplicateInfo.message}
+          >
+            In Journal
+          </span>
+        ) : t.duplicateInfo?.duplicateType === "CSV_DUPLICATE" ? (
+          <span
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap"
+            title={t.duplicateInfo.message}
+          >
+            {t.duplicateInfo.duplicateOfIndex !== undefined
+              ? `Dup of #${t.duplicateInfo.duplicateOfIndex + 1}`
+              : "Duplicate"}
+          </span>
+        ) : (
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+            Unique
+          </span>
+        )}
+      </td>
+      <td className="py-2 px-3 font-mono">{t.size}</td>
+      <td className="py-2 px-3 font-mono">{t.entryPrice ?? "--"}</td>
+      <td className="py-2 px-3 font-mono">{t.exitPrice ?? "--"}</td>
+      <td className="py-2 px-3 text-right font-mono font-bold">
+        <span className={(t.realizedPnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"}>
+          {(t.realizedPnl ?? 0) >= 0 ? "+" : ""}
+          {formatNumberSystem(t.realizedPnl ?? 0, t.currency || tradeCurrency)}
+        </span>
+      </td>
+      <td className="py-2 px-3 text-center">
+        {t.screenshotUrl ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenLightbox(idx);
+            }}
+            className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer"
+            title="View attached chart"
+          >
+            <Camera size={12} />
+            <span>View</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAttachChart(idx);
+            }}
+            className="p-1 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1 text-[10px] cursor-pointer"
+            title="Attach chart screenshot to this trade"
+          >
+            <Camera size={12} />
+            <span className="hidden sm:inline">+ Chart</span>
+          </button>
+        )}
+      </td>
+      <td className="py-2 px-3 text-right">
+        <button
+          type="button"
+          onClick={() => onSelectTrade(idx)}
+          className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+        >
+          Inspect
+        </button>
+      </td>
+    </tr>
+  );
+});
 
 export function LogTradeModal({
   customTrigger,
@@ -1036,14 +1159,17 @@ export function LogTradeModal({
     setTradeMode(isBinary ? "BINARY" : "NORMAL");
   };
 
-  const handleSelectCsvTrade = (idx: number) => {
-    if (idx < 0 || idx >= csvTrades.length) return;
-    setSelectedCsvIndex(idx);
-    loadCsvTradeIntoForm(csvTrades[idx]);
-    setIsCsvDropdownOpen(false);
-  };
+  const handleSelectCsvTrade = useCallback((idx: number) => {
+    setCsvTrades((currentTrades) => {
+      if (idx < 0 || idx >= currentTrades.length) return currentTrades;
+      setSelectedCsvIndex(idx);
+      loadCsvTradeIntoForm(currentTrades[idx]);
+      setIsCsvDropdownOpen(false);
+      return currentTrades;
+    });
+  }, []);
 
-  const handleToggleTradeSelection = (idx: number, e?: React.MouseEvent) => {
+  const handleToggleTradeSelection = useCallback((idx: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setCsvTrades((prev) => {
       const copy = [...prev];
@@ -1052,7 +1178,17 @@ export function LogTradeModal({
       }
       return copy;
     });
-  };
+  }, []);
+
+  const handleOpenCsvLightbox = useCallback((idx: number) => {
+    setSelectedCsvIndex(idx);
+    setIsLightboxOpen(true);
+  }, []);
+
+  const handleAttachChartToCsvTrade = useCallback((idx: number) => {
+    setSelectedCsvIndex(idx);
+    setTimeout(() => fileInputRef.current?.click(), 50);
+  }, []);
 
   const handleToggleAllCsvTrades = (selectAll: boolean) => {
     setCsvTrades((prev) =>
@@ -1194,50 +1330,103 @@ export function LogTradeModal({
       };
     });
 
+    // 1. Generate 0ms Optimistic Trades
+    const tempPrefix = `temp-csv-${Date.now()}`;
+    const optimisticTrades = payloads.map((p, idx) => ({
+      ...p,
+      id: `${tempPrefix}-${idx}`,
+      isOptimistic: true,
+      originalPnl: p.realizedPnl,
+      originalCurrency: p.currency,
+      accountCategory: p.accountId,
+    }));
+    const tempIds = optimisticTrades.map(t => t.id);
+
+    // Write-Through Cache: update localStorage immediately (0.1ms)
     try {
-      const res = await fetch("/api/trades", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: true, trades: payloads }),
-      });
+      const raw = localStorage.getItem('tradinglekha_trades');
+      const list = raw ? JSON.parse(raw) : [];
+      const existingIds = new Set(list.map((t: any) => t.id));
+      const newItems = optimisticTrades.filter((t: any) => !existingIds.has(t.id));
+      const updated = [...newItems, ...list];
+      localStorage.setItem('tradinglekha_trades', JSON.stringify(updated));
+      localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+    } catch {}
 
-      if (res.ok) {
-        const data = await res.json();
-        const totalSaved = data.count || payloads.length;
-        const totalSkipped = skippedCount + (data.skippedDuplicates || 0);
-
-        toast.success(`Successfully logged ${totalSaved} trades!`, {
-          description: totalSkipped > 0
-            ? `${totalSkipped} duplicate trades were excluded to prevent redundancy.`
-            : `All ${totalSaved} unique trades from ${csvFileName} have been saved to your journal.`,
-        });
-
-        // Invalidate client cache so all journal & overview pages immediately show the imported trades
-        invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
-
-        if (Array.isArray(data.trades) && onTradeSaved) {
-          data.trades.forEach((tr: any) => onTradeSaved(tr));
-        }
-
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("tradesBatchLogged", { detail: { count: data.count || payloads.length, trades: data.trades } }));
-          window.dispatchEvent(new CustomEvent("tradeSaved", { detail: (data.trades && data.trades[0]) || payloads[0] }));
-        }
-
-        if (onTradeLogged) onTradeLogged();
-        setIsOpen(false);
-        setCsvTrades([]);
-        setCsvFileName("");
-      } else {
-        const err = await res.json().catch(() => ({}));
-        toast.error("Batch log error", { description: err.error || "Failed to log trades." });
-      }
-    } catch (err: any) {
-      console.error("Batch save error:", err);
-      toast.error("Failed to save trades from CSV", { description: err.message });
-    } finally {
-      setIsBatchSaving(false);
+    // 2. Dispatch optimistic batch update immediately (0ms delay for UI)
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("tradesBatchLogged", {
+          detail: { count: optimisticTrades.length, trades: optimisticTrades },
+        })
+      );
     }
+    if (onTradeLogged) onTradeLogged();
+    if (onTradeSaved && optimisticTrades[0]) onTradeSaved(optimisticTrades[0]);
+
+    // Close modal instantly
+    setIsOpen(false);
+    setCsvTrades([]);
+    setCsvFileName("");
+    setIsBatchSaving(false);
+
+    toast.success(`Importing ${optimisticTrades.length} trades...`, {
+      description: `Displaying immediately in journal while saving to database in background.`,
+    });
+
+    // 3. Background Database Sync
+    fetch("/api/trades", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ batch: true, trades: payloads }),
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          const totalSaved = data.count || payloads.length;
+          const totalSkipped = skippedCount + (data.skippedDuplicates || 0);
+
+          toast.success(`All ${totalSaved} trades saved to database!`, {
+            description: totalSkipped > 0
+              ? `${totalSkipped} duplicate trades were excluded.`
+              : `Successfully synced with cloud database.`,
+          });
+
+          invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("tradesBatchConfirmed", {
+                detail: {
+                  tempIds,
+                  confirmedTrades: data.trades || [],
+                },
+              })
+            );
+          }
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast.error("Batch log error", { description: err.error || "Failed to persist trades." });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("tradesBatchFailed", {
+                detail: { tempIds },
+              })
+            );
+          }
+        }
+      })
+      .catch((err: any) => {
+        console.error("Batch save background error:", err);
+        toast.error("Failed to save trades from CSV", { description: err.message });
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("tradesBatchFailed", {
+              detail: { tempIds },
+            })
+          );
+        }
+      });
   };
 
   const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1604,7 +1793,25 @@ export function LogTradeModal({
       accountCategory: targetAccount,
       id: existingTrade ? existingTrade.id : `temp-${Date.now()}`,
       isOptimistic: true,
+      originalPnl: tradePayload.realizedPnl,
+      originalCurrency: tradePayload.currency,
     };
+
+    // Write-Through Cache: update localStorage immediately (0.1ms)
+    try {
+      const raw = localStorage.getItem('tradinglekha_trades');
+      const list = raw ? JSON.parse(raw) : [];
+      const idx = list.findIndex((t: any) => t.id === optimisticTrade.id);
+      let updated;
+      if (idx !== -1) {
+        updated = [...list];
+        updated[idx] = { ...updated[idx], ...optimisticTrade };
+      } else {
+        updated = [optimisticTrade, ...list];
+      }
+      localStorage.setItem('tradinglekha_trades', JSON.stringify(updated));
+      localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+    } catch {}
 
     if (onTradeSaved) onTradeSaved(optimisticTrade);
     if (onTradeLogged) onTradeLogged();
@@ -2444,99 +2651,19 @@ export function LogTradeModal({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
-                              {csvTrades.map((t, idx) => {
-                                const isDup = Boolean(t.duplicateInfo?.isDuplicate);
-                                return (
-                                <tr
-                                  key={t.id}
-                                  className={`hover:bg-secondary/20 transition-colors ${
-                                    idx === selectedCsvIndex ? "bg-secondary/40 font-semibold" : ""
-                                  } ${isDup ? "opacity-75 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}
-                                >
-                                  <td className="py-2 px-3">
-                                    <input
-                                      type="checkbox"
-                                      checked={t.selected}
-                                      onChange={() => handleToggleTradeSelection(idx)}
-                                      className="cursor-pointer"
-                                    />
-                                  </td>
-                                  <td className="py-2 px-3 font-mono text-muted-foreground">#{idx + 1}</td>
-                                  <td className="py-2 px-3 font-bold text-foreground">{t.symbol}</td>
-                                  <td className="py-2 px-3">
-                                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
-                                      t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
-                                    }`}>
-                                      {t.side}
-                                    </span>
-                                  </td>
-                                  <td className="py-2 px-3">
-                                    {t.duplicateInfo?.duplicateType === "ALREADY_LOGGED" ? (
-                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 whitespace-nowrap" title={t.duplicateInfo.message}>
-                                        In Journal
-                                      </span>
-                                    ) : t.duplicateInfo?.duplicateType === "CSV_DUPLICATE" ? (
-                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap" title={t.duplicateInfo.message}>
-                                        {t.duplicateInfo.duplicateOfIndex !== undefined ? `Dup of #${t.duplicateInfo.duplicateOfIndex + 1}` : "Duplicate"}
-                                      </span>
-                                    ) : (
-                                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
-                                        Unique
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-2 px-3 font-mono">{t.size}</td>
-                                  <td className="py-2 px-3 font-mono">{t.entryPrice ?? "--"}</td>
-                                  <td className="py-2 px-3 font-mono">{t.exitPrice ?? "--"}</td>
-                                  <td className="py-2 px-3 text-right font-mono font-bold">
-                                    <span className={(t.realizedPnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"}>
-                                      {(t.realizedPnl ?? 0) >= 0 ? "+" : ""}
-                                      {formatNumberSystem(t.realizedPnl ?? 0, t.currency || tradeCurrency)}
-                                    </span>
-                                  </td>
-                                  <td className="py-2 px-3 text-center">
-                                    {t.screenshotUrl ? (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleSelectCsvTrade(idx);
-                                          setIsLightboxOpen(true);
-                                        }}
-                                        className="p-1 rounded-md bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer"
-                                        title="View attached chart"
-                                      >
-                                        <Camera size={12} />
-                                        <span>View</span>
-                                      </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleSelectCsvTrade(idx);
-                                          setTimeout(() => fileInputRef.current?.click(), 50);
-                                        }}
-                                        className="p-1 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1 text-[10px] cursor-pointer"
-                                        title="Attach chart screenshot to this trade"
-                                      >
-                                        <Camera size={12} />
-                                        <span className="hidden sm:inline">+ Chart</span>
-                                      </button>
-                                    )}
-                                  </td>
-                                  <td className="py-2 px-3 text-right">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSelectCsvTrade(idx)}
-                                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                                    >
-                                      Inspect
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                              })}
+                              {csvTrades.map((t, idx) => (
+                                <CsvTradeRow
+                                  key={t.id || idx}
+                                  t={t}
+                                  idx={idx}
+                                  isSelected={idx === selectedCsvIndex}
+                                  tradeCurrency={tradeCurrency}
+                                  onToggleSelection={handleToggleTradeSelection}
+                                  onSelectTrade={handleSelectCsvTrade}
+                                  onOpenLightbox={handleOpenCsvLightbox}
+                                  onAttachChart={handleAttachChartToCsvTrade}
+                                />
+                              ))}
                             </tbody>
                           </table>
                         </div>

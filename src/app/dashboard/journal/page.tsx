@@ -31,7 +31,14 @@ import {
   getAccountName
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
+import { 
+  dedupedFetch, 
+  reconcileTrades, 
+  invalidateClientCache,
+  getTradesFromMemory,
+  setTradesInMemory,
+  clearTradesMemory
+} from "@/lib/client-cache";
 
 const TradeSkeleton = () => (
   <div className="space-y-4 animate-pulse">
@@ -56,44 +63,13 @@ function JournalContent() {
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
   const [tradeToEdit, setTradeToEdit] = useState<any | null>(null);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
-  const [trades, setTrades] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const nav = performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming;
-        const isReload = nav?.type === 'reload';
-        if (isReload) return []; // Fresh load on page reload to avoid flashing stale cache
-
-        const tsStr = localStorage.getItem('tradinglekha_trades_ts');
-        const ts = tsStr ? parseInt(tsStr, 10) : 0;
-        if (Date.now() - ts > 45000) return []; // Invalidate local cache after 45s
-
-        const cached = localStorage.getItem('tradinglekha_trades');
-        if (cached) return JSON.parse(cached);
-      } catch {}
-    }
-    return [];
-  });
+  const [trades, setTrades] = useState<any[]>([]);
+  const tradesRef = useRef<any[]>([]);
   const [viewingScreenshotTrade, setViewingScreenshotTrade] = useState<any | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const nav = performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming;
-        const isReload = nav?.type === 'reload';
-        if (isReload) return true; // Show loading skeleton on reload
-
-        const tsStr = localStorage.getItem('tradinglekha_trades_ts');
-        const ts = tsStr ? parseInt(tsStr, 10) : 0;
-        if (Date.now() - ts > 45000) return true;
-
-        const cached = localStorage.getItem('tradinglekha_trades');
-        if (cached && JSON.parse(cached).length > 0) return false;
-      } catch {}
-    }
-    return true;
-  });
+  const [loading, setLoading] = useState<boolean>(true);
 
   const { rate: liveRate } = useExchangeRate();
   const USD_TO_INR = liveRate || 86.5;
@@ -139,24 +115,35 @@ function JournalContent() {
   }, [tradeParam, searchParams, trades]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
 
   const fetchTradesFromDB = async (force: boolean | "initial" = false) => {
     const isForce = force === true;
+    lastFetchedRef.current = Date.now();
     if (isForce) {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "journal"]);
+      clearTradesMemory();
       try {
         localStorage.removeItem('tradinglekha_trades');
       } catch {}
-    } else if (trades.length === 0) {
+    }
+
+    // Only show loading state if there are ZERO trades in memory or cache
+    if (tradesRef.current.length === 0 && !isForce) {
       setLoading(true);
     }
+
     try {
       const data = await dedupedFetch<any[]>('/api/trades', { 
         tags: ["trades"],
         forceRefresh: isForce,
+        cacheTtlMs: 5 * 60 * 1000,
       });
       if (Array.isArray(data)) {
+        tradesRef.current = data;
+        setTradesInMemory(data);
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, data);
           if (!changed && !isForce) return current;
@@ -176,23 +163,55 @@ function JournalContent() {
   };
 
   useEffect(() => {
-    // Initial Load - Check if fresh navigation or reload
-    const nav = typeof window !== 'undefined' ? (performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming) : null;
-    const isReload = nav?.type === 'reload';
+    setMounted(true);
 
-    if (isReload || trades.length === 0) {
-      // Force fresh fetch on reload or when state is empty, avoiding stale flash
-      fetchTradesFromDB(true);
-    } else {
+    // Sync Active Portfolio
+    const cachedAcc = localStorage.getItem('tradinglekha_active_account');
+    if (cachedAcc) setActiveAccountId(cachedAcc);
+
+    // 1. Instant Cache Hydration: RAM memory first (0.001ms), then localStorage (0.5ms)
+    let initialTrades: any[] = [];
+    try {
+      const memTrades = getTradesFromMemory();
+      if (memTrades && memTrades.length > 0) {
+        initialTrades = memTrades;
+      } else {
+        const cached = localStorage.getItem('tradinglekha_trades');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialTrades = parsed;
+            setTradesInMemory(parsed);
+          }
+        }
+      }
+    } catch {}
+
+    if (initialTrades.length > 0) {
+      tradesRef.current = initialTrades;
+      setTrades(initialTrades);
+      setLoading(false); // Instantly render cached trades at 0.0ms!
+      // Silent SWR background revalidation without setting loading: true
       fetchTradesFromDB(false);
+    } else {
+      setLoading(true);
+      fetchTradesFromDB(true);
     }
 
-    // Visibility Change Listener
+    // Smart Visibility Change: only silent 304 revalidation if tab was away for > 5 minutes
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        fetchTradesFromDB(true);
+        const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
+        if (timeSinceLastFetch > AUTO_REFRESH_INTERVAL) {
+          fetchTradesFromDB(false);
+        }
       }
     };
+
+    // 5-Minute Auto-Refresh: silent background sync without disruptive page reloads or blur
+    const autoRefreshTimer = setInterval(() => {
+      fetchTradesFromDB(false);
+    }, AUTO_REFRESH_INTERVAL);
     
     // Global optimistic sync listener
     const onGlobalTradeSaved = (e: any) => {
@@ -205,6 +224,8 @@ function JournalContent() {
         } else {
           newTrades = [trade, ...newTrades];
         }
+        tradesRef.current = newTrades;
+        setTradesInMemory(newTrades);
         localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
         return newTrades;
       });
@@ -217,15 +238,13 @@ function JournalContent() {
         const idx = newTrades.findIndex(t => t.id === tempId || t.id === dbTrade.id);
         if (idx !== -1) {
           newTrades[idx] = { ...newTrades[idx], ...dbTrade };
+          tradesRef.current = newTrades;
+          setTradesInMemory(newTrades);
           localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
         }
         return newTrades;
       });
     };
-
-    // Sync Active Portfolio
-    const cachedAcc = localStorage.getItem('tradinglekha_active_account');
-    if (cachedAcc) setActiveAccountId(cachedAcc);
 
     const onAccountChanged = (e: any) => {
       if (e.detail?.id) {
@@ -233,20 +252,69 @@ function JournalContent() {
       }
     };
 
-    const onBatchLogged = () => {
-      fetchTradesFromDB(false);
+    // Optimistic batch injection: 0ms instant display of imported CSV trades
+    const onBatchLogged = (e: any) => {
+      if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
+        setTrades((current) => {
+          const existingIds = new Set(current.map((t: any) => t.id));
+          const newItems = e.detail.trades.filter((t: any) => !existingIds.has(t.id));
+          const combined = [...newItems, ...current];
+          tradesRef.current = combined;
+          setTradesInMemory(combined);
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+          } catch {}
+          return combined;
+        });
+      } else {
+        fetchTradesFromDB(false);
+      }
+    };
+
+    const onBatchConfirmed = (e: any) => {
+      if (e?.detail?.confirmedTrades && Array.isArray(e.detail.confirmedTrades)) {
+        setTrades((current) => {
+          const { items } = reconcileTrades(current, e.detail.confirmedTrades);
+          tradesRef.current = items;
+          setTradesInMemory(items);
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+          } catch {}
+          return items;
+        });
+      }
+    };
+
+    const onBatchFailed = (e: any) => {
+      if (e?.detail?.tempIds && Array.isArray(e.detail.tempIds)) {
+        const failedIds = new Set(e.detail.tempIds);
+        setTrades((current) => {
+          const reverted = current.filter((t: any) => !failedIds.has(t.id));
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(reverted));
+          } catch {}
+          return reverted;
+        });
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradesBatchLogged', onBatchLogged);
+    window.addEventListener('tradesBatchConfirmed', onBatchConfirmed);
+    window.addEventListener('tradesBatchFailed', onBatchFailed);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     window.addEventListener('accountChanged', onAccountChanged);
     
     return () => {
+      clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradesBatchLogged', onBatchLogged);
+      window.removeEventListener('tradesBatchConfirmed', onBatchConfirmed);
+      window.removeEventListener('tradesBatchFailed', onBatchFailed);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
       window.removeEventListener('accountChanged', onAccountChanged);
     };
@@ -303,7 +371,12 @@ function JournalContent() {
         method: 'DELETE',
       });
       if (res.ok) {
-        setTrades(prev => prev.filter(t => t.id !== id));
+        setTrades(prev => {
+          const next = prev.filter(t => t.id !== id);
+          tradesRef.current = next;
+          setTradesInMemory(next);
+          return next;
+        });
         if (expandedId === id) setExpandedId(null);
         const stored = localStorage.getItem('tradinglekha_trades');
         if (stored) {
@@ -330,6 +403,8 @@ function JournalContent() {
       } else {
         newTrades = [trade, ...newTrades];
       }
+      tradesRef.current = newTrades;
+      setTradesInMemory(newTrades);
       localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
       return newTrades;
     });
@@ -349,10 +424,6 @@ function JournalContent() {
 
   const handleOpenScreenshot = useCallback((trade: any) => {
     setViewingScreenshotTrade(trade);
-  }, []);
-
-  useEffect(() => {
-    setMounted(true);
   }, []);
 
   const currentAccountLabel = mounted 
@@ -435,7 +506,7 @@ function JournalContent() {
   }, [visibleCount, filteredTrades.length]);
 
   return (
-    <div className={`space-y-8 animate-in fade-in duration-300 pb-12 transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
+    <div className="space-y-8 animate-in fade-in duration-300 pb-12 transition-all">
       
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -548,20 +619,22 @@ function JournalContent() {
               </div>
 
               <div className="space-y-4">
-                {groupedTrades[dateStr].map((trade: any) => (
-                  <TradeCardItem
-                    key={trade.id}
-                    trade={trade}
-                    isExpanded={expandedId === trade.id}
-                    onToggle={toggle}
-                    onEdit={handleEditTrade}
-                    onDelete={handleRequestDelete}
-                    onOpenScreenshot={handleOpenScreenshot}
-                    displayCurrency={displayCurrency}
-                    USD_TO_INR={USD_TO_INR}
-                    mounted={mounted}
-                  />
-                ))}
+                <AnimatePresence initial={false}>
+                  {groupedTrades[dateStr].map((trade: any) => (
+                    <TradeCardItem
+                      key={trade.id}
+                      trade={trade}
+                      isExpanded={expandedId === trade.id}
+                      onToggle={toggle}
+                      onEdit={handleEditTrade}
+                      onDelete={handleRequestDelete}
+                      onOpenScreenshot={handleOpenScreenshot}
+                      displayCurrency={displayCurrency}
+                      USD_TO_INR={USD_TO_INR}
+                      mounted={mounted}
+                    />
+                  ))}
+                </AnimatePresence>
               </div>
             </section>
           ))

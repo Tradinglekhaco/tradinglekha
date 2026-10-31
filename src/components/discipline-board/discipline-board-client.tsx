@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -340,16 +340,7 @@ export function DisciplineBoardClient() {
   }, []);
 
   // Pre-session pledge state
-  const [pledgeChecked, setPledgeChecked] = useState<boolean[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const today = new Date().toISOString().split("T")[0];
-        const saved = localStorage.getItem(`tradinglekha_pledge_${today}`);
-        if (saved) return JSON.parse(saved);
-      } catch {}
-    }
-    return [true, true, false, false, false];
-  });
+  const [pledgeChecked, setPledgeChecked] = useState<boolean[]>([true, true, false, false, false]);
 
   // Calculate pledge streak (consecutive days completed)
   const [pledgeStreak, setPledgeStreak] = useState<number>(3);
@@ -357,6 +348,10 @@ export function DisciplineBoardClient() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
+      const todayKey = new Date().toISOString().split("T")[0];
+      const saved = localStorage.getItem(`tradinglekha_pledge_${todayKey}`);
+      if (saved) setPledgeChecked(JSON.parse(saved));
+
       let streak = 0;
       const today = new Date();
       for (let i = 0; i < 30; i++) {
@@ -387,8 +382,11 @@ export function DisciplineBoardClient() {
   }, []);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 
   const fetchDisciplineData = async (weekKeyToFetch?: string, force = false) => {
+    lastFetchedRef.current = Date.now();
     const targetWeek = weekKeyToFetch || selectedWeek;
     const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
 
@@ -430,7 +428,25 @@ export function DisciplineBoardClient() {
 
   useEffect(() => {
     fetchDisciplineData(selectedWeek);
-  }, [timeframe]);
+
+    const autoRefreshTimer = setInterval(() => {
+      fetchDisciplineData(selectedWeek, false);
+    }, AUTO_REFRESH_INTERVAL);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (Date.now() - lastFetchedRef.current > AUTO_REFRESH_INTERVAL) {
+          fetchDisciplineData(selectedWeek, false);
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(autoRefreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [timeframe, selectedWeek]);
 
   const handlePrevWeek = () => {
     const d = new Date(selectedWeek);
@@ -533,37 +549,39 @@ export function DisciplineBoardClient() {
   const weeklyData = data?.weeklyData;
   const spotlight = weeklyData?.weeklySpotlight;
   const userWeekly = weeklyData?.userWeeklyStatus;
-  const pledgeCompletedCount = pledgeChecked.filter(Boolean).length;
+  const pledgeCompletedCount = useMemo(() => pledgeChecked.filter(Boolean).length, [pledgeChecked]);
   const isPledgeReady = pledgeCompletedCount === DEFAULT_PLEDGE.length;
 
   const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0;
-  const tier = getDisciplineTier(score);
+  const tier = useMemo(() => getDisciplineTier(score), [score]);
 
   // Format monetary amount in INR or USD based on user preference
-  const formatAmount = (val: number, origCurrency = "INR") => {
+  const formatAmount = useCallback((val: number, origCurrency = "INR") => {
     const converted = convertPnl(val, origCurrency as any, currency, rate);
     return formatNetPnl(converted, currency, {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     });
-  };
+  }, [currency, rate]);
 
   // Find active pattern object
-  const activePattern = userDisc?.patterns?.find((p) => p.id === activePatternId);
+  const activePattern = useMemo(() => userDisc?.patterns?.find((p) => p.id === activePatternId), [userDisc?.patterns, activePatternId]);
 
   // Filtered verdicts from real user trades
-  const filteredVerdicts = (userDisc?.recentVerdicts || []).filter((v) => {
-    // If a pattern filter is active, only show trades in that pattern's tradeIds
-    if (activePattern && activePattern.tradeIds && activePattern.tradeIds.length > 0) {
-      if (!activePattern.tradeIds.includes(v.id)) return false;
-    }
-    if (verdictFilter === "followed") return v.verdict === "FOLLOWED";
-    if (verdictFilter === "breach") return v.verdict === "BREACH";
-    return true;
-  });
+  const filteredVerdicts = useMemo(() => {
+    return (userDisc?.recentVerdicts || []).filter((v) => {
+      // If a pattern filter is active, only show trades in that pattern's tradeIds
+      if (activePattern && activePattern.tradeIds && activePattern.tradeIds.length > 0) {
+        if (!activePattern.tradeIds.includes(v.id)) return false;
+      }
+      if (verdictFilter === "followed") return v.verdict === "FOLLOWED";
+      if (verdictFilter === "breach") return v.verdict === "BREACH";
+      return true;
+    });
+  }, [userDisc?.recentVerdicts, activePattern, verdictFilter]);
 
   return (
-    <div className={`space-y-6 pb-20 w-full transition-all duration-200 ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
+    <div className="space-y-6 pb-20 w-full transition-all duration-200">
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-5">
         <div>

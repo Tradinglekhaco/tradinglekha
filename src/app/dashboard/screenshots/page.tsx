@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -20,7 +20,7 @@ import {
   Camera
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
-import { dedupedFetch, reconcileTrades } from '@/lib/client-cache';
+import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
 
 // Real-world trade examples with TradingView terminal captures
 
@@ -59,39 +59,88 @@ function mapScreenshots(rawList: any[]) {
     }));
 }
 
+const ScreenshotCard = React.memo(function ScreenshotCard({
+  t,
+  index,
+  pnlFormatted,
+  dateFormatted,
+  onSelect,
+}: {
+  t: any;
+  index: number;
+  pnlFormatted: string;
+  dateFormatted: string;
+  onSelect: (index: number) => void;
+}) {
+  const isWin = Number(t.realizedPnl ?? 0) >= 0;
+
+  return (
+    <div
+      onClick={() => onSelect(index)}
+      className="group bg-card border border-border rounded-xl overflow-hidden hover:border-border/80 transition-all cursor-pointer flex flex-col shadow-xs"
+    >
+      {/* Clean Top Strip */}
+      <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-foreground font-mono">
+            {t.symbol}
+          </span>
+          <span
+            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+              t.side === "LONG"
+                ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                : "text-rose-600 dark:text-rose-400 bg-rose-500/10"
+            }`}
+          >
+            {t.side}
+          </span>
+        </div>
+
+        <span
+          className={`text-xs font-bold font-mono ${
+            isWin
+              ? "text-emerald-600 dark:text-emerald-400"
+              : "text-rose-600 dark:text-rose-400"
+          }`}
+        >
+          {pnlFormatted}
+        </span>
+      </div>
+
+      {/* Screenshot Frame */}
+      <div className="relative aspect-video w-full bg-muted overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={t.screenshotUrl}
+          alt={`${t.symbol} trade chart`}
+          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+          loading="lazy"
+        />
+        <div className="absolute inset-0 bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+          <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-card/95 text-foreground shadow-sm border border-border">
+            Inspect Chart
+          </span>
+        </div>
+      </div>
+
+      {/* Clean Bottom Meta */}
+      <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
+        <span className="font-medium text-foreground truncate max-w-[180px]">
+          {t.setup || "Discretionary"}
+        </span>
+        <div className="flex items-center gap-2 font-mono text-[11px]">
+          <span>{dateFormatted}</span>
+          {t.timeframe && <span>• {t.timeframe}</span>}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export default function ScreenshotsPage() {
   const [mounted, setMounted] = useState(false);
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return false;
-          }
-        }
-      } catch {}
-    }
-    return true;
-  });
-  const [trades, setTrades] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const userScreenshots = mapScreenshots(parsed);
-            if (userScreenshots.length > 0) {
-              return userScreenshots;
-            }
-          }
-        }
-      } catch {}
-    }
-    return [];
-  });
+  const [loading, setLoading] = useState<boolean>(true);
+  const [trades, setTrades] = useState<any[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeOutcome, setActiveOutcome] = useState<"ALL" | "WIN" | "LOSS" | "LONG" | "SHORT">("ALL");
@@ -104,6 +153,31 @@ export default function ScreenshotsPage() {
 
   // Load user trades from API & keep updated with smart delta reconciliation
   useEffect(() => {
+    let initialTrades: any[] = [];
+    try {
+      const mem = getTradesFromMemory();
+      if (mem && mem.length > 0) {
+        initialTrades = mem;
+      } else {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialTrades = parsed;
+            setTradesInMemory(parsed);
+          }
+        }
+      }
+    } catch {}
+
+    if (initialTrades.length > 0) {
+      const userScreenshots = mapScreenshots(initialTrades);
+      if (userScreenshots.length > 0) {
+        setTrades(userScreenshots);
+        setLoading(false);
+      }
+    }
+
     async function loadTrades() {
       try {
         const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
@@ -194,8 +268,13 @@ export default function ScreenshotsPage() {
     setSelectedIndex((selectedIndex - 1 + filteredTrades.length) % filteredTrades.length);
   };
 
+  const handleSelectTrade = useCallback((index: number) => {
+    setSelectedIndex(index);
+    setZoomLevel(1);
+  }, []);
+
   // Currency Formatter
-  const formatMoney = (val: number, currency: string = "INR") => {
+  const formatMoney = useCallback((val: number, currency: string = "INR") => {
     const isNeg = val < 0;
     const sym = currency === "INR" ? "₹" : "$";
     const locale = currency === "INR" ? "en-IN" : "en-US";
@@ -204,13 +283,13 @@ export default function ScreenshotsPage() {
       maximumFractionDigits: 2,
     });
     return `${isNeg ? "-" : "+"}${sym}${abs}`;
-  };
+  }, []);
 
-  const formatDate = (isoString?: string) => {
+  const formatDate = useCallback((isoString?: string) => {
     if (!isoString) return "-";
     const d = new Date(isoString);
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  };
+  }, []);
 
   return (
     <div className="w-full space-y-6 pb-20 animate-in fade-in duration-200">
@@ -421,76 +500,16 @@ export default function ScreenshotsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredTrades.map((t, index) => {
-            const isWin = Number(t.realizedPnl ?? 0) >= 0;
-            const pnlFormatted = formatMoney(Number(t.realizedPnl ?? 0), t.currency);
-
-            return (
-              <div
-                key={t.id || index}
-                onClick={() => {
-                  setSelectedIndex(index);
-                  setZoomLevel(1);
-                }}
-                className="group bg-card border border-border rounded-xl overflow-hidden hover:border-border/80 transition-all cursor-pointer flex flex-col shadow-xs"
-              >
-                {/* Clean Top Strip */}
-                <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-foreground font-mono">
-                      {t.symbol}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                        t.side === "LONG"
-                          ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                          : "text-rose-600 dark:text-rose-400 bg-rose-500/10"
-                      }`}
-                    >
-                      {t.side}
-                    </span>
-                  </div>
-
-                  <span
-                    className={`text-xs font-bold font-mono ${
-                      isWin
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-rose-600 dark:text-rose-400"
-                    }`}
-                  >
-                    {pnlFormatted}
-                  </span>
-                </div>
-
-                {/* Screenshot Frame */}
-                <div className="relative aspect-video w-full bg-muted overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={t.screenshotUrl}
-                    alt={`${t.symbol} trade chart`}
-                    className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-                    loading="lazy"
-                  />
-                  <div className="absolute inset-0 bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-card/95 text-foreground shadow-sm border border-border">
-                      Inspect Chart
-                    </span>
-                  </div>
-                </div>
-
-                {/* Clean Bottom Meta */}
-                <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
-                  <span className="font-medium text-foreground truncate max-w-[180px]">
-                    {t.setup || "Discretionary"}
-                  </span>
-                  <div className="flex items-center gap-2 font-mono text-[11px]">
-                    <span>{formatDate(t.openedAt)}</span>
-                    {t.timeframe && <span>• {t.timeframe}</span>}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredTrades.map((t, index) => (
+            <ScreenshotCard
+              key={t.id || index}
+              t={t}
+              index={index}
+              pnlFormatted={formatMoney(Number(t.realizedPnl ?? 0), t.currency)}
+              dateFormatted={formatDate(t.openedAt)}
+              onSelect={handleSelectTrade}
+            />
+          ))}
         </div>
       )}
 

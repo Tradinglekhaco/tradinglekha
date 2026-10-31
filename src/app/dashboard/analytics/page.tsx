@@ -1,9 +1,16 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
-import { dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
+import { 
+  dedupedFetch, 
+  reconcileTrades, 
+  invalidateClientCache,
+  getTradesFromMemory,
+  setTradesInMemory,
+  clearTradesMemory
+} from "@/lib/client-cache";
 import { toast } from "sonner";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import {
@@ -70,27 +77,9 @@ const AnalyticsSkeleton = () => (
 );
 
 export default function AnalyticsPage() {
-  const [trades, setTrades] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch {}
-    }
-    return [];
-  });
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached && JSON.parse(cached).length > 0) return false;
-      } catch {}
-    }
-    return true;
-  });
+  const [trades, setTrades] = useState<any[]>([]);
+  const tradesRef = useRef<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const { rate } = useExchangeRate();
 
@@ -133,22 +122,34 @@ export default function AnalyticsPage() {
   };
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
 
   const fetchTrades = async (force = false) => {
+    lastFetchedRef.current = Date.now();
     if (force) {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "analytics"]);
+      clearTradesMemory();
       try {
         localStorage.removeItem("tradinglekha_trades");
       } catch {}
     }
 
+    // Only show loading if there are ZERO trades in memory or cache!
+    if (tradesRef.current.length === 0 && !force) {
+      setLoading(true);
+    }
+
     try {
       const tradesData = await dedupedFetch<any[]>("/api/trades", { 
         tags: ["trades"],
-        forceRefresh: force 
+        forceRefresh: force,
+        cacheTtlMs: 5 * 60 * 1000,
       });
       if (Array.isArray(tradesData)) {
+        tradesRef.current = tradesData;
+        setTradesInMemory(tradesData);
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, tradesData);
           if (!changed && !force) return current;
@@ -169,7 +170,85 @@ export default function AnalyticsPage() {
   };
 
   useEffect(() => {
-    fetchTrades();
+    // 1. Instant Cache Hydration: RAM memory first (0.001ms), then localStorage (0.5ms)
+    let initialTrades: any[] = [];
+    try {
+      const memTrades = getTradesFromMemory();
+      if (memTrades && memTrades.length > 0) {
+        initialTrades = memTrades;
+      } else {
+        const cached = localStorage.getItem("tradinglekha_trades");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialTrades = parsed;
+            setTradesInMemory(parsed);
+          }
+        }
+      }
+    } catch {}
+
+    if (initialTrades.length > 0) {
+      tradesRef.current = initialTrades;
+      setTrades(initialTrades);
+      setLoading(false); // Instantly render at 0.0ms!
+      fetchTrades(false); // Silent SWR background revalidation
+    } else {
+      setLoading(true);
+      fetchTrades(true);
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const timeSince = Date.now() - lastFetchedRef.current;
+        if (timeSince > AUTO_REFRESH_INTERVAL) {
+          fetchTrades(false);
+        }
+      }
+    };
+
+    const autoRefreshTimer = setInterval(() => {
+      fetchTrades(false);
+    }, AUTO_REFRESH_INTERVAL);
+
+    const onTradesBatchLogged = (e: any) => {
+      if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
+        setTrades((current) => {
+          const existingIds = new Set(current.map((t: any) => t.id));
+          const newItems = e.detail.trades.filter((t: any) => !existingIds.has(t.id));
+          const combined = [...newItems, ...current];
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
+    const onTradeSaved = (e: any) => {
+      if (e?.detail) {
+        setTrades((current) => {
+          const idx = current.findIndex((t) => t.id === e.detail.id);
+          if (idx !== -1) {
+            const next = [...current];
+            next[idx] = { ...next[idx], ...e.detail };
+            return next;
+          }
+          return [e.detail, ...current];
+        });
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("tradesBatchLogged", onTradesBatchLogged);
+    window.addEventListener("tradeSaved", onTradeSaved);
+
+    return () => {
+      clearInterval(autoRefreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("tradesBatchLogged", onTradesBatchLogged);
+      window.removeEventListener("tradeSaved", onTradeSaved);
+    };
   }, []);
 
   // Compute available calendar months from trades history
@@ -266,39 +345,71 @@ export default function AnalyticsPage() {
   const currSym = currency === "USD" ? "$" : "₹";
   const numLocale = currency === "INR" ? "en-IN" : "en-US";
 
-  const totalTrades = convertedTrades.length;
-  let grossProfit = 0;
-  let grossLoss = 0;
-  let netPnl = 0;
-  let winningCount = 0;
-  let losingCount = 0;
-  let followedPlanCount = 0;
-  let bestTrade = 0;
-  let worstTrade = 0;
+  const {
+    totalTrades,
+    grossProfit,
+    grossLoss,
+    netPnl,
+    winningCount,
+    losingCount,
+    winRate,
+    planAdherenceRate,
+    followedPlanCount,
+    profitFactor,
+    avgTradePnl,
+    bestTrade,
+    worstTrade,
+  } = useMemo(() => {
+    let grossProfit = 0;
+    let grossLoss = 0;
+    let netPnl = 0;
+    let winningCount = 0;
+    let losingCount = 0;
+    let followedPlanCount = 0;
+    let bestTrade = 0;
+    let worstTrade = 0;
 
-  convertedTrades.forEach((t) => {
-    const tradeNet = t.netPnl;
-    netPnl += tradeNet;
+    convertedTrades.forEach((t) => {
+      const tradeNet = t.netPnl;
+      netPnl += tradeNet;
 
-    if (tradeNet > 0) {
-      winningCount++;
-      grossProfit += tradeNet;
-      if (tradeNet > bestTrade || bestTrade === 0) bestTrade = tradeNet;
-    } else if (tradeNet < 0) {
-      losingCount++;
-      grossLoss += Math.abs(tradeNet);
-      if (tradeNet < worstTrade || worstTrade === 0) worstTrade = tradeNet;
-    }
+      if (tradeNet > 0) {
+        winningCount++;
+        grossProfit += tradeNet;
+        if (tradeNet > bestTrade || bestTrade === 0) bestTrade = tradeNet;
+      } else if (tradeNet < 0) {
+        losingCount++;
+        grossLoss += Math.abs(tradeNet);
+        if (tradeNet < worstTrade || worstTrade === 0) worstTrade = tradeNet;
+      }
 
-    if (t.followedPlan !== false) {
-      followedPlanCount++;
-    }
-  });
+      if (t.followedPlan !== false) {
+        followedPlanCount++;
+      }
+    });
 
-  const winRate = totalTrades > 0 ? (winningCount / totalTrades) * 100 : 0;
-  const planAdherenceRate = totalTrades > 0 ? (followedPlanCount / totalTrades) * 100 : 100;
-  const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? 99.99 : 0) : grossProfit / grossLoss;
-  const avgTradePnl = totalTrades > 0 ? netPnl / totalTrades : 0;
+    const totalTrades = convertedTrades.length;
+    const winRate = totalTrades > 0 ? (winningCount / totalTrades) * 100 : 0;
+    const planAdherenceRate = totalTrades > 0 ? (followedPlanCount / totalTrades) * 100 : 100;
+    const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? 99.99 : 0) : grossProfit / grossLoss;
+    const avgTradePnl = totalTrades > 0 ? netPnl / totalTrades : 0;
+
+    return {
+      totalTrades,
+      grossProfit,
+      grossLoss,
+      netPnl,
+      winningCount,
+      losingCount,
+      winRate,
+      planAdherenceRate,
+      followedPlanCount,
+      profitFactor,
+      avgTradePnl,
+      bestTrade,
+      worstTrade,
+    };
+  }, [convertedTrades]);
 
   // Format Helper with Indian numbering support
   const formatMoney = (val: number) => {

@@ -51,21 +51,24 @@ export async function GET(req: NextRequest) {
 
   // Ultra-fast conditional check if browser provided ETag
   if (ifNoneMatch) {
-    const latestTrade = await prisma.trade.findFirst({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, createdAt: true },
-    });
+    const [tradeCount, latestTrade] = await Promise.all([
+      prisma.trade.count({ where: { userId: user.id } }),
+      prisma.trade.findFirst({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, createdAt: true },
+      }),
+    ]);
 
     const latestTime = latestTrade?.createdAt ? latestTrade.createdAt.getTime() : 0;
-    const etag = `W/"trades_${user.id}_${latestTrade?.id || 'none'}_${latestTime}"`;
+    const etag = `W/"trades_${user.id}_${tradeCount}_${latestTrade?.id || 'none'}_${latestTime}"`;
 
     if (ifNoneMatch === etag) {
       return new NextResponse(null, {
         status: 304,
         headers: {
           "ETag": etag,
-          "Cache-Control": "private, no-cache, stale-while-revalidate=30",
+          "Cache-Control": "private, no-cache, stale-while-revalidate=300",
         },
       });
     }
@@ -88,6 +91,7 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  const tradeCount = trades.length;
   let maxCreatedAt = 0;
   let latestId = 'none';
   for (const t of trades) {
@@ -97,7 +101,7 @@ export async function GET(req: NextRequest) {
       latestId = t.id;
     }
   }
-  const etag = `W/"trades_${user.id}_${latestId}_${maxCreatedAt}"`;
+  const etag = `W/"trades_${user.id}_${tradeCount}_${latestId}_${maxCreatedAt}"`;
 
   const mappedTrades = trades.map((t) => {
     let cat = "profile_1";

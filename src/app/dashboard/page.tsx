@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   ChevronRight,
   ArrowUpRight,
@@ -38,7 +38,16 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { getClientCache, setClientCache, dedupedFetch, reconcileTrades, invalidateClientCache } from "@/lib/client-cache";
+import { 
+  getClientCache, 
+  setClientCache, 
+  dedupedFetch, 
+  reconcileTrades, 
+  invalidateClientCache,
+  getTradesFromMemory,
+  setTradesInMemory,
+  clearTradesMemory
+} from "@/lib/client-cache";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -97,26 +106,16 @@ export default function Home() {
   }, []);
   const [currency, setCurrency] = useState<string>("USD");
 
-  const [stats, setStats] = useState<any>(() => {
-    return getClientCache("dashboard_stats");
-  });
-  const [rawTrades, setRawTrades] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(normalizeTrade);
-        }
-      } catch {}
-    }
-    return [];
-  });
+  const [stats, setStats] = useState<any>(null);
+  const [rawTrades, setRawTrades] = useState<any[]>([]);
+  const rawTradesRef = useRef<any[]>([]);
   const [showProModal, setShowProModal] = useState(false);
 
   // Lightweight immediate rendering
   const [renderStage] = useState<number>(3);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
 
   const { rate: liveUsdToInr } = useExchangeRate();
   const USD_TO_INR = liveUsdToInr || 95.00;
@@ -141,35 +140,35 @@ export default function Home() {
 
   const isPro = stats ? stats.isPro : false;
 
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached && JSON.parse(cached).length > 0) return false;
-      } catch {}
-    }
-    return true;
-  });
+  const [loading, setLoading] = useState<boolean>(true);
 
   const fetchDashboardData = async (force = false) => {
+    lastFetchedRef.current = Date.now();
     if (force) {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "dashboard"]);
+      clearTradesMemory();
       try {
         localStorage.removeItem("tradinglekha_trades");
       } catch {}
-    } else if (rawTrades.length === 0) {
+    }
+
+    // Only show loading state if there are ZERO trades in memory or cache!
+    if (rawTradesRef.current.length === 0 && !force) {
       setLoading(true);
     }
 
     try {
       const tradesData = await dedupedFetch<any[]>(`/api/trades`, { 
         tags: ["trades"],
-        forceRefresh: force 
+        forceRefresh: force,
+        cacheTtlMs: 5 * 60 * 1000,
       });
 
       if (Array.isArray(tradesData)) {
+        setTradesInMemory(tradesData);
         const normalized = tradesData.map(normalizeTrade);
+        rawTradesRef.current = normalized;
         setRawTrades((current: any[]) => {
           const { items, changed } = reconcileTrades(current, normalized);
           if (!changed && !force) return current;
@@ -196,30 +195,49 @@ export default function Home() {
       setCurrency(savedCurr);
     }
 
-    // 2. Initial Load from localStorage cache
-    const cached = localStorage.getItem('tradinglekha_trades');
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setRawTrades(parsed.map(normalizeTrade));
-          setLoading(false);
-          fetchDashboardData(false); // Background sync once on mount
-        } else {
-          fetchDashboardData(true);
+    // 2. Initial Load: Try ultra-fast RAM memory cache first (0.001ms), then localStorage (0.5ms)
+    let initialTrades: any[] = [];
+    try {
+      const memTrades = getTradesFromMemory();
+      if (memTrades && memTrades.length > 0) {
+        initialTrades = memTrades;
+      } else {
+        const cached = localStorage.getItem('tradinglekha_trades');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialTrades = parsed;
+            setTradesInMemory(parsed);
+          }
         }
-      } catch {
-        fetchDashboardData(true);
       }
+    } catch {}
+
+    if (initialTrades.length > 0) {
+      const normalized = initialTrades.map(normalizeTrade);
+      rawTradesRef.current = normalized;
+      setRawTrades(normalized);
+      setLoading(false); // Instantly display without delay!
+      fetchDashboardData(false); // Background silent 304 revalidation
     } else {
+      setLoading(true);
       fetchDashboardData(true);
     }
 
+    // Smart Visibility Change: only silent 304 revalidation if tab was away for > 5 minutes
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        fetchDashboardData(false);
+        const timeSince = Date.now() - lastFetchedRef.current;
+        if (timeSince > AUTO_REFRESH_INTERVAL) {
+          fetchDashboardData(false);
+        }
       }
     };
+
+    // 5-minute auto-refresh interval for background revalidation
+    const autoRefreshTimer = setInterval(() => {
+      fetchDashboardData(false);
+    }, AUTO_REFRESH_INTERVAL);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
@@ -256,15 +274,33 @@ export default function Home() {
       });
     };
 
+    const onTradesBatchLogged = (e: any) => {
+      if (e.detail?.trades && Array.isArray(e.detail.trades)) {
+        setRawTrades((prev: any) => {
+          const normalized = e.detail.trades.map(normalizeTrade);
+          const existingIds = new Set(prev.map((t: any) => t.id));
+          const newOnes = normalized.filter((t: any) => !existingIds.has(t.id));
+          const combined = [...newOnes, ...prev];
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
+    window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     
     return () => {
+      clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
+      window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     };
   }, []);
@@ -287,66 +323,136 @@ export default function Home() {
     });
   }, [rawTrades, activeAccountId, currency, convertPnl]);
 
-  // Dynamic account stats
-  const activeNetProfit = displayTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) || 0), 0);
-  const winningTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) > 0);
-  const losingTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) < 0);
-  const activeWinRate = displayTrades.length > 0 ? (winningTrades.length / displayTrades.length) * 100 : 0;
-  const activeGrossProfit = winningTrades.reduce((acc: number, t: any) => acc + Number(t.realizedPnl), 0);
-  const activeGrossLoss = losingTrades.reduce((acc: number, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
-  const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 8.5 : 1.0);
+  // Dynamic account stats memoized - recalculates only when displayTrades changes
+  const {
+    activeNetProfit,
+    winningTrades,
+    losingTrades,
+    activeWinRate,
+    activeGrossProfit,
+    activeGrossLoss,
+    pfValue,
+    dailyPnlData,
+    recentDailyPnl,
+    pfMax,
+    totalWinPnl,
+    totalLossPnl,
+    avgWin,
+    avgLoss,
+    avgWinLossRatio,
+    bestTradeObj,
+    worstTradeObj,
+    bestDayObj,
+    worstDayObj,
+    winningDays,
+    losingDays,
+    breakEvenDays,
+    totalDays,
+    dayWinPct,
+    brokeTrades,
+    totalBrokePlanPnl,
+    brokePlanCount,
+    avgWinHold,
+    avgLossHold,
+    holdDisparityRatio,
+    tiltTrades,
+    tiltWinRate,
+  } = useMemo(() => {
+    const activeNetProfit = displayTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) || 0), 0);
+    const winningTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) > 0);
+    const losingTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) < 0);
+    const activeWinRate = displayTrades.length > 0 ? (winningTrades.length / displayTrades.length) * 100 : 0;
+    const activeGrossProfit = winningTrades.reduce((acc: number, t: any) => acc + Number(t.realizedPnl), 0);
+    const activeGrossLoss = losingTrades.reduce((acc: number, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
+    const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 8.5 : 1.0);
 
-  // Fix date parsing for daily PnL
-  const dailyPnlData = displayTrades.reduce((acc: any, trade: any) => {
-    const timestamp = trade.closedAt || trade.openedAt;
-    if (!timestamp) return acc;
-    const dateStr = new Date(timestamp).toLocaleDateString();
-    const existing = acc.find((d: any) => d.date === dateStr);
-    if (existing) {
-      existing.pnl += Number(trade.realizedPnl) || 0;
-    } else {
-      acc.push({ date: dateStr, pnl: Number(trade.realizedPnl) || 0 });
-    }
-    return acc;
-  }, []).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    // Fix date parsing for daily PnL
+    const dailyPnlData = displayTrades.reduce((acc: any, trade: any) => {
+      const timestamp = trade.closedAt || trade.openedAt;
+      if (!timestamp) return acc;
+      const dateStr = new Date(timestamp).toLocaleDateString();
+      const existing = acc.find((d: any) => d.date === dateStr);
+      if (existing) {
+        existing.pnl += Number(trade.realizedPnl) || 0;
+      } else {
+        acc.push({ date: dateStr, pnl: Number(trade.realizedPnl) || 0 });
+      }
+      return acc;
+    }, []).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  const recentDailyPnl = [...dailyPnlData].slice(-10).reverse();
-  const pfMax = 5;
-  
-  const totalWinPnl = winningTrades.reduce((acc: any, t: any) => acc + Number(t.realizedPnl), 0);
-  const totalLossPnl = losingTrades.reduce((acc: any, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
+    const recentDailyPnl = [...dailyPnlData].slice(-10).reverse();
+    const pfMax = 5;
+    
+    const totalWinPnl = winningTrades.reduce((acc: any, t: any) => acc + Number(t.realizedPnl), 0);
+    const totalLossPnl = losingTrades.reduce((acc: any, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
 
-  const avgWin = winningTrades.length ? totalWinPnl / winningTrades.length : 0;
-  const avgLoss = losingTrades.length ? totalLossPnl / losingTrades.length : 0;
-  const avgWinLossRatio = avgLoss > 0 ? avgWin / avgLoss : avgWin;
+    const avgWin = winningTrades.length ? totalWinPnl / winningTrades.length : 0;
+    const avgLoss = losingTrades.length ? totalLossPnl / losingTrades.length : 0;
+    const avgWinLossRatio = avgLoss > 0 ? avgWin / avgLoss : avgWin;
 
-  const bestTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
-  const worstTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
-  
-  const bestDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl > current.pnl) ? prev : current, dailyPnlData[0]) : null;
-  const worstDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl < current.pnl) ? prev : current, dailyPnlData[0]) : null;
+    const bestTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
+    const worstTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
+    
+    const bestDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl > current.pnl) ? prev : current, dailyPnlData[0]) : null;
+    const worstDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl < current.pnl) ? prev : current, dailyPnlData[0]) : null;
 
-  const winningDays = dailyPnlData.filter((d: any) => d.pnl > 0).length;
-  const losingDays = dailyPnlData.filter((d: any) => d.pnl < 0).length;
-  const breakEvenDays = dailyPnlData.filter((d: any) => d.pnl === 0).length;
-  const totalDays = dailyPnlData.length;
-  const dayWinPct = totalDays > 0 ? Number(((winningDays / totalDays) * 100).toFixed(1)) : 0;
+    const winningDays = dailyPnlData.filter((d: any) => d.pnl > 0).length;
+    const losingDays = dailyPnlData.filter((d: any) => d.pnl < 0).length;
+    const breakEvenDays = dailyPnlData.filter((d: any) => d.pnl === 0).length;
+    const totalDays = dailyPnlData.length;
+    const dayWinPct = totalDays > 0 ? Number(((winningDays / totalDays) * 100).toFixed(1)) : 0;
 
-  // Behavioral Leak & Discipline calculations (with rich demo fallback if empty)
-  const brokeTrades = displayTrades.filter((t: any) => t.followedPlan === false);
-  const brokePlanCost = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
-  const totalBrokePlanPnl = brokePlanCost > 0 ? brokePlanCost : 940;
-  const brokePlanCount = brokeTrades.length > 0 ? brokeTrades.length : 4;
+    // Behavioral Leak & Discipline calculations (with rich demo fallback if empty)
+    const brokeTrades = displayTrades.filter((t: any) => t.followedPlan === false);
+    const brokePlanCost = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
+    const totalBrokePlanPnl = brokePlanCost > 0 ? brokePlanCost : 940;
+    const brokePlanCount = brokeTrades.length > 0 ? brokeTrades.length : 4;
 
-  const winHoldMins = winningTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 18), 0);
-  const lossHoldMins = losingTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 52), 0);
-  const avgWinHold = winningTrades.length > 0 ? Math.round(winHoldMins / winningTrades.length) : 18;
-  const avgLossHold = losingTrades.length > 0 ? Math.round(lossHoldMins / losingTrades.length) : 52;
-  const holdDisparityRatio = avgWinHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "2.9";
+    const winHoldMins = winningTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 18), 0);
+    const lossHoldMins = losingTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 52), 0);
+    const avgWinHold = winningTrades.length > 0 ? Math.round(winHoldMins / winningTrades.length) : 18;
+    const avgLossHold = losingTrades.length > 0 ? Math.round(lossHoldMins / losingTrades.length) : 52;
+    const holdDisparityRatio = avgWinHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "2.9";
 
-  const tiltTrades = displayTrades.filter((t: any) => t.emotion === 'FOMO' || t.emotion === 'Angry/Revenge' || t.emotion === 'Revenge');
-  const tiltWins = tiltTrades.filter((t: any) => Number(t.realizedPnl) > 0).length;
-  const tiltWinRate = tiltTrades.length > 0 ? Math.round((tiltWins / tiltTrades.length) * 100) : 20;
+    const tiltTrades = displayTrades.filter((t: any) => t.emotion === 'FOMO' || t.emotion === 'Angry/Revenge' || t.emotion === 'Revenge');
+    const tiltWins = tiltTrades.filter((t: any) => Number(t.realizedPnl) > 0).length;
+    const tiltWinRate = tiltTrades.length > 0 ? Math.round((tiltWins / tiltTrades.length) * 100) : 20;
+
+    return {
+      activeNetProfit,
+      winningTrades,
+      losingTrades,
+      activeWinRate,
+      activeGrossProfit,
+      activeGrossLoss,
+      pfValue,
+      dailyPnlData,
+      recentDailyPnl,
+      pfMax,
+      totalWinPnl,
+      totalLossPnl,
+      avgWin,
+      avgLoss,
+      avgWinLossRatio,
+      bestTradeObj,
+      worstTradeObj,
+      bestDayObj,
+      worstDayObj,
+      winningDays,
+      losingDays,
+      breakEvenDays,
+      totalDays,
+      dayWinPct,
+      brokeTrades,
+      totalBrokePlanPnl,
+      brokePlanCount,
+      avgWinHold,
+      avgLossHold,
+      holdDisparityRatio,
+      tiltTrades,
+      tiltWinRate,
+    };
+  }, [displayTrades]);
 
   // Behavioral Feedback Preference (Negative Leaks & Anomalies vs Positive Edges & Strengths)
   const [feedbackPreference, setFeedbackPreference] = useState<"negative" | "positive">("negative");
@@ -363,148 +469,151 @@ export default function Home() {
     localStorage.setItem("tradinglekha_feedback_pref", pref);
   };
 
-  // Real-time Behavioral Note & Habit Analysis across the last 10 trades
-  const recentTradesForAnalysis = displayTrades.slice(0, 10);
-  const leakCounts: Record<string, { count: number; totalCost: number }> = {};
-  const edgeCounts: Record<string, { count: number; totalGain: number }> = {};
+  // Memoized Behavioral Note & Habit Analysis across the last 10 trades
+  const behavioralInsight = useMemo(() => {
+    const recentTradesForAnalysis = displayTrades.slice(0, 10);
+    const leakCounts: Record<string, { count: number; totalCost: number }> = {};
+    const edgeCounts: Record<string, { count: number; totalGain: number }> = {};
 
-  recentTradesForAnalysis.forEach((t: any) => {
-    const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
-    const noteText = String(t.entryReason || t.notes || "").toLowerCase();
-    const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
-    const sentiment = t.psychology?.noteSentiment || (t.emotion === "Angry/Revenge" || t.followedPlan === false || pnl < 0 ? "NEGATIVE" : "POSITIVE");
+    recentTradesForAnalysis.forEach((t: any) => {
+      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
+      const noteText = String(t.entryReason || t.notes || "").toLowerCase();
+      const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
+      const sentiment = t.psychology?.noteSentiment || (t.emotion === "Angry/Revenge" || t.followedPlan === false || pnl < 0 ? "NEGATIVE" : "POSITIVE");
 
-    const checkLeak = (key: string, name: string) => {
-      if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
-        if (!leakCounts[name]) leakCounts[name] = { count: 0, totalCost: 0 };
-        leakCounts[name].count += 1;
-        if (pnl < 0) leakCounts[name].totalCost += Math.abs(pnl);
+      const checkLeak = (key: string, name: string) => {
+        if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
+          if (!leakCounts[name]) leakCounts[name] = { count: 0, totalCost: 0 };
+          leakCounts[name].count += 1;
+          if (pnl < 0) leakCounts[name].totalCost += Math.abs(pnl);
+        }
+      };
+
+      const checkEdge = (key: string, name: string) => {
+        if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
+          if (!edgeCounts[name]) edgeCounts[name] = { count: 0, totalGain: 0 };
+          edgeCounts[name].count += 1;
+          if (pnl > 0) edgeCounts[name].totalGain += pnl;
+        }
+      };
+
+      checkLeak("revenge", "Revenge trade");
+      checkLeak("fomo", "FOMO entry");
+      checkLeak("moved stop", "Moved stop loss");
+      checkLeak("overtrad", "Overtrading");
+      checkLeak("early exit", "Early exit");
+      checkLeak("oversize", "Oversized position");
+      checkLeak("checklist", "Ignored checklist");
+
+      checkEdge("followed plan", "Followed plan strictly");
+      checkEdge("patient", "Patient entry");
+      checkEdge("let winner", "Let winner run");
+      checkEdge("a+ setup", "A+ setup execution");
+      checkEdge("honored stop", "Honored stop loss");
+      checkEdge("disciplin", "Disciplined sizing");
+
+      if (sentiment === "NEGATIVE" && t.followedPlan === false) {
+        if (!leakCounts["Rule breach / Deviated from plan"]) {
+          leakCounts["Rule breach / Deviated from plan"] = { count: 0, totalCost: 0 };
+        }
+        leakCounts["Rule breach / Deviated from plan"].count += 1;
+        if (pnl < 0) leakCounts["Rule breach / Deviated from plan"].totalCost += Math.abs(pnl);
       }
-    };
+    });
 
-    const checkEdge = (key: string, name: string) => {
-      if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
-        if (!edgeCounts[name]) edgeCounts[name] = { count: 0, totalGain: 0 };
-        edgeCounts[name].count += 1;
-        if (pnl > 0) edgeCounts[name].totalGain += pnl;
+    const sortedLeaks = Object.entries(leakCounts).sort((a, b) => b[1].count - a[1].count);
+    const sortedEdges = Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
+
+    const currSym = currency === "USD" ? "$" : "₹";
+
+    if (feedbackPreference === "negative") {
+      // Priority: Anomaly detection and behavioral leakage
+      if (avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
+        return {
+          type: "leak" as const,
+          badge: "Hold Anomaly",
+          title: "Asymmetric Loss Holding",
+          description: `Holding losing trades ${holdDisparityRatio}x longer than winners (${avgLossHold}m vs ${avgWinHold}m). Cutting losses faster protects capital.`,
+        };
+      } else if (tiltTrades.length >= 2) {
+        return {
+          type: "leak" as const,
+          badge: "Tilt Anomaly",
+          title: "Revenge / FOMO Cluster",
+          description: `${tiltTrades.length} trades executed under '${tiltTrades[0].emotion}' state (${tiltWinRate}% win rate). Step away from terminal to reset composure.`,
+        };
+      } else if (brokeTrades.length >= 1) {
+        const devLoss = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
+        const costStr = devLoss > 0 ? ` (Cost: -${currSym}${formatCompactNumber(devLoss, currency)})` : "";
+        return {
+          type: "leak" as const,
+          badge: "Plan Deviation",
+          title: "Checklist Breach",
+          description: `${brokeTrades.length} trade(s) bypassed execution checklist${costStr}. Process adherence is your primary curve driver.`,
+        };
+      } else if (sortedLeaks.length > 0) {
+        const [leakName, leakData] = sortedLeaks[0];
+        const costText = leakData.totalCost > 0 ? `Cost: -${currSym}${formatCompactNumber(leakData.totalCost, currency)}` : "";
+        return {
+          type: "leak" as const,
+          badge: "Behavioral Leak",
+          title: `Recurring "${leakName}"`,
+          description: `Detected in ${leakData.count} of your recent trades${costText ? ` (${costText})` : ""}. Verify entry confirmation before executing.`,
+        };
+      } else {
+        return {
+          type: "neutral" as const,
+          badge: "Clean Execution",
+          title: "Zero Active Leaks",
+          description: "No systemic behavioral anomalies or plan deviations detected across recent trades. Maintain strict risk parameters.",
+        };
       }
-    };
-
-    checkLeak("revenge", "Revenge trade");
-    checkLeak("fomo", "FOMO entry");
-    checkLeak("moved stop", "Moved stop loss");
-    checkLeak("overtrad", "Overtrading");
-    checkLeak("early exit", "Early exit");
-    checkLeak("oversize", "Oversized position");
-    checkLeak("checklist", "Ignored checklist");
-
-    checkEdge("followed plan", "Followed plan strictly");
-    checkEdge("patient", "Patient entry");
-    checkEdge("let winner", "Let winner run");
-    checkEdge("a+ setup", "A+ setup execution");
-    checkEdge("honored stop", "Honored stop loss");
-    checkEdge("disciplin", "Disciplined sizing");
-
-    if (sentiment === "NEGATIVE" && t.followedPlan === false) {
-      if (!leakCounts["Rule breach / Deviated from plan"]) {
-        leakCounts["Rule breach / Deviated from plan"] = { count: 0, totalCost: 0 };
-      }
-      leakCounts["Rule breach / Deviated from plan"].count += 1;
-      if (pnl < 0) leakCounts["Rule breach / Deviated from plan"].totalCost += Math.abs(pnl);
-    }
-  });
-
-  const sortedLeaks = Object.entries(leakCounts).sort((a, b) => b[1].count - a[1].count);
-  const sortedEdges = Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
-
-  let behavioralInsight: {
-    type: "leak" | "edge" | "neutral";
-    badge: string;
-    title: string;
-    description: string;
-  } | null = null;
-
-  const currSym = currency === "USD" ? "$" : "₹";
-
-  if (feedbackPreference === "negative") {
-    // Priority: Anomaly detection and behavioral leakage
-    if (avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
-      behavioralInsight = {
-        type: "leak",
-        badge: "Hold Anomaly",
-        title: "Asymmetric Loss Holding",
-        description: `Holding losing trades ${holdDisparityRatio}x longer than winners (${avgLossHold}m vs ${avgWinHold}m). Cutting losses faster protects capital.`,
-      };
-    } else if (tiltTrades.length >= 2) {
-      behavioralInsight = {
-        type: "leak",
-        badge: "Tilt Anomaly",
-        title: "Revenge / FOMO Cluster",
-        description: `${tiltTrades.length} trades executed under '${tiltTrades[0].emotion}' state (${tiltWinRate}% win rate). Step away from terminal to reset composure.`,
-      };
-    } else if (brokeTrades.length >= 1) {
-      const devLoss = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
-      const costStr = devLoss > 0 ? ` (Cost: -${currSym}${formatCompactNumber(devLoss, currency)})` : "";
-      behavioralInsight = {
-        type: "leak",
-        badge: "Plan Deviation",
-        title: "Checklist Breach",
-        description: `${brokeTrades.length} trade(s) bypassed execution checklist${costStr}. Process adherence is your primary curve driver.`,
-      };
-    } else if (sortedLeaks.length > 0) {
-      const [leakName, leakData] = sortedLeaks[0];
-      const costText = leakData.totalCost > 0 ? `Cost: -${currSym}${formatCompactNumber(leakData.totalCost, currency)}` : "";
-      behavioralInsight = {
-        type: "leak",
-        badge: "Behavioral Leak",
-        title: `Recurring "${leakName}"`,
-        description: `Detected in ${leakData.count} of your recent trades${costText ? ` (${costText})` : ""}. Verify entry confirmation before executing.`,
-      };
     } else {
-      behavioralInsight = {
-        type: "neutral",
-        badge: "Clean Execution",
-        title: "Zero Active Leaks",
-        description: "No systemic behavioral anomalies or plan deviations detected across recent trades. Maintain strict risk parameters.",
-      };
-    }
-  } else {
-    // Priority: Positive reinforcement and edge consistency
-    const followedTrades = displayTrades.filter((t: any) => t.followedPlan !== false);
-    const planAdherencePct = displayTrades.length > 0 ? Math.round((followedTrades.length / displayTrades.length) * 100) : 100;
+      // Priority: Positive reinforcement and edge consistency
+      const followedTrades = displayTrades.filter((t: any) => t.followedPlan !== false);
+      const planAdherencePct = displayTrades.length > 0 ? Math.round((followedTrades.length / displayTrades.length) * 100) : 100;
 
-    if (sortedEdges.length > 0) {
-      const [edgeName, edgeData] = sortedEdges[0];
-      const gainText = edgeData.totalGain > 0 ? `(+${currSym}${formatCompactNumber(edgeData.totalGain, currency)})` : "";
-      behavioralInsight = {
-        type: "edge",
-        badge: "Behavioral Edge",
-        title: `Proven Edge: "${edgeName}"`,
-        description: `"${edgeName}" maintained across ${edgeData.count} recent trades ${gainText}. This consistency is generating your edge.`,
-      };
-    } else if (planAdherencePct >= 80 && followedTrades.length >= 3) {
-      behavioralInsight = {
-        type: "edge",
-        badge: "Discipline Edge",
-        title: "Strict Rule Adherence",
-        description: `${planAdherencePct}% rule adherence maintained across recent trades. Strict execution is building consistent expectancy.`,
-      };
-    } else if (winningTrades.length >= 3 && activeWinRate >= 55) {
-      behavioralInsight = {
-        type: "edge",
-        badge: "Winning Momentum",
-        title: "Consistent Execution",
-        description: `${activeWinRate.toFixed(0)}% win rate across ${displayTrades.length} trades in this portfolio. Maintain patient sizing.`,
-      };
-    } else {
-      behavioralInsight = {
-        type: "edge",
-        badge: "Positive Reinforcement",
-        title: "Reinforce Good Habits",
-        description: "Focus on verifying 100% of your checklist criteria prior to entry to compound positive execution edges.",
-      };
+      if (sortedEdges.length > 0) {
+        const [edgeName, edgeData] = sortedEdges[0];
+        const gainText = edgeData.totalGain > 0 ? `(+${currSym}${formatCompactNumber(edgeData.totalGain, currency)})` : "";
+        return {
+          type: "edge" as const,
+          badge: "Behavioral Edge",
+          title: `Proven Edge: "${edgeName}"`,
+          description: `"${edgeName}" maintained across ${edgeData.count} recent trades ${gainText}. This consistency is generating your edge.`,
+        };
+      } else if (planAdherencePct >= 80 && followedTrades.length >= 3) {
+        return {
+          type: "edge" as const,
+          badge: "Discipline Edge",
+          title: "Strict Rule Adherence",
+          description: `${planAdherencePct}% rule adherence maintained across recent trades. Strict execution is building consistent expectancy.`,
+        };
+      } else if (winningTrades.length >= 3 && activeWinRate >= 55) {
+        return {
+          type: "edge" as const,
+          badge: "Winning Momentum",
+          title: "Consistent Execution",
+          description: `${activeWinRate.toFixed(0)}% win rate across ${displayTrades.length} trades in this portfolio. Maintain patient sizing.`,
+        };
+      } else {
+        return {
+          type: "edge" as const,
+          badge: "Positive Reinforcement",
+          title: "Reinforce Good Habits",
+          description: "Focus on verifying 100% of your checklist criteria prior to entry to compound positive execution edges.",
+        };
+      }
     }
-  }
+  }, [displayTrades, feedbackPreference, currency, avgLossHold, avgWinHold, holdDisparityRatio, tiltTrades, tiltWinRate, brokeTrades, activeWinRate, winningTrades.length]);
+
+  const recentTradeItems = useMemo(() => {
+    return displayTrades.slice(0, 10).map((t: any) => ({ ...t, id: t.id }));
+  }, [displayTrades]);
+
+  const recentDailyPnlItems = useMemo(() => {
+    return recentDailyPnl.map((d: any, i: number) => ({ ...d, id: i }));
+  }, [recentDailyPnl]);
 
   
 
@@ -954,7 +1063,7 @@ export default function Home() {
                 {recentDailyPnl.length === 0 ? <div className="text-center text-sm text-muted-foreground py-12">No recent daily P&L data</div> :               <BlurGlideHover
                   className="flex flex-col gap-1"
                   itemClassName="relative rounded-lg"
-                  items={recentDailyPnl.map((d: any, i: number) => ({...d, id: i}))}
+                  items={recentDailyPnlItems}
                   renderItem={(day: any) => (
                     <Link href={`/dashboard/calendar?date=${day.date}`} className="block w-full h-full">
                       <div className="flex justify-between items-center p-3 rounded-lg border border-transparent transition-all duration-300 group sm:hover:bg-black/5 dark:sm:hover:bg-white/5">
@@ -1007,7 +1116,7 @@ export default function Home() {
                                         <BlurGlideHover
                       className="flex flex-col"
                       itemClassName="relative rounded-lg mb-1"
-                      items={displayTrades.slice(0, 10).map((t: any) => ({...t, id: t.id}))}
+                      items={recentTradeItems}
                       renderItem={(trade: any) => (
                         <Link href={`/dashboard/journal?trade=${trade.id}`} className="block w-full h-full">
                           <div className="grid grid-cols-4 items-center px-2 py-3 border border-transparent rounded-lg transition-all duration-300 group">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   Plus,
   Search,
@@ -232,7 +232,9 @@ export function PlaybookClientPage() {
     localStorage.setItem("tradinglekha_playbook_strategies", JSON.stringify(updated));
   };
 
-  const currentStrategy = strategies.find((s) => s.id === activeStrategyId) || strategies[0];
+  const currentStrategy = useMemo(() => {
+    return strategies.find((s) => s.id === activeStrategyId) || strategies[0];
+  }, [strategies, activeStrategyId]);
 
   // Open Edit Marks modal with active strategy's values
   const handleOpenEditMarks = () => {
@@ -392,18 +394,25 @@ export function PlaybookClientPage() {
     }));
   };
 
-  const checkedCount = currentStrategy.checklist.filter(
-    (_, idx) => checkedRules[`${currentStrategy.id}-${idx}`]
-  ).length;
-  const totalCount = currentStrategy.checklist.length;
+  const checkedCount = useMemo(() => {
+    return (currentStrategy?.checklist || []).filter(
+      (_, idx) => checkedRules[`${currentStrategy?.id}-${idx}`]
+    ).length;
+  }, [currentStrategy?.checklist, currentStrategy?.id, checkedRules]);
+
+  const totalCount = currentStrategy?.checklist?.length || 0;
   const isClearedForExecution = totalCount > 0 && checkedCount === totalCount;
 
-  const filteredStrategies = strategies.filter(
-    (s) =>
-      s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const filteredStrategies = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return strategies;
+    return strategies.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        s.tags.some((t) => t.toLowerCase().includes(q))
+    );
+  }, [strategies, searchQuery]);
 
   return (
     <div className="flex h-[calc(100vh-80px)] w-full overflow-hidden bg-background border border-border rounded-xl">

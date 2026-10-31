@@ -14,6 +14,29 @@ type CacheEntry<T> = {
 
 const memoryCache = new Map<string, CacheEntry<any>>();
 
+// Ultra-fast dedicated in-memory trades store (0.0001ms RAM access across route switches)
+let memoryTradesCache: any[] | null = null;
+let memoryTradesTimestamp = 0;
+
+export function getTradesFromMemory(): any[] | null {
+  if (memoryTradesCache && (Date.now() - memoryTradesTimestamp < 5 * 60 * 1000)) {
+    return memoryTradesCache;
+  }
+  return null;
+}
+
+export function setTradesInMemory(trades: any[]): void {
+  if (Array.isArray(trades)) {
+    memoryTradesCache = trades;
+    memoryTradesTimestamp = Date.now();
+  }
+}
+
+export function clearTradesMemory(): void {
+  memoryTradesCache = null;
+  memoryTradesTimestamp = 0;
+}
+
 export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000): T | null {
   // 1. Try memory cache first (instant 0.0ms)
   const mem = memoryCache.get(key);
@@ -43,6 +66,10 @@ export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000)
 }
 
 export function setClientCache<T>(key: string, data: T, tags: string[] = ["general"]): void {
+  if (key === "/api/trades" && Array.isArray(data)) {
+    setTradesInMemory(data);
+  }
+
   const entry: CacheEntry<T> = {
     data,
     timestamp: Date.now(),
@@ -79,6 +106,7 @@ export function invalidateClientCache(tags: string[]): void {
 
   // Proactively clear well-known endpoints associated with these tags from etagMap
   if (tagSet.has("trades")) {
+    clearTradesMemory();
     for (const k of Array.from(etagMap.keys())) {
       if (k.startsWith("/api/trades")) etagMap.delete(k);
     }
@@ -177,7 +205,7 @@ function saveEtag(url: string, etag: string | null) {
 }
 
 export interface DedupedFetchOptions extends RequestInit {
-  cacheTtlMs?: number; // Defaults to 15,000ms (15 seconds) for GET requests
+  cacheTtlMs?: number; // Defaults to 300,000ms (5 minutes) for GET requests
   tags?: string[];
   forceRefresh?: boolean;
 }
@@ -195,7 +223,7 @@ export async function dedupedFetch<T = any>(
 ): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
-  const { cacheTtlMs = 15000, tags = ["general"], forceRefresh = false, ...fetchOptions } = options;
+  const { cacheTtlMs = 5 * 60 * 1000, tags = ["general"], forceRefresh = false, ...fetchOptions } = options;
 
   // For non-GET mutations, bust cache for provided tags and bypass deduping
   if (!isGet) {
@@ -221,7 +249,15 @@ export async function dedupedFetch<T = any>(
       } catch {}
     }
   } else if (cacheTtlMs > 0) {
-    // Check client cache first (instant 0ms)
+    // Check ultra-fast RAM memory cache first for trades (0.0001ms)
+    if (url.startsWith("/api/trades")) {
+      const mem = getTradesFromMemory();
+      if (mem && mem.length > 0) {
+        return mem as unknown as T;
+      }
+    }
+
+    // Check client cache (instant 0ms)
     const cached = getClientCache<T>(url, cacheTtlMs);
     if (cached !== null) {
       return cached;
@@ -251,10 +287,18 @@ export async function dedupedFetch<T = any>(
 
       // Handle 304 Not Modified: Backend confirmed zero changes!
       if (res.status === 304) {
-        // 1. Try to find cached entry in memory or sessionStorage
+        // 1. Try to find in ultra-fast RAM memory cache first
+        if (url.startsWith("/api/trades")) {
+          const memTrades = getTradesFromMemory();
+          if (memTrades && memTrades.length > 0) {
+            return memTrades as unknown as T;
+          }
+        }
+
+        // 2. Try to find cached entry in memory or sessionStorage
         let cached = getClientCache<T>(url, 24 * 60 * 60 * 1000);
 
-        // 2. Fallback to localStorage for trades if sessionStorage was cleared
+        // 3. Fallback to localStorage for trades if sessionStorage was cleared
         if (cached === null && url.startsWith("/api/trades") && typeof window !== "undefined") {
           try {
             const rawLocal = localStorage.getItem("tradinglekha_trades");
@@ -262,6 +306,7 @@ export async function dedupedFetch<T = any>(
               const parsed = JSON.parse(rawLocal);
               if (Array.isArray(parsed) && parsed.length > 0) {
                 cached = parsed as T;
+                setTradesInMemory(parsed);
                 setClientCache(url, cached, tags);
               }
             }
@@ -316,6 +361,9 @@ export async function dedupedFetch<T = any>(
       }
 
       const data = await res.json();
+      if (url.startsWith("/api/trades") && Array.isArray(data)) {
+        setTradesInMemory(data);
+      }
       if (cacheTtlMs > 0) {
         setClientCache(url, data, tags);
       }

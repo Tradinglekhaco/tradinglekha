@@ -136,9 +136,14 @@ export const TradeCardItem = memo(function TradeCardItem({
     Boolean(meta.csvRowNumber);
 
   return (
-    <div
+    <motion.div
       id={`trade-${trade.id}`}
-      className={`rounded-xl border border-border bg-card p-5 transition-all duration-200 shadow-sm ${
+      layout="position"
+      initial={{ opacity: 0, y: -20, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className={`rounded-xl border border-border bg-card p-5 transition-[border-color,box-shadow] duration-200 shadow-sm ${
         isExpanded ? "ring-1 ring-border shadow-md" : "sm:hover:shadow-md"
       }`}
     >
@@ -183,6 +188,17 @@ export const TradeCardItem = memo(function TradeCardItem({
             >
               {trade.accountName || (mounted ? getAccountName(accCat) : "Primary Account")}
             </span>
+
+            {/* Vercel-Style Live Optimistic Sync Pill */}
+            {trade.isOptimistic && (
+              <span
+                className="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20 shrink-0"
+                title="Trade stored in local cache; syncing to cloud database in background"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                <span>Syncing</span>
+              </span>
+            )}
 
             {/* Broker Trade ID Pill */}
             {Boolean(trade.brokerTradeId) && (
@@ -370,6 +386,6 @@ export const TradeCardItem = memo(function TradeCardItem({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 });

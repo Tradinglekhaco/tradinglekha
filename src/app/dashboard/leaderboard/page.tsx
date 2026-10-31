@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { 
   Trophy, 
@@ -81,24 +81,8 @@ export default function LeaderboardPage() {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "allTime">("monthly");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [data, setData] = useState<any>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = sessionStorage.getItem("tl_lb_monthly_false");
-        if (cached) return JSON.parse(cached);
-      } catch {}
-    }
-    return null;
-  });
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = sessionStorage.getItem("tl_lb_monthly_false");
-        if (cached) return false;
-      } catch {}
-    }
-    return true;
-  });
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   
@@ -123,7 +107,11 @@ export default function LeaderboardPage() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const lastFetchedRef = useRef<number>(Date.now());
+  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
+
   const fetchLeaderboard = async (force = false) => {
+    lastFetchedRef.current = Date.now();
     try {
       if (force) {
         setIsRefreshing(true);
@@ -164,44 +152,62 @@ export default function LeaderboardPage() {
       } catch {}
     }
     fetchLeaderboard();
+
+    const autoRefreshTimer = setInterval(() => {
+      fetchLeaderboard(false);
+    }, AUTO_REFRESH_INTERVAL);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (Date.now() - lastFetchedRef.current > AUTO_REFRESH_INTERVAL) {
+          fetchLeaderboard(false);
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(autoRefreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [period, verifiedOnly]);
 
   const currSym = currency === "USD" ? "$" : "₹";
 
-  const entries: LeaderboardItem[] = data?.entries || [];
+  const entries: LeaderboardItem[] = useMemo(() => data?.entries || [], [data?.entries]);
   const currentUserEntry = data?.currentUser;
 
-  // Filtered entries
-  const filteredEntries = entries.filter((e) => {
-    if (!searchQuery.trim()) return true;
+  // Filtered entries memoized
+  const filteredEntries = useMemo(() => {
+    if (!searchQuery.trim()) return entries;
     const q = searchQuery.toLowerCase();
-    return (
+    return entries.filter((e) =>
       e.name.toLowerCase().includes(q) ||
       (e.email && e.email.toLowerCase().includes(q))
     );
-  });
+  }, [entries, searchQuery]);
 
-  const top3 = entries.slice(0, 3);
+  const top3 = useMemo(() => entries.slice(0, 3), [entries]);
 
   // Notionist Avatar Helper
-  const getAvatarUrl = (userItem: LeaderboardItem, seedFallback: string) => {
+  const getAvatarUrl = useCallback((userItem: LeaderboardItem, seedFallback: string) => {
     if (userItem.avatarUrl && userItem.avatarUrl.includes("api.dicebear.com")) {
       return userItem.avatarUrl;
     }
     const cleanName = (userItem.name || seedFallback).replace(/[^a-zA-Z0-9]/g, "");
     return `https://api.dicebear.com/7.x/notionists/svg?seed=${cleanName}&backgroundColor=transparent`;
-  };
+  }, []);
 
   // Helper to extract background color for the avatar preview container
-  const getAvatarBg = (avatarUrl?: string | null) => {
+  const getAvatarBg = useCallback((avatarUrl?: string | null) => {
     if (!avatarUrl) return "transparent";
     const match = avatarUrl.match(/backgroundColor=([^&]+)/);
     if (!match || match[1] === "transparent") return "transparent";
     return `#${match[1]}`;
-  };
+  }, []);
 
   // Helper to check if trader chose to hide Net PnL in privacy settings
-  const isPnlHidden = (trader: LeaderboardItem) => {
+  const isPnlHidden = useCallback((trader: LeaderboardItem) => {
     if (currentUserEntry?.userId && currentUserEntry.userId === trader.userId) {
       try {
         if (typeof window !== "undefined") {
@@ -221,9 +227,9 @@ export default function LeaderboardPage() {
       }
     } catch (e) {}
     return false;
-  };
+  }, [currentUserEntry?.userId]);
 
-  const formatProfit = (item: LeaderboardItem, compact: boolean = false) => {
+  const formatProfit = useCallback((item: LeaderboardItem, compact: boolean = false) => {
     if (isPnlHidden(item)) {
       return "Private";
     }
@@ -234,16 +240,16 @@ export default function LeaderboardPage() {
       return `${isNeg ? "-" : ""}${currSym}${Math.abs(val) % 1 === 0 ? Math.abs(val) : Math.abs(val).toFixed(1)}`;
     }
     return `${isNeg ? "-" : ""}${currSym}${Math.abs(val).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  }, [currency, currSym, isPnlHidden]);
 
-  const copyProfileLink = (trader: LeaderboardItem) => {
+  const copyProfileLink = useCallback((trader: LeaderboardItem) => {
     const url = `${window.location.origin}/dashboard/leaderboard?trader=${encodeURIComponent(trader.userId || trader.id)}`;
     navigator.clipboard.writeText(url);
     toast.success(`Share link for ${trader.name} copied to clipboard!`);
-  };
+  }, []);
 
   return (
-    <div className={`space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
+    <div className="space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all">
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
