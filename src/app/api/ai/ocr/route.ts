@@ -28,25 +28,51 @@ const extractionSchema = z.object({
   symbol: z.string().describe("Ticker symbol (e.g. RELIANCE, NIFTY24OCT, BTCUSDT, EURUSD, USCrude (OTC))"),
   side: z.enum(["LONG", "SHORT"]).describe("Trade direction: MUST BE 'LONG' for Buy/Bought/B/Call/CE/Long/Bullish/Green/Up orders. MUST BE 'SHORT' for Sell/Sold/S/Put/PE/Short/Bearish/Red/Down orders.").default("LONG"),
   currency: z.string().default("USD"),
-  timeframe: z.string().default("5m").describe("Execution timeframe (e.g. 1m, 5m, 15m, 1h, 4h, 1D)"),
-  size: z.number().describe("Quantity/lot/stake size"),
-  stake: z.number().optional().nullable().describe("Stake or investment amount (for binary options)"),
-  payoutPercent: z.number().optional().nullable().describe("Payout % for binary options (e.g. 93, 85)"),
-  entryPrice: z.number().describe("Entry or average executed price"),
-  exitPrice: z.number().optional().nullable().describe("Exit or closing price"),
+  timeframe: z.string().nullish().transform((v) => v || "5m").default("5m").describe("Execution timeframe (e.g. 1m, 5m, 15m, 1h, 4h, 1D)"),
+  size: z.coerce.number().describe("Quantity/lot/stake size"),
+  stake: z.coerce.number().optional().nullable().describe("Stake or investment amount (for binary options)"),
+  payoutPercent: z.coerce.number().optional().nullable().describe("Payout % for binary options (e.g. 93, 85)"),
+  entryPrice: z.coerce.number().describe("Entry or average executed price"),
+  exitPrice: z.coerce.number().optional().nullable().describe("Exit or closing price"),
   entryTime: z.string().optional().nullable().describe("Entry or execution timestamp (e.g. YYYY-MM-DDTHH:mm or ISO format)"),
   exitTime: z.string().optional().nullable().describe("Exit, closed, or square-off timestamp (e.g. YYYY-MM-DDTHH:mm or ISO format)"),
-  fees: z.number().optional().nullable().describe("Commission/brokerage/taxes"),
-  realizedPnl: z.number().optional().nullable().describe("Net or Gross P&L value"),
-  stopLoss: z.number().optional().nullable(),
-  target: z.number().optional().nullable(),
+  fees: z.coerce.number().optional().nullable().describe("Commission/brokerage/taxes"),
+  realizedPnl: z.coerce.number().optional().nullable().describe("Net or Gross P&L value"),
+  stopLoss: z.coerce.number().optional().nullable(),
+  target: z.coerce.number().optional().nullable(),
   brokerDetected: z.string().optional().describe("E.g. Zerodha, Groww, AngelOne, TradingView, MetaTrader, Quotex, Pocket Option, Deriv"),
   tradeMode: z.enum(["NORMAL", "BINARY"]).default("NORMAL"),
   optionType: z.enum(["Call", "Put"]).optional().nullable(),
   binaryResult: z.enum(["Win", "Loss"]).optional().nullable(),
-  confidenceScore: z.number().min(0).max(100).default(90),
+  confidenceScore: z.coerce.number().min(0).max(100).default(90),
   reasoning: z.string().optional().describe("Brief 1-sentence note of what was detected"),
 });
+
+function cleanAndParseJson(raw: string): any {
+  let cleaned = (raw || "").trim();
+  // Strip markdown code fences if wrapped by the model
+  cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  // Extract the outermost JSON object
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  }
+
+  try {
+    return JSON.parse(cleaned);
+  } catch (err) {
+    // If a trailing field was truncated, repair by closing at the last valid comma
+    const lastComma = cleaned.lastIndexOf(",");
+    if (lastComma > 0) {
+      try {
+        return JSON.parse(cleaned.slice(0, lastComma) + "}");
+      } catch {}
+    }
+    throw err;
+  }
+}
 
 async function extractWithGemini(apiKey: string, imageSrc: string): Promise<{ parsed: any; modelVersion: string }> {
   let mimeType = "image/jpeg";
@@ -65,7 +91,7 @@ async function extractWithGemini(apiKey: string, imageSrc: string): Promise<{ pa
     mimeType = imgRes.headers.get("content-type") || "image/jpeg";
   }
 
-  const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash"];
+  const models = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
   let lastError: any = null;
 
   const prompt = `You are an ultra-fast, ultra-precise trading OCR engine.
@@ -95,7 +121,11 @@ CRITICAL INSTRUCTIONS:
      - stake: null
 
 2. TIMESTAMPS:
-   - Extract entry and exit timestamps when visible. Format as YYYY-MM-DDTHH:mm or ISO format if possible, or standard date time string.
+   - Accurately extract entry and exit timestamps when visible. Format as YYYY-MM-DDTHH:mm:ss or YYYY-MM-DDTHH:mm.
+   - For broker order history or order detail slips with timelines (e.g. Groww, Zerodha, AngelOne):
+     * "Request Received", "Order Placed", or initial step time MUST BE mapped to entryTime.
+     * "Order Executed", "Successful", "Closed", or "Executed" step time MUST BE mapped to exitTime.
+     * If only one execution time is shown, assign it to both or entryTime.
 
 3. Return valid JSON adhering strictly to this schema:
 {
@@ -146,7 +176,8 @@ CRITICAL INSTRUCTIONS:
             ],
             generationConfig: {
               response_mime_type: "application/json",
-              temperature: 0.1,
+              temperature: 0,
+              max_output_tokens: 1000,
             },
           }),
         }
@@ -161,7 +192,7 @@ CRITICAL INSTRUCTIONS:
       const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) throw new Error("Empty response from Gemini Vision");
       
-      const parsed = JSON.parse(rawText);
+      const parsed = cleanAndParseJson(rawText);
       return { parsed, modelVersion: model };
     } catch (err: any) {
       lastError = err;
@@ -235,10 +266,16 @@ export async function POST(req: Request) {
 
     if (geminiApiKey && finalImage && !preset) {
       try {
-        const [geminiResult, uploadedScreenshotUrl] = await Promise.all([
-          extractWithGemini(geminiApiKey, finalImage),
-          screenshotPromise,
-        ]);
+        const geminiResult = await extractWithGemini(geminiApiKey, finalImage);
+        let uploadedScreenshotUrl: string | undefined = undefined;
+        try {
+          uploadedScreenshotUrl = await Promise.race([
+            screenshotPromise,
+            new Promise<string | undefined>((resolve) => setTimeout(() => resolve(undefined), 40)),
+          ]);
+        } catch {
+          // Continue with local preview if remote upload is still streaming
+        }
 
         const rawData = geminiResult.parsed;
         let conf = rawData.confidenceScore ?? 95;

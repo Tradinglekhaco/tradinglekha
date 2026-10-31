@@ -267,6 +267,16 @@ export function LogTradeModal({
   const formatForDateTimeInput = (dateInput?: string | Date | null): string => {
     if (!dateInput) return "";
     try {
+      if (typeof dateInput === "string") {
+        // Direct match for ISO string "YYYY-MM-DDTHH:mm" to preserve exact extracted terminal time
+        const isoMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+        if (isoMatch) return isoMatch[1];
+
+        // Match "YYYY-MM-DD HH:mm" or "YYYY-MM-DD HH:mm:ss"
+        const spaceMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/);
+        if (spaceMatch) return `${spaceMatch[1]}T${spaceMatch[2]}`;
+      }
+
       const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
       if (!d || isNaN(d.getTime())) return "";
 
@@ -779,7 +789,7 @@ export function LogTradeModal({
 
     try {
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
-      const compressedBase64 = await compressImageForVision(file, 1200, 0.78);
+      const compressedBase64 = await compressImageForVision(file, 850, 0.72);
       // Immediately set preview so user sees their chart
       setScreenshotUrl(compressedBase64);
 
