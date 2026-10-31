@@ -13,36 +13,7 @@ import {
 } from "lucide-react";
 
 export default function AboutPage() {
-  const team = [
-    {
-      name: "Vipul",
-      role: "Founder & Lead Trader",
-      bio: "F&O trader with 6+ years in Indian index derivatives. Designed Tradinglekha's discipline scoring to conquer the psychological pain of revenge trading.",
-      seed: "Felix",
-      badge: "F&O Specialist",
-    },
-    {
-      name: "Vivek",
-      role: "Lead Architect & Developer",
-      bio: "Full-stack engineer obsessed with sub-millisecond execution, local-first SWR caching, and beautiful, high-precision financial interfaces.",
-      seed: "Aneka",
-      badge: "Core Systems",
-    },
-    {
-      name: "Aditya",
-      role: "Finance & Risk Modeling",
-      bio: "Quantitative finance researcher focused on R-multiple distributions, Indian STT tax compliance, and drawdown mitigation models.",
-      seed: "Leo",
-      badge: "Quant & Risk",
-    },
-    {
-      name: "Ritik",
-      role: "Data Analytics & Verification",
-      bio: "Data scientist analyzing order fills, slippage footprints, and behavioral bias markers across multi-broker trade datasets.",
-      seed: "Oliver",
-      badge: "Data Systems",
-    },
-  ];
+  
 
   const values = [
     {
@@ -184,49 +155,7 @@ export default function AboutPage() {
           </div>
         </section>
 
-        {/* Built by Traders Team Section */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-16">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 block mb-2">
-              The Creators
-            </span>
-            <h2 className="text-3xl md:text-4xl font-black tracking-tight text-foreground mb-4">
-              Built by active traders.
-            </h2>
-            <p className="text-muted-foreground text-sm md:text-base leading-relaxed">
-              We trade the markets every day, build the features we personally depend on, and support every trader who joins our platform.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {team.map((member) => (
-              <div
-                key={member.name}
-                className="rounded-[2rem] bg-white/70 dark:bg-zinc-950/70 border border-black/5 dark:border-white/10 p-6 flex flex-col justify-between shadow-xs hover:border-emerald-500/30 transition-all backdrop-blur-md"
-              >
-                <div>
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 mb-4 overflow-hidden flex items-center justify-center shadow-inner">
-                    <img
-                      src={`https://api.dicebear.com/7.x/notionists/svg?seed=${member.seed}&backgroundColor=transparent`}
-                      alt={member.name}
-                      className="w-14 h-14 object-cover mt-2 scale-110"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h4 className="text-lg font-black text-foreground">{member.name}</h4>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/5 text-muted-foreground">
-                      {member.badge}
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-500 block mb-3">{member.role}</span>
-                  <p className="text-xs text-muted-foreground leading-relaxed font-medium">
-                    {member.bio}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+        
 
         {/* Core Values */}
         <section className="w-full max-w-[1200px] mx-auto px-6 py-12">

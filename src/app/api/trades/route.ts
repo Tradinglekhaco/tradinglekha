@@ -107,31 +107,33 @@ export async function GET(req: NextRequest) {
     let cat = "profile_1";
     const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
 
-    // 1. Check metadata
-    if (meta.accountCategory) {
+    // 1. Check DB account matching first (ground truth)
+    if (userAccounts[0] && t.accountId === userAccounts[0].id) {
+      cat = "profile_1";
+    } else if (userAccounts[1] && t.accountId === userAccounts[1].id) {
+      cat = "profile_2";
+    } else if (userAccounts[2] && t.accountId === userAccounts[2].id) {
+      cat = "profile_3";
+    }
+    // 2. Check metadata
+    else if (meta.accountCategory) {
       const mc = String(meta.accountCategory).toLowerCase();
-      if (mc === "profile_2" || mc === "secondary" || mc === "binary") cat = "profile_2";
+      if (mc === "profile_2" || mc === "secondary") cat = "profile_2";
       else if (mc === "profile_3" || mc === "additional" || mc === "other") cat = "profile_3";
       else cat = "profile_1";
     } else if (meta.accountId) {
       const ma = String(meta.accountId).toLowerCase();
-      if (ma === "profile_2" || ma === "secondary" || ma === "binary") cat = "profile_2";
+      if (ma === "profile_2" || ma === "secondary") cat = "profile_2";
       else if (ma === "profile_3" || ma === "additional" || ma === "other") cat = "profile_3";
       else cat = "profile_1";
     }
-    // 2. Check DB account matching
-    else if (userAccounts[1] && t.accountId === userAccounts[1].id) {
-      cat = "profile_2";
-    } else if (userAccounts[2] && t.accountId === userAccounts[2].id) {
-      cat = "profile_3";
-    } else if (userAccounts[0] && t.accountId === userAccounts[0].id) {
-      cat = "profile_1";
-    }
-    // 3. Fallback to asset class / account name indicators
-    else if (t.assetClass === "Binary" || (t.account && t.account.name.toLowerCase().includes("binary"))) {
+    // 3. Fallback account name indicators
+    else if (t.account && t.account.name.toLowerCase().includes("secondary")) {
       cat = "profile_2";
     } else if (t.account && (t.account.name.toLowerCase().includes("gold") || t.account.name.toLowerCase().includes("additional") || t.account.name.toLowerCase().includes("commodity"))) {
       cat = "profile_3";
+    } else {
+      cat = "profile_1";
     }
 
     return {
@@ -145,7 +147,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(mappedTrades, {
     headers: {
       "ETag": etag,
-      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=15",
+      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=300",
     },
   });
 }
@@ -178,7 +180,14 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   let targetCategory: "profile_1" | "profile_2" | "profile_3" = "profile_1";
   const rawLower = String(rawTarget).toLowerCase();
 
-  if (rawLower === "profile_2" || rawLower === "secondary" || rawLower === "binary" || data.assetClass === "Binary") {
+  // First check if caller provided a direct matching UUID from userAccounts
+  const matchingDirect = userAccounts.find((a) => a.id === data.accountId || a.id === rawTarget);
+  if (matchingDirect) {
+    const directIndex = userAccounts.findIndex((a) => a.id === matchingDirect.id);
+    if (directIndex === 1) targetCategory = "profile_2";
+    else if (directIndex === 2) targetCategory = "profile_3";
+    else targetCategory = "profile_1";
+  } else if (rawLower === "profile_2" || rawLower === "secondary") {
     targetCategory = "profile_2";
   } else if (rawLower === "profile_3" || rawLower === "additional" || rawLower === "other") {
     targetCategory = "profile_3";
@@ -507,14 +516,14 @@ async function processBatchTrades(user: any, items: any[]) {
   let secondaryAcc = userAccounts[1];
   let additionalAcc = userAccounts[2];
 
-  const hasBinaryOrSecondary = items.some((t: any) => {
+  const needsSecondary = items.some((t: any) => {
     const raw = String(t.accountId || t.accountCategory || "").toLowerCase();
-    return raw === "profile_2" || raw === "secondary" || raw === "binary" || t.assetClass === "Binary" || t.tradeMode === "BINARY";
+    return raw === "profile_2" || raw === "secondary";
   });
 
-  if (hasBinaryOrSecondary && !secondaryAcc) {
+  if (needsSecondary && !secondaryAcc) {
     secondaryAcc = await prisma.account.create({
-      data: { userId: user.id, name: "Binary Account", accountType: "Binary", currency: user.defaultCurrency || "USD" },
+      data: { userId: user.id, name: "Secondary Account", currency: user.defaultCurrency || "USD" },
     });
     userAccounts.push(secondaryAcc);
   } else if (!secondaryAcc) {
@@ -640,23 +649,26 @@ async function processBatchTrades(user: any, items: any[]) {
     const exitTime = item.exitTime ? new Date(item.exitTime) : (item.closedAt ? new Date(item.closedAt) : (exit !== null ? entryTime : null));
     const holdMinutes = (entryTime && exitTime) ? Math.max(0, Math.round((exitTime.getTime() - entryTime.getTime()) / 60000)) : null;
 
-    // Resolve Account
-    const rawTarget = String(item.accountId || item.accountCategory || "profile_1").toLowerCase();
+    // Resolve Account strictly based on user's selected account
+    const direct = userAccounts.find((a) => a.id === item.accountId);
     let targetAcc = primaryAcc;
     let targetCat: "profile_1" | "profile_2" | "profile_3" = "profile_1";
 
-    if (rawTarget === "profile_2" || rawTarget === "secondary" || rawTarget === "binary" || isBinaryItem) {
-      targetAcc = secondaryAcc;
-      targetCat = "profile_2";
-    } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
-      targetAcc = additionalAcc;
-      targetCat = "profile_3";
+    if (direct) {
+      targetAcc = direct;
+      const dIdx = userAccounts.indexOf(direct);
+      targetCat = dIdx === 1 ? "profile_2" : dIdx === 2 ? "profile_3" : "profile_1";
     } else {
-      const direct = userAccounts.find(a => a.id === item.accountId);
-      if (direct) {
-        targetAcc = direct;
-        const dIdx = userAccounts.indexOf(direct);
-        targetCat = dIdx === 1 ? "profile_2" : dIdx === 2 ? "profile_3" : "profile_1";
+      const rawTarget = String(item.accountId || item.accountCategory || "profile_1").toLowerCase();
+      if (rawTarget === "profile_2" || rawTarget === "secondary") {
+        targetAcc = secondaryAcc;
+        targetCat = "profile_2";
+      } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
+        targetAcc = additionalAcc;
+        targetCat = "profile_3";
+      } else {
+        targetAcc = primaryAcc;
+        targetCat = "profile_1";
       }
     }
 
@@ -817,5 +829,97 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error(error);
     return NextResponse.json({ error: "Internal Server Error", details: error.message || String(error) }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    let tradeIds: string[] = [];
+
+    // Support JSON body ({ tradeIds: [...] } or { ids: [...] } or { id: "..." })
+    try {
+      const body = await req.json();
+      if (Array.isArray(body?.tradeIds)) {
+        tradeIds = body.tradeIds;
+      } else if (Array.isArray(body?.ids)) {
+        tradeIds = body.ids;
+      } else if (typeof body?.id === "string") {
+        tradeIds = [body.id];
+      }
+    } catch {
+      // Fallback: check query parameters (?ids=... or ?id=...)
+      const url = new URL(req.url);
+      const queryIds = url.searchParams.get("ids") || url.searchParams.get("tradeIds");
+      const singleId = url.searchParams.get("id");
+      if (queryIds) {
+        tradeIds = queryIds.split(",").map((s) => s.trim());
+      } else if (singleId) {
+        tradeIds = [singleId.trim()];
+      }
+    }
+
+    if (!tradeIds || tradeIds.length === 0) {
+      return NextResponse.json({ error: "No trade IDs provided for deletion" }, { status: 400 });
+    }
+
+    // Sanitize trade IDs (limit to 1000 per batch request to ensure safe execution)
+    const validIds = tradeIds
+      .filter((id) => typeof id === "string" && id.trim().length > 0 && !id.startsWith("temp-"))
+      .slice(0, 1000);
+
+    if (validIds.length === 0) {
+      return NextResponse.json({ error: "No valid database trade IDs provided" }, { status: 400 });
+    }
+
+    // Verify ownership: only delete trades owned by this user
+    const existingTrades = await prisma.trade.findMany({
+      where: {
+        id: { in: validIds },
+        userId: user.id,
+      },
+      select: { id: true },
+    });
+
+    const authorizedIds = existingTrades.map((t) => t.id);
+
+    if (authorizedIds.length === 0) {
+      return NextResponse.json({ error: "No matching trades found for deletion" }, { status: 404 });
+    }
+
+    // Clean up dependent child records first to ensure referential integrity across all database setups
+    await prisma.$transaction([
+      prisma.execution.deleteMany({ where: { tradeId: { in: authorizedIds } } }),
+      prisma.tradeTag.deleteMany({ where: { tradeId: { in: authorizedIds } } }),
+      prisma.tradeMistake.deleteMany({ where: { tradeId: { in: authorizedIds } } }),
+      prisma.trade.deleteMany({
+        where: {
+          id: { in: authorizedIds },
+          userId: user.id,
+        },
+      }),
+    ]);
+
+    // Enqueue background async job to recompute user statistics/insights
+    fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
+      method: "POST",
+      body: JSON.stringify({ userId: user.id }),
+      headers: { "Content-Type": "application/json" },
+    }).catch(() => {});
+
+    return NextResponse.json({
+      success: true,
+      message: `Successfully deleted ${authorizedIds.length} trade(s)`,
+      count: authorizedIds.length,
+      deletedIds: authorizedIds,
+    });
+  } catch (error: any) {
+    console.error("Batch trade delete error:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error", details: error.message || String(error) },
+      { status: 500 }
+    );
   }
 }

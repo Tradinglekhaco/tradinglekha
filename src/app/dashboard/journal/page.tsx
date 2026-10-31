@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -70,6 +70,12 @@ function JournalContent() {
   const [filterType, setFilterType] = useState("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Batch trade selection & deletion state
+  const [selectedTradeIds, setSelectedTradeIds] = useState<Set<string>>(new Set());
+  const [isBatchMode, setIsBatchMode] = useState<boolean>(false);
+  const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState<boolean>(false);
+  const [isBatchDeleting, setIsBatchDeleting] = useState<boolean>(false);
 
   const { rate: liveRate } = useExchangeRate();
   const USD_TO_INR = liveRate || 86.5;
@@ -274,15 +280,22 @@ function JournalContent() {
 
     const onBatchConfirmed = (e: any) => {
       if (e?.detail?.confirmedTrades && Array.isArray(e.detail.confirmedTrades)) {
+        const tempIdSet = new Set(e.detail.tempIds || []);
+        const confirmedList: any[] = e.detail.confirmedTrades;
         setTrades((current) => {
-          const { items } = reconcileTrades(current, e.detail.confirmedTrades);
-          tradesRef.current = items;
-          setTradesInMemory(items);
+          // 1. Remove the temporary optimistic IDs from this batch
+          const withoutTemp = current.filter((t: any) => !tempIdSet.has(t.id));
+          // 2. Prepend confirmed trades while strictly preserving all existing journal records
+          const confirmedIds = new Set(confirmedList.map((c: any) => c.id));
+          const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
+          const combined = [...confirmedList, ...preserved];
+          tradesRef.current = combined;
+          setTradesInMemory(combined);
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
             localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
           } catch {}
-          return items;
+          return combined;
         });
       }
     };
@@ -364,8 +377,6 @@ function JournalContent() {
   };
 
   const handleDeleteTrade = async (id: string) => {
-    
-    
     try {
       const res = await fetch(`/api/trades/${id}`, {
         method: 'DELETE',
@@ -378,12 +389,21 @@ function JournalContent() {
           return next;
         });
         if (expandedId === id) setExpandedId(null);
+        setSelectedTradeIds(prev => {
+          if (prev.has(id)) {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          }
+          return prev;
+        });
         const stored = localStorage.getItem('tradinglekha_trades');
         if (stored) {
           const parsed = JSON.parse(stored);
           const filtered = parsed.filter((t: any) => t.id !== id);
           localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
         }
+        invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
         toast.success("Trade deleted successfully");
       } else {
         toast.error("Failed to delete trade.");
@@ -391,6 +411,85 @@ function JournalContent() {
     } catch (e) {
       console.error(e);
       toast.error("Error deleting trade.");
+    }
+  };
+
+  // Execute Batch Trade Deletion with Optimistic UI Update and Rollback
+  const handleExecuteBatchDelete = async () => {
+    if (selectedTradeIds.size === 0) return;
+    const idsToDelete = Array.from(selectedTradeIds);
+    setIsBatchDeleting(true);
+
+    const previousTrades = [...trades];
+    const remainingTrades = trades.filter((t) => !selectedTradeIds.has(t.id));
+
+    // 1. Optimistic removal (instant 0ms feedback for user)
+    setTrades(remainingTrades);
+    tradesRef.current = remainingTrades;
+    setTradesInMemory(remainingTrades);
+
+    if (expandedId && selectedTradeIds.has(expandedId)) {
+      setExpandedId(null);
+    }
+
+    try {
+      const stored = localStorage.getItem('tradinglekha_trades');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const filtered = parsed.filter((t: any) => !selectedTradeIds.has(t.id));
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
+      }
+    } catch (err) {
+      console.error("Local storage batch sync error:", err);
+    }
+
+    // Dismiss modal and reset selection
+    setIsBatchDeleteModalOpen(false);
+    setSelectedTradeIds(new Set());
+    setIsBatchMode(false);
+
+    // Filter out temporary optimistic IDs (not stored on DB)
+    const dbIds = idsToDelete.filter((id) => !id.startsWith("temp-"));
+
+    if (dbIds.length === 0) {
+      toast.success(`Removed ${idsToDelete.length} pending trade(s)`);
+      setIsBatchDeleting(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/trades", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tradeIds: dbIds }),
+      });
+
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.success(`Successfully deleted ${data.count || idsToDelete.length} trades`);
+        invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("tradesBatchDeleted", { detail: { ids: idsToDelete } }));
+        }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        // Revert state if backend returned error
+        setTrades(previousTrades);
+        tradesRef.current = previousTrades;
+        setTradesInMemory(previousTrades);
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(previousTrades));
+        toast.error(errData.error || "Failed to delete trades. Changes reverted.");
+      }
+    } catch (err: any) {
+      console.error("Batch delete network error:", err);
+      // Revert state if network failure occurs
+      setTrades(previousTrades);
+      tradesRef.current = previousTrades;
+      setTradesInMemory(previousTrades);
+      localStorage.setItem('tradinglekha_trades', JSON.stringify(previousTrades));
+      toast.error("Network error deleting trades. Changes reverted.");
+    } finally {
+      setIsBatchDeleting(false);
     }
   };
 
@@ -505,6 +604,63 @@ function JournalContent() {
     };
   }, [visibleCount, filteredTrades.length]);
 
+  // Batch Selection Handlers
+  const handleToggleSelectTrade = useCallback((id: string) => {
+    setSelectedTradeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    setIsBatchMode(true);
+  }, []);
+
+  const handleSelectAllInView = useCallback(() => {
+    const allIds = new Set<string>(filteredTrades.map((t: any) => t.id));
+    setSelectedTradeIds(allIds);
+    setIsBatchMode(true);
+  }, [filteredTrades]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedTradeIds(new Set());
+    setIsBatchMode(false);
+  }, []);
+
+  const toggleSelectDay = useCallback((dayTrades: any[]) => {
+    setSelectedTradeIds((prev) => {
+      const next = new Set(prev);
+      const dayIds = dayTrades.map((t) => t.id);
+      const allSelected = dayIds.every((id) => next.has(id));
+      if (allSelected) {
+        dayIds.forEach((id) => next.delete(id));
+      } else {
+        dayIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+    setIsBatchMode(true);
+  }, []);
+
+  // Clear batch selection on portfolio or filter switch
+  useEffect(() => {
+    setSelectedTradeIds(new Set());
+  }, [activeAccountId, filterType]);
+
+  // Pressing Escape deselects all active items
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && selectedTradeIds.size > 0) {
+        setSelectedTradeIds(new Set());
+        setIsBatchMode(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedTradeIds.size]);
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 transition-all">
       
@@ -569,6 +725,40 @@ function JournalContent() {
     { id: "date", label: "By Date", panel: { rows: [{ id: "today", label: "Today", action: () => setFilterType("today") }, { id: "week", label: "This Week", action: () => setFilterType("week") }, { id: "month", label: "This Month", action: () => setFilterType("month") }] } },
     { id: "clear", label: "Clear Filters", action: () => setFilterType("all") }
   ] }} /></div>
+
+          {/* Batch Selection Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              if (isBatchMode || selectedTradeIds.size > 0) {
+                handleClearSelection();
+              } else {
+                setIsBatchMode(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+              isBatchMode || selectedTradeIds.size > 0
+                ? "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
+                : "bg-secondary hover:bg-secondary/80 border-border text-foreground"
+            }`}
+            title={isBatchMode || selectedTradeIds.size > 0 ? "Exit selection mode" : "Select multiple trades to delete in batches"}
+          >
+            <CheckSquare size={14} className={isBatchMode || selectedTradeIds.size > 0 ? "text-primary" : "text-muted-foreground"} />
+            <span>{isBatchMode || selectedTradeIds.size > 0 ? "Done" : "Select"}</span>
+          </button>
+
+          {/* Quick Header Delete Button when Items Selected */}
+          {selectedTradeIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsBatchDeleteModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer animate-in fade-in zoom-in-95 duration-150"
+            >
+              <Trash2 size={14} />
+              <span>Delete ({selectedTradeIds.size})</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleSyncBroker}
@@ -607,37 +797,70 @@ function JournalContent() {
              )}
            </div>
         ) : (
-          Object.keys(groupedTrades).map(dateStr => (
-            <section key={dateStr} aria-label={`Entries for ${dateStr}`}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-medium text-foreground">{dateStr}</h2>
-                  <Badge size="sm" color="gray" className="bg-secondary text-secondary-foreground">
-                    {groupedTrades[dateStr].length} trades
-                  </Badge>
-                </div>
-              </div>
+          Object.keys(groupedTrades).map(dateStr => {
+            const dayTrades = groupedTrades[dateStr];
+            const allDaySelected = dayTrades.length > 0 && dayTrades.every((t: any) => selectedTradeIds.has(t.id));
+            const someDaySelected = dayTrades.some((t: any) => selectedTradeIds.has(t.id));
 
-              <div className="space-y-4">
-                <AnimatePresence initial={false}>
-                  {groupedTrades[dateStr].map((trade: any) => (
-                    <TradeCardItem
-                      key={trade.id}
-                      trade={trade}
-                      isExpanded={expandedId === trade.id}
-                      onToggle={toggle}
-                      onEdit={handleEditTrade}
-                      onDelete={handleRequestDelete}
-                      onOpenScreenshot={handleOpenScreenshot}
-                      displayCurrency={displayCurrency}
-                      USD_TO_INR={USD_TO_INR}
-                      mounted={mounted}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
-            </section>
-          ))
+            return (
+              <section key={dateStr} aria-label={`Entries for ${dateStr}`}>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    {(isBatchMode || selectedTradeIds.size > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSelectDay(dayTrades)}
+                        className="p-1 rounded-md hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        title={allDaySelected ? "Deselect all for this day" : "Select all for this day"}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                            allDaySelected
+                              ? "bg-primary border-primary text-primary-foreground"
+                              : someDaySelected
+                              ? "border-primary bg-primary/20 text-primary"
+                              : "border-border bg-secondary"
+                          }`}
+                        >
+                          {allDaySelected ? (
+                            <Check size={11} className="stroke-[3]" />
+                          ) : someDaySelected ? (
+                            <span className="w-2 h-0.5 bg-primary rounded-full" />
+                          ) : null}
+                        </div>
+                      </button>
+                    )}
+                    <h2 className="text-lg font-medium text-foreground">{dateStr}</h2>
+                    <Badge size="sm" color="gray" className="bg-secondary text-secondary-foreground">
+                      {groupedTrades[dateStr].length} trades
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <AnimatePresence initial={false}>
+                    {groupedTrades[dateStr].map((trade: any) => (
+                      <TradeCardItem
+                        key={trade.id}
+                        trade={trade}
+                        isExpanded={expandedId === trade.id}
+                        onToggle={toggle}
+                        onEdit={handleEditTrade}
+                        onDelete={handleRequestDelete}
+                        onOpenScreenshot={handleOpenScreenshot}
+                        displayCurrency={displayCurrency}
+                        USD_TO_INR={USD_TO_INR}
+                        mounted={mounted}
+                        isSelected={selectedTradeIds.has(trade.id)}
+                        onSelectToggle={handleToggleSelectTrade}
+                        isSelectionMode={isBatchMode || selectedTradeIds.size > 0}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+              </section>
+            );
+          })
         )}
 
         {/* Progressive Load Sentinel for Large Accounts (e.g. Binary Account with 380+ trades) */}
@@ -657,7 +880,94 @@ function JournalContent() {
         )}
       </div>
 
-      {/* Root Delete Modal */}
+      {/* Floating Batch Action Bar */}
+      <AnimatePresence>
+        {selectedTradeIds.size > 0 && (
+          <motion.div
+            initial={{ y: 80, opacity: 0, scale: 0.95 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 80, opacity: 0, scale: 0.95 }}
+            transition={{ type: "spring", stiffness: 450, damping: 30 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 bg-card/95 backdrop-blur-md border border-border shadow-2xl rounded-2xl ring-1 ring-border/50 text-sm max-w-[95vw]"
+          >
+            <div className="flex items-center gap-2 pr-2.5 border-r border-border shrink-0">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="font-semibold text-foreground text-xs sm:text-sm">
+                {selectedTradeIds.size} {selectedTradeIds.size === 1 ? "trade" : "trades"} selected
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {selectedTradeIds.size < filteredTrades.length ? (
+                <button
+                  type="button"
+                  onClick={handleSelectAllInView}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  Select all ({filteredTrades.length})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  Deselect all
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsBatchDeleteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>Delete ({selectedTradeIds.size})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                title="Deselect all and close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Batch Delete Confirmation Modal */}
+      <AlertDialog open={isBatchDeleteModalOpen} onOpenChange={(open) => !isBatchDeleting && setIsBatchDeleteModalOpen(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-rose-500">
+              <Trash2 size={18} />
+              <span>Delete {selectedTradeIds.size} {selectedTradeIds.size === 1 ? "Trade" : "Trades"}</span>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete {selectedTradeIds.size} selected {selectedTradeIds.size === 1 ? "trade" : "trades"} from <span className="font-semibold text-foreground">{currentAccountLabel}</span>?
+              <br /><br />
+              This will remove the trade logs and recalculate your portfolio stats. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBatchDeleting} onClick={() => setIsBatchDeleteModalOpen(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isBatchDeleting}
+              onClick={handleExecuteBatchDelete}
+              className="bg-rose-500 text-white sm:hover:bg-rose-600 focus:ring-rose-500 disabled:opacity-50"
+            >
+              {isBatchDeleting ? "Deleting..." : `Delete ${selectedTradeIds.size} ${selectedTradeIds.size === 1 ? "Trade" : "Trades"}`}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Root Single Trade Delete Modal */}
       <AlertDialog open={!!tradeToDelete} onOpenChange={(open) => !open && setTradeToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

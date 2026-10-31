@@ -434,13 +434,21 @@ export function reconcileTrades<T extends { id: string }>(
     return oldItem;
   });
 
-  if (reconciled.length !== current.length) {
+  // Preserve any in-flight optimistic trades that haven't been resolved yet
+  const incomingIds = new Set(incoming.map((item) => item.id));
+  const pendingOptimistic = current.filter(
+    (item) => ((item as any).isOptimistic || item.id.startsWith("temp-")) && !incomingIds.has(item.id)
+  );
+
+  const finalItems = pendingOptimistic.length > 0 ? [...pendingOptimistic, ...reconciled] : reconciled;
+
+  if (finalItems.length !== current.length) {
     anyChanged = true;
   }
 
-  if (!anyChanged) {
+  if (!anyChanged && pendingOptimistic.length === 0) {
     return { items: current, changed: false };
   }
 
-  return { items: reconciled, changed: true };
+  return { items: finalItems, changed: true };
 }

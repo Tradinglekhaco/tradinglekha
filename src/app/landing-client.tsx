@@ -26,12 +26,12 @@ const ScreenshotToTradeDemo = dynamic(() => import("@/components/animated-sectio
 
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { PredictiveArc } from "@/components/ui/predictive-arc";
 import { motion } from "framer-motion";
 import { LenisProvider } from "@/components/motion/lenis-provider";
 import { CustomCursor } from "@/components/ui/custom-cursor";
 import { CinematicHero } from "@/components/hero/cinematic-hero";
 import { StickyStackSection } from "@/components/motion/sticky-stack-section";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
 export function LandingClient({ user }: { user: any }) {
   return (
@@ -39,9 +39,6 @@ export function LandingClient({ user }: { user: any }) {
       <CustomCursor />
       <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
-        <div className="fixed inset-0 pointer-events-none z-0">
-          <PredictiveArc />
-        </div>
 
         {/* Floating Premium Navbar */}
         <header className="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex items-center justify-between px-5 md:px-6 py-3 md:py-4 transition-all">
@@ -80,25 +77,74 @@ export function LandingClient({ user }: { user: any }) {
 
             {/* Feature Sections */}
             <div id="features" className="mt-40 w-full flex flex-col gap-40 mb-40">
-              <ComparisonSection />
-              <BentoFeatures />
-              <PremiumFeatureCards />
-              <UseCasesTabs />
-              <AiAnalyzerFlow />
-              <LiveTradeTicker />
-              <CalendarHeatmapReveal />
-              <EquityCurveDraw />
-              <DisciplineScoreRing />
-              <BrokerMarquee />
-              <BeforeAfterSlider />
-              <ScreenshotToTradeDemo />
+              <LazyViewportSection minHeight="400px">
+                <ComparisonSection />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="600px">
+                <BentoFeatures />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="500px">
+                <PremiumFeatureCards />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="500px">
+                <UseCasesTabs />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="500px">
+                <AiAnalyzerFlow />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="200px">
+                <LiveTradeTicker />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="400px">
+                <CalendarHeatmapReveal />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="400px">
+                <EquityCurveDraw />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="400px">
+                <DisciplineScoreRing />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="180px">
+                <BrokerMarquee />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="450px">
+                <BeforeAfterSlider />
+              </LazyViewportSection>
+
+              <LazyViewportSection minHeight="500px">
+                <ScreenshotToTradeDemo />
+              </LazyViewportSection>
             </div>
 
-            <WallOfLove />
-            <PricingSection user={user} />
-            <FaqSection />
-            <FinalCta />
-            <ShapeWaves />
+            <LazyViewportSection minHeight="600px" className="w-full">
+              <WallOfLove />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="600px" className="w-full">
+              <PricingSection user={user} />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="400px" className="w-full">
+              <FaqSection />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="400px" className="w-full">
+              <FinalCta />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="300px" className="w-full">
+              <ShapeWaves />
+            </LazyViewportSection>
           </div>
         </main>
       </div>

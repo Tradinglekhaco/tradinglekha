@@ -1,11 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, memo } from "react";
 import { motion } from "framer-motion";
 import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet, Hash, Copy } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 
-export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
+export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -17,7 +17,13 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
     setTimeout(() => setCopiedId(false), 2000);
   };
   const binaryMeta = trade.tradeMetadata || {};
-  const isBinary = trade.assetClass === "Binary Options" || trade.assetClass === "Binary";
+  const isBinary =
+    trade.assetClass === "Binary Options" ||
+    trade.assetClass === "Binary" ||
+    trade.tradeMode === "BINARY" ||
+    trade.tradeMetadata?.tradeMode === "BINARY" ||
+    Boolean(trade.tradeMetadata?.payoutPercent) ||
+    Boolean(trade.tradeMetadata?.binaryResult);
 
   const integrity: any = useMemo(() => {
     const existing = trade.tradeMetadata?.integrityCheck;
@@ -206,6 +212,11 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
         <span className="px-2.5 py-1 rounded-md bg-card text-muted-foreground text-xs font-bold border border-border">
           {trade.assetClass || "Equity"}
         </span>
+        {isBinary && (
+          <span className="px-2.5 py-1 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold font-mono">
+            Binary Trade
+          </span>
+        )}
         <span className="px-2.5 py-1 rounded-md bg-card text-primary font-mono text-xs font-bold border border-border">
           {isINR ? "INR (₹)" : "USD ($)"}
         </span>
@@ -691,4 +702,4 @@ export function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; 
       )}
     </div>
   );
-}
+});

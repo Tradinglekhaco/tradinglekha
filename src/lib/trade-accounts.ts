@@ -80,41 +80,38 @@ export function getTradeAccountCategory(trade: any): string {
   // 1. Direct accountCategory field on trade (from API / optimistic state)
   if (trade.accountCategory) {
     const c = String(trade.accountCategory).toLowerCase();
-    if (c === 'profile_2' || c === 'secondary' || c === 'binary') return 'profile_2';
+    if (c === 'profile_2' || c === 'secondary') return 'profile_2';
     if (c === 'profile_3' || c === 'additional' || c === 'other') return 'profile_3';
-    if (c === 'profile_1' || c === 'main') return 'profile_1';
+    if (c === 'profile_1' || c === 'main' || c === 'primary') return 'profile_1';
   }
 
-  // 2. Metadata checks (accountCategory, accountId, optionType)
+  // 2. Metadata checks (accountCategory, accountId)
   const meta = trade.tradeMetadata && typeof trade.tradeMetadata === 'object' ? trade.tradeMetadata : null;
   if (meta?.accountCategory) {
     const c = String(meta.accountCategory).toLowerCase();
-    if (c === 'profile_2' || c === 'secondary' || c === 'binary') return 'profile_2';
+    if (c === 'profile_2' || c === 'secondary') return 'profile_2';
     if (c === 'profile_3' || c === 'additional' || c === 'other') return 'profile_3';
-    if (c === 'profile_1' || c === 'main') return 'profile_1';
+    if (c === 'profile_1' || c === 'main' || c === 'primary') return 'profile_1';
   }
   if (meta?.accountId) {
     const a = String(meta.accountId).toLowerCase();
-    if (a === 'profile_2' || a === 'secondary' || a === 'binary') return 'profile_2';
+    if (a === 'profile_2' || a === 'secondary') return 'profile_2';
     if (a === 'profile_3' || a === 'additional' || a === 'other') return 'profile_3';
-    if (a === 'profile_1' || a === 'main') return 'profile_1';
+    if (a === 'profile_1' || a === 'main' || a === 'primary') return 'profile_1';
   }
 
   // 3. String trade.accountId (before resolving DB UUID)
   if (trade.accountId) {
     const a = String(trade.accountId).toLowerCase();
-    if (a === 'profile_2' || a === 'secondary' || a === 'binary') return 'profile_2';
+    if (a === 'profile_2' || a === 'secondary') return 'profile_2';
     if (a === 'profile_3' || a === 'additional' || a === 'other') return 'profile_3';
-    if (a === 'profile_1' || a === 'main') return 'profile_1';
+    if (a === 'profile_1' || a === 'main' || a === 'primary') return 'profile_1';
   }
 
-  // 4. Asset class or Binary indicators
-  if (trade.assetClass === 'Binary' || meta?.optionType) return 'profile_2';
-
-  // 5. Account relation indicators from DB
+  // 4. Account relation indicators from DB
   if (trade.account && typeof trade.account === 'object') {
     const accName = String(trade.account.name || '').toLowerCase();
-    if (accName.includes('binary') || accName.includes('secondary')) return 'profile_2';
+    if (accName.includes('secondary')) return 'profile_2';
     if (accName.includes('gold') || accName.includes('additional') || accName.includes('commodity')) return 'profile_3';
   }
 
@@ -128,10 +125,9 @@ export function filterTradesByAccount(trades: any[], activeAccountId: string): a
   return trades.filter((t) => {
     const cat = getTradeAccountCategory(t);
     if (cat === activeAccountId) return true;
-    if (activeAccountId === 'profile_1' && (cat === 'profile_1' || cat === 'main')) return true;
-    if (activeAccountId === 'profile_2' && (cat === 'profile_2' || cat === 'secondary' || cat === 'binary')) return true;
+    if (activeAccountId === 'profile_1' && (cat === 'profile_1' || cat === 'main' || cat === 'primary')) return true;
+    if (activeAccountId === 'profile_2' && (cat === 'profile_2' || cat === 'secondary')) return true;
     if (activeAccountId === 'profile_3' && (cat === 'profile_3' || cat === 'additional' || cat === 'other')) return true;
-    if (activeAccountId === 'binary' && (cat === 'profile_2' || cat === 'binary' || t.assetClass === 'Binary')) return true;
     if (t.accountId === activeAccountId) return true;
     return false;
   });

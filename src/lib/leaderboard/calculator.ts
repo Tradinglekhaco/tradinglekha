@@ -346,10 +346,11 @@ export async function recomputeLeaderboardForPeriod(
 
   const { start, end } = getPeriodDateRange(period);
 
-  // Upsert into LeaderboardEntry with assigned ranks
+  // Upsert into LeaderboardEntry with assigned ranks (strictly positive return required for ranking)
+  let positiveRank = 1;
   for (let i = 0; i < calculated.length; i++) {
     const item = calculated[i];
-    const rank = i + 1;
+    const rank = item.returnPercent > 0 ? positiveRank++ : 0;
 
     // Check if auto-flagged
     if (item.isFlagged && item.flagReason) {

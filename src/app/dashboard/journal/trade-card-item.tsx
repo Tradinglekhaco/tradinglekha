@@ -31,6 +31,9 @@ export interface TradeCardItemProps {
   displayCurrency: "ORIGINAL" | "USD" | "INR";
   USD_TO_INR: number;
   mounted: boolean;
+  isSelected?: boolean;
+  onSelectToggle?: (id: string, e: React.MouseEvent) => void;
+  isSelectionMode?: boolean;
 }
 
 export const TradeCardItem = memo(function TradeCardItem({
@@ -43,6 +46,9 @@ export const TradeCardItem = memo(function TradeCardItem({
   displayCurrency,
   USD_TO_INR,
   mounted,
+  isSelected = false,
+  onSelectToggle,
+  isSelectionMode = false,
 }: TradeCardItemProps) {
   const isINR =
     trade.currency === "INR" ||
@@ -62,6 +68,14 @@ export const TradeCardItem = memo(function TradeCardItem({
         ].includes(String(trade.symbol).toUpperCase())));
   const origCurrency = isINR ? "INR" : "USD";
   const origSymbol = isINR ? "₹" : "$";
+
+  const isBinaryTrade =
+    trade.assetClass === "Binary Options" ||
+    trade.assetClass === "Binary" ||
+    trade.tradeMode === "BINARY" ||
+    trade.tradeMetadata?.tradeMode === "BINARY" ||
+    Boolean(trade.tradeMetadata?.payoutPercent) ||
+    Boolean(trade.tradeMetadata?.binaryResult);
 
   const rawPnl = Number(
     trade.realizedPnl !== undefined && trade.realizedPnl !== null
@@ -143,13 +157,51 @@ export const TradeCardItem = memo(function TradeCardItem({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className={`rounded-xl border border-border bg-card p-5 transition-[border-color,box-shadow] duration-200 shadow-sm ${
-        isExpanded ? "ring-1 ring-border shadow-md" : "sm:hover:shadow-md"
+      className={`group/card rounded-xl border p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-sm ${
+        isSelected
+          ? "border-primary/60 bg-primary/[0.03] ring-1 ring-primary/40 shadow-md"
+          : isExpanded
+          ? "border-border bg-card ring-1 ring-border shadow-md"
+          : "border-border bg-card sm:hover:shadow-md sm:hover:border-border/80"
       }`}
     >
-      <div className="flex gap-4 cursor-pointer" onClick={() => onToggle(trade.id)}>
+      <div className="flex items-center gap-3 sm:gap-4 cursor-pointer" onClick={() => onToggle(trade.id)}>
+        {/* Selection Checkbox */}
         <div
-          className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border ${
+          className={`shrink-0 transition-opacity duration-150 self-center ${
+            isSelectionMode || isSelected
+              ? "opacity-100 flex items-center"
+              : "opacity-0 group-hover/card:opacity-100 hidden sm:flex items-center"
+          }`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectToggle?.(trade.id, e);
+          }}
+        >
+          <div
+            role="checkbox"
+            aria-checked={isSelected}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === " " || e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                onSelectToggle?.(trade.id, e as any);
+              }
+            }}
+            className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all cursor-pointer ${
+              isSelected
+                ? "bg-primary border-primary text-primary-foreground shadow-xs"
+                : "border-border bg-secondary/80 hover:border-primary/50 hover:bg-secondary"
+            }`}
+            title={isSelected ? "Deselect trade" : "Select trade for batch actions"}
+          >
+            {isSelected && <Check size={12} className="stroke-[3]" />}
+          </div>
+        </div>
+
+        <div
+          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex items-center justify-center shrink-0 border ${
             !isLoss
               ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
               : "bg-rose-500/10 border-rose-500/20 text-rose-500"
@@ -170,13 +222,18 @@ export const TradeCardItem = memo(function TradeCardItem({
             >
               {trade.side === "LONG" ? "Long" : "Short"}
             </span>
+            {isBinaryTrade && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
+                Binary
+              </span>
+            )}
             <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/50">
               {origCurrency === "INR" ? "INR (₹)" : "USD ($)"}
             </span>
 
             <span
               className={`text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono ${
-                accCat === "profile_2" || accCat === "binary"
+                accCat === "profile_2" || accCat === "secondary"
                   ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20"
                   : accCat === "profile_3" ||
                     accCat === "additional" ||

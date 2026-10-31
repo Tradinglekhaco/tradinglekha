@@ -15,7 +15,18 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
   }, [pathname, lenis]);
 
   return (
-    <ReactLenis root options={{ lerp: 0.08, smoothWheel: true, touchMultiplier: 2 }}>
+    <ReactLenis
+      root
+      options={{
+        lerp: 0.12,
+        duration: 0.9,
+        smoothWheel: true,
+        wheelMultiplier: 1.0,
+        touchMultiplier: 1.0,
+        syncTouch: true,
+        easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      }}
+    >
       {children}
     </ReactLenis>
   );

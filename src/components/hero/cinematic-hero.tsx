@@ -111,8 +111,6 @@ export function CinematicHero({ user }: { user: any }) {
           transition={{ duration: 0.8, delay: 1 }}
           className="w-full max-w-[1300px] px-6 pointer-events-auto"
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70%] h-[70%] bg-emerald-500/20 blur-[120px] rounded-full pointer-events-none" />
-          
           <div className="relative rounded-[2.5rem] border border-black/5 dark:border-white/10 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-2xl p-2 md:p-4 shadow-[0_20px_50px_rgb(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgb(0,0,0,0.3)] aspect-[16/10] mx-auto overflow-hidden">
             <div className="rounded-[2rem] h-full overflow-hidden border border-black/5 dark:border-white/10 bg-background dark:bg-zinc-950 relative flex flex-col">
               

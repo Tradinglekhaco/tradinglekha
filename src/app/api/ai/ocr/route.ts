@@ -25,11 +25,13 @@ export async function GET() {
 
 const extractionSchema = z.object({
   assetClass: z.enum(["Equity", "F&O", "Commodity", "Crypto", "Binary"]).default("Equity"),
-  symbol: z.string().describe("Ticker symbol (e.g. RELIANCE, NIFTY24OCT, BTCUSDT, EURUSD)"),
-  side: z.enum(["LONG", "SHORT"]).describe("Trade direction: MUST BE 'LONG' for Buy/Bought/B/Call/CE/Long/Bullish/Green orders. MUST BE 'SHORT' for Sell/Sold/S/Put/PE/Short/Bearish/Red orders.").default("LONG"),
+  symbol: z.string().describe("Ticker symbol (e.g. RELIANCE, NIFTY24OCT, BTCUSDT, EURUSD, USCrude (OTC))"),
+  side: z.enum(["LONG", "SHORT"]).describe("Trade direction: MUST BE 'LONG' for Buy/Bought/B/Call/CE/Long/Bullish/Green/Up orders. MUST BE 'SHORT' for Sell/Sold/S/Put/PE/Short/Bearish/Red/Down orders.").default("LONG"),
   currency: z.string().default("USD"),
   timeframe: z.string().default("5m").describe("Execution timeframe (e.g. 1m, 5m, 15m, 1h, 4h, 1D)"),
   size: z.number().describe("Quantity/lot/stake size"),
+  stake: z.number().optional().nullable().describe("Stake or investment amount (for binary options)"),
+  payoutPercent: z.number().optional().nullable().describe("Payout % for binary options (e.g. 93, 85)"),
   entryPrice: z.number().describe("Entry or average executed price"),
   exitPrice: z.number().optional().nullable().describe("Exit or closing price"),
   entryTime: z.string().optional().nullable().describe("Entry or execution timestamp (e.g. YYYY-MM-DDTHH:mm or ISO format)"),
@@ -38,13 +40,137 @@ const extractionSchema = z.object({
   realizedPnl: z.number().optional().nullable().describe("Net or Gross P&L value"),
   stopLoss: z.number().optional().nullable(),
   target: z.number().optional().nullable(),
-  brokerDetected: z.string().optional().describe("E.g. Zerodha, Groww, AngelOne, TradingView, MetaTrader, Quotex"),
+  brokerDetected: z.string().optional().describe("E.g. Zerodha, Groww, AngelOne, TradingView, MetaTrader, Quotex, Pocket Option, Deriv"),
   tradeMode: z.enum(["NORMAL", "BINARY"]).default("NORMAL"),
   optionType: z.enum(["Call", "Put"]).optional().nullable(),
   binaryResult: z.enum(["Win", "Loss"]).optional().nullable(),
   confidenceScore: z.number().min(0).max(100).default(90),
   reasoning: z.string().optional().describe("Brief 1-sentence note of what was detected"),
 });
+
+async function extractWithGemini(apiKey: string, imageSrc: string): Promise<{ parsed: any; modelVersion: string }> {
+  let mimeType = "image/jpeg";
+  let base64Data = imageSrc;
+
+  if (imageSrc.startsWith("data:")) {
+    const match = imageSrc.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = match[1];
+      base64Data = match[2];
+    }
+  } else if (imageSrc.startsWith("http://") || imageSrc.startsWith("https://")) {
+    const imgRes = await fetch(imageSrc);
+    const arrayBuffer = await imgRes.arrayBuffer();
+    base64Data = Buffer.from(arrayBuffer).toString("base64");
+    mimeType = imgRes.headers.get("content-type") || "image/jpeg";
+  }
+
+  const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash"];
+  let lastError: any = null;
+
+  const prompt = `You are an ultra-fast, ultra-precise trading OCR engine.
+Extract financial parameters from the broker terminal screenshot (Zerodha, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, Quotex, Pocket Option, Deriv, IQ Option, Olymp Trade, Binance, etc.) with 100% precision.
+
+CRITICAL INSTRUCTIONS:
+1. DETECT TRADE TYPE (tradeMode):
+   - If the screenshot shows binary options (Quotex, Pocket Option, Deriv, IQ Option, Olymp Trade, or shows Call/Put, Up/Down, 60s/1m/5m expiry, payout percentage e.g. 93%, or Win/Loss outcome with stake), set:
+     - tradeMode: "BINARY"
+     - assetClass: "Binary"
+     - optionType: "Call" for Up/Call/High/Green arrow, or "Put" for Down/Put/Low/Red arrow
+     - side: "LONG" for Call/Up/High, "SHORT" for Put/Down/Low
+     - binaryResult: "Win" if trade resulted in profit/income, or "Loss" if trade resulted in 0 return/loss
+     - payoutPercent: numeric payout percentage without percent sign (e.g. 93 for 93%)
+     - size: stake/investment amount
+     - stake: stake/investment amount
+     - realizedPnl: profit amount if Win, or negative stake amount if Loss (e.g. -200)
+     - entryPrice: strike/entry price
+     - exitPrice: closing/settlement price
+   - Otherwise, set:
+     - tradeMode: "NORMAL"
+     - assetClass: "Equity" | "F&O" | "Commodity" | "Crypto"
+     - side: "LONG" for Buy/Bought/B/Call/CE/Bullish or green buy, "SHORT" for Sell/Sold/S/Put/PE/Bearish or red sell
+     - optionType: null
+     - binaryResult: null
+     - payoutPercent: null
+     - stake: null
+
+2. TIMESTAMPS:
+   - Extract entry and exit timestamps when visible. Format as YYYY-MM-DDTHH:mm or ISO format if possible, or standard date time string.
+
+3. Return valid JSON adhering strictly to this schema:
+{
+  "assetClass": "Binary" | "Equity" | "F&O" | "Commodity" | "Crypto",
+  "symbol": string,
+  "side": "LONG" | "SHORT",
+  "currency": string,
+  "timeframe": string,
+  "size": number,
+  "stake": number | null,
+  "payoutPercent": number | null,
+  "entryPrice": number,
+  "exitPrice": number | null,
+  "entryTime": string | null,
+  "exitTime": string | null,
+  "fees": number | null,
+  "realizedPnl": number | null,
+  "stopLoss": number | null,
+  "target": number | null,
+  "brokerDetected": string,
+  "tradeMode": "BINARY" | "NORMAL",
+  "optionType": "Call" | "Put" | null,
+  "binaryResult": "Win" | "Loss" | null,
+  "confidenceScore": number,
+  "reasoning": string
+}`;
+
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  {
+                    inline_data: {
+                      mime_type: mimeType,
+                      data: base64Data,
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              response_mime_type: "application/json",
+              temperature: 0.1,
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini ${model} HTTP ${res.status}: ${errText}`);
+      }
+
+      const json = await res.json();
+      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error("Empty response from Gemini Vision");
+      
+      const parsed = JSON.parse(rawText);
+      return { parsed, modelVersion: model };
+    } catch (err: any) {
+      lastError = err;
+      console.warn(`Gemini Vision model ${model} failed, trying next:`, err?.message);
+    }
+  }
+
+  throw lastError || new Error("All Gemini Vision models failed");
+}
 
 export async function POST(req: Request) {
   try {
@@ -104,7 +230,62 @@ export async function POST(req: Request) {
       );
     }
 
-    // Check if an OpenAI key is configured
+    // 1. Check Google Gemini API Key (High Priority & Ultra-Fast <2s Vision OCR)
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+
+    if (geminiApiKey && finalImage && !preset) {
+      try {
+        const [geminiResult, uploadedScreenshotUrl] = await Promise.all([
+          extractWithGemini(geminiApiKey, finalImage),
+          screenshotPromise,
+        ]);
+
+        const rawData = geminiResult.parsed;
+        let conf = rawData.confidenceScore ?? 95;
+        if (conf <= 1) conf = Math.round(conf * 100);
+
+        const extracted = extractionSchema.parse({
+          ...rawData,
+          confidenceScore: conf,
+        });
+
+        const integrityCheck = verifyTradeIntegrity({
+          symbol: extracted.symbol,
+          side: extracted.side,
+          assetClass: extracted.assetClass,
+          entryPrice: extracted.entryPrice,
+          exitPrice: extracted.exitPrice,
+          size: extracted.size,
+          fees: extracted.fees,
+          realizedPnl: extracted.realizedPnl,
+          entryTime: extracted.entryTime,
+          exitTime: extracted.exitTime,
+          brokerName: extracted.brokerDetected,
+          source: "ocr_gemini_vision",
+        });
+
+        const log = await prisma.aiExtractionLog.create({
+          data: {
+            userId: user.id,
+            modelVersion: geminiResult.modelVersion,
+            originalData: { ...extracted, integrityCheck } as any,
+            confidenceScore: extracted.confidenceScore,
+          },
+        });
+
+        return NextResponse.json({
+          data: { ...extracted, integrityCheck, screenshotUrl: uploadedScreenshotUrl || undefined },
+          screenshotUrl: uploadedScreenshotUrl || undefined,
+          logId: log.id,
+          source: "gemini_vision",
+          quota: quotaResult,
+        });
+      } catch (geminiErr: any) {
+        console.warn("Gemini Vision call failed, attempting fallback:", geminiErr?.message);
+      }
+    }
+
+    // 2. Check if an OpenAI key is configured as secondary fallback
     const apiKey = process.env.OPENAI_API_KEY;
 
     if (apiKey && finalImage && !preset) {

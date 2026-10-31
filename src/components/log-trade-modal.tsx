@@ -1615,9 +1615,22 @@ export function LogTradeModal({
     // Binary Options Mode detection
     if (data.tradeMode === "BINARY" || data.assetClass === "Binary") {
       setTradeMode("BINARY");
-      if (data.optionType) setOptionType(data.optionType);
-      if (data.binaryResult) setBinaryResult(data.binaryResult);
-      if (data.size) setStakeAmount(String(data.size));
+      if (data.optionType) {
+        const opt = String(data.optionType).toUpperCase();
+        setOptionType(opt.includes("PUT") || opt.includes("DOWN") || opt.includes("FALL") ? "Put" : "Call");
+      }
+      if (data.binaryResult) {
+        const res = String(data.binaryResult).toUpperCase();
+        setBinaryResult(res.includes("WIN") || res.includes("ITM") ? "Win" : "Loss");
+      }
+      if (data.stake !== undefined && data.stake !== null && Number(data.stake) > 0) {
+        setStakeAmount(String(data.stake));
+      } else if (data.size !== undefined && data.size !== null && Number(data.size) > 0) {
+        setStakeAmount(String(data.size));
+      }
+      if (data.payoutPercent !== undefined && data.payoutPercent !== null && Number(data.payoutPercent) > 0) {
+        setPayoutPercent(String(data.payoutPercent));
+      }
     } else {
       setTradeMode("NORMAL");
     }
@@ -1760,6 +1773,7 @@ export function LogTradeModal({
 
       tradePayload.side = optionType === "Call" || optionType === "High" ? "LONG" : "SHORT";
       tradePayload.assetClass = "Binary";
+      tradePayload.tradeMode = "BINARY";
       tradePayload.size = stake;
       tradePayload.entryPrice = stake;
       tradePayload.realizedPnl = binaryResult === "Win" || binaryResult === "ITM" ? stake * (payout / 100) : -stake;
@@ -1770,9 +1784,11 @@ export function LogTradeModal({
         optionType,
         payoutPercent: payout,
         result: binaryResult,
+        binaryResult,
+        tradeMode: "BINARY",
         accountCategory: targetAccount,
         accountId: targetAccount,
-        accountName: matchedProf?.name || "Binary Profile",
+        accountName: matchedProf?.name || "Profile",
       };
     }
 

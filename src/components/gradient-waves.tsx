@@ -17,7 +17,7 @@ export function GradientWaves({
       {/* Animated waves background */}
       <div className={`absolute inset-0 -z-10 opacity-[0.25] dark:opacity-[0.15] pointer-events-none mix-blend-multiply dark:mix-blend-screen ${className}`}>
         <svg
-          className="absolute w-[200%] h-[200%] top-[-50%] left-[-50%] blur-[60px]"
+          className="absolute w-[200%] h-[200%] top-[-50%] left-[-50%] blur-[60px] [transform:translate3d(0,0,0)] will-change-transform"
           viewBox="0 0 1440 800"
           preserveAspectRatio="none"
           fill="none"

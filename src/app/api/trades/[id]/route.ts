@@ -50,15 +50,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         where: { userId: user.id },
         orderBy: { createdAt: "asc" },
       });
-      if (rawTarget === "profile_2" || rawTarget === "secondary" || rawTarget === "binary") {
+      const direct = userAccounts.find((a) => a.id === body.accountId);
+      if (direct) {
+        targetAccountId = direct.id;
+      } else if (rawTarget === "profile_2" || rawTarget === "secondary") {
         targetAccountId = userAccounts[1]?.id || targetAccountId;
       } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
         targetAccountId = userAccounts[2]?.id || targetAccountId;
       } else if (rawTarget === "profile_1" || rawTarget === "main") {
         targetAccountId = userAccounts[0]?.id || targetAccountId;
-      } else {
-        const direct = userAccounts.find((a) => a.id === body.accountId);
-        if (direct) targetAccountId = direct.id;
       }
     }
 

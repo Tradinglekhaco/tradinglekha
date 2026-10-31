@@ -106,61 +106,119 @@ export default function LeaderboardPage() {
   }, []);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-
+  const periodCacheRef = useRef<Map<string, any>>(new Map());
   const lastFetchedRef = useRef<number>(Date.now());
   const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 
-  const fetchLeaderboard = async (force = false) => {
+  // Function to load a period into state instantly from RAM or SessionStorage
+  const applyPeriodState = useCallback((p: "daily" | "weekly" | "monthly" | "allTime", v: boolean) => {
+    const key = `${p}_${v}`;
+    const mem = periodCacheRef.current.get(key);
+    if (mem) {
+      setData(mem);
+      setLoading(false);
+      return true;
+    }
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem(`tl_lb_${key}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          periodCacheRef.current.set(key, parsed);
+          setData(parsed);
+          setLoading(false);
+          return true;
+        }
+      } catch {}
+    }
+    // No cache yet: clear stale data and show skeleton immediately so UI never "sticks"
+    setData(null);
+    setLoading(true);
+    return false;
+  }, []);
+
+  const fetchLeaderboard = useCallback(async (targetPeriod: "daily" | "weekly" | "monthly" | "allTime", targetVerified: boolean, force = false) => {
+    const key = `${targetPeriod}_${targetVerified}`;
     lastFetchedRef.current = Date.now();
     try {
       if (force) {
         setIsRefreshing(true);
+        periodCacheRef.current.delete(key);
         try {
-          sessionStorage.removeItem(`tl_lb_${period}_${verifiedOnly}`);
+          sessionStorage.removeItem(`tl_lb_${key}`);
         } catch {}
-      } else if (!data) {
-        setLoading(true);
       }
-      const json = await dedupedFetch<any>(`/api/leaderboard?period=${period}&verified=${verifiedOnly}`, {
+
+      const json = await dedupedFetch<any>(`/api/leaderboard?period=${targetPeriod}&verified=${targetVerified}`, {
         cacheTtlMs: 30000,
         tags: ["leaderboard"],
         forceRefresh: force,
       });
+
       if (json) {
-        setData(json);
+        periodCacheRef.current.set(key, json);
         try {
-          sessionStorage.setItem(`tl_lb_${period}_${verifiedOnly}`, JSON.stringify(json));
+          sessionStorage.setItem(`tl_lb_${key}`, JSON.stringify(json));
         } catch {}
+        // Only update active UI state if user is still on this period/verified filter
+        setData((currentData: any) => {
+          if (targetPeriod === period && targetVerified === verifiedOnly) {
+            return json;
+          }
+          return currentData;
+        });
         if (force) toast.success("Leaderboard refreshed");
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to fetch leaderboard data");
+      if (targetPeriod === period) {
+        toast.error(err.message || "Failed to fetch leaderboard data");
+      }
     } finally {
-      setLoading(false);
-      setIsRefreshing(false);
+      if (targetPeriod === period) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
     }
-  };
+  }, [period, verifiedOnly]);
+
+  // Background Prefetcher: quietly warms up all 4 periods so toggling is 0ms instant
+  const prefetchOtherPeriods = useCallback((activeP: string, activeV: boolean) => {
+    const allPeriods: ("daily" | "weekly" | "monthly" | "allTime")[] = ["monthly", "weekly", "daily", "allTime"];
+    allPeriods.forEach((p) => {
+      if (p !== activeP) {
+        const key = `${p}_${activeV}`;
+        if (!periodCacheRef.current.has(key)) {
+          dedupedFetch<any>(`/api/leaderboard?period=${p}&verified=${activeV}`, {
+            cacheTtlMs: 60000,
+            tags: ["leaderboard"],
+          })
+            .then((res) => {
+              if (res) {
+                periodCacheRef.current.set(key, res);
+                try {
+                  sessionStorage.setItem(`tl_lb_${key}`, JSON.stringify(res));
+                } catch {}
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    });
+  }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = sessionStorage.getItem(`tl_lb_${period}_${verifiedOnly}`);
-        if (cached) {
-          setData(JSON.parse(cached));
-          setLoading(false);
-        }
-      } catch {}
-    }
-    fetchLeaderboard();
+    applyPeriodState(period, verifiedOnly);
+    fetchLeaderboard(period, verifiedOnly);
+    prefetchOtherPeriods(period, verifiedOnly);
 
     const autoRefreshTimer = setInterval(() => {
-      fetchLeaderboard(false);
+      fetchLeaderboard(period, verifiedOnly, false);
     }, AUTO_REFRESH_INTERVAL);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         if (Date.now() - lastFetchedRef.current > AUTO_REFRESH_INTERVAL) {
-          fetchLeaderboard(false);
+          fetchLeaderboard(period, verifiedOnly, false);
         }
       }
     };
@@ -170,7 +228,7 @@ export default function LeaderboardPage() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [period, verifiedOnly]);
+  }, [period, verifiedOnly, applyPeriodState, fetchLeaderboard, prefetchOtherPeriods]);
 
   const currSym = currency === "USD" ? "$" : "₹";
 
@@ -187,7 +245,10 @@ export default function LeaderboardPage() {
     );
   }, [entries, searchQuery]);
 
-  const top3 = useMemo(() => entries.slice(0, 3), [entries]);
+  const top3 = useMemo(() => {
+    // Strictly only traders with qualifying positive returns appear on the winner podium
+    return entries.filter((e) => typeof e.rank === "number" && e.rank > 0 && e.returnPercent > 0).slice(0, 3);
+  }, [entries]);
 
   // Notionist Avatar Helper
   const getAvatarUrl = useCallback((userItem: LeaderboardItem, seedFallback: string) => {
@@ -242,6 +303,39 @@ export default function LeaderboardPage() {
     return `${isNeg ? "-" : ""}${currSym}${Math.abs(val).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }, [currency, currSym, isPnlHidden]);
 
+  // Clean Return % formatting without double signs (+-1.89%)
+  const formatReturnPercent = useCallback((returnPercent: number | null | undefined) => {
+    const num = Number(returnPercent || 0);
+    if (num > 0) return `+${num.toFixed(2)}%`;
+    if (num < 0) return `${num.toFixed(2)}%`;
+    return "0.00%";
+  }, []);
+
+  // Net P&L dynamic color (emerald for profit, rose for loss, neutral for 0 or private)
+  const getItemProfitColor = useCallback((item: LeaderboardItem) => {
+    if (isPnlHidden(item)) return "text-muted-foreground";
+    const val = currency === "USD" ? item.totalProfitUsd : item.totalProfitInr;
+    if (val > 0) return "text-emerald-500 dark:text-emerald-400";
+    if (val < 0) return "text-rose-500 dark:text-rose-400";
+    return "text-muted-foreground";
+  }, [currency, isPnlHidden]);
+
+  // Return % dynamic text color
+  const getReturnPercentColor = useCallback((returnPercent: number | null | undefined) => {
+    const num = Number(returnPercent || 0);
+    if (num > 0) return "text-emerald-500 dark:text-emerald-400";
+    if (num < 0) return "text-rose-500 dark:text-rose-400";
+    return "text-muted-foreground";
+  }, []);
+
+  // Return % badge styling
+  const getReturnPercentBadgeClass = useCallback((returnPercent: number | null | undefined) => {
+    const num = Number(returnPercent || 0);
+    if (num > 0) return "bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border border-emerald-500/20";
+    if (num < 0) return "bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20";
+    return "bg-secondary text-muted-foreground border border-border/60";
+  }, []);
+
   const copyProfileLink = useCallback((trader: LeaderboardItem) => {
     const url = `${window.location.origin}/dashboard/leaderboard?trader=${encodeURIComponent(trader.userId || trader.id)}`;
     navigator.clipboard.writeText(url);
@@ -268,7 +362,11 @@ export default function LeaderboardPage() {
         <div className="flex items-center gap-3">
           {/* Verified Toggle */}
           <button
-            onClick={() => setVerifiedOnly(!verifiedOnly)}
+            onClick={() => {
+              const nextV = !verifiedOnly;
+              setVerifiedOnly(nextV);
+              applyPeriodState(period, nextV);
+            }}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
               verifiedOnly
                 ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 font-bold"
@@ -280,7 +378,7 @@ export default function LeaderboardPage() {
           </button>
 
           <button
-            onClick={() => fetchLeaderboard(true)}
+            onClick={() => fetchLeaderboard(period, verifiedOnly, true)}
             disabled={isRefreshing || loading}
             className="p-2 rounded-xl border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors disabled:opacity-50 cursor-pointer"
             title="Refresh Leaderboard"
@@ -343,7 +441,7 @@ export default function LeaderboardPage() {
               </div>
 
             </div>
-          ) : top3.length > 0 ? (
+          ) : entries.length > 0 ? (
             <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
               
               {/* Rank 2 (Left) - Clickable to Open Profile */}
@@ -381,11 +479,11 @@ export default function LeaderboardPage() {
                     <span className="text-3xl sm:text-4xl font-black text-slate-600 dark:text-slate-300 font-mono leading-none">
                       2
                     </span>
-                    <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
+                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 ${getItemProfitColor(top3[1])}`}>
                       {formatProfit(top3[1], true)}
                     </span>
                     <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                      +{top3[1].returnPercent}% Return
+                      {formatReturnPercent(top3[1].returnPercent)} Return
                     </span>
                   </div>
                 </div>
@@ -401,7 +499,7 @@ export default function LeaderboardPage() {
               )}
 
               {/* Rank 1 (Center - Elevated & Crowned) - Clickable */}
-              {top3[0] && (
+              {top3[0] ? (
                 <div 
                   onClick={() => setSelectedTrader(top3[0])}
                   className="w-1/3 flex flex-col items-center -translate-y-2 cursor-pointer group"
@@ -439,12 +537,21 @@ export default function LeaderboardPage() {
                     <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono leading-none">
                       1
                     </span>
-                    <span className="text-base sm:text-lg font-black text-[#10b981] dark:text-[#22c55e] font-mono mt-2">
+                    <span className={`text-base sm:text-lg font-black font-mono mt-2 ${getItemProfitColor(top3[0])}`}>
                       {formatProfit(top3[0], true)}
                     </span>
                     <span className="text-xs text-amber-500 font-bold font-mono mt-1">
-                      +{top3[0].returnPercent}% Return
+                      {formatReturnPercent(top3[0].returnPercent)} Return
                     </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-1/3 flex flex-col items-center -translate-y-2 opacity-40">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 border-dashed border-amber-500/40 mb-3 flex items-center justify-center text-xs text-amber-500 font-mono">
+                    #1
+                  </div>
+                  <div className="w-full h-40 sm:h-48 rounded-2xl border border-dashed border-amber-500/40 flex flex-col items-center justify-center p-4 text-[11px] text-muted-foreground text-center">
+                    Awaiting Rank 1
                   </div>
                 </div>
               )}
@@ -484,11 +591,11 @@ export default function LeaderboardPage() {
                     <span className="text-3xl sm:text-4xl font-black text-amber-700 dark:text-amber-500 font-mono leading-none">
                       3
                     </span>
-                    <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono mt-1.5">
+                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 ${getItemProfitColor(top3[2])}`}>
                       {formatProfit(top3[2], true)}
                     </span>
                     <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                      +{top3[2].returnPercent}% Return
+                      {formatReturnPercent(top3[2].returnPercent)} Return
                     </span>
                   </div>
                 </div>
@@ -588,7 +695,10 @@ export default function LeaderboardPage() {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setPeriod(tab.id as any)}
+                onClick={() => {
+                  setPeriod(tab.id as any);
+                  applyPeriodState(tab.id as any, verifiedOnly);
+                }}
                 className={`relative px-3 sm:px-4 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                   period === tab.id ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -677,11 +787,11 @@ export default function LeaderboardPage() {
                         ? "border border-slate-300 dark:border-slate-600 bg-slate-200/50 dark:bg-slate-700/30 text-slate-700 dark:text-slate-200 font-black"
                         : rankNum === 3
                         ? "border border-amber-700/40 dark:border-amber-700/50 bg-amber-700/10 text-amber-700 dark:text-amber-500 font-black"
-                        : rankNum <= 10
+                        : rankNum > 0 && rankNum <= 10
                         ? "border border-border/80 bg-secondary/80 text-foreground font-bold"
                         : "border border-border/50 bg-secondary/40 text-muted-foreground font-semibold"
                     }`}>
-                      {item.rank}
+                      {typeof item.rank === "number" && item.rank > 0 ? item.rank : "—"}
                     </div>
 
                     {/* Notionist Avatar Box with Plan Ring */}
@@ -735,7 +845,7 @@ export default function LeaderboardPage() {
 
                       {/* Sub-metrics with Clean Dots */}
                       <p className="text-[11px] text-muted-foreground font-mono truncate">
-                        Win Rate: <strong className="text-foreground font-medium">{item.winRate}%</strong> • PF: {item.profitFactor || 2.1} • {item.totalTrades} Verified Trades • Return: <span className="text-[#10b981] dark:text-[#22c55e] font-bold">+{item.returnPercent}%</span>
+                        Win Rate: <strong className="text-foreground font-medium">{item.winRate}%</strong> • PF: {item.profitFactor || 2.1} • {item.totalTrades} Verified Trades • Return: <span className={`font-bold ${getReturnPercentColor(item.returnPercent)}`}>{formatReturnPercent(item.returnPercent)}</span>
                       </p>
                     </div>
                   </div>
@@ -745,7 +855,7 @@ export default function LeaderboardPage() {
                     <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
                       NET PNL
                     </span>
-                    <span className="text-sm sm:text-base font-bold text-[#10b981] dark:text-[#22c55e] font-mono tracking-tight">
+                    <span className={`text-sm sm:text-base font-bold font-mono tracking-tight ${getItemProfitColor(item)}`}>
                       {formatProfit(item)}
                     </span>
                   </div>
@@ -766,7 +876,7 @@ export default function LeaderboardPage() {
           <div className="max-w-4xl mx-auto rounded-2xl border-2 border-primary/50 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3.5 sm:p-4 shadow-xl flex items-center justify-between gap-4 hover:border-primary transition-all">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0">
-                #{currentUserEntry.rank}
+                {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -774,8 +884,8 @@ export default function LeaderboardPage() {
                     {currentUserEntry.name} (Your Position)
                   </span>
                   <PlanBadge plan={currentUserEntry.tier} size="xs" />
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500">
-                    +{currentUserEntry.returnPercent}% Return
+                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
+                    {formatReturnPercent(currentUserEntry.returnPercent)} Return
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground font-mono truncate">
@@ -786,7 +896,7 @@ export default function LeaderboardPage() {
 
             <div className="text-right shrink-0">
               <span className="text-[9px] font-mono text-muted-foreground block uppercase">Your Net P&L</span>
-              <span className="text-xs sm:text-sm font-bold font-mono text-[#10b981] dark:text-[#22c55e]">
+              <span className={`text-xs sm:text-sm font-bold font-mono ${getItemProfitColor(currentUserEntry)}`}>
                 {formatProfit(currentUserEntry)}
               </span>
             </div>
@@ -846,7 +956,7 @@ export default function LeaderboardPage() {
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       {/* Rank Tag */}
                       <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-secondary text-foreground text-[11px] border border-border/80">
-                        Rank #{selectedTrader.rank}
+                        {typeof selectedTrader.rank === "number" && selectedTrader.rank > 0 ? `Rank #${selectedTrader.rank}` : "Unranked"}
                       </span>
 
                       {/* Streak */}
@@ -896,7 +1006,7 @@ export default function LeaderboardPage() {
                             Private
                           </span>
                         ) : (
-                          <span className="text-base sm:text-lg font-bold text-[#10b981] dark:text-[#22c55e]">
+                          <span className={`text-base sm:text-lg font-bold ${getItemProfitColor(selectedTrader)}`}>
                             {formatProfit(selectedTrader)}
                           </span>
                         )}
@@ -911,8 +1021,8 @@ export default function LeaderboardPage() {
                       <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                         Return Rate %
                       </span>
-                      <span className="text-base sm:text-lg font-bold text-[#10b981] dark:text-[#22c55e] block">
-                        +{selectedTrader.returnPercent}%
+                      <span className={`text-base sm:text-lg font-bold block ${getReturnPercentColor(selectedTrader.returnPercent)}`}>
+                        {formatReturnPercent(selectedTrader.returnPercent)}
                       </span>
                       <span className="text-[10px] text-muted-foreground font-sans block truncate">
                         (Profit ÷ Starting Capital)

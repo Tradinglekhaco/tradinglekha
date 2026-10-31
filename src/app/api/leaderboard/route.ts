@@ -7,8 +7,9 @@ import { prisma } from "@/lib/prisma";
 const apiCache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_TTL_MS = 20 * 1000; // 20 seconds
 
-// Background calculation lock map to prevent duplicate heavy tasks
+// Background calculation lock map and period cooldown to prevent duplicate heavy tasks
 const recomputingLocks = new Map<string, boolean>();
+const lastRecomputeAttempt = new Map<string, number>();
 
 export async function GET(req: NextRequest) {
   try {
@@ -65,17 +66,24 @@ export async function GET(req: NextRequest) {
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
     const isStale = entries.length === 0 || entries[0].updatedAt < fifteenMinutesAgo;
     const lockKey = `${period}_${category}`;
+    const lastAttempt = lastRecomputeAttempt.get(lockKey) || 0;
+    const canAttemptRecompute = Date.now() - lastAttempt > 15 * 60 * 1000;
 
-    if (entries.length === 0) {
-      // Empty database initial cold boot: must compute once
+    if (entries.length === 0 && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
+      // Empty period cold boot: attempt once per 15 minutes, never block in a tight loop
+      lastRecomputeAttempt.set(lockKey, Date.now());
+      recomputingLocks.set(lockKey, true);
       try {
         await recomputeLeaderboardForPeriod(period, category);
         entries = await fetchEntries();
       } catch (calcErr) {
         console.error("Leaderboard initial calculation note:", calcErr);
+      } finally {
+        recomputingLocks.delete(lockKey);
       }
-    } else if (isStale && !recomputingLocks.get(lockKey)) {
+    } else if (isStale && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
       // Non-blocking background update: return current cache instantly and refresh in background
+      lastRecomputeAttempt.set(lockKey, Date.now());
       recomputingLocks.set(lockKey, true);
       recomputeLeaderboardForPeriod(period, category)
         .catch((err) => console.error("Background leaderboard update error:", err))
@@ -98,7 +106,7 @@ export async function GET(req: NextRequest) {
 
         return {
           id: e.id,
-          rank: e.rank,
+          rank: e.rank as number | string,
           userId: e.userId,
           name: e.user.fullName || e.user.email.split("@")[0],
           email: e.user.email,
@@ -121,9 +129,14 @@ export async function GET(req: NextRequest) {
       })
       .filter((e) => e.tier === "pro" || e.tier === "premium");
 
-    // Assign sequential ranks (1, 2, 3...)
-    formattedEntries.forEach((entry, idx) => {
-      entry.rank = idx + 1;
+    // Assign sequential ranks (1, 2, 3...) strictly to traders with positive returns
+    let currentRank = 1;
+    formattedEntries.forEach((entry) => {
+      if (entry.returnPercent > 0) {
+        entry.rank = currentRank++;
+      } else {
+        entry.rank = "-"; // Non-profitable returns do not qualify for competitive ranks or podium
+      }
     });
 
     // 4. Current User's Standings (fast resolution using DB index first)
@@ -164,9 +177,11 @@ export async function GET(req: NextRequest) {
         });
 
         if (existingEntry) {
-          const higherCount = formattedEntries.filter((e) => e.returnPercent > Number(existingEntry.returnPercent)).length;
+          const entryReturn = Number(existingEntry.returnPercent);
+          const isProfitable = entryReturn > 0;
+          const higherCount = formattedEntries.filter((e) => typeof e.rank === "number" && e.returnPercent > entryReturn).length;
           userStanding = {
-            rank: currentTier === "basic" ? "-" : higherCount + 1,
+            rank: currentTier === "basic" || !isProfitable ? "-" : higherCount + 1,
             userId: currentUser.id,
             name: currentUser.fullName || currentUser.email.split("@")[0],
             avatarUrl: currentUser.avatarUrl || defaultAvatar,
