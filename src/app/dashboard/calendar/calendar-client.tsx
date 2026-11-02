@@ -821,6 +821,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           <MobileBottomSheet
             isOpen={selected !== null && Boolean(shownDate)}
             onClose={() => {
+              playSound("click");
               setSelected(null);
               setHover(null);
             }}
@@ -835,40 +836,132 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                     <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, calendarCurrency)}</p>
                     <p className="tc-sub">{shown.trades.length} {shown.trades.length === 1 ? "trade" : "trades"}, {pct(shown.wins, shown.trades.length)} won</p>
 
-                    <div className="my-3">
+                    {/* Account Breakdown Bar for the selected day (Stats of user's accounts) */}
+                    {(() => {
+                      const accGroups = shown.trades.reduce((acc: any, tr: any) => {
+                        const key = tr.accountName || "Account";
+                        if (!acc[key]) {
+                          acc[key] = { name: key, pnl: 0, count: 0, cat: tr.accountCategory };
+                        }
+                        acc[key].pnl += tr.pnl;
+                        acc[key].count += 1;
+                        return acc;
+                      }, {});
+                      const accList = Object.values(accGroups) as any[];
+                      return (
+                        <div className="flex flex-wrap gap-1.5 my-2.5">
+                          {accList.map((acc: any, idx: number) => {
+                            const isP2 = acc.cat === "profile_2" || acc.cat === "secondary" || acc.cat === "binary";
+                            const isP3 = acc.cat === "profile_3" || acc.cat === "additional" || acc.cat === "other";
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-center gap-1.5 text-[10px] font-mono px-2 py-1 rounded-lg border ${
+                                  isP2
+                                    ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25"
+                                    : isP3
+                                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                                }`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${
+                                  isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                                }`} />
+                                <span className="font-semibold text-foreground truncate max-w-[120px]">{acc.name}:</span>
+                                <span className={acc.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                  {money(acc.pnl, calendarCurrency)}
+                                </span>
+                                <span className="text-muted-foreground text-[9px]">({acc.count})</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+
+                    <div className="my-2.5">
                       <Equity trades={shown.trades} up={shown.pnl >= 0} />
                     </div>
 
                     <ul className="tc-trades space-y-2 mt-3">
                       {shown.trades.map((t: any, i: number) => {
+                        const isP2 = t.accountCategory === "profile_2" || t.accountCategory === "secondary" || t.accountCategory === "binary";
+                        const isP3 = t.accountCategory === "profile_3" || t.accountCategory === "additional" || t.accountCategory === "other";
                         return (
                           <li 
                             key={i} 
                             onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
-                            className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary/60 flex items-center justify-between gap-3 cursor-pointer touch-manipulation"
+                            className="p-3 rounded-xl border border-border bg-card hover:bg-secondary/60 flex items-center justify-between gap-3 cursor-pointer touch-manipulation active:scale-[0.98] transition-all"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span className="font-mono text-xs text-muted-foreground shrink-0">{clock(t.mins)}</span>
                               <div className="min-w-0 flex flex-col">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-sm text-foreground truncate">{t.symbol}</span>
-                                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
-                                    t.side === "Long" || t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                                  {/* Trade Name / Symbol */}
+                                  <span className="font-bold text-sm text-foreground truncate">{t.sym}</span>
+
+                                  {/* Currency Tag */}
+                                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
+                                    {t.origCurr}
+                                  </span>
+
+                                  {/* User's custom account name badge with color coding */}
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border font-mono shrink-0 flex items-center gap-1 ${
+                                    isP2
+                                      ? "bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25"
+                                      : isP3
+                                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                                      : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                                  }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                                    }`} />
+                                    <span className="truncate max-w-[130px]">{t.accountName}</span>
+                                  </span>
+
+                                  {/* Connected Broker Indicator Badge */}
+                                  {t.isBroker && (
+                                    <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/25 font-mono shrink-0 flex items-center gap-0.5" title="Direct broker execution">
+                                      <span>⚡</span>
+                                      <span>{t.brokerName || "BROKER"}</span>
+                                    </span>
+                                  )}
+
+                                  {/* CSV Import Indicator Badge */}
+                                  {t.isCsv && (
+                                    <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25 font-mono shrink-0" title="Imported from CSV">
+                                      CSV
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5 mt-1">
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                    t.side === "Long" || t.side === "LONG" 
+                                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" 
+                                      : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
                                   }`}>
                                     {t.side}
                                   </span>
                                 </div>
                               </div>
                             </div>
+
                             <div className="flex flex-col items-end shrink-0">
                               <span className={`font-mono font-bold text-sm tabular-nums ${t.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                                 {money(t.pnl, calendarCurrency)}
                               </span>
+                              {t.isConverted && (
+                                <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                  Orig: {t.origCurr === 'INR' ? '₹' : '$'}{Math.abs(t.origPnl).toLocaleString(t.origCurr === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              )}
                             </div>
                           </li>
                         );
                       })}
                     </ul>
+                    <p className="tc-foot text-xs text-muted-foreground mt-4 text-center">{shown.note ? "Journal entry written" : "No journal entry yet"}</p>
                   </>
                 ) : (
                   <p className="tc-sub py-6 text-center text-sm text-muted-foreground">
