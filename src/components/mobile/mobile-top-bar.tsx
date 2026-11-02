@@ -1,17 +1,24 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Bell } from "lucide-react";
+import { Bell } from "lucide-react";
 import { playSound } from "@/lib/sound";
-import { PlanBadge } from "@/components/plan-identifier";
+import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { Avatar } from "@/components/base/avatar/avatar";
+import { Button } from "react-aria-components";
+import { performLogout } from "@/lib/auth-client";
 
 interface MobileTopBarProps {
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
   onOpenLogTrade: () => void;
   user?: any;
+  currentAvatar?: string | null;
 }
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -38,6 +45,7 @@ export function MobileTopBar({
   onToggleDrawer,
   onOpenLogTrade,
   user,
+  currentAvatar,
 }: MobileTopBarProps) {
   const pathname = usePathname();
 
@@ -105,20 +113,85 @@ export function MobileTopBar({
           </AnimatePresence>
         </div>
 
-        {/* Right: Quick Action: Log Trade Button */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              playSound("click");
-              onOpenLogTrade();
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-foreground text-background dark:bg-[#2E5D9F] dark:text-white text-xs font-semibold shadow-xs hover:opacity-90 active:scale-95 transition-all touch-manipulation cursor-pointer"
-            title="Log Trade"
-          >
-            <Plus size={15} className="stroke-[2.5]" />
-            <span className="font-sans">Log</span>
-          </button>
+        {/* Right: Theme Toggle + Notification Bell + User Profile Avatar */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* 1. Theme Toggle (In Top Nav Only) */}
+          <div className="scale-90 origin-right">
+            <ThemeToggle />
+          </div>
+
+          {/* 2. Notification Bell Dropdown */}
+          <Dropdown.Root>
+            <Button
+              className="relative w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors outline-none cursor-pointer bg-transparent border-none p-0 focus:outline-none"
+              aria-label="Notifications"
+            >
+              <Bell size={18} />
+              <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+            </Button>
+            <Dropdown.Popover className="w-72 p-0 bg-card rounded-2xl shadow-xl border border-border z-50">
+              <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-2xl">
+                <span className="font-bold text-sm text-foreground">Notifications</span>
+                <span className="text-[11px] text-primary cursor-pointer hover:underline">
+                  Mark all read
+                </span>
+              </div>
+              <div className="p-2 bg-card rounded-b-2xl max-h-60 overflow-y-auto custom-scrollbar">
+                <Dropdown.Menu className="p-0 outline-none space-y-1">
+                  <Dropdown.Item className="p-2.5 rounded-xl hover:bg-secondary/70 transition-colors cursor-pointer" unstyled>
+                    <p className="text-xs font-semibold text-foreground">Broker Sync Verified</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Live trades connected &amp; integrity audited</p>
+                  </Dropdown.Item>
+                  <Dropdown.Item className="p-2.5 rounded-xl hover:bg-secondary/70 transition-colors cursor-pointer" unstyled>
+                    <p className="text-xs font-semibold text-foreground">Risk Guardrail</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Daily discipline streak active • Stay on plan</p>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </div>
+            </Dropdown.Popover>
+          </Dropdown.Root>
+
+          {/* 3. User Profile Avatar Dropdown */}
+          <Dropdown.Root>
+            <Button className="outline-none cursor-pointer border-none bg-transparent p-0 focus:outline-none ml-0.5">
+              <PlanAvatarRing plan={user?.tier}>
+                <Avatar
+                  src={
+                    currentAvatar ||
+                    user?.avatarUrl ||
+                    "https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=transparent"
+                  }
+                  alt="User Profile"
+                  size="xs"
+                  className="cursor-pointer"
+                />
+              </PlanAvatarRing>
+            </Button>
+            <Dropdown.Popover className="w-56 p-1.5 bg-card rounded-2xl shadow-xl border border-border z-50">
+              <div className="px-2.5 py-2 border-b border-border mb-1 flex items-center justify-between">
+                <div className="min-w-0 pr-2">
+                  <p className="font-bold text-xs text-foreground truncate">
+                    {user?.fullName || "Trader"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground truncate">
+                    {user?.email}
+                  </p>
+                </div>
+                <PlanBadge plan={user?.tier} size="sm" />
+              </div>
+              <Dropdown.Menu className="outline-none space-y-0.5">
+                <Dropdown.Item href="/dashboard/settings" label="Profile Settings" />
+                <Dropdown.Item href="/pricing" label="Membership & Plan" />
+                <Dropdown.Item href="/dashboard/support" label="Help & Support" />
+                <Dropdown.Separator />
+                <Dropdown.Item
+                  onAction={() => performLogout("/")}
+                  label="Log out"
+                  className="text-rose-600 data-[focused]:bg-rose-50 dark:data-[focused]:bg-rose-500/10 data-[focused]:text-rose-600 cursor-pointer"
+                />
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown.Root>
         </div>
       </div>
     </header>

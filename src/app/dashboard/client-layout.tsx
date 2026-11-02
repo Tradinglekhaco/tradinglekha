@@ -297,6 +297,7 @@ export function DashboardClientLayout({
             onToggleDrawer={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             onOpenLogTrade={() => setIsLogTradeModalOpen(true)}
             user={user}
+            currentAvatar={currentAvatar}
           />
 
           {/* Desktop Topbar */}

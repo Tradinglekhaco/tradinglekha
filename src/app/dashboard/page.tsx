@@ -95,6 +95,33 @@ function normalizeTrade(t: any) {
 export default function Home() {
   const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+  const [greeting, setGreeting] = useState<string>("Welcome");
+  const [userName, setUserName] = useState<string>("Trader");
+
+  useEffect(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) setGreeting("Good morning");
+    else if (hour < 17) setGreeting("Good afternoon");
+    else setGreeting("Good evening");
+
+    try {
+      const stored = localStorage.getItem("tradinglekha_user");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const name = parsed.fullName || parsed.name || parsed.email?.split("@")[0];
+        if (name) setUserName(name.split(" ")[0]);
+      }
+    } catch {}
+
+    fetch("/api/user/profile")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.fullName) {
+          setUserName(data.fullName.split(" ")[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const cachedAcc = localStorage.getItem("tradinglekha_active_account");
@@ -631,6 +658,19 @@ export default function Home() {
     >
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
+
+      {/* Salutation Welcome Greeting Section */}
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 px-1">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2" suppressHydrationWarning>
+            <span>{greeting}, {userName}</span>
+            <span className="text-xl">👋</span>
+          </h2>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Welcome back to your trading journal.
+          </p>
+        </div>
+      </div>
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
       <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">

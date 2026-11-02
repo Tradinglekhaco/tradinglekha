@@ -19,9 +19,8 @@ export function FloatingActionButton({
   const [isVisible, setIsVisible] = useState(true);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
-  // Only display on dashboard and trades/journal pages
-  const isTargetPage =
-    pathname === "/dashboard" || pathname === "/dashboard/journal";
+  // Active across all pages in mobile version only
+  const isTargetPage = pathname.startsWith("/dashboard") || pathname.startsWith("/pricing");
 
   // Detect virtual keyboard on mobile via visualViewport
   useEffect(() => {
@@ -91,10 +90,11 @@ export function FloatingActionButton({
               playSound("click");
               onClick();
             }}
-            aria-label="Log new trade"
-            className="w-13 h-13 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center hover:opacity-90 active:scale-95 transition-all touch-manipulation cursor-pointer border border-primary/20"
+            aria-label="Log new trade entry"
+            className="w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-2xl flex items-center justify-center hover:opacity-90 active:scale-95 transition-all touch-manipulation cursor-pointer border-2 border-primary/20"
+            title="Log Trade Entry"
           >
-            <Plus size={24} className="stroke-[2.5]" />
+            <Plus size={26} className="stroke-[2.5]" />
           </button>
         </motion.div>
       )}

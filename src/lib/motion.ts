@@ -55,18 +55,17 @@ export const drawerVariants: Variants = {
   closed: {
     x: "-100%",
     transition: {
-      type: "spring",
-      damping: 30,
-      stiffness: 360,
+      type: "tween",
+      duration: 0.16,
+      ease: [0.16, 1, 0.3, 1],
     },
   },
   open: {
     x: "0%",
     transition: {
-      type: "spring",
-      damping: 28,
-      stiffness: 320,
-      mass: 0.85,
+      type: "tween",
+      duration: 0.18,
+      ease: [0.16, 1, 0.3, 1],
     },
   },
 };
@@ -74,11 +73,11 @@ export const drawerVariants: Variants = {
 export const scrimVariants: Variants = {
   closed: {
     opacity: 0,
-    transition: { duration: 0.18, ease: "easeOut" },
+    transition: { duration: 0.14, ease: "easeOut" },
   },
   open: {
     opacity: 1,
-    transition: { duration: 0.24, ease: "easeOut" },
+    transition: { duration: 0.18, ease: "easeOut" },
   },
 };
 
@@ -111,25 +110,25 @@ export const fadeSlideVariants: Variants = {
 export const staggerContainer: Variants = {
   open: {
     transition: {
-      staggerChildren: 0.035,
-      delayChildren: 0.04,
+      staggerChildren: 0.015,
+      delayChildren: 0.01,
     },
   },
   closed: {
     transition: {
-      staggerChildren: 0.02,
+      staggerChildren: 0.01,
       staggerDirection: -1,
     },
   },
 };
 
 export const staggerItem: Variants = {
-  closed: { opacity: 0, x: -14 },
+  closed: { opacity: 0, x: -8 },
   open: {
     opacity: 1,
     x: 0,
     transition: {
-      duration: 0.22,
+      duration: 0.15,
       ease: [0.16, 1, 0.3, 1],
     },
   },

@@ -26,9 +26,8 @@ import {
   X,
   Lock,
 } from "lucide-react";
-import { LogoLink } from "@/components/logo";
+import { Logo } from "@/components/logo";
 import { PlanBadge } from "@/components/plan-identifier";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
 import { performLogout } from "@/lib/auth-client";
 import { useSound } from "@/hooks/use-sound";
@@ -235,11 +234,11 @@ export function MobileDrawer({
             }}
             className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
           >
-            {/* Top Header: Logo + Close Button */}
+            {/* Top Header: Logo (Dark for light theme, Light for dark theme) + Close Button */}
             <div className="pt-[calc(env(safe-area-inset-top,0px)+12px)] px-4 pb-3 flex items-center justify-between border-b border-border bg-card shrink-0">
-              <div onClick={onClose} className="cursor-pointer">
-                <LogoLink />
-              </div>
+              <Link href="/" onClick={onClose} className="flex items-center cursor-pointer">
+                <Logo className="h-8 w-auto object-contain" />
+              </Link>
               <button
                 type="button"
                 onClick={() => {
@@ -456,18 +455,15 @@ export function MobileDrawer({
 
             {/* 4. Drawer Footer */}
             <div className="p-3.5 border-t border-border bg-secondary/40 shrink-0 space-y-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
-              {/* Theme & Sound Controls Row */}
+              {/* Sound Effects Toggle Row */}
               <div className="flex items-center justify-between gap-2 px-1">
-                <div className="flex items-center gap-2">
-                  <ThemeToggle />
-                  <span className="text-xs text-muted-foreground font-medium">Theme</span>
-                </div>
+                <span className="text-xs text-muted-foreground font-medium">Haptics & Audio</span>
 
                 {/* Sound Effects Toggle Button */}
                 <button
                   type="button"
                   onClick={() => toggleSound()}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
                     soundEnabled
                       ? "bg-primary/10 border-primary/30 text-primary"
                       : "bg-secondary border-border text-muted-foreground"
@@ -477,12 +473,12 @@ export function MobileDrawer({
                   {soundEnabled ? (
                     <>
                       <Volume2 size={14} className="stroke-[2.5]" />
-                      <span>Audio ON</span>
+                      <span>Sound ON</span>
                     </>
                   ) : (
                     <>
                       <VolumeX size={14} />
-                      <span>Audio OFF</span>
+                      <span>Sound OFF</span>
                     </>
                   )}
                 </button>
