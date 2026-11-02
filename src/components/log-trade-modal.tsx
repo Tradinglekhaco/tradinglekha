@@ -2276,45 +2276,47 @@ export function LogTradeModal({
                 )}
               </div>
 
-              {/* Mobile Mode Tabs: Manual | CSV | AI Screenshot */}
-              <div className="flex sm:hidden items-center justify-between border-b border-border bg-card px-3 py-2 shrink-0">
-                <div className="grid grid-cols-3 w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative">
-                  {[
-                    { id: "manual", label: "Manual", icon: <FileText size={13} /> },
-                    { id: "csv", label: "CSV Import", icon: <FileSpreadsheet size={13} /> },
-                    { id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> },
-                  ].map((tab) => {
-                    const isSelected = mobileActiveTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          playSound("toggle");
-                          setMobileActiveTab(tab.id as any);
-                          if (tab.id === "csv") setIngestionTab("CSV");
-                          if (tab.id === "ai") setIngestionTab("OCR");
-                        }}
-                        className={`relative py-1.5 px-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
-                          isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {isSelected && (
-                          <motion.div
-                            layoutId="mobile-log-trade-tab-pill"
-                            className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border/80"
-                            transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
-                          />
-                        )}
-                        <span className="relative z-10 flex items-center gap-1.5">
-                          {tab.icon}
-                          <span>{tab.label}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
+              {/* Mobile Mode Tabs: Manual | CSV | AI Screenshot (Only shown when logging fresh trades, NEVER when editing) */}
+              {!existingTrade && (
+                <div className="flex sm:hidden items-center justify-between border-b border-border bg-card px-3 py-2 shrink-0">
+                  <div className="grid grid-cols-3 w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative">
+                    {[
+                      { id: "manual", label: "Manual", icon: <FileText size={13} /> },
+                      { id: "csv", label: "CSV Import", icon: <FileSpreadsheet size={13} /> },
+                      { id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> },
+                    ].map((tab) => {
+                      const isSelected = mobileActiveTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            playSound("toggle");
+                            setMobileActiveTab(tab.id as any);
+                            if (tab.id === "csv") setIngestionTab("CSV");
+                            if (tab.id === "ai") setIngestionTab("OCR");
+                          }}
+                          className={`relative py-1.5 px-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
+                            isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {isSelected && (
+                            <motion.div
+                              layoutId="mobile-log-trade-tab-pill"
+                              className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border/80"
+                              transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                            />
+                          )}
+                          <span className="relative z-10 flex items-center gap-1.5">
+                            {tab.icon}
+                            <span>{tab.label}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Scrollable Form Body */}
               <div
@@ -2322,7 +2324,84 @@ export function LogTradeModal({
                 data-lenis-prevent="true"
                 style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
               >
-                {/* DUAL INGESTION ZONE: SCREENSHOT OCR & CSV UPLOAD */}
+                {/* Always-accessible hidden file input for screenshot attachment */}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  accept="image/png,image/jpeg,image/webp,image/jpg"
+                  className="hidden"
+                />
+
+                {/* Edit Mode Interactive Screenshot Card (When editing an existing trade) */}
+                {existingTrade && screenshotUrl && (
+                  <div className="rounded-xl border border-border bg-card p-3 space-y-2.5 animate-in fade-in duration-200">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          onClick={() => setIsLightboxOpen(true)}
+                          className="relative aspect-video w-28 sm:w-36 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-sm hover:ring-2 hover:ring-primary transition-all"
+                          title="Click to enlarge trade screenshot"
+                        >
+                          <img
+                            src={screenshotUrl}
+                            alt="Trade Screenshot Preview"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <span className="flex items-center gap-1 text-[11px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs">
+                              <ZoomIn size={12} /> Enlarge
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                            <span className="text-xs font-bold text-foreground">Trade Screenshot Attached</span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                            Saved with this trade. You can inspect, replace, or remove it anytime.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => setIsLightboxOpen(true)}
+                          className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <ZoomIn size={13} />
+                          <span>Inspect</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <UploadCloud size={13} />
+                          <span>Replace</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScreenshotUrl("");
+                            if (fileInputRef.current) fileInputRef.current.value = "";
+                            toast.info("Screenshot removed from trade");
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                          title="Remove screenshot"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* DUAL INGESTION ZONE: SCREENSHOT OCR & CSV UPLOAD (Only shown when logging fresh trades, NEVER when editing) */}
+                {!existingTrade && (
                 <div className={`${mobileActiveTab === "manual" ? "hidden sm:block" : "block"} bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3`}>
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <div className="flex items-center gap-2">
@@ -2563,6 +2642,7 @@ export function LogTradeModal({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* MULTI-TRADE CSV BATCH INSPECTOR & DROPDOWN (Displays whenever CSV trades are present) */}
                 {csvTrades.length > 0 && (
