@@ -38,6 +38,7 @@ import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
 import { performLogout } from "@/lib/auth-client";
+import { syncDominantCurrency } from "@/lib/currency";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -58,6 +59,10 @@ export function DashboardClientLayout({
   useEffect(() => {
     setOptimisticPath(null);
   }, [pathname]);
+
+  useEffect(() => {
+    syncDominantCurrency();
+  }, []);
 
   useEffect(() => {
     setCurrentAvatar(user?.avatarUrl);

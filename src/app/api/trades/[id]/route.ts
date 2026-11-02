@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
+import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 
 // Force recompile 1
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -103,6 +105,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     });
 
+    recomputeUserLeaderboard(user.id).catch(() => {});
+    clearLeaderboardApiCache();
+
     return NextResponse.json(updatedTrade);
   } catch (error: any) {
     console.error(error);
@@ -125,6 +130,10 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     }
 
     await prisma.trade.delete({ where: { id } });
+
+    // Instantly update user's leaderboard standings and purge cache
+    await recomputeUserLeaderboard(user.id);
+    clearLeaderboardApiCache();
 
     return NextResponse.json({ message: "Trade deleted successfully" });
   } catch (error) {

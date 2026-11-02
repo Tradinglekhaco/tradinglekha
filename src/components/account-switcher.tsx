@@ -18,6 +18,7 @@ import {
 } from '@/lib/trade-accounts';
 import { useExchangeRate } from '@/lib/exchange-rate';
 import { PlanBadge } from '@/components/plan-identifier';
+import { getActiveCurrency } from '@/lib/currency';
 
 export type { AccountOption };
 
@@ -87,7 +88,7 @@ export function AccountSwitcher({
   const computeAccountPnls = () => {
     try {
       const cached = localStorage.getItem('tradinglekha_trades');
-      const activeCurr = (localStorage.getItem('tradinglekha_currency') || 'USD') as 'USD' | 'INR';
+      const activeCurr = getActiveCurrency();
       setCurrency(activeCurr);
 
       if (!cached) return;

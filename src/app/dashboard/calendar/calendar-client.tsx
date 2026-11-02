@@ -15,6 +15,7 @@ import {
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from "@/lib/client-cache";
+import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 
 /* ---------- small pieces ---------- */
 const NoteIcon = () => (
@@ -212,6 +213,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   // Currency State & Live Exchange Rate
   const [calendarCurrency, setCalendarCurrency] = useState<'USD' | 'INR'>('USD');
   const { rate, loading: rateLoading, lastUpdated, refreshRate } = useExchangeRate();
+  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(tradeList), [tradeList]);
 
   // Load and listen to currency changes & cache
   useEffect(() => {
@@ -231,10 +233,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       } catch {}
     }
 
-    const cachedCurr = (localStorage.getItem('tradinglekha_currency') || 'USD') as 'USD' | 'INR';
-    if (cachedCurr === 'USD' || cachedCurr === 'INR') {
-      setCalendarCurrency(cachedCurr);
-    }
+    const activeCurr = getActiveCurrency();
+    setCalendarCurrency(activeCurr);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === 'USD' || e.detail.currency === 'INR')) {
@@ -248,10 +248,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   const handleCurrencyToggle = (curr: 'USD' | 'INR') => {
     setCalendarCurrency(curr);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('tradinglekha_currency', curr);
-      window.dispatchEvent(new CustomEvent('currencyChanged', { detail: { currency: curr } }));
-    }
+    setActiveCurrency(curr, true);
   };
 
   const lastFetchedRef = useRef<number>(Date.now());
@@ -561,7 +558,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
             {/* Currency Switcher */}
             <div className="flex items-center gap-1 bg-secondary p-1 rounded-xl border border-border relative">
-              {(["USD", "INR"] as const).map((curr) => {
+              {orderedCurrencies.map((curr) => {
                 const isActive = calendarCurrency === curr;
                 return (
                   <button

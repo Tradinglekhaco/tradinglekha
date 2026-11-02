@@ -13,6 +13,7 @@ import {
   clearTradesMemory
 } from "@/lib/client-cache";
 import { toast } from "sonner";
+import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import {
   BarChart3,
@@ -82,6 +83,7 @@ export default function AnalyticsPage() {
   const tradesRef = useRef<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
+  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(trades), [trades]);
   const { rate } = useExchangeRate();
 
   // Dark/light mode theme awareness for SVG chart scales
@@ -128,10 +130,8 @@ export default function AnalyticsPage() {
 
   // Sync currency from local storage & window events
   useEffect(() => {
-    const saved = localStorage.getItem("tradinglekha_currency");
-    if (saved === "USD" || saved === "INR") {
-      setCurrency(saved);
-    }
+    const active = getActiveCurrency();
+    setCurrency(active);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
@@ -143,9 +143,8 @@ export default function AnalyticsPage() {
   }, []);
 
   const handleCurrencyChange = (newCurr: "USD" | "INR") => {
+    setActiveCurrency(newCurr, true);
     setCurrency(newCurr);
-    localStorage.setItem("tradinglekha_currency", newCurr);
-    window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: newCurr } }));
   };
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -177,6 +176,7 @@ export default function AnalyticsPage() {
       if (Array.isArray(tradesData)) {
         tradesRef.current = tradesData;
         setTradesInMemory(tradesData);
+        syncDominantCurrency(tradesData);
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, tradesData);
           if (!changed && !force) return current;
@@ -225,18 +225,20 @@ export default function AnalyticsPage() {
       fetchTrades(true);
     }
 
+    // Multi-Device Instant Sync: silent 304 revalidation when switching tabs or focusing window
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (timeSince > AUTO_REFRESH_INTERVAL) {
+        if (timeSince > 5 * 1000) {
           fetchTrades(false);
         }
       }
     };
 
+    // Fast 30-Second Auto-Refresh
     const autoRefreshTimer = setInterval(() => {
       fetchTrades(false);
-    }, AUTO_REFRESH_INTERVAL);
+    }, 30 * 1000);
 
     const onTradesBatchLogged = (e: any) => {
       if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
@@ -267,16 +269,31 @@ export default function AnalyticsPage() {
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleVisibilityChange);
     window.addEventListener("tradesBatchLogged", onTradesBatchLogged);
     window.addEventListener("tradeSaved", onTradeSaved);
 
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleVisibilityChange);
       window.removeEventListener("tradesBatchLogged", onTradesBatchLogged);
       window.removeEventListener("tradeSaved", onTradeSaved);
     };
   }, []);
+
+  // Helper to reliably extract date/timestamp from trade across various sources
+  const getTradeDate = (t: any): Date | null => {
+    const raw = t.closedAt || t.exitTime || t.openedAt || t.entryTime || t.createdAt;
+    if (!raw) return null;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
+  const getTradeTimestamp = (t: any): number => {
+    const d = getTradeDate(t);
+    return d ? d.getTime() : 0;
+  };
 
   // Compute available calendar months from trades history
   const availableMonths = useMemo(() => {
@@ -286,8 +303,8 @@ export default function AnalyticsPage() {
     monthSet.add(currentMonthKey);
 
     trades.forEach((t) => {
-      const d = new Date(t.closedAt || t.openedAt);
-      if (!isNaN(d.getTime())) {
+      const d = getTradeDate(t);
+      if (d) {
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         monthSet.add(key);
       }
@@ -319,8 +336,8 @@ export default function AnalyticsPage() {
     if (windowMode === "all") return trades;
 
     return trades.filter((t) => {
-      const d = new Date(t.closedAt || t.openedAt);
-      if (isNaN(d.getTime())) return false;
+      const d = getTradeDate(t);
+      if (!d) return false;
 
       if (windowMode === "month") {
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -520,29 +537,91 @@ export default function AnalyticsPage() {
     if (convertedTrades.length === 0) return [];
 
     const sorted = [...convertedTrades].sort(
-      (a, b) => new Date(a.closedAt || a.openedAt).getTime() - new Date(b.closedAt || b.openedAt).getTime()
+      (a, b) => getTradeTimestamp(a) - getTradeTimestamp(b)
     );
 
     let cumulative = 0;
-    return sorted.map((t, idx) => {
+    const points = sorted.map((t, idx) => {
       cumulative += t.netPnl;
-      const d = new Date(t.closedAt || t.openedAt);
-      const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const d = getTradeDate(t) || new Date();
+      const dateLabel = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const fullTimeLabel = d.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+
       return {
         tradeIndex: idx + 1,
-        date: label,
+        tradeId: t.id || `trade-${idx + 1}`,
+        date: dateLabel,
+        fullTime: fullTimeLabel,
+        symbol: t.symbol || "Trade",
+        side: t.side || (t.tradeMetadata as any)?.optionType || (t.tradeMetadata as any)?.type || "Trade",
+        tradePnl: Math.round(t.netPnl * 100) / 100,
         equity: Math.round(cumulative * 100) / 100,
+        isBaseline: false,
       };
     });
+
+    if (points.length === 1) {
+      return [
+        {
+          tradeIndex: 0,
+          tradeId: "baseline-0",
+          date: "Start",
+          fullTime: "Initial Baseline",
+          symbol: "Baseline",
+          side: "Origin",
+          tradePnl: 0,
+          equity: 0,
+          isBaseline: true,
+        },
+        points[0],
+      ];
+    }
+
+    return points;
   }, [convertedTrades]);
+
+  // X-Axis ticks calculation for equity trajectory chart
+  const xAxisTicks = useMemo(() => {
+    const n = equityChartData.length;
+    if (n === 0) return [];
+    if (n <= 6) return equityChartData.map((d) => d.tradeIndex);
+
+    const minIdx = equityChartData[0]?.tradeIndex ?? 1;
+    const maxIdx = equityChartData[n - 1]?.tradeIndex ?? n;
+    const count = 5;
+    const step = (maxIdx - minIdx) / (count - 1);
+    const ticks: number[] = [];
+    for (let i = 0; i < count; i++) {
+      ticks.push(Math.round(minIdx + i * step));
+    }
+    return Array.from(new Set(ticks)).sort((a, b) => a - b);
+  }, [equityChartData]);
+
+  const formatXAxisTick = (val: number) => {
+    if (val === 0) return "Start";
+    const item = equityChartData.find((d) => d.tradeIndex === val);
+    if (!item) return "";
+
+    const firstDate = equityChartData.find((d) => !d.isBaseline)?.date;
+    const allSameDate = equityChartData.every((d) => d.isBaseline || d.date === firstDate);
+    if (allSameDate) {
+      return val === 1 ? `${item.date} (#1)` : `#${val}`;
+    }
+    return item.date;
+  };
 
   // Daily P&L Distribution Data (Fixed for all PnL magnitudes with trade counts)
   const dailyPnlData = useMemo(() => {
     const map: Record<string, { date: string; displayDate: string; pnl: number; tradesCount: number; wins: number; losses: number }> = {};
 
     convertedTrades.forEach((t) => {
-      const d = new Date(t.closedAt || t.openedAt);
-      if (isNaN(d.getTime())) return;
+      const d = getTradeDate(t);
+      if (!d) return;
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const displayDate = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -648,7 +727,7 @@ export default function AnalyticsPage() {
   }, [availableMonths]);
 
   return (
-    <div className={`space-y-6 animate-in fade-in duration-300 pb-16 transition-all ${isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""}`}>
+    <div className="space-y-6 animate-in fade-in duration-300 pb-16 transition-all">
       
       {/* 1. Header & Time Window Selection Bar with Currency Toggle */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card/60 p-4 sm:p-5 rounded-2xl border border-border shadow-xs backdrop-blur-xs">
@@ -667,28 +746,21 @@ export default function AnalyticsPage() {
         {/* Currency Switcher & Time Window Controls */}
         <div className="flex flex-wrap items-center gap-3">
           
-          {/* Currency Toggle [ USD ($) ] [ INR (₹) ] */}
+          {/* Currency Toggle */}
           <div className="flex bg-secondary p-1 rounded-xl border border-border shadow-2xs">
-            <button
-              onClick={() => handleCurrencyChange("USD")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                currency === "USD"
-                  ? "bg-card text-foreground shadow-xs font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              USD ($)
-            </button>
-            <button
-              onClick={() => handleCurrencyChange("INR")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                currency === "INR"
-                  ? "bg-card text-foreground shadow-xs font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              INR (₹)
-            </button>
+            {orderedCurrencies.map((curr) => (
+              <button
+                key={curr}
+                onClick={() => handleCurrencyChange(curr)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  currency === curr
+                    ? "bg-card text-foreground shadow-xs font-bold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {curr === "USD" ? "USD ($)" : "INR (₹)"}
+              </button>
+            ))}
           </div>
 
           {/* Quick Preset Buttons */}
@@ -1062,7 +1134,9 @@ export default function AnalyticsPage() {
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis
-                    dataKey="date"
+                    dataKey="tradeIndex"
+                    ticks={xAxisTicks}
+                    tickFormatter={formatXAxisTick}
                     tickLine={false}
                     axisLine={{ stroke: axisLineColor }}
                     tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
@@ -1079,15 +1153,50 @@ export default function AnalyticsPage() {
                   />
                   <ReferenceLine y={0} stroke={zeroLineColor} strokeDasharray="2 2" strokeWidth={1.5} />
                   <Tooltip
+                    cursor={{
+                      stroke: netPnl >= 0 ? "rgba(16, 185, 129, 0.4)" : "rgba(244, 63, 94, 0.4)",
+                      strokeWidth: 1.5,
+                      strokeDasharray: "3 3",
+                    }}
                     content={({ active, payload }: any) => {
                       if (active && payload && payload.length) {
                         const d = payload[0].payload;
+                        if (d.isBaseline) {
+                          return (
+                            <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
+                              <p className="text-muted-foreground font-sans">Initial Baseline</p>
+                              <p className="font-bold text-foreground">{currSym}0.00</p>
+                            </div>
+                          );
+                        }
+                        const isProfit = d.equity >= 0;
+                        const isTradeProfit = d.tradePnl >= 0;
                         return (
-                          <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
-                            <p className="text-muted-foreground mb-1 font-sans">{d.date} (Trade #{d.tradeIndex})</p>
-                            <p className={`font-bold ${d.equity >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                              {formatMoney(d.equity)}
-                            </p>
+                          <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono min-w-[190px]">
+                            <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-border/50">
+                              <span className="font-bold text-foreground font-sans">Trade #{d.tradeIndex}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-sans font-medium">
+                                {d.symbol} • {d.side}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-muted-foreground text-[11px]">
+                                <span>Date:</span>
+                                <span className="text-foreground">{d.fullTime || d.date}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-muted-foreground">Trade P&amp;L:</span>
+                                <span className={`font-semibold ${isTradeProfit ? "text-emerald-500" : "text-rose-500"}`}>
+                                  {formatMoney(d.tradePnl)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between pt-1 border-t border-border/40 font-bold">
+                                <span className="text-muted-foreground">Cumulative:</span>
+                                <span className={isProfit ? "text-emerald-500" : "text-rose-500"}>
+                                  {formatMoney(d.equity)}
+                                </span>
+                              </div>
+                            </div>
                           </div>
                         );
                       }
@@ -1101,6 +1210,12 @@ export default function AnalyticsPage() {
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#equityGrad)"
+                    activeDot={{
+                      r: 4.5,
+                      fill: netPnl >= 0 ? "#10b981" : "#f43f5e",
+                      stroke: "#ffffff",
+                      strokeWidth: 2,
+                    }}
                   />
                 </AreaChart>
               </ResponsiveContainer>

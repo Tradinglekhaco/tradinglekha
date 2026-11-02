@@ -10,6 +10,7 @@ import {
   Zap,
   AlertTriangle,
   Check,
+  Shield,
   FileSpreadsheet,
   Image as ImageIcon,
   Edit,
@@ -246,17 +247,6 @@ export const TradeCardItem = memo(function TradeCardItem({
               {trade.accountName || (mounted ? getAccountName(accCat) : "Primary Account")}
             </span>
 
-            {/* Vercel-Style Live Optimistic Sync Pill */}
-            {trade.isOptimistic && (
-              <span
-                className="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20 shrink-0"
-                title="Trade stored in local cache; syncing to cloud database in background"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                <span>Syncing</span>
-              </span>
-            )}
-
             {/* Broker Trade ID Pill */}
             {Boolean(trade.brokerTradeId) && (
               <span
@@ -286,7 +276,7 @@ export const TradeCardItem = memo(function TradeCardItem({
                 </span>
               )}
 
-            {/* Verification Status Pill */}
+            {/* Verification Status Pill (3 Tiers: Green = Broker Verified, Gray = Anomaly Checked, Red = Unverified/Flagged) */}
             {isFlagged ? (
               <span
                 className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20"
@@ -298,13 +288,28 @@ export const TradeCardItem = memo(function TradeCardItem({
                 <AlertTriangle size={13} className="stroke-[2.5]" />
                 <span>Found Anomalies</span>
               </span>
-            ) : isDirectBroker || isExplicitlyVerified ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+            ) : isDirectBroker ? (
+              <span 
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20"
+                title="Verified trade through connected broker sync"
+              >
                 <Check size={13} className="stroke-[2.5]" />
                 <span>Verified</span>
               </span>
+            ) : isExplicitlyVerified ? (
+              <span 
+                className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 dark:text-zinc-400 bg-zinc-500/10 px-2 py-0.5 rounded border border-zinc-500/20"
+                title="Plausibility verified via Anomaly Checker (unverified by broker sync)"
+              >
+                <Shield size={12} className="text-zinc-400" />
+                <span>Unverified</span>
+              </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75 bg-secondary/60 px-2 py-0.5 rounded border border-border/60">
+              <span 
+                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20"
+                title="Unverified trade (not verified through broker or anomaly checker)"
+              >
+                <AlertTriangle size={12} className="stroke-[2]" />
                 <span>Unverified</span>
               </span>
             )}

@@ -33,6 +33,7 @@ import {
 import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
+import { getActiveCurrency } from "@/lib/currency";
 import { PlanBadge } from "@/components/plan-identifier";
 import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 
@@ -324,10 +325,8 @@ export function DisciplineBoardClient() {
 
   // Sync currency from local storage & window events
   useEffect(() => {
-    const saved = localStorage.getItem("tradinglekha_currency");
-    if (saved === "USD" || saved === "INR") {
-      setCurrency(saved);
-    }
+    const active = getActiveCurrency();
+    setCurrency(active);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {

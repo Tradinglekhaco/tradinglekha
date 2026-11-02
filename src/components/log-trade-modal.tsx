@@ -28,11 +28,11 @@ import {
   ZoomIn,
   ExternalLink,
   Camera,
-  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
-import { getTradeAccountCategory, getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency } from "@/lib/currency";
 import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
@@ -82,6 +82,7 @@ interface CsvTradeRowProps {
   onSelectTrade: (idx: number) => void;
   onOpenLightbox: (idx: number) => void;
   onAttachChart: (idx: number) => void;
+  onToggleCurrency?: (idx: number) => void;
 }
 
 const CsvTradeRow = React.memo(function CsvTradeRow({
@@ -93,6 +94,7 @@ const CsvTradeRow = React.memo(function CsvTradeRow({
   onSelectTrade,
   onOpenLightbox,
   onAttachChart,
+  onToggleCurrency,
 }: CsvTradeRowProps) {
   const isDup = Boolean(t.duplicateInfo?.isDuplicate);
   return (
@@ -110,7 +112,26 @@ const CsvTradeRow = React.memo(function CsvTradeRow({
         />
       </td>
       <td className="py-2 px-3 font-mono text-muted-foreground">#{idx + 1}</td>
-      <td className="py-2 px-3 font-bold text-foreground">{t.symbol}</td>
+      <td className="py-2 px-3">
+        <div className="flex items-center gap-1.5">
+          <span className="font-bold text-foreground">{t.symbol}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCurrency?.(idx);
+            }}
+            title="Click to toggle currency for this trade"
+            className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
+              (t.currency || tradeCurrency) === "INR"
+                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/25"
+                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/25"
+            }`}
+          >
+            {t.currency || tradeCurrency}
+          </button>
+        </div>
+      </td>
       <td className="py-2 px-3">
         <span
           className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded ${
@@ -313,22 +334,38 @@ export function LogTradeModal({
     existingTrade?.assetClass === "Binary" ? "BINARY" : "NORMAL"
   );
   const [tradeCurrency, setTradeCurrency] = useState<"USD" | "INR">(
-    existingTrade?.currency === "INR" ? "INR" : "USD"
+    existingTrade?.currency === "INR" || existingTrade?.currency === "USD"
+      ? existingTrade.currency
+      : getActiveCurrency()
   );
+  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(), []);
 
   const handleAccountChange = (accId: string) => {
     setTargetAccount(accId);
     const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
     const selected = profs.find((p) => p.id === accId);
     if (selected) {
-      if (selected.name.toLowerCase().includes("binary")) {
+      const isBinary =
+        selected.name.toLowerCase().includes("binary") ||
+        Boolean(selected.marketType && selected.marketType.toLowerCase().includes("binary"));
+
+      if (isBinary) {
         setTradeMode("BINARY");
+      } else {
+        setTradeMode("NORMAL");
+      }
+
+      if (selected.currency && (selected.currency === "USD" || selected.currency === "INR")) {
+        if (selected.currency !== tradeCurrency) {
+          handleCurrencyToggle(selected.currency, accId);
+        }
       }
     }
   };
 
-  const handleCurrencyToggle = (newCurr: "USD" | "INR") => {
-    if (newCurr === tradeCurrency) return;
+  const handleCurrencyToggle = (newCurr: "USD" | "INR", forAccountId?: string) => {
+    if (newCurr === tradeCurrency && !forAccountId) return;
+    const targetId = forAccountId || targetAccount;
     const rate = 84.0;
 
     const convertValue = (valStr: string, to: "USD" | "INR") => {
@@ -343,14 +380,34 @@ export function LogTradeModal({
       }
     };
 
-    if (entryPrice) setEntryPrice(convertValue(entryPrice, newCurr));
-    if (exitPrice) setExitPrice(convertValue(exitPrice, newCurr));
-    if (stopLoss) setStopLoss(convertValue(stopLoss, newCurr));
-    if (target) setTarget(convertValue(target, newCurr));
-    if (fees && fees !== "0") setFees(convertValue(fees, newCurr));
-    if (stakeAmount) setStakeAmount(convertValue(stakeAmount, newCurr));
+    if (newCurr !== tradeCurrency) {
+      if (entryPrice) setEntryPrice(convertValue(entryPrice, newCurr));
+      if (exitPrice) setExitPrice(convertValue(exitPrice, newCurr));
+      if (stopLoss) setStopLoss(convertValue(stopLoss, newCurr));
+      if (target) setTarget(convertValue(target, newCurr));
+      if (fees && fees !== "0") setFees(convertValue(fees, newCurr));
+      if (stakeAmount) setStakeAmount(convertValue(stakeAmount, newCurr));
+      setTradeCurrency(newCurr);
+    }
 
-    setTradeCurrency(newCurr);
+    // Synchronize account profile currency so the pill immediately displays the updated currency
+    const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
+    const updated = profs.map((p) =>
+      p.id === targetId ? { ...p, currency: newCurr } : p
+    );
+    setAvailableProfiles(updated);
+
+    // Asynchronously persist profile and dispatch events outside React's render phase
+    if (typeof window !== "undefined") {
+      setTimeout(() => {
+        try {
+          saveUserProfiles(updated);
+          localStorage.setItem("tradinglekha_currency", newCurr);
+        } catch (err) {
+          console.error("Failed to persist user profile currency:", err);
+        }
+      }, 0);
+    }
   };
 
   // Shared Fields
@@ -464,7 +521,29 @@ export function LogTradeModal({
   const selectedCsvTradesCount = csvTrades.filter((t) => t.selected).length;
   const totalSelectedCsvPnl = csvTrades
     .filter((t) => t.selected)
-    .reduce((sum, t) => sum + (t.realizedPnl ?? 0), 0);
+    .reduce((sum, t) => {
+      const pnl = t.realizedPnl ?? 0;
+      const tCurr = t.currency || tradeCurrency;
+      if (tCurr === tradeCurrency) return sum + pnl;
+      if (tradeCurrency === "INR" && tCurr === "USD") return sum + pnl * 84.0;
+      if (tradeCurrency === "USD" && tCurr === "INR") return sum + pnl / 84.0;
+      return sum + pnl;
+    }, 0);
+
+  const handleTradeCurrencyChange = (newCurr: "USD" | "INR") => {
+    if (newCurr === tradeCurrency && csvTrades[selectedCsvIndex]?.currency === newCurr) return;
+
+    setTradeCurrency(newCurr);
+
+    if (csvTrades.length > 0 && selectedCsvIndex >= 0 && selectedCsvIndex < csvTrades.length) {
+      setCsvTrades((prev) =>
+        prev.map((t, idx) => (idx === selectedCsvIndex ? { ...t, currency: newCurr } : t))
+      );
+      toast.info(`Trade #${selectedCsvIndex + 1} (${currentCsvTrade?.symbol || "Trade"}) currency set to ${newCurr}`);
+    } else {
+      handleCurrencyToggle(newCurr);
+    }
+  };
   const csvWinsCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) > 0).length;
   const csvLossesCount = csvTrades.filter((t) => (t.realizedPnl ?? 0) < 0).length;
   const csvDuplicatesCount = csvTrades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
@@ -603,6 +682,9 @@ export function LogTradeModal({
         if (matched) {
           if (matched.name.toLowerCase().includes("binary")) setTradeMode("BINARY");
           else setTradeMode("NORMAL");
+          if (matched.currency === "INR" || matched.currency === "USD") {
+            setTradeCurrency(matched.currency);
+          }
         }
       }
     }
@@ -824,7 +906,11 @@ export function LogTradeModal({
   };
 
   // 2. Intelligent Multi-Row CSV Parser with Semantic Header Intelligence & Deduplication
-  const parseCSVText = (text: string, fileName: string = "statement.csv"): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
+  const parseCSVText = (
+    text: string,
+    fileName: string = "statement.csv",
+    defaultCurrency: "USD" | "INR" = tradeCurrency
+  ): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
     const rawLines = text
       .split(/\r\n|\n|\r/)
       .map((l) => l.trim())
@@ -985,12 +1071,14 @@ export function LogTradeModal({
         symbol.includes("MCX") ||
         INDIAN_INSTRUMENTS.some((ind) => symbol.includes(ind));
 
-      let detectedCurrency: "USD" | "INR" = isIndianSymbol ? "INR" : "USD";
+      let detectedCurrency: "USD" | "INR" = defaultCurrency;
       const rawCurr = getVal("currency").toUpperCase();
       if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
         detectedCurrency = "INR";
       } else if (rawCurr.includes("USD") || rawCurr.includes("$")) {
         detectedCurrency = "USD";
+      } else if (isIndianSymbol) {
+        detectedCurrency = "INR";
       }
 
       const extractedEntryPrice = cleanNum(getVal("entryPrice"));
@@ -1200,6 +1288,22 @@ export function LogTradeModal({
     setTimeout(() => fileInputRef.current?.click(), 50);
   }, []);
 
+  const handleToggleTradeCurrencyInRow = useCallback((idx: number) => {
+    setCsvTrades((prev) => {
+      const copy = [...prev];
+      if (copy[idx]) {
+        const current = copy[idx].currency || "USD";
+        const next: "USD" | "INR" = current === "USD" ? "INR" : "USD";
+        copy[idx] = { ...copy[idx], currency: next };
+        if (idx === selectedCsvIndex) {
+          setTradeCurrency(next);
+        }
+        toast.info(`Trade #${idx + 1} (${copy[idx].symbol}) currency switched to ${next}`);
+      }
+      return copy;
+    });
+  }, [selectedCsvIndex]);
+
   const handleToggleAllCsvTrades = (selectAll: boolean) => {
     setCsvTrades((prev) =>
       prev.map((t) => ({
@@ -1312,7 +1416,7 @@ export function LogTradeModal({
         exitTime: parsedClosedAt,
         openedAt: parsedOpenedAt,
         closedAt: parsedClosedAt,
-        currency: t.currency || tradeCurrency,
+        currency: isCurrentTrade ? tradeCurrency : (t.currency || tradeCurrency),
         status: "CLOSED",
         accountId: resolvedAccount,
         accountCategory: resolvedAccount,
@@ -1380,11 +1484,13 @@ export function LogTradeModal({
     setCsvFileName("");
     setIsBatchSaving(false);
 
-    toast.success(`Importing ${optimisticTrades.length} trades...`, {
-      description: `Displaying immediately in journal while saving to database in background.`,
-    });
+    toast.success(
+      optimisticTrades.length === 1
+        ? "1 trade logged successfully!"
+        : `${optimisticTrades.length} trades logged successfully!`
+    );
 
-    // 3. Background Database Sync
+    // 3. Parallel Database Persistence
     fetch("/api/trades", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1393,14 +1499,22 @@ export function LogTradeModal({
       .then(async (res) => {
         if (res.ok) {
           const data = await res.json();
-          const totalSaved = data.count || payloads.length;
-          const totalSkipped = skippedCount + (data.skippedDuplicates || 0);
+          const confirmedTrades = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
 
-          toast.success(`All ${totalSaved} trades saved to database!`, {
-            description: totalSkipped > 0
-              ? `${totalSkipped} duplicate trades were excluded.`
-              : `Successfully synced with cloud database.`,
-          });
+          // Update local cache immediately with confirmed DB records
+          try {
+            const raw = localStorage.getItem('tradinglekha_trades');
+            if (raw) {
+              const list = JSON.parse(raw);
+              const tempIdSet = new Set(tempIds);
+              const withoutTemp = list.filter((t: any) => !tempIdSet.has(t.id));
+              const confirmedIds = new Set(confirmedTrades.map((c: any) => c.id));
+              const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
+              const combined = [...confirmedTrades, ...preserved];
+              localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+              localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+            }
+          } catch {}
 
           invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
 
@@ -1409,7 +1523,7 @@ export function LogTradeModal({
               new CustomEvent("tradesBatchConfirmed", {
                 detail: {
                   tempIds,
-                  confirmedTrades: data.trades || [],
+                  confirmedTrades,
                 },
               })
             );
@@ -1480,7 +1594,7 @@ export function LogTradeModal({
         }
 
         setProcessStep("Extracting trades...");
-        const parsed = parseCSVText(text, file.name);
+        const parsed = parseCSVText(text, file.name, tradeCurrency);
 
         setCsvTrades(parsed.trades);
         setCsvFileName(file.name);
@@ -1868,10 +1982,28 @@ export function LogTradeModal({
       ).then(async (res) => {
         if (res.ok) {
           const dbTrade = await res.json();
+          const confirmedTrade = { ...dbTrade, isOptimistic: false };
+
+          // Update local cache immediately so it's permanently stored as confirmed
+          try {
+            const raw = localStorage.getItem('tradinglekha_trades');
+            if (raw) {
+              const list = JSON.parse(raw);
+              const idx = list.findIndex((t: any) => t.id === optimisticTrade.id || t.id === dbTrade.id);
+              if (idx !== -1) {
+                list[idx] = { ...list[idx], ...confirmedTrade };
+              } else {
+                list.unshift(confirmedTrade);
+              }
+              localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
+              localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+            }
+          } catch {}
+
           if (typeof window !== "undefined") {
             window.dispatchEvent(
               new CustomEvent("tradeConfirmed", {
-                detail: { tempId: optimisticTrade.id, dbTrade },
+                detail: { tempId: optimisticTrade.id, dbTrade: confirmedTrade },
               })
             );
           }
@@ -1958,69 +2090,83 @@ export function LogTradeModal({
               </div>
 
               {/* Account & Currency Switcher Bar */}
-              <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-6 py-2 gap-3">
+              <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-6 py-2.5 gap-3">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <span className="text-[11px] font-semibold text-muted-foreground uppercase shrink-0">
                     Account:
                   </span>
-                  <div className="flex bg-secondary p-1 rounded-lg border border-border relative overflow-x-auto max-w-full">
-                    {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => (
-                      <button
-                        key={acc.id}
-                        type="button"
-                        onClick={() => handleAccountChange(acc.id)}
-                        className={`relative px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer shrink-0 ${
-                          targetAccount === acc.id
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                        title={`${acc.name} (${acc.marketType} • ${acc.currency})`}
-                      >
-                        {targetAccount === acc.id && (
-                          <motion.div
-                            layoutId="trade-modal-account-pill"
-                            className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
-                            transition={{ type: "spring", bounce: 0.15, duration: 0.45 }}
-                          />
-                        )}
-                        <span className="relative z-10 flex items-center gap-1">
-                          {acc.shortName || acc.name}
-                          <span className="text-[10px] opacity-60">({acc.currency})</span>
-                        </span>
-                      </button>
-                    ))}
+                  <div className="flex bg-secondary/80 p-1 rounded-lg border border-border/80 relative overflow-x-auto max-w-full items-center">
+                    {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc, idx) => {
+                      const isSelected = targetAccount === acc.id;
+                      const accCurrency = isSelected ? tradeCurrency : (acc.currency || tradeCurrency);
+                      const dotColor =
+                        acc.id === "profile_1" || acc.slotNumber === 1 || idx === 0
+                          ? "bg-emerald-500"
+                          : acc.id === "profile_2" || acc.slotNumber === 2 || idx === 1
+                          ? "bg-blue-500"
+                          : "bg-amber-500";
+
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => handleAccountChange(acc.id)}
+                          className={`relative px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer shrink-0 ${
+                            isSelected
+                              ? "text-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                          title={`${acc.name} (${acc.marketType} • ${accCurrency})`}
+                        >
+                          {isSelected && (
+                            <motion.div
+                              layoutId="trade-modal-account-pill"
+                              className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/80"
+                              transition={{ type: "spring", bounce: 0.15, duration: 0.45 }}
+                            />
+                          )}
+                          <span className="relative z-10 flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                            <span>{acc.shortName || acc.name}</span>
+                            <span className="text-[10px] opacity-60 font-mono">({accCurrency})</span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Denomination Currency */}
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase">
-                    Currency:
-                  </span>
-                  <div className="flex bg-secondary/80 p-0.5 rounded-lg border border-border relative">
-                    {(["USD", "INR"] as const).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => handleCurrencyToggle(c)}
-                        className={`relative px-2.5 py-1 text-xs font-bold rounded-md transition-colors ${
-                          tradeCurrency === c ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {tradeCurrency === c && (
-                          <motion.div
-                            layoutId="trade-modal-currency-pill"
-                            className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
-                            transition={{ type: "spring", bounce: 0.15, duration: 0.45 }}
-                          />
-                        )}
-                        <span className="relative z-10">
-                          {c === "USD" ? "USD ($)" : "INR (₹)"}
-                        </span>
-                      </button>
-                    ))}
+                {/* Default Currency Switcher (Visible before CSV upload so user can choose default currency) */}
+                {csvTrades.length === 0 && (
+                  <div className="flex items-center gap-2 shrink-0 animate-in fade-in duration-200">
+                    <span className="text-[11px] font-semibold text-muted-foreground uppercase">
+                      Currency:
+                    </span>
+                    <div className="flex bg-secondary/80 p-0.5 rounded-lg border border-border relative">
+                      {orderedCurrencies.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => handleCurrencyToggle(c)}
+                          className={`relative px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                            tradeCurrency === c ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {tradeCurrency === c && (
+                            <motion.div
+                              layoutId="trade-modal-header-currency-pill"
+                              className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
+                              transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                            />
+                          )}
+                          <span className="relative z-10">
+                            {c === "USD" ? "USD ($)" : "INR (₹)"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
               {/* Scrollable Form Body */}
               <div
@@ -2200,61 +2346,6 @@ export function LogTradeModal({
                   {/* CSV Tab */}
                   {ingestionTab === "CSV" && (
                     <div className="space-y-3.5">
-                      {/* Choose Account for CSV Trades */}
-                      <div className="p-3.5 rounded-xl bg-secondary/60 border border-border space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                            <Users size={14} className="text-emerald-500 shrink-0" />
-                            Choose the account where you want to add these CSV trades:
-                          </span>
-                          {(() => {
-                            const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
-                            const cur = profs.find((p) => p.id === targetAccount);
-                            return (
-                              <span className="text-[11px] text-muted-foreground">
-                                Destination: <strong className="text-foreground">{cur?.name || "Primary Profile"}</strong>
-                              </span>
-                            );
-                          })()}
-                        </div>
-                        <div className="flex bg-card p-1 rounded-lg border border-border/80 relative overflow-x-auto max-w-full">
-                          {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => (
-                            <button
-                              key={acc.id}
-                              type="button"
-                              onClick={() => handleAccountChange(acc.id)}
-                              className={`relative px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer shrink-0 ${
-                                targetAccount === acc.id
-                                  ? "text-foreground"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                              title={`${acc.name} (${acc.marketType} • ${acc.currency})`}
-                            >
-                              {targetAccount === acc.id && (
-                                <motion.div
-                                  layoutId="csv-modal-account-pill"
-                                  className="absolute inset-0 bg-secondary rounded-md shadow-2xs border border-border/70"
-                                  transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-                                />
-                              )}
-                              <span className="relative z-10 flex items-center gap-1.5">
-                                <span
-                                  className={`w-2 h-2 rounded-full ${
-                                    acc.id === "profile_1"
-                                      ? "bg-emerald-500"
-                                      : acc.id === "profile_2"
-                                      ? "bg-blue-500"
-                                      : "bg-amber-500"
-                                  }`}
-                                />
-                                {acc.shortName || acc.name}
-                                <span className="text-[10px] opacity-60">({acc.currency})</span>
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
                       <input
                         type="file"
                         ref={csvInputRef}
@@ -2441,6 +2532,13 @@ export function LogTradeModal({
                             <span className="font-bold text-sm text-foreground truncate">
                               {currentCsvTrade?.symbol}
                             </span>
+                            <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                              (currentCsvTrade?.currency || tradeCurrency) === "INR"
+                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                            }`}>
+                              {currentCsvTrade?.currency || tradeCurrency}
+                            </span>
                             <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0 ${
                               currentCsvTrade?.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
                             }`}>
@@ -2550,6 +2648,13 @@ export function LogTradeModal({
                                           <div className="flex items-center gap-1.5">
                                             <span className="font-bold text-foreground truncate">
                                               {t.symbol}
+                                            </span>
+                                            <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border shrink-0 ${
+                                              (t.currency || tradeCurrency) === "INR"
+                                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                                                : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                                            }`}>
+                                              {t.currency || tradeCurrency}
                                             </span>
                                             <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded ${
                                               t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
@@ -2688,6 +2793,7 @@ export function LogTradeModal({
                                   onSelectTrade={handleSelectCsvTrade}
                                   onOpenLightbox={handleOpenCsvLightbox}
                                   onAttachChart={handleAttachChartToCsvTrade}
+                                  onToggleCurrency={handleToggleTradeCurrencyInRow}
                                 />
                               ))}
                             </tbody>
@@ -2712,8 +2818,8 @@ export function LogTradeModal({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                      {/* Row 1: Asset / Symbol (2 cols on lg) */}
-                      <div className="sm:col-span-2 lg:col-span-2">
+                      {/* Row 1: Asset / Symbol (1 col on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Asset / Symbol *
                         </label>
@@ -2726,6 +2832,42 @@ export function LogTradeModal({
                             placeholder="e.g. XAUUSD, RELIANCE, NIFTY, BTC"
                             className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-semibold"
                           />
+                        </div>
+                      </div>
+
+                      {/* Currency (1 col on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
+                          <span>Currency *</span>
+                          {csvTrades.length > 0 && (
+                            <span className="text-[9px] text-emerald-500 font-semibold lowercase">Per-trade</span>
+                          )}
+                        </label>
+                        <div className="flex bg-secondary/80 p-0.5 rounded-xl border border-border relative h-[38px] items-center">
+                          {orderedCurrencies.map((curr) => {
+                            const isSelected = tradeCurrency === curr;
+                            return (
+                              <button
+                                key={curr}
+                                type="button"
+                                onClick={() => handleTradeCurrencyChange(curr)}
+                                className={`relative flex-1 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer text-center ${
+                                  isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {isSelected && (
+                                  <motion.div
+                                    layoutId="execution-normal-currency-pill"
+                                    className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/80"
+                                    transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                                  />
+                                )}
+                                <span className="relative z-10 font-mono">
+                                  {curr === "USD" ? "USD ($)" : "INR (₹)"}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -2964,8 +3106,8 @@ export function LogTradeModal({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                      {/* Asset / Pair (2 cols on lg) */}
-                      <div className="sm:col-span-2 lg:col-span-2">
+                      {/* Asset / Pair (1 col on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Asset / Pair *
                         </label>
@@ -2976,6 +3118,42 @@ export function LogTradeModal({
                           placeholder="e.g. EURUSD_OTC, BTCUSD"
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-semibold"
                         />
+                      </div>
+
+                      {/* Currency (1 col on lg) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
+                          <span>Currency *</span>
+                          {csvTrades.length > 0 && (
+                            <span className="text-[9px] text-emerald-500 font-semibold lowercase">Per-trade</span>
+                          )}
+                        </label>
+                        <div className="flex bg-secondary/80 p-0.5 rounded-xl border border-border relative h-[38px] items-center">
+                          {orderedCurrencies.map((curr) => {
+                            const isSelected = tradeCurrency === curr;
+                            return (
+                              <button
+                                key={curr}
+                                type="button"
+                                onClick={() => handleTradeCurrencyChange(curr)}
+                                className={`relative flex-1 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer text-center ${
+                                  isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {isSelected && (
+                                  <motion.div
+                                    layoutId="execution-binary-currency-pill"
+                                    className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/80"
+                                    transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                                  />
+                                )}
+                                <span className="relative z-10 font-mono">
+                                  {curr === "USD" ? "USD ($)" : "INR (₹)"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       {/* Expiry Duration (1 col) */}

@@ -134,91 +134,132 @@ export async function calculateUserLeaderboardMetrics(
     return null; // No trades in this period
   }
 
-  // Account IDs used during this period
+  // 1. Partition verified trades vs unverified/flagged trades
+  // CRITICAL RULE: ONLY broker-verified trades count toward leaderboard scoring!
+  // Unverified trades (manual, CSV, OCR without active broker sync, or anomaly checked without broker) are strictly excluded from competitive rank & scores.
+  const verifiedTrades = trades.filter((t) => {
+    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+    const source = String(t.source || "").toLowerCase();
+    const brokerName = String(t.brokerName || "").toLowerCase().trim();
+    const isDirectBroker =
+      Boolean(t.brokerTradeId) ||
+      Boolean((t as any).syncedAt) ||
+      source.startsWith("broker_") ||
+      source.startsWith("webhook_") ||
+      (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+    const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
+
+    if (isFlagged) return false;
+    // Leaderboard strictly counts ONLY broker-verified executions!
+    return isDirectBroker;
+  });
+
+  // Only traders with at least one closed verified trade in this window qualify for competitive ranking
+  if (verifiedTrades.length === 0) {
+    return null;
+  }
+
+  // 2. Identify active accounts used exclusively by VERIFIED trades in this period
+  // (Prevents unverified accounts from inflating starting capital without contributing profit)
   const usedAccountIds = new Set<string>();
-  trades.forEach((t) => {
+  verifiedTrades.forEach((t) => {
     if (t.accountId) usedAccountIds.add(t.accountId);
   });
 
-  // Calculate Starting Capital across active accounts
-  // Default account starting capitals if balance not set:
-  // Primary (INR): ₹100,000 (~$1,050 USD)
-  // Secondary (USD): $2,000 USD (~₹190,000 INR)
-  // Additional (USD): $5,000 USD (~₹475,000 INR)
+  // 3. Compute realistic Starting Capital per active account
+  // Improvements:
+  // - Resolves account balance if configured by user/broker.
+  // - If balance is unrecorded, derives dynamic capital floor from peak single-position exposure
+  //   and maximum loss to prevent small-account distortion or inflated returns.
   let totalStartingCapitalUsd = 0;
   let totalStartingCapitalInr = 0;
   const accountsIncludedNames: string[] = [];
 
-  user.accounts.forEach((acc) => {
-    // Only include if user traded on this account in this period (or if only 1 account exists)
-    if (usedAccountIds.size > 0 && !usedAccountIds.has(acc.id) && user.accounts.length > 1) {
-      return;
+  const eligibleAccounts = user.accounts.filter((acc) => {
+    if (usedAccountIds.size > 0) {
+      return usedAccountIds.has(acc.id);
     }
+    return true;
+  });
 
+  const accountsToProcess = eligibleAccounts.length > 0 ? eligibleAccounts : user.accounts.slice(0, 1);
+
+  accountsToProcess.forEach((acc) => {
     accountsIncludedNames.push(acc.name || "Trading Account");
     const balance = acc.balance ? Number(acc.balance) : 0;
-    const isUsd = (acc.currency || "USD").toUpperCase() === "USD";
+    const isAccUsd = (acc.currency || "USD").toUpperCase() === "USD";
+
+    // Inspect verified trades on this specific account
+    const accTrades = verifiedTrades.filter((t) => !t.accountId || t.accountId === acc.id);
+
+    let peakTradeExposureUsd = 0;
+    let maxSingleLossUsd = 0;
+
+    accTrades.forEach((t) => {
+      const isTradeUsd = (t.currency || "USD").toUpperCase() === "USD";
+      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+      const fees = Number(t.fees ?? 0);
+      const netPnl = rawPnl - fees;
+      const pnlUsd = isTradeUsd ? netPnl : netPnl / usdInrRate;
+
+      if (pnlUsd < 0) {
+        maxSingleLossUsd = Math.max(maxSingleLossUsd, Math.abs(pnlUsd));
+      }
+
+      const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+      const size = Number(t.size || 0);
+      const entryPrice = Number(t.entryPrice || 0);
+      const riskAmount = Number(t.riskAmount || 0);
+      const stake = Number(meta.stake || 0);
+
+      let tradeExposure = 0;
+      if (t.assetClass === "Binary" || meta.tradeMode === "BINARY") {
+        tradeExposure = stake > 0 ? stake : riskAmount > 0 ? riskAmount : 25;
+      } else if (size > 0 && entryPrice > 0) {
+        tradeExposure = size * entryPrice;
+      } else if (riskAmount > 0) {
+        tradeExposure = riskAmount * 10;
+      }
+
+      const exposureUsd = isTradeUsd ? tradeExposure : tradeExposure / usdInrRate;
+      peakTradeExposureUsd = Math.max(peakTradeExposureUsd, exposureUsd);
+    });
 
     let accCapUsd = 0;
-    let accCapInr = 0;
 
     if (balance > 0) {
-      if (isUsd) {
-        accCapUsd = balance;
-        accCapInr = balance * usdInrRate;
-      } else {
-        accCapInr = balance;
-        accCapUsd = balance / usdInrRate;
-      }
+      const balUsd = isAccUsd ? balance : balance / usdInrRate;
+      // Safeguard: Capital cannot be less than 1.5x the single largest loss experienced
+      accCapUsd = Math.max(balUsd, maxSingleLossUsd * 1.5);
     } else {
-      // Sensible baseline starting capital if user didn't record balance
-      if (isUsd) {
-        accCapUsd = 2000;
-        accCapInr = 2000 * usdInrRate;
-      } else {
-        accCapInr = 100000;
-        accCapUsd = 100000 / usdInrRate;
-      }
+      // Dynamic baseline derived from real trading activity:
+      // Minimum floor based on market type (Binary micro accounts vs Equity/Forex)
+      const isBinaryOnly = accTrades.length > 0 && accTrades.every((t) => t.assetClass === "Binary");
+      const defaultFloorUsd = isBinaryOnly ? 150 : (isAccUsd ? 1000 : 100000 / usdInrRate);
+
+      // Capital reflects peak exposure deployed, at least 2.5x the max loss, or default floor
+      accCapUsd = Math.max(peakTradeExposureUsd, maxSingleLossUsd * 2.5, defaultFloorUsd);
     }
 
+    const accCapInr = accCapUsd * usdInrRate;
     totalStartingCapitalUsd += accCapUsd;
     totalStartingCapitalInr += accCapInr;
   });
 
   // Safe fallback to prevent division by zero
   if (totalStartingCapitalUsd <= 0) {
-    totalStartingCapitalUsd = 1000;
-    totalStartingCapitalInr = 1000 * usdInrRate;
+    totalStartingCapitalUsd = 500;
+    totalStartingCapitalInr = 500 * usdInrRate;
   }
 
-  // Partition verified trades vs unverified/flagged trades
-  // CRITICAL RULE: ONLY verified trades count toward leaderboard scoring!
-  // Unverified trades (manual, CSV, OCR without active broker sync) are strictly excluded from competitive rank & scores.
-  const verifiedTrades = trades.filter((t) => {
-    const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-    const isDirectBroker =
-      Boolean(t.brokerTradeId) ||
-      Boolean(t.syncedAt) ||
-      String(t.source || "").startsWith("broker_") ||
-      String(t.source || "").startsWith("webhook_") ||
-      Boolean(t.brokerName && t.brokerName !== "manual" && t.brokerName !== "csv" && t.brokerName !== "null");
-    const isExplicitlyVerified = meta.verificationStatus === "VERIFIED" || meta.integrityCheck?.status === "VERIFIED";
-    const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
-
-    if (isFlagged) return false;
-    return isDirectBroker || isExplicitlyVerified;
-  });
-
-  // Aggregate ONLY verified trade P&Ls
+  // 4. Aggregate verified trade P&Ls
   let totalProfitUsd = 0;
   let totalProfitInr = 0;
   let winningTrades = 0;
   let totalGrossGainsUsd = 0;
   let totalGrossLossesUsd = 0;
 
-  const tradesToCount = verifiedTrades;
-
-  tradesToCount.forEach((t) => {
+  verifiedTrades.forEach((t) => {
     const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
     const fees = Number(t.fees ?? 0);
     const netPnl = rawPnl - fees;
@@ -238,11 +279,11 @@ export async function calculateUserLeaderboardMetrics(
     }
   });
 
-  const totalTrades = tradesToCount.length;
+  const totalTrades = verifiedTrades.length;
   const winRate = totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0;
   const profitFactor = totalGrossLossesUsd > 0 ? totalGrossGainsUsd / totalGrossLossesUsd : totalGrossGainsUsd > 0 ? 99.99 : 0;
 
-  // Formula: Return % = (Total Profit ÷ Total Starting Capital) × 100
+  // Formula: Return % = (Total Net Profit ÷ Total Starting Capital) × 100
   const returnPercent = totalStartingCapitalUsd > 0 ? (totalProfitUsd / totalStartingCapitalUsd) * 100 : 0;
 
   // Anti-Cheat Fairness Checks & Anomaly Detection (Strictly for Administrative Review)
@@ -254,7 +295,10 @@ export async function calculateUserLeaderboardMetrics(
     flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 week exceeds 1000% threshold)`;
   } else if (period === "daily" && returnPercent > 500) {
     isFlagged = true;
-    flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 day)`;
+    flagReason = `High return anomaly (+${returnPercent.toFixed(1)}% in 1 day exceeds 500% threshold)`;
+  } else if (returnPercent > 5000) {
+    isFlagged = true;
+    flagReason = `Extreme outlier return (+${returnPercent.toFixed(1)}%)`;
   }
 
   // 2-State Clean Public Verification:
@@ -316,18 +360,22 @@ export async function recomputeLeaderboardForPeriod(
     select: { id: true },
   });
 
-  const calculated: UserRankingCalculation[] = [];
-
-  for (const u of users) {
-    try {
-      const calc = await calculateUserLeaderboardMetrics(u.id, period, category);
-      if (calc && calc.totalTrades > 0) {
-        calculated.push(calc);
+  // Ultra-fast parallel user calculation across all eligible traders
+  const userCalcs = await Promise.all(
+    users.map(async (u) => {
+      try {
+        const calc = await calculateUserLeaderboardMetrics(u.id, period, category);
+        return calc && calc.totalTrades > 0 ? calc : null;
+      } catch (err) {
+        console.error(`Error calculating leaderboard for user ${u.id}:`, err);
+        return null;
       }
-    } catch (err) {
-      console.error(`Error calculating leaderboard for user ${u.id}:`, err);
-    }
-  }
+    })
+  );
+
+  const calculated: UserRankingCalculation[] = userCalcs.filter(
+    (c): c is UserRankingCalculation => c !== null
+  );
 
   // Sort descending by returnPercent
   calculated.sort((a, b) => b.returnPercent - a.returnPercent);
@@ -429,4 +477,84 @@ export async function recomputeLeaderboardForPeriod(
   }
 
   return calculated;
+}
+
+/**
+ * Instantly recomputes leaderboard metrics for a specific user.
+ * Triggered on trade log, edit, or deletion so the user's leaderboard standings
+ * NEVER show stale trades (e.g. If user deleted trades, old entries are wiped/updated immediately).
+ */
+export async function recomputeUserLeaderboard(userId: string): Promise<void> {
+  const periods: ("daily" | "weekly" | "monthly" | "allTime")[] = ["daily", "weekly", "monthly", "allTime"];
+  const category = "unified";
+
+  for (const period of periods) {
+    try {
+      const calc = await calculateUserLeaderboardMetrics(userId, period, category);
+      if (!calc || calc.totalTrades === 0) {
+        // User has 0 verified trades or deleted their trades: immediately remove stale entry from DB
+        await prisma.leaderboardEntry.deleteMany({
+          where: {
+            userId,
+            period,
+            category,
+          },
+        });
+      } else {
+        const { start, end } = getPeriodDateRange(period);
+        await prisma.leaderboardEntry.upsert({
+          where: {
+            userId_period_category: {
+              userId,
+              period,
+              category,
+            },
+          },
+          update: {
+            returnPercent: calc.returnPercent,
+            totalProfitUsd: calc.totalProfitUsd,
+            totalProfitInr: calc.totalProfitInr,
+            totalStartingCapitalUsd: calc.totalStartingCapitalUsd,
+            totalStartingCapitalInr: calc.totalStartingCapitalInr,
+            totalTrades: calc.totalTrades,
+            winningTrades: calc.winningTrades,
+            winRate: calc.winRate,
+            profitFactor: calc.profitFactor,
+            isVerified: calc.isVerified,
+            verificationBadge: calc.verificationBadge,
+            isFlagged: calc.isFlagged,
+            flagReason: calc.flagReason,
+            accountsIncluded: calc.accountsIncluded,
+            periodStart: start,
+            periodEnd: end,
+            updatedAt: new Date(),
+          },
+          create: {
+            userId,
+            period,
+            category,
+            rank: 0,
+            returnPercent: calc.returnPercent,
+            totalProfitUsd: calc.totalProfitUsd,
+            totalProfitInr: calc.totalProfitInr,
+            totalStartingCapitalUsd: calc.totalStartingCapitalUsd,
+            totalStartingCapitalInr: calc.totalStartingCapitalInr,
+            totalTrades: calc.totalTrades,
+            winningTrades: calc.winningTrades,
+            winRate: calc.winRate,
+            profitFactor: calc.profitFactor,
+            isVerified: calc.isVerified,
+            verificationBadge: calc.verificationBadge,
+            isFlagged: calc.isFlagged,
+            flagReason: calc.flagReason,
+            accountsIncluded: calc.accountsIncluded,
+            periodStart: start,
+            periodEnd: end,
+          },
+        });
+      }
+    } catch (err) {
+      console.error(`Failed to recompute leaderboard for user ${userId} (${period}):`, err);
+    }
+  }
 }

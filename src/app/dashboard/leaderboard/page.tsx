@@ -36,6 +36,7 @@ import { useExchangeRate } from "@/lib/exchange-rate";
 import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
+import { getActiveCurrency } from "@/lib/currency";
 
 export interface LeaderboardItem {
   id: string;
@@ -91,10 +92,8 @@ export default function LeaderboardPage() {
 
   // Sync currency from local storage & window events
   useEffect(() => {
-    const saved = localStorage.getItem("tradinglekha_currency");
-    if (saved === "USD" || saved === "INR") {
-      setCurrency(saved);
-    }
+    const active = getActiveCurrency();
+    setCurrency(active);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
@@ -209,7 +208,11 @@ export default function LeaderboardPage() {
   useEffect(() => {
     applyPeriodState(period, verifiedOnly);
     fetchLeaderboard(period, verifiedOnly);
-    prefetchOtherPeriods(period, verifiedOnly);
+
+    // Stagger prefetch by 800ms so active period gets 100% bandwidth first
+    const prefetchTimer = setTimeout(() => {
+      prefetchOtherPeriods(period, verifiedOnly);
+    }, 800);
 
     const autoRefreshTimer = setInterval(() => {
       fetchLeaderboard(period, verifiedOnly, false);
@@ -225,6 +228,7 @@ export default function LeaderboardPage() {
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      clearTimeout(prefetchTimer);
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

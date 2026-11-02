@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
+import { getActiveCurrency } from "@/lib/currency";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Finding {
@@ -120,10 +121,8 @@ export function ExecutionDiagnosticsSection() {
 
   // Sync currency from local storage & window events
   useEffect(() => {
-    const saved = localStorage.getItem("tradinglekha_currency");
-    if (saved === "USD" || saved === "INR") {
-      setCurrency(saved);
-    }
+    const active = getActiveCurrency();
+    setCurrency(active);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {

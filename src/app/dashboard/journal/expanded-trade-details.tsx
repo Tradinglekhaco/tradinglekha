@@ -557,31 +557,44 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
 
       {/* Section: Exchange Forensic & Anti-Fraud Integrity Audit */}
       {(() => {
-        const isVerified = integrity.status === "VERIFIED";
-        const isFlagged = integrity.status === "FLAGGED";
+        const source = String(trade.source || "").toLowerCase();
+        const brokerName = String(trade.brokerName || "").toLowerCase().trim();
+        const isDirectBroker =
+          Boolean(trade.brokerTradeId) ||
+          Boolean((trade as any).syncedAt) ||
+          source.startsWith("broker_") ||
+          source.startsWith("webhook_") ||
+          (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+        const isAnomalyVerified = integrity.status === "VERIFIED" || trade.tradeMetadata?.verificationStatus === "VERIFIED";
+        const isFlagged = integrity.status === "FLAGGED" || trade.tradeMetadata?.verificationStatus === "FLAGGED";
 
         return (
           <div className="mt-8 space-y-3">
             <div className="flex items-center justify-between border-b border-border/50 pb-2">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <ShieldCheck size={14} className={isVerified ? "text-emerald-500" : isFlagged ? "text-destructive" : "text-muted-foreground"} />
+                <ShieldCheck size={14} className={isDirectBroker ? "text-emerald-500" : isAnomalyVerified ? "text-zinc-400" : "text-rose-500"} />
                 Exchange Forensic &amp; Trade Integrity
               </span>
 
-              {/* Plain Typography Status Indicators (No Pills) */}
+              {/* Status Indicators (Green = Broker Verified, Gray = Anomaly Checked, Red = Unverified/Flagged) */}
               <div>
                 {isFlagged ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500">
-                    <AlertTriangle size={14} className="stroke-[2.5]" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
+                    <AlertTriangle size={13} className="stroke-[2.5]" />
                     <span>Found Anomaly</span>
                   </span>
-                ) : isVerified ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400">
+                ) : isDirectBroker ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    <Check size={13} className="stroke-[2.5]" />
                     <span>Verified</span>
-                    <Check size={14} className="stroke-[2.5]" />
+                  </span>
+                ) : isAnomalyVerified ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 dark:text-zinc-400 bg-zinc-500/10 px-2 py-0.5 rounded border border-zinc-500/20" title="Plausibility verified via Anomaly Checker (unverified by broker sync)">
+                    <span>Unverified (Anomaly Checked)</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground/75">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-500 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
+                    <AlertTriangle size={12} className="stroke-[2]" />
                     <span>Unverified</span>
                   </span>
                 )}

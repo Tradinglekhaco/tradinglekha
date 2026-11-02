@@ -38,6 +38,7 @@ import {
   getUserProfiles 
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { 
   getClientCache, 
   setClientCache, 
@@ -81,8 +82,10 @@ function normalizeTrade(t: any) {
       ? t.originalPnl
       : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
   );
+  const isTemp = typeof t.id === "string" && t.id.startsWith("temp-");
   return {
     ...t,
+    isOptimistic: isTemp ? Boolean(t.isOptimistic) : false,
     originalCurrency: origCurr,
     originalPnl: rawPnl,
   };
@@ -109,6 +112,7 @@ export default function Home() {
   const [stats, setStats] = useState<any>(null);
   const [rawTrades, setRawTrades] = useState<any[]>([]);
   const rawTradesRef = useRef<any[]>([]);
+  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(rawTrades), [rawTrades]);
   const [showProModal, setShowProModal] = useState(false);
 
   // Lightweight immediate rendering
@@ -131,11 +135,8 @@ export default function Home() {
 
   const handleCurrencyChange = (newCurr: "USD" | "INR") => {
     if (newCurr === currency) return;
+    setActiveCurrency(newCurr, true);
     setCurrency(newCurr);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("tradinglekha_currency", newCurr);
-      window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: newCurr } }));
-    }
   };
 
   const isPro = stats ? stats.isPro : false;
@@ -167,6 +168,7 @@ export default function Home() {
 
       if (Array.isArray(tradesData)) {
         setTradesInMemory(tradesData);
+        syncDominantCurrency(tradesData);
         const normalized = tradesData.map(normalizeTrade);
         rawTradesRef.current = normalized;
         setRawTrades((current: any[]) => {
@@ -189,11 +191,9 @@ export default function Home() {
   };
 
   useEffect(() => {
-    // 1. Sync currency from localStorage
-    const savedCurr = localStorage.getItem("tradinglekha_currency");
-    if (savedCurr === "USD" || savedCurr === "INR") {
-      setCurrency(savedCurr);
-    }
+    // 1. Sync active currency (defaults to dominant currency from trade counts)
+    const activeCurr = getActiveCurrency();
+    setCurrency(activeCurr);
 
     // 2. Initial Load: Try ultra-fast RAM memory cache first (0.001ms), then localStorage (0.5ms)
     let initialTrades: any[] = [];
@@ -224,20 +224,20 @@ export default function Home() {
       fetchDashboardData(true);
     }
 
-    // Smart Visibility Change: only silent 304 revalidation if tab was away for > 5 minutes
+    // Multi-Device Instant Sync: silent 304 revalidation when switching tabs or focusing window
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (timeSince > AUTO_REFRESH_INTERVAL) {
+        if (timeSince > 5 * 1000) {
           fetchDashboardData(false);
         }
       }
     };
 
-    // 5-minute auto-refresh interval for background revalidation
+    // Fast 30-Second Auto-Refresh: silent background sync without disruptive page reloads or blur
     const autoRefreshTimer = setInterval(() => {
       fetchDashboardData(false);
-    }, AUTO_REFRESH_INTERVAL);
+    }, 30 * 1000);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
@@ -264,12 +264,14 @@ export default function Home() {
       setRawTrades((prev: any) => {
         let list = [...prev];
         const { tempId, dbTrade } = e.detail;
-        const normalized = normalizeTrade(dbTrade);
+        const normalized = { ...normalizeTrade(dbTrade), isOptimistic: false };
         const idx = list.findIndex((t: any) => t.id === tempId || t.id === dbTrade.id);
         if (idx !== -1) {
           list[idx] = { ...list[idx], ...normalized };
-          localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
+        } else {
+          list = [normalized, ...list];
         }
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
         return list;
       });
     };
@@ -290,6 +292,7 @@ export default function Home() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityChange);
     window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
@@ -298,6 +301,7 @@ export default function Home() {
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityChange);
       window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
@@ -622,9 +626,7 @@ export default function Home() {
       variants={container}
       initial="hidden"
       animate="show"
-      className={`space-y-6 pb-12 transition-all duration-200 ${
-        isRefreshing ? "opacity-75 blur-[1px] pointer-events-none" : ""
-      }`}
+      className="space-y-6 pb-12 transition-all duration-200"
     >
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
@@ -662,7 +664,7 @@ export default function Home() {
                 1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
               </div>
               <div className="flex items-center gap-1 bg-secondary p-1 rounded-lg border border-border relative">
-                {(["USD", "INR"] as const).map((curr) => (
+                {orderedCurrencies.map((curr) => (
                   <button
                     key={curr}
                     onClick={() => handleCurrencyChange(curr)}

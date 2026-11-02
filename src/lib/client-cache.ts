@@ -405,11 +405,21 @@ export function reconcileTrades<T extends { id: string }>(
   const currentMap = new Map<string, T>(current.map((item) => [item.id, item]));
   let anyChanged = false;
 
+  // Incoming trades from DB are guaranteed confirmed: clear isOptimistic
   const reconciled: T[] = incoming.map((newItem) => {
+    if (newItem && typeof newItem === "object" && (newItem as any).isOptimistic) {
+      (newItem as any).isOptimistic = false;
+    }
     const oldItem = currentMap.get(newItem.id);
     if (!oldItem) {
       anyChanged = true;
       return newItem;
+    }
+
+    // Auto-heal any stale cached trades with real database IDs
+    if ((oldItem as any).isOptimistic && !oldItem.id.startsWith("temp-")) {
+      (oldItem as any).isOptimistic = false;
+      anyChanged = true;
     }
 
     const oldKeys = Object.keys(oldItem);
@@ -445,10 +455,10 @@ export function reconcileTrades<T extends { id: string }>(
     return oldItem;
   });
 
-  // Preserve any in-flight optimistic trades that haven't been resolved yet
+  // Preserve ONLY active in-flight optimistic trades (starting with temp-) that haven't been resolved yet
   const incomingIds = new Set(incoming.map((item) => item.id));
   const pendingOptimistic = current.filter(
-    (item) => ((item as any).isOptimistic || item.id.startsWith("temp-")) && !incomingIds.has(item.id)
+    (item) => item.id.startsWith("temp-") && !incomingIds.has(item.id)
   );
 
   const finalItems = pendingOptimistic.length > 0 ? [...pendingOptimistic, ...reconciled] : reconciled;

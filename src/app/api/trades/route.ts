@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
 import { generateTradeFingerprint, findExistingDbTrades } from "@/lib/csv/trade-deduplication";
+import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
+import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 
 const tradeSchema = z.object({
   symbol: z.string().min(1),
@@ -795,6 +797,10 @@ export async function POST(req: NextRequest) {
         headers: { 'Content-Type': 'application/json' }
       }).catch(() => {});
 
+      // Update leaderboard standing and clear API cache in background
+      recomputeUserLeaderboard(user.id).catch(() => {});
+      clearLeaderboardApiCache();
+
       return NextResponse.json({
         success: true,
         count: batchResult.count,
@@ -811,6 +817,10 @@ export async function POST(req: NextRequest) {
 
     try {
       const result = await processAndCreateTrade(user, json, userAccounts);
+
+      // Update leaderboard standing and clear API cache in background
+      recomputeUserLeaderboard(user.id).catch(() => {});
+      clearLeaderboardApiCache();
 
       // Enqueue async job
       fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
@@ -901,6 +911,10 @@ export async function DELETE(req: NextRequest) {
         },
       }),
     ]);
+
+    // Immediately recompute user leaderboard standing and clear API cache so deleted trades disappear right away
+    await recomputeUserLeaderboard(user.id);
+    clearLeaderboardApiCache();
 
     // Enqueue background async job to recompute user statistics/insights
     fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {

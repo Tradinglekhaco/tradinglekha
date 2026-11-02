@@ -204,20 +204,20 @@ function JournalContent() {
       fetchTradesFromDB(true);
     }
 
-    // Smart Visibility Change: only silent 304 revalidation if tab was away for > 5 minutes
+    // Multi-Device Instant Sync: silent 304 ETag revalidation when switching tabs or focusing window
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
-        if (timeSinceLastFetch > AUTO_REFRESH_INTERVAL) {
+        if (timeSinceLastFetch > 5 * 1000) {
           fetchTradesFromDB(false);
         }
       }
     };
 
-    // 5-Minute Auto-Refresh: silent background sync without disruptive page reloads or blur
+    // Fast 30-Second Auto-Refresh: silent background sync without disruptive page reloads or blur
     const autoRefreshTimer = setInterval(() => {
       fetchTradesFromDB(false);
-    }, AUTO_REFRESH_INTERVAL);
+    }, 30 * 1000);
     
     // Global optimistic sync listener
     const onGlobalTradeSaved = (e: any) => {
@@ -241,13 +241,16 @@ function JournalContent() {
       setTrades(prev => {
         let newTrades = [...prev];
         const { tempId, dbTrade } = e.detail;
+        const confirmed = { ...dbTrade, isOptimistic: false };
         const idx = newTrades.findIndex(t => t.id === tempId || t.id === dbTrade.id);
         if (idx !== -1) {
-          newTrades[idx] = { ...newTrades[idx], ...dbTrade };
-          tradesRef.current = newTrades;
-          setTradesInMemory(newTrades);
-          localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
+          newTrades[idx] = { ...newTrades[idx], ...confirmed };
+        } else {
+          newTrades = [confirmed, ...newTrades];
         }
+        tradesRef.current = newTrades;
+        setTradesInMemory(newTrades);
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
         return newTrades;
       });
     };
@@ -281,7 +284,7 @@ function JournalContent() {
     const onBatchConfirmed = (e: any) => {
       if (e?.detail?.confirmedTrades && Array.isArray(e.detail.confirmedTrades)) {
         const tempIdSet = new Set(e.detail.tempIds || []);
-        const confirmedList: any[] = e.detail.confirmedTrades;
+        const confirmedList: any[] = e.detail.confirmedTrades.map((c: any) => ({ ...c, isOptimistic: false }));
         setTrades((current) => {
           // 1. Remove the temporary optimistic IDs from this batch
           const withoutTemp = current.filter((t: any) => !tempIdSet.has(t.id));
@@ -314,6 +317,7 @@ function JournalContent() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradesBatchLogged', onBatchLogged);
     window.addEventListener('tradesBatchConfirmed', onBatchConfirmed);
@@ -324,6 +328,7 @@ function JournalContent() {
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradesBatchLogged', onBatchLogged);
       window.removeEventListener('tradesBatchConfirmed', onBatchConfirmed);

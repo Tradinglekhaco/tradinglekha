@@ -5,7 +5,11 @@ import { prisma } from "@/lib/prisma";
 
 // In-memory cache for ultra-fast response (<10ms)
 const apiCache = new Map<string, { data: any; timestamp: number }>();
-const CACHE_TTL_MS = 20 * 1000; // 20 seconds
+const CACHE_TTL_MS = 10 * 1000; // 10 seconds
+
+export function clearLeaderboardApiCache() {
+  apiCache.clear();
+}
 
 // Background calculation lock map and period cooldown to prevent duplicate heavy tasks
 const recomputingLocks = new Map<string, boolean>();
@@ -62,15 +66,15 @@ export async function GET(req: NextRequest) {
 
     let entries = await fetchEntries();
 
-    // Stale-While-Revalidate: If entries exist but are older than 15 minutes, trigger background refresh
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const isStale = entries.length === 0 || entries[0].updatedAt < fifteenMinutesAgo;
+    // Stale-While-Revalidate: If entries are older than 2 minutes, trigger background refresh
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    const isStale = entries.length === 0 || entries[0].updatedAt < twoMinutesAgo;
     const lockKey = `${period}_${category}`;
     const lastAttempt = lastRecomputeAttempt.get(lockKey) || 0;
-    const canAttemptRecompute = Date.now() - lastAttempt > 15 * 60 * 1000;
+    const canAttemptRecompute = Date.now() - lastAttempt > 60 * 1000;
 
     if (entries.length === 0 && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
-      // Empty period cold boot: attempt once per 15 minutes, never block in a tight loop
+      // Empty period cold boot: calculate fast in parallel
       lastRecomputeAttempt.set(lockKey, Date.now());
       recomputingLocks.set(lockKey, true);
       try {
@@ -86,6 +90,9 @@ export async function GET(req: NextRequest) {
       lastRecomputeAttempt.set(lockKey, Date.now());
       recomputingLocks.set(lockKey, true);
       recomputeLeaderboardForPeriod(period, category)
+        .then(() => {
+          apiCache.clear();
+        })
         .catch((err) => console.error("Background leaderboard update error:", err))
         .finally(() => recomputingLocks.delete(lockKey));
     }
