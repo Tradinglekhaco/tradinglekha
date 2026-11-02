@@ -95,6 +95,8 @@ function JournalContent() {
 
     if (tradeParam) {
       setExpandedId(tradeParam);
+      // Ensure the trade is visible in the list regardless of previous filter
+      setFilterType("all");
       
       // If the trade belongs to another account, automatically switch to that particular account
       if (trades.length > 0) {
@@ -107,18 +109,28 @@ function JournalContent() {
               localStorage.setItem('tradinglekha_active_account', cat);
               window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: cat } }));
             }
+          } else if (cat) {
+            setActiveAccountId(cat);
+          } else {
+            setActiveAccountId("all");
           }
         }
       }
 
-      // Smoothly scroll to the trade element once rendered
-      const timer = setTimeout(() => {
-        const el = document.getElementById(`trade-${tradeParam}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 350);
-      return () => clearTimeout(timer);
+      // Check viewport: On mobile (<768px), DO NOT run the smooth scroll animation down the list.
+      // The trade details bottom sheet opens immediately on mount without scrolling the background.
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+
+      if (!isMobile) {
+        // Desktop only: Smoothly scroll to the trade element in the table once rendered
+        const timer = setTimeout(() => {
+          const el = document.getElementById(`trade-${tradeParam}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 350);
+        return () => clearTimeout(timer);
+      }
     }
   }, [tradeParam, searchParams, trades]);
 
@@ -517,7 +529,18 @@ function JournalContent() {
   };
 
   const toggle = useCallback((id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id));
+    setExpandedId((prev) => {
+      const next = prev === id ? null : id;
+      if (!next && typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('trade') || url.searchParams.has('tradeId')) {
+          url.searchParams.delete('trade');
+          url.searchParams.delete('tradeId');
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        }
+      }
+      return next;
+    });
   }, []);
 
   const handleEditTrade = useCallback((trade: any) => {
