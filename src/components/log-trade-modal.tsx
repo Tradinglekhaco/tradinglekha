@@ -38,6 +38,7 @@ import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 import { playSound } from "@/lib/sound";
+import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -578,6 +579,32 @@ export function LogTradeModal({
       return Number((side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f).toFixed(2));
     }
     return null;
+  })();
+
+  // Risk : Reward Calculation for Professional Trade Planning
+  const calculatedRR = (() => {
+    const ep = parseFloat(entryPrice);
+    const sl = parseFloat(stopLoss);
+    const tp = parseFloat(target);
+    if (isNaN(ep) || isNaN(sl) || isNaN(tp)) return null;
+
+    let risk = 0;
+    let reward = 0;
+    if (side === "LONG") {
+      risk = ep - sl;
+      reward = tp - ep;
+    } else {
+      risk = sl - ep;
+      reward = ep - tp;
+    }
+
+    if (risk <= 0 || reward <= 0) return null;
+    const ratio = (reward / risk).toFixed(2);
+    const sz = parseFloat(size) || 1;
+    const mult = parseFloat(multiplier) || 1;
+    const riskAmount = risk * sz * mult;
+    const rewardAmount = reward * sz * mult;
+    return { ratio, riskAmount, rewardAmount };
   })();
 
   const calcBinaryPnl = (() => {
@@ -2122,8 +2149,30 @@ export function LogTradeModal({
                 </button>
               </div>
 
-              {/* Account & Currency Switcher Bar */}
-              <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-3 sm:px-6 py-2 sm:py-2.5 gap-2 shrink-0 overflow-x-auto">
+              {/* Mobile Account Switcher (Arrow Stepper & Dropdown) */}
+              <div className="flex sm:hidden items-center justify-between border-b border-border bg-secondary/30 px-3 py-2 gap-2 shrink-0">
+                <MobileArrowStepper
+                  label="Account"
+                  items={(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc, idx) => ({
+                    id: acc.id,
+                    label: acc.shortName || acc.name,
+                    badge: targetAccount === acc.id ? tradeCurrency : (acc.currency || tradeCurrency),
+                    dotColor:
+                      acc.id === "profile_1" || acc.slotNumber === 1 || idx === 0
+                        ? "bg-emerald-500"
+                        : acc.id === "profile_2" || acc.slotNumber === 2 || idx === 1
+                        ? "bg-blue-500"
+                        : "bg-amber-500",
+                  }))}
+                  currentId={targetAccount}
+                  onChange={(newId) => handleAccountChange(newId)}
+                  dropdownHeader="Choose Target Account"
+                  className="w-full justify-between"
+                />
+              </div>
+
+              {/* Desktop Account & Currency Switcher Bar (Preserved for sm+) */}
+              <div className="hidden sm:flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-6 py-2.5 gap-2 shrink-0 overflow-x-auto">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <span className="text-[11px] font-semibold text-muted-foreground uppercase shrink-0">
                     Account:
@@ -2886,9 +2935,25 @@ export function LogTradeModal({
                       <h4 className="text-xs font-bold text-foreground uppercase tracking-widest flex items-center gap-1.5">
                         <Activity size={13} className="text-primary" /> Execution Details
                       </h4>
-                      <span className="text-[11px] text-muted-foreground font-mono">
-                        {symbol || "UNTITLED"} • {side}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {/* Attach Screenshot Trigger for Manual Trades */}
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+                            screenshotUrl
+                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                              : "bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border"
+                          }`}
+                          title="Attach execution or chart screenshot"
+                        >
+                          <Camera size={12} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
+                          <span>{screenshotUrl ? "Chart Attached" : "+ Chart"}</span>
+                        </button>
+                        <span className="text-[11px] text-muted-foreground font-mono hidden sm:inline">
+                          {symbol || "UNTITLED"} • {side}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -3143,6 +3208,27 @@ export function LogTradeModal({
                           <span className="text-[10px] font-sans font-normal opacity-60">Live</span>
                         </div>
                       </div>
+
+                      {/* Live Risk : Reward Planning Ratio */}
+                      {calculatedRR && (
+                        <div className="sm:col-span-2 lg:col-span-4 p-2.5 rounded-xl bg-secondary/50 border border-border flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase">Risk : Reward</span>
+                            <span className={`px-2 py-0.5 rounded-md font-bold text-xs ${
+                              parseFloat(calculatedRR.ratio) >= 1.5
+                                ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                            }`}>
+                              1 : {calculatedRR.ratio}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                            <span>Risk: <b className="text-rose-500 font-bold">{tradeCurrency === "USD" ? "$" : "₹"}{formatNumberSystem(calculatedRR.riskAmount, tradeCurrency)}</b></span>
+                            <span>•</span>
+                            <span>Target: <b className="text-emerald-500 font-bold">{tradeCurrency === "USD" ? "$" : "₹"}{formatNumberSystem(calculatedRR.rewardAmount, tradeCurrency)}</b></span>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Row 4: Timestamps (2 cols each on lg) */}
                       <div className="sm:col-span-1 lg:col-span-2">

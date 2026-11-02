@@ -25,6 +25,7 @@ import {
 import Link from "next/link";
 import { Button } from "@/components/base/buttons/button";
 import { motion, AnimatePresence } from "framer-motion";
+import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 
 interface FAQItem {
   id: string;
@@ -373,8 +374,25 @@ export default function SupportPage() {
           )}
         </div>
 
-        {/* Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80">
+        {/* Mobile Topic Stepper (<sm) */}
+        <div className="flex sm:hidden w-full">
+          <MobileArrowStepper
+            items={[
+              { id: "all", label: "All Topics" },
+              { id: "retention", label: "Data Retention & Grace" },
+              { id: "ai", label: "AI Scans & OCR" },
+              { id: "accounts", label: "Broker Sync" },
+              { id: "general", label: "Risk, Verification & Rules" },
+            ]}
+            currentId={selectedCategory}
+            onChange={(newCat) => setSelectedCategory(newCat)}
+            dropdownHeader="Filter Support Topics"
+            className="w-full"
+          />
+        </div>
+
+        {/* Desktop Filter Chips (sm+) */}
+        <div className="hidden sm:flex flex-wrap items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80">
           {[
             { id: "all", label: "All Topics" },
             { id: "retention", label: "Data Retention & Grace" },

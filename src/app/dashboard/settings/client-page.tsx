@@ -50,6 +50,7 @@ import { dedupedFetch } from "@/lib/client-cache";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
+import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 
 // High-quality Notionist avatar persona directory
 export interface AvatarPersona {
@@ -719,8 +720,25 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
         </div>
       </div>
 
-      {/* Main Tab Navigation with Magnetic Pill */}
-      <div className="flex items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80 overflow-x-auto no-scrollbar">
+      {/* Mobile Tab Navigation with Arrow Stepper & Dropdown */}
+      <div className="flex md:hidden items-center justify-between gap-2 w-full">
+        <MobileArrowStepper
+          items={[
+            { id: 'profile', label: 'Profile & Avatars' },
+            { id: 'subscription', label: 'Subscription & Retention' },
+            { id: 'accounts', label: 'Connected Accounts' },
+            { id: 'notifications', label: 'Risk & Alerts' },
+            { id: 'support', label: 'Help & Knowledge Base' },
+          ]}
+          currentId={activeTab}
+          onChange={(newTab) => setActiveTab(newTab)}
+          dropdownHeader="Settings Sections"
+          className="w-full justify-between"
+        />
+      </div>
+
+      {/* Desktop Tab Navigation with Magnetic Pill (Preserved for md+) */}
+      <div className="hidden md:flex items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80 overflow-x-auto no-scrollbar">
         {[
           { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
           { id: 'subscription', label: 'Subscription & Retention', icon: <TrendingUp size={14} /> },

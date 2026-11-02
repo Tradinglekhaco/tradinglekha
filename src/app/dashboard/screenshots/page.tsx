@@ -20,6 +20,7 @@ import {
   Camera
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
+import { MobileArrowStepper } from '@/components/mobile/mobile-selectors';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
 
 // Real-world trade examples with TradingView terminal captures
@@ -354,8 +355,25 @@ export default function ScreenshotsPage() {
 
         {/* Filter Controls */}
         <div className="flex flex-wrap items-center gap-3">
-          {/* Outcome Magnetic Pill Filter */}
-          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+          {/* Outcome Filter - Mobile Arrow Stepper (<sm) */}
+          <div className="flex sm:hidden w-full">
+            <MobileArrowStepper
+              items={[
+                { id: "ALL", label: "All Trades" },
+                { id: "WIN", label: "Winners" },
+                { id: "LOSS", label: "Losers" },
+                { id: "LONG", label: "Long Only" },
+                { id: "SHORT", label: "Short Only" },
+              ]}
+              currentId={activeOutcome}
+              onChange={(newOutcome) => setActiveOutcome(newOutcome as any)}
+              dropdownHeader="Filter by Outcome"
+              className="w-full"
+            />
+          </div>
+
+          {/* Outcome Magnetic Pill Filter (sm+) */}
+          <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
             {(
               [
                 { id: "ALL", label: "All" },

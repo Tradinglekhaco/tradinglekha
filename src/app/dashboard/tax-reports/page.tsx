@@ -20,10 +20,10 @@ export default function TaxReportsPage() {
         <p className="text-muted-foreground text-sm mt-1">Generate CA-friendly summaries of your trading performance.</p>
       </div>
 
-      <div className="flex gap-4 items-end">
+      <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-end">
         <div>
           <label className="block text-sm font-medium mb-1">Financial Year Starting</label>
-          <select value={year} onChange={e => setYear(e.target.value)} className="h-10 w-48 rounded-lg border border-border bg-card px-3 py-2 text-sm">
+          <select value={year} onChange={e => setYear(e.target.value)} className="h-10 w-full sm:w-48 rounded-lg border border-border bg-card px-3 py-2 text-base sm:text-sm">
             <option value="2024">2024 - 2025</option>
             <option value="2025">2025 - 2026</option>
             <option value="2026">2026 - 2027</option>

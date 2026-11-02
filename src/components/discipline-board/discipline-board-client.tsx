@@ -33,6 +33,7 @@ import {
 import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
+import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 import { getActiveCurrency } from "@/lib/currency";
 import { PlanBadge } from "@/components/plan-identifier";
 import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
@@ -599,8 +600,23 @@ export function DisciplineBoardClient() {
 
         {/* Right Tools: Timeframe selector (30 days / 90 days / 1 year) & Controls */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          {/* Timeframe Magnetic Pill Filter */}
-          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+          {/* Mobile Timeframe Stepper (<sm) */}
+          <div className="flex sm:hidden">
+            <MobileArrowStepper
+              label="Timeframe"
+              items={[
+                { id: "30d", label: "30 days" },
+                { id: "90d", label: "90 days" },
+                { id: "1y", label: "1 year" },
+              ]}
+              currentId={timeframe}
+              onChange={(newTf) => setTimeframe(newTf as any)}
+              dropdownHeader="Select Timeframe Window"
+            />
+          </div>
+
+          {/* Desktop Timeframe Magnetic Pill Filter (Preserved for sm+) */}
+          <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
             {[
               { id: "30d", label: "30 days" },
               { id: "90d", label: "90 days" },
@@ -677,8 +693,34 @@ export function DisciplineBoardClient() {
         </div>
       </div>
 
+      {/* Mobile Main Tab Stepper (<sm) */}
+      <div className="flex sm:hidden w-full pb-2">
+        <MobileArrowStepper
+          items={[
+            {
+              id: "analysis",
+              label: "Discipline & Patterns",
+            },
+            {
+              id: "board",
+              label: "Standings & Spotlight",
+              badge: weeklyData?.totalRankedTraders ? String(weeklyData.totalRankedTraders) : undefined,
+            },
+            {
+              id: "protocol",
+              label: "Daily Protocol & Rules",
+              badge: data?.userRules?.length ? String(data.userRules.length) : undefined,
+            },
+          ]}
+          currentId={activeTab}
+          onChange={(newTab) => setActiveTab(newTab as any)}
+          dropdownHeader="Discipline Navigation"
+          className="w-full"
+        />
+      </div>
+
       {/* Main Tab Navigation */}
-      <div className="flex items-center justify-between border-b border-border/80 pb-2 overflow-x-auto no-scrollbar gap-2">
+      <div className="hidden sm:flex items-center justify-between border-b border-border/80 pb-2 overflow-x-auto no-scrollbar gap-2">
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-secondary/80 border border-border shrink-0 relative">
           {[
             {
@@ -1449,8 +1491,23 @@ export function DisciplineBoardClient() {
                   </p>
                 </div>
 
-                {/* Filter buttons - Magnetic Pill */}
-                <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
+                {/* Filter buttons - Mobile Arrow Stepper (<sm) */}
+                <div className="flex sm:hidden w-full">
+                  <MobileArrowStepper
+                    items={[
+                      { id: "all", label: `All (${userDisc?.recentVerdicts?.length || 0})` },
+                      { id: "followed", label: "Followed Plan" },
+                      { id: "breach", label: "Broke a Rule" },
+                    ]}
+                    currentId={verdictFilter}
+                    onChange={(f) => setVerdictFilter(f as any)}
+                    dropdownHeader="Filter by Verdict"
+                    className="w-full"
+                  />
+                </div>
+
+                {/* Filter buttons - Desktop Magnetic Pill (sm+) */}
+                <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
                   {[
                     { id: "all", label: `All ${userDisc?.recentVerdicts?.length || 0}` },
                     { id: "followed", label: "Followed" },
@@ -1810,8 +1867,22 @@ export function DisciplineBoardClient() {
                 </span>
               </div>
 
-              {/* Magnetic Pill Mode Switcher */}
-              <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
+              {/* Mobile Mode Switcher (<sm) */}
+              <div className="flex sm:hidden w-full">
+                <MobileArrowStepper
+                  items={[
+                    { id: "weekly", label: "Weekly Standings" },
+                    { id: "allTime", label: "All-Time Champions" },
+                  ]}
+                  currentId={leaderboardMode}
+                  onChange={(m) => setLeaderboardMode(m as any)}
+                  dropdownHeader="Select Standings Period"
+                  className="w-full"
+                />
+              </div>
+
+              {/* Magnetic Pill Mode Switcher (sm+) */}
+              <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
                 {[
                   { id: "weekly", label: "Weekly Standings" },
                   { id: "allTime", label: "All-Time Champions" },

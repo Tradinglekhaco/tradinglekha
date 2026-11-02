@@ -28,8 +28,10 @@ import {
   AVAILABLE_ACCOUNTS, 
   filterTradesByAccount, 
   getTradeAccountCategory,
-  getAccountName
+  getAccountName,
+  getUserProfiles,
 } from "@/lib/trade-accounts";
+import { MobileDropdown, MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { 
   dedupedFetch, 
@@ -674,7 +676,8 @@ function JournalContent() {
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Trade Logs</h1>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
+            {/* Desktop Account Badge */}
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span className="text-foreground" suppressHydrationWarning>
                 {currentAccountLabel}
@@ -682,6 +685,25 @@ function JournalContent() {
               <span className="text-muted-foreground" suppressHydrationWarning>
                 • {accountTrades.length} trades
               </span>
+            </div>
+
+            {/* Mobile Account Stepper */}
+            <div className="flex sm:hidden">
+              <MobileArrowStepper
+                items={(getUserProfiles().length > 0 ? getUserProfiles() : AVAILABLE_ACCOUNTS).map((p: any) => ({
+                  id: p.id,
+                  label: p.name,
+                  dotColor: p.id === 'profile_1' ? 'bg-emerald-500' : p.id === 'profile_2' ? 'bg-blue-500' : 'bg-amber-500',
+                  badge: `${trades.filter((t: any) => getTradeAccountCategory(t) === p.id).length}`
+                }))}
+                currentId={activeAccountId}
+                onChange={(newId) => {
+                  setActiveAccountId(newId);
+                  localStorage.setItem('tradinglekha_active_account', newId);
+                  window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: newId } }));
+                }}
+                dropdownHeader="Select Account"
+              />
             </div>
             <button 
               onClick={() => fetchTradesFromDB(true)} 
@@ -725,11 +747,33 @@ function JournalContent() {
             })}
           </div>
 
-          <div className="z-[50] relative"><BlurGlideMenu triggerClassName="inline-flex items-center gap-2 px-4 py-2 font-medium text-foreground bg-secondary sm:hover:bg-secondary/80 border border-border rounded-lg shadow-sm" triggerText={<><Filter size={16} /> Filter</>} menuData={{ rows: [
-    { id: "status", label: "By Status", panel: { rows: [{ id: "win", label: "Winners", action: () => setFilterType("win") }, { id: "loss", label: "Losers", action: () => setFilterType("loss") }] } },
-    { id: "date", label: "By Date", panel: { rows: [{ id: "today", label: "Today", action: () => setFilterType("today") }, { id: "week", label: "This Week", action: () => setFilterType("week") }, { id: "month", label: "This Month", action: () => setFilterType("month") }] } },
-    { id: "clear", label: "Clear Filters", action: () => setFilterType("all") }
-  ] }} /></div>
+          {/* Filter Dropdown (Profile Dropdown Style) */}
+          <MobileDropdown
+            label={
+              filterType === "all"
+                ? "Filter"
+                : filterType === "win"
+                ? "Winners"
+                : filterType === "loss"
+                ? "Losers"
+                : filterType === "today"
+                ? "Today"
+                : filterType === "week"
+                ? "This Week"
+                : "This Month"
+            }
+            icon={<Filter size={14} className="text-primary" />}
+            headerTitle="Filter Trade Logs"
+            headerSubtitle="Filter by performance or timeframe"
+            items={[
+              { id: "all", label: "All Trades (Clear Filter)", isSelected: filterType === "all", onSelect: () => setFilterType("all") },
+              { id: "win", label: "Winning Trades", isSelected: filterType === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterType("win") },
+              { id: "loss", label: "Losing Trades", isSelected: filterType === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterType("loss") },
+              { id: "today", label: "Today", isSelected: filterType === "today", onSelect: () => setFilterType("today") },
+              { id: "week", label: "This Week", isSelected: filterType === "week", onSelect: () => setFilterType("week") },
+              { id: "month", label: "This Month", isSelected: filterType === "month", onSelect: () => setFilterType("month") },
+            ]}
+          />
 
           {/* Batch Selection Mode Toggle */}
           <button

@@ -39,6 +39,7 @@ import {
 } from "@/lib/trade-accounts";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
+import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 import { 
   getClientCache, 
   setClientCache, 
@@ -968,7 +969,23 @@ export default function Home() {
                   Realized returns strictly in {currency}
                 </p>
               </div>
-              <div className="flex bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto overflow-x-auto">
+
+              {/* Mobile Arrow Stepper & Dropdown */}
+              <div className="flex sm:hidden">
+                <MobileArrowStepper
+                  items={[
+                    { id: "7D", label: "7 Days (7D)" },
+                    { id: "30D", label: "30 Days (30D)" },
+                    { id: "90D", label: "90 Days (90D)" },
+                  ]}
+                  currentId={timeframe}
+                  onChange={(tf) => setTimeframe(tf as any)}
+                  dropdownHeader="Select Equity Timeframe"
+                />
+              </div>
+
+              {/* Desktop Segmented Control (Preserved for sm+) */}
+              <div className="hidden sm:flex bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto overflow-x-auto">
                 {["7D", "30D", "90D"].map((tf) => (
                   <button
                     key={tf}

@@ -33,6 +33,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
+import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { Input } from "@/components/base/input/input";
 import { toast } from "sonner";
 import { LogTradeModal } from "@/components/log-trade-modal";
@@ -425,8 +426,8 @@ export function PlaybookClientPage() {
         className="hidden"
       />
 
-      {/* LEFT SIDEBAR: STRATEGIES LIST */}
-      <div className="w-[330px] border-r border-border bg-card flex flex-col shrink-0">
+      {/* LEFT SIDEBAR: STRATEGIES LIST (Desktop preserved, hidden on mobile) */}
+      <div className="hidden md:flex w-[330px] border-r border-border bg-card flex-col shrink-0">
         <div className="p-5 pb-4 border-b border-border">
           <div className="flex justify-between items-start mb-2">
             <div>
@@ -513,9 +514,25 @@ export function PlaybookClientPage() {
       </div>
 
       {/* MAIN STRATEGY DOCUMENT WORKSPACE */}
-      <div className="flex-1 overflow-y-auto p-6 lg:p-8 custom-scrollbar">
-        <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-200">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
+        <div className="max-w-4xl mx-auto space-y-5 animate-in fade-in duration-200">
           
+          {/* Mobile Strategy Switcher (Arrow Stepper & Dropdown) */}
+          <div className="flex md:hidden items-center justify-between gap-2 border-b border-border pb-3">
+            <MobileArrowStepper
+              label="Setup"
+              items={strategies.map((s) => ({
+                id: s.id,
+                label: s.name,
+                badge: s.timeframe || "15m",
+              }))}
+              currentId={activeStrategyId}
+              onChange={(newId) => setActiveStrategyId(newId)}
+              dropdownHeader="Select Playbook Setup"
+              className="w-full justify-between"
+            />
+          </div>
+
           {/* Strategy Title & Quick Actions */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-border">
             <div>
@@ -527,7 +544,7 @@ export function PlaybookClientPage() {
                   Target R:R: {currentStrategy.riskRewardRatio || "1 : 2.5"}
                 </span>
               </div>
-              <h1 className="text-3xl font-bold text-foreground tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
                 {currentStrategy.name}
               </h1>
             </div>
@@ -551,8 +568,25 @@ export function PlaybookClientPage() {
             </div>
           </div>
 
-          {/* Stepper / Document Navigation Tabs */}
-          <div className="flex items-center gap-2 border-b border-border pb-2 overflow-x-auto">
+          {/* Mobile Document Tabs Stepper (<sm) */}
+          <div className="flex sm:hidden items-center justify-between gap-2 border-b border-border pb-3">
+            <MobileArrowStepper
+              label="Section"
+              items={[
+                { id: "recipe", label: "Strategy Recipe" },
+                { id: "define", label: "Execution Rules" },
+                { id: "checklist", label: "Pre-Flight Checklist" },
+                { id: "review", label: "Trade History" },
+              ]}
+              currentId={activeTab}
+              onChange={(tabId) => setActiveTab(tabId as any)}
+              dropdownHeader="Document Section"
+              className="w-full justify-between"
+            />
+          </div>
+
+          {/* Desktop Document Navigation Tabs (Preserved for sm+) */}
+          <div className="hidden sm:flex items-center gap-2 border-b border-border pb-2 overflow-x-auto">
             {[
               { id: "recipe", title: "Strategy Recipe", subtitle: "Visual setup & blueprint" },
               { id: "define", title: "Execution Rules", subtitle: "Entry, SL, and TP criteria" },

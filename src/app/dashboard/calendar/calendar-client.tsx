@@ -249,6 +249,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   }, []);
 
   const handleCurrencyToggle = (curr: 'USD' | 'INR') => {
+    playSound("toggle");
     setCalendarCurrency(curr);
     setActiveCurrency(curr, true);
   };
@@ -586,16 +587,16 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
               })}
             </div>
 
-            <button className="tc-today" onClick={() => { setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
+            <button className="tc-today" onClick={() => { playSound("click"); setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
             <button className="tc-arrow" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Enter full screen"} title={full ? "Exit full screen" : "Full screen"}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
               </svg>
             </button>
-            <button className="tc-arrow" onClick={() => go(-1)} aria-label="Previous month">
+            <button className="tc-arrow" onClick={() => { playSound("click"); go(-1); }} aria-label="Previous month">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
             </button>
-            <button className="tc-arrow" onClick={() => go(1)} aria-label="Next month">
+            <button className="tc-arrow" onClick={() => { playSound("click"); go(1); }} aria-label="Next month">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>
             </button>
           </nav>
@@ -998,6 +999,7 @@ const css = `
 .pl{font-weight:700;text-align:right}
 .tc-foot{margin:14px 0 0;font-size:12.5px;color:var(--mute);flex-shrink:0}
 @media (max-width:900px){.tc-body{grid-template-columns:1fr;align-items:stretch}.tc-panel{position:static;min-height:0;max-height:none}.tc-grid{grid-auto-rows:86px}.tc-trades{max-height:280px}}
-@media (max-width:560px){.tc-grid{grid-auto-rows:60px;gap:5px}.tc-cell{min-height:60px;padding:6px}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows{gap:5px}.tc-pnl{font-size:13px}}
+@media (max-width:768px){.tc-board{padding:14px;border-radius:20px}.tc-head{gap:12px;margin-bottom:14px}.tc-title{font-size:24px}.tc-stats{gap:16px;margin:4px 0 0}.tc-stats dt{font-size:11px}.tc-stats dd{font-size:15px}.tc-arrow{width:34px;height:34px;border-radius:10px}.tc-today{height:34px;padding:0 12px;font-size:12px;border-radius:10px}}
+@media (max-width:560px){.tc-grid{grid-auto-rows:56px;gap:4px}.tc-cell{min-height:56px;padding:5px 6px;border-radius:10px}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows{gap:4px}.tc-dows span{font-size:11px;padding-right:4px}.tc-pnl{font-size:11.5px;font-weight:700}.tc-num{font-size:11px}}
 @media (prefers-reduced-motion:reduce){.tc-root *{animation:none!important;transition-duration:.01s!important}}
 `;

@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
+import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import {
   BarChart3,
   TrendingUp,
@@ -763,8 +764,39 @@ export default function AnalyticsPage() {
             ))}
           </div>
 
-          {/* Quick Preset Buttons */}
-          <div className="flex bg-secondary p-1 rounded-xl border border-border">
+          {/* Mobile Timeline Stepper & Dropdown (Replaces bloated pill clusters on <md) */}
+          <div className="flex md:hidden items-center gap-1.5 flex-1 min-w-0">
+            <MobileArrowStepper
+              items={[
+                { id: "this-month", label: "This Month" },
+                { id: "this-week", label: "This Week" },
+                { id: "all", label: "All Time" },
+              ]}
+              currentId={
+                windowMode === "all"
+                  ? "all"
+                  : windowMode === "week"
+                  ? "this-week"
+                  : "this-month"
+              }
+              onChange={(newMode) => {
+                if (newMode === "this-month") {
+                  setWindowMode("month");
+                  const now = new Date();
+                  setSelectedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+                } else if (newMode === "this-week") {
+                  setWindowMode("week");
+                } else if (newMode === "all") {
+                  setWindowMode("all");
+                }
+              }}
+              dropdownHeader="Select Timeframe"
+              className="flex-1 justify-between"
+            />
+          </div>
+
+          {/* Desktop Quick Preset Buttons & Month Dropdown (Preserved for md+) */}
+          <div className="hidden md:flex bg-secondary p-1 rounded-xl border border-border">
             <button
               onClick={() => {
                 setWindowMode("month");
@@ -797,8 +829,8 @@ export default function AnalyticsPage() {
             </button>
           </div>
 
-          {/* Choose Month Dropdown - Exact BlurGlideMenu matching Trade Logs */}
-          <div className="z-50 relative">
+          {/* Desktop Choose Month Dropdown (Preserved for md+) */}
+          <div className="hidden md:block z-50 relative">
             <BlurGlideMenu
               triggerClassName="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-foreground bg-secondary hover:bg-secondary/80 border border-border rounded-xl shadow-xs transition-all cursor-pointer"
               triggerText={

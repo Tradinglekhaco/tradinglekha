@@ -33,6 +33,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
 import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -689,8 +690,27 @@ export default function LeaderboardPage() {
             <h3 className="text-base sm:text-lg font-semibold text-foreground">Top Performers</h3>
           </div>
 
-          {/* Segmented Pill Tabs */}
-          <div className="flex items-center bg-secondary/80 dark:bg-[#18181b] p-1 rounded-xl border border-border/60 dark:border-[#27272a] self-start sm:self-auto">
+          {/* Mobile Segmented Stepper (<sm) */}
+          <div className="flex sm:hidden">
+            <MobileArrowStepper
+              label="Period"
+              items={[
+                { id: "daily", label: "Daily" },
+                { id: "weekly", label: "Weekly" },
+                { id: "monthly", label: "Monthly" },
+                { id: "allTime", label: "All Time" },
+              ]}
+              currentId={period}
+              onChange={(newPeriod) => {
+                setPeriod(newPeriod as any);
+                applyPeriodState(newPeriod as any, verifiedOnly);
+              }}
+              dropdownHeader="Leaderboard Period"
+            />
+          </div>
+
+          {/* Desktop Segmented Pill Tabs (Preserved for sm+) */}
+          <div className="hidden sm:flex items-center bg-secondary/80 dark:bg-[#18181b] p-1 rounded-xl border border-border/60 dark:border-[#27272a] self-start sm:self-auto">
             {[
               { id: "daily", label: "Daily" },
               { id: "weekly", label: "Weekly" },

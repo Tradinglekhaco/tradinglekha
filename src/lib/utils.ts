@@ -62,6 +62,60 @@ export function formatCompactNumber(
     ...options,
   }).format(amount);
 }
+
+/**
+ * Smart compact P&L formatter according to currency system:
+ * - Indian (INR / ₹): Thousand (K), Lakh (L: >= 100,000), Crore (Cr: >= 10,000,000)
+ * - World (USD / $ / others): Thousand (K), Million (M: >= 1,000,000), Billion (B: >= 1,000,000,000)
+ * Includes sign (+ / -), currency symbol, and avoids card overflow on mobile lists.
+ */
+export function formatSmartCompactPnl(
+  amount: number,
+  currency = "USD",
+  forceCompact = false
+): string {
+  const isNeg = amount < 0;
+  const abs = Math.abs(amount);
+  const isINR = currency === "INR";
+  const sym = isINR ? "₹" : "$";
+  const sign = isNeg ? "-" : "+";
+
+  if (isINR) {
+    if (abs >= 10000000) {
+      const v = abs / 10000000;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} Cr`;
+    }
+    if (abs >= 100000) {
+      const v = abs / 100000;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} L`;
+    }
+    if (forceCompact && abs >= 1000) {
+      const v = abs / 1000;
+      return `${sign}${sym}${v.toFixed(1)} K`;
+    }
+    return `${sign}${sym}${abs.toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  } else {
+    if (abs >= 1000000000) {
+      const v = abs / 1000000000;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} B`;
+    }
+    if (abs >= 1000000) {
+      const v = abs / 1000000;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} M`;
+    }
+    if (forceCompact && abs >= 1000) {
+      const v = abs / 1000;
+      return `${sign}${sym}${v.toFixed(1)} K`;
+    }
+    return `${sign}${sym}${abs.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+}
 // Utility function to generate a unique ID
 export function generateUniqueId(prefix = "id") {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;

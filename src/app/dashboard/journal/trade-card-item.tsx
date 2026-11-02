@@ -23,6 +23,7 @@ import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
 import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
 import { playSound } from "@/lib/sound";
+import { formatSmartCompactPnl } from "@/lib/utils";
 
 export interface TradeCardItemProps {
   trade: any;
@@ -103,11 +104,13 @@ export const TradeCardItem = memo(function TradeCardItem({
   const isLoss = activePnl < 0;
   const activeLocale =
     activeSymbol === "₹" || displayCurrency === "INR" ? "en-IN" : "en-US";
+  const activeCurrencyCode = activeSymbol === "₹" || displayCurrency === "INR" ? "INR" : "USD";
   const formattedAbs = Math.abs(activePnl).toLocaleString(activeLocale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   const formattedPnlWithSign = `${isLoss ? "-" : "+"}${activeSymbol}${formattedAbs}`;
+  const compactPnlFormatted = formatSmartCompactPnl(activePnl, activeCurrencyCode);
 
   const origLocale = isINR || origCurrency === "INR" ? "en-IN" : "en-US";
   const entryStr = trade.entryPrice
@@ -360,17 +363,23 @@ export const TradeCardItem = memo(function TradeCardItem({
         </div>
 
         <div className="flex flex-col items-end justify-center shrink-0">
-          <span className={`text-lg font-bold ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
-            {formattedPnlWithSign}
+          <span className={`text-base sm:text-lg font-bold tabular-nums ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
+            <span className="sm:hidden">{compactPnlFormatted}</span>
+            <span className="hidden sm:inline">{formattedPnlWithSign}</span>
           </span>
           {isConverted && (
-            <span className="text-[10px] text-muted-foreground font-mono">
+            <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
               Orig: {rawPnl < 0 ? "-" : "+"}
               {origSymbol}
-              {Math.abs(rawPnl).toLocaleString(origLocale, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              <span className="sm:hidden">
+                {formatSmartCompactPnl(rawPnl, origCurrency).slice(rawPnl < 0 ? 2 : 2)}
+              </span>
+              <span className="hidden sm:inline">
+                {Math.abs(rawPnl).toLocaleString(origLocale, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </span>
             </span>
           )}
           <button

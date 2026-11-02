@@ -90,6 +90,8 @@ if (typeof window !== "undefined") {
  */
 function triggerHaptic(type: "light" | "success" | "error"): void {
   if (typeof window === "undefined" || !navigator.vibrate) return;
+  // Sounds & haptics are strictly mobile-only (<768px)
+  if (window.innerWidth >= 768) return;
   if (!isSoundEnabled()) return;
 
   try {
@@ -110,6 +112,8 @@ function triggerHaptic(type: "light" | "success" | "error"): void {
  */
 export function playSound(effect: SoundEffect): void {
   if (typeof window === "undefined") return;
+  // Sounds are strictly mobile-only (<768px)
+  if (window.innerWidth >= 768) return;
   if (typeof document !== "undefined" && document.hidden) return;
   if (!isSoundEnabled()) return;
 
