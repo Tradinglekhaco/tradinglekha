@@ -163,7 +163,7 @@ export const TradeCardItem = memo(function TradeCardItem({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className={`group/card rounded-xl border p-3.5 sm:p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-sm ${
+      className={`group/card rounded-2xl border p-4 sm:p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-xs sm:shadow-sm ${
         isSelected
           ? "border-primary/60 bg-primary/[0.03] ring-1 ring-primary/40 shadow-md"
           : isExpanded
@@ -171,8 +171,183 @@ export const TradeCardItem = memo(function TradeCardItem({
           : "border-border bg-card sm:hover:shadow-md sm:hover:border-border/80"
       }`}
     >
+      {/* =========================================================================
+          MOBILE VIEW (sm:hidden) - EXACT REPLICA OF REQUESTED MOCKUP DESIGN
+          ========================================================================= */}
       <div
-        className="flex items-center gap-2.5 sm:gap-4 cursor-pointer touch-manipulation"
+        className="sm:hidden flex flex-col gap-3 cursor-pointer touch-manipulation"
+        onClick={() => {
+          playSound("click");
+          onToggle(trade.id);
+        }}
+      >
+        {/* Top Row: [Icon] SYMBOL (Left)  &  +₹3,404.80 \n ∨ (Right) */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Optional Selection Checkbox when batch mode active */}
+            {(isSelectionMode || isSelected) && (
+              <div
+                className="shrink-0 flex items-center mr-0.5"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectToggle?.(trade.id, e);
+                }}
+              >
+                <div
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all ${
+                    isSelected
+                      ? "bg-primary border-primary text-primary-foreground shadow-xs"
+                      : "border-border bg-secondary/80"
+                  }`}
+                >
+                  {isSelected && <Check size={12} className="stroke-[3]" />}
+                </div>
+              </div>
+            )}
+
+            {/* Trend Icon Box */}
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                !isLoss
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-500"
+              }`}
+            >
+              {!isLoss ? (
+                <TrendingUp size={20} className="stroke-[2.5]" />
+              ) : (
+                <TrendingDown size={20} className="stroke-[2.5]" />
+              )}
+            </div>
+
+            {/* Symbol */}
+            <span className="text-base font-bold text-foreground tracking-tight truncate">
+              {trade.symbol}
+            </span>
+          </div>
+
+          {/* Right: Net P&L and Down Chevron */}
+          <div className="flex flex-col items-end shrink-0">
+            <span
+              className={`text-base font-bold tabular-nums tracking-tight ${
+                !isLoss ? "text-emerald-500" : "text-rose-500"
+              }`}
+            >
+              {formattedPnlWithSign}
+            </span>
+            <ChevronDown
+              size={18}
+              className={`text-muted-foreground mt-1 transition-transform duration-300 ease-out ${
+                isExpanded ? "rotate-180 text-foreground" : "rotate-0"
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Badges / Tags Section (Flex Wrap matching screenshot) */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {/* Side: Long / Short */}
+          <span
+            className={`text-sm font-semibold px-3 py-1 rounded-xl border ${
+              trade.side === "LONG"
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
+            }`}
+          >
+            {trade.side === "LONG" ? "Long" : "Short"}
+          </span>
+
+          {/* Currency */}
+          <span className="text-sm font-semibold px-3 py-1 rounded-xl bg-secondary/80 text-muted-foreground border border-border/80">
+            {origCurrency === "INR" ? "INR (₹)" : "USD ($)"}
+          </span>
+
+          {/* Binary Tag if applicable */}
+          {isBinaryTrade && (
+            <span className="text-sm font-semibold px-3 py-1 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
+              Binary
+            </span>
+          )}
+
+          {/* Account Pill */}
+          <span
+            className={`text-sm font-semibold px-3 py-1 rounded-xl border ${
+              accCat === "profile_2" || accCat === "secondary"
+                ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                : accCat === "profile_3" ||
+                  accCat === "additional" ||
+                  accCat === "other"
+                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+            }`}
+          >
+            {trade.accountName || (mounted ? getAccountName(accCat) : "Binary Account")}
+          </span>
+
+          {/* Screenshot Pill with Image icons on both sides */}
+          {trade.screenshotUrl && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                playSound("click");
+                onOpenScreenshot(trade);
+              }}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-500 border border-amber-500/30 transition-colors cursor-pointer"
+              title="View trade terminal screenshot"
+            >
+              <ImageIcon size={14} className="shrink-0" />
+              <span>Screenshot</span>
+              <ImageIcon size={14} className="shrink-0" />
+            </button>
+          )}
+
+          {/* Verification / Anomalies Pill */}
+          {isFlagged ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-500 border border-rose-500/30">
+              <AlertTriangle size={14} className="stroke-[2.2] shrink-0" />
+              <span>Found Anomalies</span>
+            </span>
+          ) : isDirectBroker ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+              <Check size={14} className="stroke-[2.5] shrink-0" />
+              <span>Verified</span>
+            </span>
+          ) : isExplicitlyVerified ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border border-zinc-500/30">
+              <Shield size={14} className="shrink-0" />
+              <span>Unverified</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-500 border border-rose-500/30">
+              <AlertTriangle size={14} className="stroke-[2.2] shrink-0" />
+              <span>Found Anomalies</span>
+            </span>
+          )}
+
+          {/* CSV Import Pill if applicable */}
+          {isCsv && (
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/30">
+              <FileSpreadsheet size={13} className="shrink-0" />
+              <span>CSV</span>
+            </span>
+          )}
+        </div>
+
+        {/* Bottom Text: Trade description */}
+        <p className="text-[15px] text-muted-foreground leading-relaxed line-clamp-2 pt-0.5">
+          {trade.aiAnalysis ||
+            `Trade ${entryStr} and exited at ${exitStr}. Net PnL: ${formattedPnlWithSign}`}
+        </p>
+      </div>
+
+      {/* =========================================================================
+          DESKTOP VIEW (hidden sm:flex) - 100% UNTOUCHED ORIGINAL LAYOUT
+          ========================================================================= */}
+      <div
+        className="hidden sm:flex items-center gap-2.5 sm:gap-4 cursor-pointer touch-manipulation"
         onClick={() => {
           playSound("click");
           onToggle(trade.id);
@@ -364,22 +539,16 @@ export const TradeCardItem = memo(function TradeCardItem({
 
         <div className="flex flex-col items-end justify-center shrink-0">
           <span className={`text-base sm:text-lg font-bold tabular-nums ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
-            <span className="sm:hidden">{compactPnlFormatted}</span>
-            <span className="hidden sm:inline">{formattedPnlWithSign}</span>
+            {formattedPnlWithSign}
           </span>
           {isConverted && (
             <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
               Orig: {rawPnl < 0 ? "-" : "+"}
               {origSymbol}
-              <span className="sm:hidden">
-                {formatSmartCompactPnl(rawPnl, origCurrency).slice(rawPnl < 0 ? 2 : 2)}
-              </span>
-              <span className="hidden sm:inline">
-                {Math.abs(rawPnl).toLocaleString(origLocale, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
+              {Math.abs(rawPnl).toLocaleString(origLocale, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </span>
           )}
           <button
