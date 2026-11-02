@@ -33,7 +33,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
+import { MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -690,22 +690,23 @@ export default function LeaderboardPage() {
             <h3 className="text-base sm:text-lg font-semibold text-foreground">Top Performers</h3>
           </div>
 
-          {/* Mobile Segmented Stepper (<sm) */}
-          <div className="flex sm:hidden">
-            <MobileArrowStepper
-              label="Period"
+          {/* Mobile Period Carousel with Arrows (<sm) */}
+          <div className="flex sm:hidden w-full">
+            <MobileCarousel
               items={[
                 { id: "daily", label: "Daily" },
                 { id: "weekly", label: "Weekly" },
                 { id: "monthly", label: "Monthly" },
                 { id: "allTime", label: "All Time" },
               ]}
-              currentId={period}
+              activeId={period}
               onChange={(newPeriod) => {
                 setPeriod(newPeriod as any);
                 applyPeriodState(newPeriod as any, verifiedOnly);
               }}
-              dropdownHeader="Leaderboard Period"
+              layoutId="leaderboard-period-pill-mobile"
+              showArrows={true}
+              className="w-full"
             />
           </div>
 

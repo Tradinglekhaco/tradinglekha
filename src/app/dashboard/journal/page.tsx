@@ -31,7 +31,7 @@ import {
   getAccountName,
   getUserProfiles,
 } from "@/lib/trade-accounts";
-import { MobileDropdown, MobileArrowStepper } from "@/components/mobile/mobile-selectors";
+import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { 
   dedupedFetch, 
@@ -70,6 +70,7 @@ function JournalContent() {
   const [viewingScreenshotTrade, setViewingScreenshotTrade] = useState<any | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
+  const [verificationFilter, setVerificationFilter] = useState<"all" | "verified" | "unverified" | "anomalies">("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -567,31 +568,69 @@ function JournalContent() {
   // Reset pagination when switching accounts or changing filters
   useEffect(() => {
     setVisibleCount(BATCH_SIZE);
-  }, [activeAccountId, filterType]);
+  }, [activeAccountId, filterType, verificationFilter]);
 
   // Memoized filter by active portfolio (0ms recalculation on expand/collapse)
   const accountTrades = useMemo(() => {
     return filterTradesByAccount(trades, activeAccountId);
   }, [trades, activeAccountId]);
 
-  // Memoized filter by criteria (win, loss, time window)
+  // Memoized filter by criteria (win, loss, time window, verification status)
   const filteredTrades = useMemo(() => {
-    if (filterType === "all") return accountTrades;
-    const now = new Date();
-    return accountTrades.filter((trade: any) => {
-      const tradeDate = new Date(trade.openedAt);
-      if (filterType === "win") return Number(trade.realizedPnl) >= 0;
-      if (filterType === "loss") return Number(trade.realizedPnl) < 0;
-      if (filterType === "today") return tradeDate.toDateString() === now.toDateString();
-      if (filterType === "week") {
-        const diffTime = Math.abs(now.getTime() - tradeDate.getTime());
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-        return diffDays <= 7;
-      }
-      if (filterType === "month") return tradeDate.getMonth() === now.getMonth() && tradeDate.getFullYear() === now.getFullYear();
-      return true;
-    });
-  }, [accountTrades, filterType]);
+    let result = accountTrades;
+
+    // 1. Performance / Timeframe filter
+    if (filterType !== "all") {
+      const now = new Date();
+      result = result.filter((trade: any) => {
+        const tradeDate = new Date(trade.openedAt);
+        if (filterType === "win") return Number(trade.realizedPnl) >= 0;
+        if (filterType === "loss") return Number(trade.realizedPnl) < 0;
+        if (filterType === "today") return tradeDate.toDateString() === now.toDateString();
+        if (filterType === "week") {
+          const diffTime = Math.abs(now.getTime() - tradeDate.getTime());
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+          return diffDays <= 7;
+        }
+        if (filterType === "month") return tradeDate.getMonth() === now.getMonth() && tradeDate.getFullYear() === now.getFullYear();
+        return true;
+      });
+    }
+
+    // 2. Verification status filter
+    if (verificationFilter !== "all") {
+      result = result.filter((trade: any) => {
+        const meta = trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {};
+        const source = String(trade.source || "").toLowerCase();
+        const brokerName = String(trade.brokerName || "").toLowerCase().trim();
+        const isDirectBroker =
+          Boolean(trade.brokerTradeId) ||
+          Boolean((trade as any).syncedAt) ||
+          source.startsWith("broker_") ||
+          source.startsWith("webhook_") ||
+          (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+        const isFlagged =
+          meta.verificationStatus === "FLAGGED" ||
+          meta.integrityCheck?.status === "FLAGGED";
+        const isExplicitlyVerified =
+          meta.verificationStatus === "VERIFIED" ||
+          meta.integrityCheck?.status === "VERIFIED";
+
+        if (verificationFilter === "verified") {
+          return isDirectBroker || isExplicitlyVerified;
+        }
+        if (verificationFilter === "anomalies") {
+          return isFlagged;
+        }
+        if (verificationFilter === "unverified") {
+          return !isDirectBroker && !isExplicitlyVerified && !isFlagged;
+        }
+        return true;
+      });
+    }
+
+    return result;
+  }, [accountTrades, filterType, verificationFilter]);
 
   // Progressive subset (avoids mounting 388 heavy DOM nodes at once)
   const visibleTrades = useMemo(() => {
@@ -710,22 +749,24 @@ function JournalContent() {
               </span>
             </div>
 
-            {/* Mobile Account Stepper */}
+            {/* Mobile Account Switcher (Clean Dropdown-only, no arrow buttons) */}
             <div className="flex sm:hidden">
-              <MobileArrowStepper
+              <MobileDropdown
+                label={currentAccountLabel}
+                icon={<span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
+                headerTitle="Select Account"
+                headerSubtitle="Switch active portfolio account"
                 items={(getUserProfiles().length > 0 ? getUserProfiles() : AVAILABLE_ACCOUNTS).map((p: any) => ({
                   id: p.id,
                   label: p.name,
-                  dotColor: p.id === 'profile_1' ? 'bg-emerald-500' : p.id === 'profile_2' ? 'bg-blue-500' : 'bg-amber-500',
-                  badge: `${trades.filter((t: any) => getTradeAccountCategory(t) === p.id).length}`
+                  badge: `${trades.filter((t: any) => getTradeAccountCategory(t) === p.id).length}`,
+                  isSelected: activeAccountId === p.id,
+                  onSelect: () => {
+                    setActiveAccountId(p.id);
+                    localStorage.setItem('tradinglekha_active_account', p.id);
+                    window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: p.id } }));
+                  }
                 }))}
-                currentId={activeAccountId}
-                onChange={(newId) => {
-                  setActiveAccountId(newId);
-                  localStorage.setItem('tradinglekha_active_account', newId);
-                  window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: newId } }));
-                }}
-                dropdownHeader="Select Account"
               />
             </div>
             <button 
@@ -770,7 +811,7 @@ function JournalContent() {
             })}
           </div>
 
-          {/* Filter Dropdown (Profile Dropdown Style) */}
+          {/* Performance & Time Filter Dropdown */}
           <MobileDropdown
             label={
               filterType === "all"
@@ -795,6 +836,36 @@ function JournalContent() {
               { id: "today", label: "Today", isSelected: filterType === "today", onSelect: () => setFilterType("today") },
               { id: "week", label: "This Week", isSelected: filterType === "week", onSelect: () => setFilterType("week") },
               { id: "month", label: "This Month", isSelected: filterType === "month", onSelect: () => setFilterType("month") },
+            ]}
+          />
+
+          {/* Verification Status Filter Dropdown */}
+          <MobileDropdown
+            label={
+              verificationFilter === "all"
+                ? "Status"
+                : verificationFilter === "verified"
+                ? "Verified"
+                : verificationFilter === "unverified"
+                ? "Unverified"
+                : "Anomalies"
+            }
+            icon={
+              verificationFilter === "verified" ? (
+                <ShieldCheck size={14} className="text-emerald-500" />
+              ) : verificationFilter === "anomalies" ? (
+                <AlertTriangle size={14} className="text-rose-500" />
+              ) : (
+                <ShieldCheck size={14} className="text-muted-foreground" />
+              )
+            }
+            headerTitle="Verification Status"
+            headerSubtitle="Filter by integrity check or broker sync"
+            items={[
+              { id: "all", label: "All Statuses (Clear)", isSelected: verificationFilter === "all", onSelect: () => setVerificationFilter("all") },
+              { id: "verified", label: "Verified Only", icon: <ShieldCheck size={14} className="text-emerald-500" />, isSelected: verificationFilter === "verified", onSelect: () => setVerificationFilter("verified") },
+              { id: "unverified", label: "Unverified Only", icon: <ShieldCheck size={14} className="text-zinc-400" />, isSelected: verificationFilter === "unverified", onSelect: () => setVerificationFilter("unverified") },
+              { id: "anomalies", label: "Found Anomalies", icon: <AlertTriangle size={14} className="text-rose-500" />, isSelected: verificationFilter === "anomalies", onSelect: () => setVerificationFilter("anomalies") },
             ]}
           />
 
@@ -858,8 +929,8 @@ function JournalContent() {
         ) : filteredTrades.length === 0 ? (
            <div className="flex flex-col items-center justify-center py-24 text-center">
              <div className="text-muted-foreground mb-2">No trade logs found.</div>
-             {filterType !== "all" ? (
-               <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different date range.</div>
+             {filterType !== "all" || verificationFilter !== "all" ? (
+               <div className="text-sm text-muted-foreground/70">Try clearing your filters or selecting a different status.</div>
              ) : activeAccountId !== "all" ? (
                <div className="text-sm text-muted-foreground/70" suppressHydrationWarning>
                  No trades recorded for {currentAccountLabel}. Switch portfolios or log a trade for this account.

@@ -679,7 +679,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                   {selected != null && (
                     <button
                       type="button"
-                      onClick={() => { setSelected(null); setHover(null); }}
+                      onClick={() => { playSound("click"); setSelected(null); setHover(null); }}
                       className="text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-0.5 rounded-md hover:bg-secondary border border-border/60 transition-colors flex items-center gap-1 cursor-pointer"
                       title="Undo selection (or press Esc)"
                     >

@@ -235,7 +235,7 @@ export const TradeCardItem = memo(function TradeCardItem({
                 !isLoss ? "text-emerald-500" : "text-rose-500"
               }`}
             >
-              {formattedPnlWithSign}
+              {Math.abs(activePnl) >= 100000 ? compactPnlFormatted : formattedPnlWithSign}
             </span>
             <ChevronDown
               size={18}

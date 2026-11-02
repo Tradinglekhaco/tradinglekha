@@ -25,7 +25,7 @@ import {
 import Link from "next/link";
 import { Button } from "@/components/base/buttons/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
+import { MobileCarousel } from "@/components/mobile/mobile-selectors";
 
 interface FAQItem {
   id: string;
@@ -374,19 +374,20 @@ export default function SupportPage() {
           )}
         </div>
 
-        {/* Mobile Topic Stepper (<sm) */}
+        {/* Mobile Topic Carousel (<sm) */}
         <div className="flex sm:hidden w-full">
-          <MobileArrowStepper
+          <MobileCarousel
             items={[
               { id: "all", label: "All Topics" },
-              { id: "retention", label: "Data Retention & Grace" },
+              { id: "retention", label: "Data Retention" },
               { id: "ai", label: "AI Scans & OCR" },
               { id: "accounts", label: "Broker Sync" },
-              { id: "general", label: "Risk, Verification & Rules" },
+              { id: "general", label: "Risk & Verification" },
             ]}
-            currentId={selectedCategory}
+            activeId={selectedCategory}
             onChange={(newCat) => setSelectedCategory(newCat)}
-            dropdownHeader="Filter Support Topics"
+            layoutId="support-category-pill-mobile"
+            showArrows={false}
             className="w-full"
           />
         </div>

@@ -733,11 +733,30 @@ export default function AnalyticsPage() {
       {/* 1. Header & Time Window Selection Bar with Currency Toggle */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card/60 p-4 sm:p-5 rounded-2xl border border-border shadow-xs backdrop-blur-xs">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
-            <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
-              {windowLabel}
-            </span>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
+                {windowLabel}
+              </span>
+            </div>
+
+            {/* Mobile Currency Switcher placed alongside the Analytics title */}
+            <div className="flex md:hidden bg-secondary p-1 rounded-xl border border-border shadow-2xs">
+              {orderedCurrencies.map((curr) => (
+                <button
+                  key={curr}
+                  onClick={() => handleCurrencyChange(curr)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    currency === curr
+                      ? "bg-card text-foreground shadow-xs font-bold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {curr === "USD" ? "USD ($)" : "INR (₹)"}
+                </button>
+              ))}
+            </div>
           </div>
           <p className="text-xs text-muted-foreground">
             Clear, real-time performance breakdown, equity curves, and behavioral discipline metrics.
@@ -747,8 +766,8 @@ export default function AnalyticsPage() {
         {/* Currency Switcher & Time Window Controls */}
         <div className="flex flex-wrap items-center gap-3">
           
-          {/* Currency Toggle */}
-          <div className="flex bg-secondary p-1 rounded-xl border border-border shadow-2xs">
+          {/* Desktop Currency Toggle (Preserved for md+) */}
+          <div className="hidden md:flex bg-secondary p-1 rounded-xl border border-border shadow-2xs">
             {orderedCurrencies.map((curr) => (
               <button
                 key={curr}
@@ -764,8 +783,8 @@ export default function AnalyticsPage() {
             ))}
           </div>
 
-          {/* Mobile Timeline Stepper & Dropdown (Replaces bloated pill clusters on <md) */}
-          <div className="flex md:hidden items-center gap-1.5 flex-1 min-w-0">
+          {/* Mobile Stepper + Dates Toggle + Refresh (Spacious, side-by-side) */}
+          <div className="flex md:hidden items-center gap-2 w-full">
             <MobileArrowStepper
               items={[
                 { id: "this-month", label: "This Month" },
@@ -791,8 +810,31 @@ export default function AnalyticsPage() {
                 }
               }}
               dropdownHeader="Select Timeframe"
-              className="flex-1 justify-between"
+              className="flex-1 min-w-0"
             />
+
+            {/* Mobile Dates Button */}
+            <button
+              onClick={() => setWindowMode(windowMode === "custom" ? "month" : "custom")}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                windowMode === "custom"
+                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                  : "bg-secondary text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              <Calendar size={13} />
+              <span>Dates</span>
+            </button>
+
+            {/* Mobile Refresh */}
+            <button
+              onClick={() => fetchTrades(true)}
+              disabled={isRefreshing || loading}
+              className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer shrink-0"
+              title="Refresh Data"
+            >
+              <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+            </button>
           </div>
 
           {/* Desktop Quick Preset Buttons & Month Dropdown (Preserved for md+) */}
@@ -843,10 +885,10 @@ export default function AnalyticsPage() {
             />
           </div>
 
-          {/* Custom Date Range Toggle */}
+          {/* Desktop Custom Date Range Toggle */}
           <button
             onClick={() => setWindowMode(windowMode === "custom" ? "month" : "custom")}
-            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`hidden md:flex px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer items-center gap-1.5 ${
               windowMode === "custom"
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
                 : "bg-secondary text-muted-foreground hover:text-foreground border-border"
@@ -856,11 +898,11 @@ export default function AnalyticsPage() {
             <span>Dates</span>
           </button>
 
-          {/* Snappy Refresh */}
+          {/* Desktop Refresh Button */}
           <button
             onClick={() => fetchTrades(true)}
             disabled={isRefreshing || loading}
-            className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer"
+            className="hidden md:flex p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer"
             title="Refresh Data"
           >
             <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />

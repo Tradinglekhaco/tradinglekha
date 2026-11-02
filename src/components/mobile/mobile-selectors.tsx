@@ -1,7 +1,8 @@
 "use client";
 
-import React, { ReactNode } from "react";
+import React, { ReactNode, useRef, useEffect } from "react";
 import { ChevronLeft, ChevronRight, ChevronDown, Check } from "lucide-react";
+import { motion } from "framer-motion";
 import { Button } from "react-aria-components";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { playSound } from "@/lib/sound";
@@ -240,6 +241,146 @@ export function MobileArrowStepper({
       >
         <ChevronRight size={15} />
       </button>
+    </div>
+  );
+}
+
+export interface CarouselItem {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  badge?: string;
+}
+
+export interface MobileCarouselProps {
+  items: CarouselItem[];
+  activeId: string;
+  onChange: (id: string) => void;
+  layoutId?: string;
+  showArrows?: boolean;
+  className?: string;
+  trackClassName?: string;
+  itemClassName?: string;
+  pillClassName?: string;
+}
+
+/**
+ * Mobile Carousel Tabs with optional arrow controls and smooth magnetic sliding pill.
+ * Free of bloat, strictly responsive, and enables effortless horizontal swiping on mobile.
+ */
+export function MobileCarousel({
+  items,
+  activeId,
+  onChange,
+  layoutId = "mobile-carousel-pill",
+  showArrows = false,
+  className = "",
+  trackClassName = "",
+  itemClassName = "",
+  pillClassName = "",
+}: MobileCarouselProps) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const currentIndex = items.findIndex((it) => it.id === activeId);
+
+  // Auto-scroll active item into visible view smoothly
+  useEffect(() => {
+    const el = itemRefs.current[activeId];
+    if (el && trackRef.current) {
+      el.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  }, [activeId]);
+
+  const handlePrev = () => {
+    if (currentIndex > 0) {
+      playSound("toggle");
+      const prevId = items[currentIndex - 1].id;
+      onChange(prevId);
+    }
+  };
+
+  const handleNext = () => {
+    if (currentIndex < items.length - 1) {
+      playSound("toggle");
+      const nextId = items[currentIndex + 1].id;
+      onChange(nextId);
+    }
+  };
+
+  return (
+    <div className={`flex items-center gap-1.5 min-w-0 ${className}`}>
+      {showArrows && (
+        <button
+          type="button"
+          onClick={handlePrev}
+          disabled={currentIndex <= 0}
+          aria-label="Previous tab"
+          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0"
+        >
+          <ChevronLeft size={16} />
+        </button>
+      )}
+
+      <div
+        ref={trackRef}
+        className={`flex-1 flex items-center gap-1.5 p-1 bg-secondary/80 rounded-xl border border-border overflow-x-auto no-scrollbar touch-pan-x scroll-smooth min-w-0 ${trackClassName}`}
+      >
+        {items.map((item) => {
+          const isActive = activeId === item.id;
+          return (
+            <button
+              key={item.id}
+              ref={(el) => {
+                itemRefs.current[item.id] = el;
+              }}
+              type="button"
+              onClick={() => {
+                playSound("toggle");
+                onChange(item.id);
+              }}
+              className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer select-none shrink-0 ${
+                isActive
+                  ? "text-foreground font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              } ${itemClassName}`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId={layoutId}
+                  className={`absolute inset-0 bg-card rounded-lg shadow-xs border border-border/70 ${pillClassName}`}
+                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                {item.icon}
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-muted text-muted-foreground font-normal">
+                    {item.badge}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {showArrows && (
+        <button
+          type="button"
+          onClick={handleNext}
+          disabled={currentIndex >= items.length - 1}
+          aria-label="Next tab"
+          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0"
+        >
+          <ChevronRight size={16} />
+        </button>
+      )}
     </div>
   );
 }

@@ -50,7 +50,7 @@ import { dedupedFetch } from "@/lib/client-cache";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
+import { MobileCarousel } from "@/components/mobile/mobile-selectors";
 
 // High-quality Notionist avatar persona directory
 export interface AvatarPersona {
@@ -720,20 +720,21 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
         </div>
       </div>
 
-      {/* Mobile Tab Navigation with Arrow Stepper & Dropdown */}
-      <div className="flex md:hidden items-center justify-between gap-2 w-full">
-        <MobileArrowStepper
+      {/* Mobile Tab Navigation - Swipeable Carousel with Magnetic Indicator */}
+      <div className="flex md:hidden w-full">
+        <MobileCarousel
           items={[
-            { id: 'profile', label: 'Profile & Avatars' },
-            { id: 'subscription', label: 'Subscription & Retention' },
-            { id: 'accounts', label: 'Connected Accounts' },
-            { id: 'notifications', label: 'Risk & Alerts' },
-            { id: 'support', label: 'Help & Knowledge Base' },
+            { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
+            { id: 'subscription', label: 'Subscription', icon: <TrendingUp size={14} /> },
+            { id: 'accounts', label: 'Connected Accounts', icon: <Layers size={14} /> },
+            { id: 'notifications', label: 'Risk & Alerts', icon: <Bell size={14} /> },
+            { id: 'support', label: 'Help Center', icon: <HelpCircle size={14} /> },
           ]}
-          currentId={activeTab}
+          activeId={activeTab}
           onChange={(newTab) => setActiveTab(newTab)}
-          dropdownHeader="Settings Sections"
-          className="w-full justify-between"
+          layoutId="settings-tab-indicator-mobile"
+          showArrows={false}
+          className="w-full"
         />
       </div>
 

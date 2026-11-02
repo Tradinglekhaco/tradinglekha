@@ -38,7 +38,7 @@ import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 import { playSound } from "@/lib/sound";
-import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
+import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -2149,26 +2149,51 @@ export function LogTradeModal({
                 </button>
               </div>
 
-              {/* Mobile Account Switcher (Arrow Stepper & Dropdown) */}
+              {/* Mobile Account & Currency Subheader */}
               <div className="flex sm:hidden items-center justify-between border-b border-border bg-secondary/30 px-3 py-2 gap-2 shrink-0">
-                <MobileArrowStepper
-                  label="Account"
-                  items={(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc, idx) => ({
+                <MobileDropdown
+                  label={
+                    (availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).find(
+                      (p) => p.id === targetAccount
+                    )?.name || "Target Account"
+                  }
+                  icon={
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        targetAccount === "profile_1"
+                          ? "bg-emerald-500"
+                          : targetAccount === "profile_2"
+                          ? "bg-blue-500"
+                          : "bg-amber-500"
+                      }`}
+                    />
+                  }
+                  headerTitle="Target Account"
+                  headerSubtitle="Choose account for this trade"
+                  items={(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => ({
                     id: acc.id,
-                    label: acc.shortName || acc.name,
+                    label: acc.name,
                     badge: targetAccount === acc.id ? tradeCurrency : (acc.currency || tradeCurrency),
-                    dotColor:
-                      acc.id === "profile_1" || acc.slotNumber === 1 || idx === 0
-                        ? "bg-emerald-500"
-                        : acc.id === "profile_2" || acc.slotNumber === 2 || idx === 1
-                        ? "bg-blue-500"
-                        : "bg-amber-500",
+                    isSelected: targetAccount === acc.id,
+                    onSelect: () => handleAccountChange(acc.id),
                   }))}
-                  currentId={targetAccount}
-                  onChange={(newId) => handleAccountChange(newId)}
-                  dropdownHeader="Choose Target Account"
-                  className="w-full justify-between"
                 />
+
+                {/* Mobile Currency Switcher */}
+                <div className="flex bg-secondary p-0.5 rounded-xl border border-border shadow-2xs">
+                  {orderedCurrencies.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => handleCurrencyToggle(c)}
+                      className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                        tradeCurrency === c ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {c === "USD" ? "USD ($)" : "INR (₹)"}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Desktop Account & Currency Switcher Bar (Preserved for sm+) */}
@@ -2969,7 +2994,7 @@ export function LogTradeModal({
                             onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                             type="text"
                             placeholder="e.g. XAUUSD, RELIANCE, NIFTY, BTC"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-semibold"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold"
                           />
                         </div>
                       </div>
@@ -3087,7 +3112,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             placeholder="1"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                           />
                         </div>
                       </div>
@@ -3106,7 +3131,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             placeholder="0.00"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
                           />
                         </div>
                       </div>
@@ -3125,7 +3150,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             placeholder="0.00"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
                           />
                         </div>
                       </div>
@@ -3140,7 +3165,7 @@ export function LogTradeModal({
                           type="number"
                           step="any"
                           placeholder="1"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
@@ -3157,7 +3182,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             placeholder="Optional"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
                           />
                         </div>
                       </div>
@@ -3174,7 +3199,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             placeholder="Optional"
-                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                           />
                         </div>
                       </div>
@@ -3189,7 +3214,7 @@ export function LogTradeModal({
                           type="number"
                           step="0.01"
                           placeholder="0.00"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
@@ -3276,7 +3301,7 @@ export function LogTradeModal({
                           onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                           type="text"
                           placeholder="e.g. EURUSD_OTC, BTCUSD"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-semibold"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold"
                         />
                       </div>
 
@@ -3326,7 +3351,7 @@ export function LogTradeModal({
                           onChange={(e) => setExpiryDuration(e.target.value)}
                           type="text"
                           placeholder="e.g. 60s, 5m, 1h"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
@@ -3402,7 +3427,7 @@ export function LogTradeModal({
                           type="number"
                           step="any"
                           placeholder="100.00"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
@@ -3416,7 +3441,7 @@ export function LogTradeModal({
                           type="number"
                           step="1"
                           placeholder="85"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
 
@@ -3506,7 +3531,7 @@ export function LogTradeModal({
                         value={setup}
                         onChange={(e) => setSetup(e.target.value)}
                         placeholder="e.g. London Breakout, Liquidity Sweep"
-                        className="w-full px-3 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm outline-none focus:border-primary text-foreground font-medium"
+                        className="w-full px-3 py-2.5 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-medium"
                       />
                       <datalist id="setups-list">
                         {availableSetups.map((s) => (
@@ -3828,15 +3853,15 @@ export function LogTradeModal({
               </div>
 
               {/* Modal Footer */}
-              <div className="px-6 py-3.5 border-t border-border flex flex-wrap sm:flex-nowrap justify-between items-center gap-4 bg-card shrink-0">
-                <div className="text-xs text-muted-foreground font-mono shrink-0 whitespace-nowrap min-w-0">
+              <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-border flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-card shrink-0">
+                <div className="text-xs text-muted-foreground font-mono shrink-0 truncate">
                   {csvTrades.length > 0 ? (
-                    <div className="flex items-center gap-2 flex-nowrap whitespace-nowrap">
-                      <span className="font-bold text-foreground whitespace-nowrap">
-                        {selectedCsvTradesCount} of {csvTrades.length} Trades Selected
+                    <div className="flex items-center gap-2 flex-nowrap truncate">
+                      <span className="font-bold text-foreground truncate">
+                        {selectedCsvTradesCount} of {csvTrades.length} Selected
                       </span>
                       <span className="text-muted-foreground/60">•</span>
-                      <span className="whitespace-nowrap flex items-center gap-1">
+                      <span className="truncate flex items-center gap-1">
                         <span>Batch Net:</span>
                         <strong className={totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}>
                           {totalSelectedCsvPnl >= 0 ? "+" : ""}
@@ -3845,17 +3870,17 @@ export function LogTradeModal({
                       </span>
                     </div>
                   ) : tradeMode === "NORMAL" ? (
-                    <span className="whitespace-nowrap">
+                    <span className="truncate block">
                       {size} {symbol || "asset"} @ {entryPrice || "0"} to {exitPrice || "0"} ({tradeCurrency})
                     </span>
                   ) : (
-                    <span className="whitespace-nowrap">
+                    <span className="truncate block">
                       {stakeAmount ? `${tradeCurrency === "USD" ? "$" : "₹"}${stakeAmount}` : "0"} • {binaryResult} ({payoutPercent}%)
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 whitespace-nowrap self-end sm:self-auto">
+                <div className="flex items-center gap-2 shrink-0 justify-end">
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
