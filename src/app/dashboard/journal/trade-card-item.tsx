@@ -21,6 +21,8 @@ import {
 import { Button } from "@/components/base/buttons/button";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
+import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
+import { playSound } from "@/lib/sound";
 
 export interface TradeCardItemProps {
   trade: any;
@@ -158,7 +160,7 @@ export const TradeCardItem = memo(function TradeCardItem({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className={`group/card rounded-xl border p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-sm ${
+      className={`group/card rounded-xl border p-3.5 sm:p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-sm ${
         isSelected
           ? "border-primary/60 bg-primary/[0.03] ring-1 ring-primary/40 shadow-md"
           : isExpanded
@@ -166,7 +168,13 @@ export const TradeCardItem = memo(function TradeCardItem({
           : "border-border bg-card sm:hover:shadow-md sm:hover:border-border/80"
       }`}
     >
-      <div className="flex items-center gap-3 sm:gap-4 cursor-pointer" onClick={() => onToggle(trade.id)}>
+      <div
+        className="flex items-center gap-2.5 sm:gap-4 cursor-pointer touch-manipulation"
+        onClick={() => {
+          playSound("click");
+          onToggle(trade.id);
+        }}
+      >
         {/* Selection Checkbox */}
         <div
           className={`shrink-0 transition-opacity duration-150 self-center ${
@@ -202,18 +210,18 @@ export const TradeCardItem = memo(function TradeCardItem({
         </div>
 
         <div
-          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl flex items-center justify-center shrink-0 border ${
+          className={`w-11 h-11 sm:w-16 sm:h-16 rounded-xl flex items-center justify-center shrink-0 border ${
             !isLoss
               ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
               : "bg-rose-500/10 border-rose-500/20 text-rose-500"
           }`}
         >
-          {!isLoss ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
+          {!isLoss ? <TrendingUp size={20} className="sm:w-6 sm:h-6" /> : <TrendingDown size={20} className="sm:w-6 sm:h-6" />}
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col justify-center">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-lg font-bold text-foreground">{trade.symbol}</span>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
+            <span className="text-base sm:text-lg font-bold text-foreground">{trade.symbol}</span>
             <span
               className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
                 trade.side === "LONG"
@@ -380,74 +388,113 @@ export const TradeCardItem = memo(function TradeCardItem({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {isExpanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{
-              height: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
-              opacity: { duration: 0.24, ease: "easeOut" },
-            }}
-            className="overflow-hidden"
-          >
-            <div className="mt-6 pt-6 border-t border-border space-y-6">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-bold text-foreground">Trade Details</h3>
-                <div className="flex gap-2 items-center flex-wrap justify-end">
-                  {/* Locked Trade Replay Button with Warm Orange Tint & Coming Soon Tooltip */}
-                  <div className="relative group/replay">
-                    <button
-                      type="button"
-                      disabled
-                      className="h-8 px-2.5 sm:px-3 text-xs font-semibold rounded-lg bg-orange-500/10 hover:bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/30 flex items-center gap-1.5 transition-all cursor-not-allowed opacity-90 hover:opacity-100 shadow-2xs"
-                      title="Coming soon"
-                    >
-                      <PlayCircle size={13} className="text-orange-500 shrink-0" />
-                      <span>Replay Trade</span>
-                      <Lock size={11} className="text-orange-500/80 shrink-0" />
-                      <span className="text-[9px] px-1 py-0.2 rounded bg-orange-500 text-white font-bold tracking-wider uppercase">
-                        Soon
-                      </span>
-                    </button>
+      {/* Mobile Full-Screen Bottom Sheet for Trade Details */}
+      <MobileBottomSheet
+        isOpen={isExpanded}
+        onClose={() => onToggle(trade.id)}
+        title={`${trade.symbol} (${trade.side === "LONG" ? "Long" : "Short"})`}
+        description={trade.aiAnalysis || `Net P&L: ${formattedPnlWithSign}`}
+        maxHeight="max-h-[94dvh]"
+        headerRight={
+          <div className="flex items-center gap-1.5">
+            <Button
+              color="secondary"
+              size="sm"
+              className="h-8 px-2.5 text-xs cursor-pointer"
+              iconLeading={<Edit size={13} />}
+              onClick={() => onEdit(trade)}
+            >
+              Edit
+            </Button>
+            <Button
+              color="secondary-destructive"
+              size="sm"
+              className="h-8 px-2 text-xs text-rose-500 cursor-pointer"
+              iconLeading={<Trash2 size={13} />}
+              onClick={() => onDelete(trade.id)}
+            />
+          </div>
+        }
+      >
+        <div className="py-2 space-y-4">
+          <ExpandedTradeDetails
+            trade={trade}
+            onOpenScreenshot={() => onOpenScreenshot(trade)}
+          />
+        </div>
+      </MobileBottomSheet>
 
-                    {/* Floating Tooltip */}
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/replay:flex items-center gap-1 px-2 py-1 bg-popover text-popover-foreground text-[11px] font-medium rounded-md shadow-md border border-border whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
-                      <Lock size={10} className="text-orange-500" />
-                      <span>Coming soon</span>
+      {/* Desktop Inline Accordion (Untouched for desktop screens) */}
+      <div className="hidden sm:block">
+        <AnimatePresence initial={false}>
+          {isExpanded && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{
+                height: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
+                opacity: { duration: 0.24, ease: "easeOut" },
+              }}
+              className="overflow-hidden"
+            >
+              <div className="mt-6 pt-6 border-t border-border space-y-6">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-sm font-bold text-foreground">Trade Details</h3>
+                  <div className="flex gap-2 items-center flex-wrap justify-end">
+                    {/* Locked Trade Replay Button with Warm Orange Tint & Coming Soon Tooltip */}
+                    <div className="relative group/replay">
+                      <button
+                        type="button"
+                        disabled
+                        className="h-8 px-2.5 sm:px-3 text-xs font-semibold rounded-lg bg-orange-500/10 hover:bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/30 flex items-center gap-1.5 transition-all cursor-not-allowed opacity-90 hover:opacity-100 shadow-2xs"
+                        title="Coming soon"
+                      >
+                        <PlayCircle size={13} className="text-orange-500 shrink-0" />
+                        <span>Replay Trade</span>
+                        <Lock size={11} className="text-orange-500/80 shrink-0" />
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-orange-500 text-white font-bold tracking-wider uppercase">
+                          Soon
+                        </span>
+                      </button>
+
+                      {/* Floating Tooltip */}
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/replay:flex items-center gap-1 px-2 py-1 bg-popover text-popover-foreground text-[11px] font-medium rounded-md shadow-md border border-border whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                        <Lock size={10} className="text-orange-500" />
+                        <span>Coming soon</span>
+                      </div>
                     </div>
+
+                    <Button
+                      color="secondary"
+                      size="sm"
+                      className="h-8 px-3 text-xs cursor-pointer"
+                      iconLeading={<Edit size={14} />}
+                      onClick={() => onEdit(trade)}
+                    >
+                      Edit Trade
+                    </Button>
+                    <Button
+                      color="secondary-destructive"
+                      size="sm"
+                      className="h-8 px-3 text-xs sm:hover:bg-rose-500/10 sm:hover:text-rose-500 text-muted-foreground border border-transparent sm:hover:border-rose-500/20 cursor-pointer"
+                      iconLeading={<Trash2 size={14} />}
+                      onClick={() => onDelete(trade.id)}
+                    >
+                      Delete
+                    </Button>
                   </div>
-
-                  <Button
-                    color="secondary"
-                    size="sm"
-                    className="h-8 px-3 text-xs cursor-pointer"
-                    iconLeading={<Edit size={14} />}
-                    onClick={() => onEdit(trade)}
-                  >
-                    Edit Trade
-                  </Button>
-                  <Button
-                    color="secondary-destructive"
-                    size="sm"
-                    className="h-8 px-3 text-xs sm:hover:bg-rose-500/10 sm:hover:text-rose-500 text-muted-foreground border border-transparent sm:hover:border-rose-500/20 cursor-pointer"
-                    iconLeading={<Trash2 size={14} />}
-                    onClick={() => onDelete(trade.id)}
-                  >
-                    Delete
-                  </Button>
                 </div>
-              </div>
 
-              <ExpandedTradeDetails
-                trade={trade}
-                onOpenScreenshot={() => onOpenScreenshot(trade)}
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                <ExpandedTradeDetails
+                  trade={trade}
+                  onOpenScreenshot={() => onOpenScreenshot(trade)}
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </motion.div>
   );
 });

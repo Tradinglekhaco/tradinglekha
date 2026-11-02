@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useMemo } from 'react';
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -108,6 +108,9 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
             stroke={lineColor} 
             strokeWidth={2} 
             fill={`url(#${gradientId})`}
+            isAnimationActive={true}
+            animationDuration={650}
+            animationEasing="ease-out"
             dot={(props: any) => {
               const { cx, cy, index } = props;
               if (index === chartData.length - 1) {

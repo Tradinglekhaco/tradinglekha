@@ -37,6 +37,7 @@ import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
+import { playSound } from "@/lib/sound";
 
 export interface ParsedCsvTrade {
   id: string;
@@ -282,6 +283,9 @@ export function LogTradeModal({
   const [isProcessing, setIsProcessing] = useState(false);
   const [processStep, setProcessStep] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [saveButtonState, setSaveButtonState] = useState<"idle" | "saving" | "success" | "error">("idle");
+  const [mobileActiveTab, setMobileActiveTab] = useState<"manual" | "csv" | "ai">("manual");
+  const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
   const [ingestionTab, setIngestionTab] = useState<"OCR" | "CSV">("OCR");
 
   // Helper to normalize dates for datetime-local input (YYYY-MM-DDTHH:mm) in user's local timezone
@@ -1601,6 +1605,7 @@ export function LogTradeModal({
         setSelectedCsvIndex(0);
         loadCsvTradeIntoForm(parsed.trades[0]);
         recordScanUsage();
+        playSound("success_extract");
 
         toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
           description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
@@ -1764,6 +1769,16 @@ export function LogTradeModal({
       setScreenshotUrl(data.screenshotUrl);
     }
 
+    const highlighted: string[] = [];
+    if (data.symbol) highlighted.push("symbol");
+    if (data.entryPrice) highlighted.push("entryPrice");
+    if (data.exitPrice) highlighted.push("exitPrice");
+    if (data.size) highlighted.push("size");
+    if (data.side) highlighted.push("side");
+    setAiHighlightedFields(highlighted);
+    playSound("success_extract");
+    setMobileActiveTab("manual");
+
     toast.success(`Trade auto-filled from ${sourceName}!`, {
       description: `${data.symbol || "Asset"} ${data.side || "Trade"} • Entry: ${data.entryPrice || "--"} | Exit: ${data.exitPrice || "--"} • Timestamps extracted.`,
     });
@@ -1802,17 +1817,24 @@ export function LogTradeModal({
   const handleSaveTrade = async () => {
     if (tradeMode === "NORMAL") {
       if (!symbol || !entryPrice || !exitPrice) {
+        playSound("error");
+        setSaveButtonState("error");
+        setTimeout(() => setSaveButtonState("idle"), 800);
         toast.error("Required fields missing", { description: "Please provide Symbol, Entry Price, and Exit Price." });
         return;
       }
     } else {
       if (!symbol || !stakeAmount || !payoutPercent) {
+        playSound("error");
+        setSaveButtonState("error");
+        setTimeout(() => setSaveButtonState("idle"), 800);
         toast.error("Required fields missing", { description: "Please provide Asset, Stake Amount, and Payout %." });
         return;
       }
     }
 
     setIsSaving(true);
+    setSaveButtonState("saving");
 
     const parsedOpenedAt = safeParseDateToIso(
       entryTime,
@@ -1961,8 +1983,14 @@ export function LogTradeModal({
 
     invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
 
-    setIsOpen(false);
-    setIsSaving(false);
+    setSaveButtonState("success");
+    playSound("success_trade_added");
+
+    setTimeout(() => {
+      setIsOpen(false);
+      setIsSaving(false);
+      setSaveButtonState("idle");
+    }, 450);
 
     toast.success(existingTrade ? "Trade updated!" : "Trade logged successfully!", {
       description: `${symbol} • ${tradeCurrency === "USD" ? "$" : "₹"}${Math.abs(tradePayload.realizedPnl).toFixed(2)} (${tradeMode === "NORMAL" ? side : optionType})`,
@@ -2064,20 +2092,25 @@ export function LogTradeModal({
         createPortal(
           <div
             onClick={handleBackdropClick}
-            className="fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-6 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
             data-lenis-prevent="true"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-card border border-border rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+              className="bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[94dvh] sm:max-h-[92vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom,0px)]"
             >
+              {/* Drag Handle on Mobile */}
+              <div className="w-full flex sm:hidden items-center justify-center pt-2.5 pb-1 shrink-0">
+                <div className="w-12 h-1 bg-muted-foreground/30 rounded-full" />
+              </div>
+
               {/* Header */}
-              <div className="px-6 py-4 border-b border-border flex justify-between items-center bg-card">
+              <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex justify-between items-center bg-card shrink-0">
                 <div>
-                  <h2 className="text-lg font-bold text-foreground">
+                  <h2 className="text-base sm:text-lg font-bold text-foreground">
                     {existingTrade ? `Edit Trade — ${symbol || existingTrade.symbol}` : "Log Execution"}
                   </h2>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-1 sm:line-clamp-none">
                     {existingTrade ? `Modifying existing trade record (${existingTrade.symbol || 'Trade'}). Changes update this trade directly in your journal.` : "Enter trade metrics, import from broker CSV, or extract from screenshot."}
                   </p>
                 </div>
@@ -2090,7 +2123,7 @@ export function LogTradeModal({
               </div>
 
               {/* Account & Currency Switcher Bar */}
-              <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-6 py-2.5 gap-3">
+              <div className="flex flex-wrap items-center justify-between border-b border-border bg-secondary/30 px-3 sm:px-6 py-2 sm:py-2.5 gap-2 shrink-0 overflow-x-auto">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <span className="text-[11px] font-semibold text-muted-foreground uppercase shrink-0">
                     Account:
@@ -2168,14 +2201,55 @@ export function LogTradeModal({
                   </div>
                 )}
               </div>
+
+              {/* Mobile Mode Tabs: Manual | CSV | AI Screenshot */}
+              <div className="flex sm:hidden items-center justify-between border-b border-border bg-card px-3 py-2 shrink-0">
+                <div className="grid grid-cols-3 w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative">
+                  {[
+                    { id: "manual", label: "Manual", icon: <FileText size={13} /> },
+                    { id: "csv", label: "CSV Import", icon: <FileSpreadsheet size={13} /> },
+                    { id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> },
+                  ].map((tab) => {
+                    const isSelected = mobileActiveTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          playSound("toggle");
+                          setMobileActiveTab(tab.id as any);
+                          if (tab.id === "csv") setIngestionTab("CSV");
+                          if (tab.id === "ai") setIngestionTab("OCR");
+                        }}
+                        className={`relative py-1.5 px-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
+                          isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {isSelected && (
+                          <motion.div
+                            layoutId="mobile-log-trade-tab-pill"
+                            className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border/80"
+                            transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                          />
+                        )}
+                        <span className="relative z-10 flex items-center gap-1.5">
+                          {tab.icon}
+                          <span>{tab.label}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Scrollable Form Body */}
               <div
-                className="p-6 overflow-y-auto custom-scrollbar flex-1 min-h-0 space-y-6"
+                className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 min-h-0 space-y-6"
                 data-lenis-prevent="true"
                 style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
               >
                 {/* DUAL INGESTION ZONE: SCREENSHOT OCR & CSV UPLOAD */}
-                <div className="bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3">
+                <div className={`${mobileActiveTab === "manual" ? "hidden sm:block" : "block"} bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3`}>
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <div className="flex items-center gap-2">
                       <UploadCloud size={14} className="text-foreground" />
@@ -3750,9 +3824,27 @@ export function LogTradeModal({
                       type="button"
                       onClick={handleSaveTrade}
                       disabled={isSaving}
-                      className="px-5 py-2.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                      className={`px-5 py-2.5 font-bold rounded-xl text-xs sm:text-sm transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation active:scale-[0.97] min-w-[130px] ${
+                        saveButtonState === "success"
+                          ? "bg-emerald-600 text-white"
+                          : saveButtonState === "error"
+                          ? "bg-rose-600 text-white"
+                          : "bg-primary text-primary-foreground hover:bg-primary/90"
+                      }`}
                     >
-                      {isSaving ? "Saving..." : (existingTrade ? "Update Trade" : "Save Trade to Journal")}
+                      {saveButtonState === "saving" ? (
+                        <>
+                          <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <span>Saving…</span>
+                        </>
+                      ) : saveButtonState === "success" ? (
+                        <>
+                          <Check size={16} className="stroke-[3]" />
+                          <span>Saved!</span>
+                        </>
+                      ) : (
+                        <span>{existingTrade ? "Update Trade" : "Save Trade to Journal"}</span>
+                      )}
                     </button>
                   )}
                 </div>

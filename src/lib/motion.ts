@@ -1,3 +1,5 @@
+import type { Variants } from "framer-motion";
+
 /**
  * Motion System Design Tokens for Trading Lekha
  * Hardware-accelerated animation configurations (transforms + opacity).
@@ -12,8 +14,8 @@ export const motionTokens = {
     delight: 0.45,
   },
   easing: {
-    standard: [0.16, 1, 0.3, 1] as const,
-    easeOut: [0.0, 0.0, 0.2, 1] as const,
+    standard: [0.16, 1, 0.3, 1] as [number, number, number, number],
+    easeOut: [0.0, 0.0, 0.2, 1] as [number, number, number, number],
     spring: {
       type: "spring" as const,
       stiffness: 380,
@@ -46,10 +48,10 @@ export const motionTokens = {
 
 export const tapFeedback = {
   scale: 0.97,
-  transition: { duration: 0.08, ease: "easeOut" },
+  transition: { duration: 0.08, ease: "easeOut" as const },
 };
 
-export const drawerVariants = {
+export const drawerVariants: Variants = {
   closed: {
     x: "-100%",
     transition: {
@@ -69,7 +71,7 @@ export const drawerVariants = {
   },
 };
 
-export const scrimVariants = {
+export const scrimVariants: Variants = {
   closed: {
     opacity: 0,
     transition: { duration: 0.18, ease: "easeOut" },
@@ -80,7 +82,7 @@ export const scrimVariants = {
   },
 };
 
-export const sheetVariants = {
+export const sheetVariants: Variants = {
   closed: {
     y: "100%",
     transition: {
@@ -100,13 +102,13 @@ export const sheetVariants = {
   },
 };
 
-export const fadeSlideVariants = {
+export const fadeSlideVariants: Variants = {
   initial: { opacity: 0, y: 8 },
   animate: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] } },
   exit: { opacity: 0, y: -6, transition: { duration: 0.15, ease: "easeIn" } },
 };
 
-export const staggerContainer = {
+export const staggerContainer: Variants = {
   open: {
     transition: {
       staggerChildren: 0.035,
@@ -121,7 +123,7 @@ export const staggerContainer = {
   },
 };
 
-export const staggerItem = {
+export const staggerItem: Variants = {
   closed: { opacity: 0, x: -14 },
   open: {
     opacity: 1,

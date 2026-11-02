@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
+import { playSound } from "@/lib/sound"
 
 export function ThemeToggle() {
   const { theme, setTheme, resolvedTheme } = useTheme()
@@ -13,6 +14,7 @@ export function ThemeToggle() {
   }, [])
 
   const toggleTheme = (e: React.MouseEvent) => {
+    playSound("toggle");
     const isDark = resolvedTheme === "dark"
     const nextTheme = isDark ? "light" : "dark"
 

@@ -237,7 +237,9 @@ export function MobileDrawer({
           >
             {/* Top Header: Logo + Close Button */}
             <div className="pt-[calc(env(safe-area-inset-top,0px)+12px)] px-4 pb-3 flex items-center justify-between border-b border-border bg-card shrink-0">
-              <LogoLink onClick={onClose} />
+              <div onClick={onClose} className="cursor-pointer">
+                <LogoLink />
+              </div>
               <button
                 type="button"
                 onClick={() => {

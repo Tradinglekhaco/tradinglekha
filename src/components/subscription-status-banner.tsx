@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, Clock, ShieldAlert, Sparkles, X, ChevronRight, Database } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { dedupedFetch } from "@/lib/client-cache";
+import { playSound } from "@/lib/sound";
 
 interface RetentionData {
   tier: "basic" | "pro" | "premium";
@@ -89,17 +90,19 @@ export function SubscriptionStatusBanner() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
+            <div className="flex items-center gap-2.5 shrink-0 self-start md:self-center">
               <Link
                 href="/pricing"
-                className="px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 active:scale-95"
+                onClick={() => playSound("click")}
+                className="px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 active:scale-95 touch-manipulation"
               >
                 <Sparkles className="w-4 h-4" />
                 Renew Plan to Keep Data
               </Link>
               <Link
                 href="/dashboard/support#retention-faq"
-                className="px-3 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/60 transition-colors"
+                onClick={() => playSound("click")}
+                className="px-3 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/60 transition-colors touch-manipulation"
               >
                 Policy FAQ
               </Link>
@@ -137,13 +140,17 @@ export function SubscriptionStatusBanner() {
             <div className="flex items-center gap-2 shrink-0">
               <Link
                 href="/pricing"
-                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm active:scale-95"
+                onClick={() => playSound("click")}
+                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm active:scale-95 touch-manipulation"
               >
                 Renew Plan
               </Link>
               <button
-                onClick={() => setDismissed(true)}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                onClick={() => {
+                  playSound("click");
+                  setDismissed(true);
+                }}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-manipulation"
                 title="Dismiss"
               >
                 <X className="w-4 h-4" />

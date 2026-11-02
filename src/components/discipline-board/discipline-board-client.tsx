@@ -1269,9 +1269,10 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Heatmap Grid */}
-              <div className="space-y-2">
-                {/* Header row: Days of week */}
-                <div className="grid grid-cols-6 gap-2 text-center text-xs text-muted-foreground font-semibold">
+              <div className="overflow-x-auto custom-scrollbar pb-2 -mx-1 px-1">
+                <div className="min-w-[440px] space-y-2">
+                  {/* Header row: Days of week */}
+                  <div className="grid grid-cols-6 gap-2 text-center text-xs text-muted-foreground font-semibold">
                   <span />
                   {userDisc?.sessionHeatmap?.days.map((day) => (
                     <span key={day}>{day}</span>
@@ -1305,6 +1306,7 @@ export function DisciplineBoardClient() {
                     })}
                   </div>
                 ))}
+                </div>
               </div>
 
               {/* Heatmap Legend & Analytical insight */}

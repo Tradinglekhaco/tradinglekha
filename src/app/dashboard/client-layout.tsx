@@ -39,6 +39,10 @@ import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
 import { performLogout } from "@/lib/auth-client";
 import { syncDominantCurrency } from "@/lib/currency";
+import { MobileTopBar } from "@/components/mobile/mobile-top-bar";
+import { MobileDrawer } from "@/components/mobile/mobile-drawer";
+import { FloatingActionButton } from "@/components/mobile/floating-action-btn";
+import { playSound } from "@/lib/sound";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -52,6 +56,7 @@ export function DashboardClientLayout({
   const pathname = usePathname();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isLogTradeModalOpen, setIsLogTradeModalOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
@@ -272,41 +277,30 @@ export function DashboardClientLayout({
           </aside>
 
 
-        {/* Mobile Slide-out Menu */}
-        {isMobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex md:hidden">
-            <div
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-              onClick={() => setIsMobileMenuOpen(false)}
-            ></div>
-            <aside className="relative w-[280px] h-full flex flex-col bg-card border-r border-border shadow-2xl animate-in slide-in-from-left duration-200">
-              <div className="p-4 flex items-center justify-between border-b border-border">
-                <LogoLink />
-                <button
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="p-2 text-muted-foreground hover:text-foreground rounded-md"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <nav
-                className="flex-1 px-3 space-y-1 overflow-y-auto custom-scrollbar mt-4"
-                data-lenis-prevent="true"
-              >
-                <NavLinks />
-              </nav>
-              <div className="p-4 border-t border-border bg-secondary/50">
-                <LogTradeModal />
-              </div>
-            </aside>
-          </div>
-        )}
+        {/* Mobile Slide-out Drawer */}
+        <MobileDrawer
+          isOpen={isMobileMenuOpen}
+          onClose={() => setIsMobileMenuOpen(false)}
+          user={user}
+          onOpenLogTrade={() => {
+            setIsMobileMenuOpen(false);
+            setIsLogTradeModalOpen(true);
+          }}
+        />
 
         {/* Main Content */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative z-10 overflow-hidden bg-background">
 
-          {/* Topbar */}
-          <header className="h-16 flex items-center justify-between px-4 md:px-8 border-b border-border bg-background/60 backdrop-blur-xl relative z-30">
+          {/* Mobile Topbar */}
+          <MobileTopBar
+            isDrawerOpen={isMobileMenuOpen}
+            onToggleDrawer={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            onOpenLogTrade={() => setIsLogTradeModalOpen(true)}
+            user={user}
+          />
+
+          {/* Desktop Topbar */}
+          <header className="h-16 hidden md:flex items-center justify-between px-4 md:px-8 border-b border-border bg-background/60 backdrop-blur-xl relative z-30">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setIsMobileMenuOpen(true)}
@@ -443,6 +437,19 @@ export function DashboardClientLayout({
           >
             <div className="max-w-[1400px] mx-auto">{children}</div>
           </main>
+
+          {/* Mobile Floating Action Button ("+" Log Trade) */}
+          <FloatingActionButton
+            onClick={() => setIsLogTradeModalOpen(true)}
+            isSheetOpen={isLogTradeModalOpen}
+          />
+
+          {/* Controlled Log Trade Bottom Sheet for Mobile & Header Actions */}
+          <LogTradeModal
+            customTrigger={<span className="hidden" aria-hidden="true" />}
+            isOpen={isLogTradeModalOpen}
+            onClose={() => setIsLogTradeModalOpen(false)}
+          />
         </div>
       </div>
     </div>

@@ -239,3 +239,23 @@ body {
   scrollbar-color: var(--border) transparent;
 }
 
+/* Mobile Touch & Viewport Foundation */
+html, body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+@media (max-width: 768px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* Tabular figures for all financial values and timers */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+

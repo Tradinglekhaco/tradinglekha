@@ -959,21 +959,21 @@ export default function Home() {
       <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 ease-out ${renderStage >= 2 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         <motion.div variants={item} className="lg:col-span-2">
           <MagicCard className="p-6 h-[400px] flex flex-col bg-card border border-border/50 rounded-xl">
-            <div className="flex items-center justify-between mb-6 z-20">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-3 z-20">
               <div>
-                <h2 className="text-lg font-semibold text-foreground tracking-tight">
+                <h2 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
                   Cumulative Equity ({currency})
                 </h2>
-                <p className="text-xs text-muted-foreground mt-1 font-medium">
+                <p className="text-xs text-muted-foreground mt-0.5 sm:mt-1 font-medium">
                   Realized returns strictly in {currency}
                 </p>
               </div>
-              <div className="flex bg-secondary p-1 rounded-lg border border-border relative">
+              <div className="flex bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto overflow-x-auto">
                 {["7D", "30D", "90D"].map((tf) => (
                   <button
                     key={tf}
                     onClick={() => setTimeframe(tf as any)}
-                    className={`relative px-3 py-1 text-xs font-semibold rounded transition-colors ${timeframe === tf ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`relative px-3 py-1 text-xs font-semibold rounded transition-colors touch-manipulation ${timeframe === tf ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {timeframe === tf && (
                       <motion.div layoutId="dashboard-timeframe" className="absolute inset-0 bg-card rounded shadow-sm border border-border/50" transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />
@@ -1093,13 +1093,13 @@ export default function Home() {
               </div>
             </div>
             <div className="relative flex-1">
-              <div className="grid grid-cols-4 px-6 py-2 border-b border-border/30 text-xs font-semibold text-muted-foreground">
+              <div className="hidden md:grid grid-cols-4 px-6 py-2 border-b border-border/30 text-xs font-semibold text-muted-foreground">
                 <div className="col-span-2">Symbol & Setup</div>
                 <div>Close Date</div>
                 <div className="text-right">Net P&L</div>
               </div>
               <ScrollArea className="w-full h-[300px]">
-                <div className="px-6 py-2 flex flex-col">
+                <div className="px-3 sm:px-6 py-2 flex flex-col">
                   {loading ? (
                     <div className="space-y-4 animate-pulse pt-2">
                       {[1, 2, 3, 4].map(i => (
@@ -1121,7 +1121,7 @@ export default function Home() {
                       items={recentTradeItems}
                       renderItem={(trade: any) => (
                         <Link href={`/dashboard/journal?trade=${trade.id}`} className="block w-full h-full">
-                          <div className="grid grid-cols-4 items-center px-2 py-3 border border-transparent rounded-lg transition-all duration-300 group">
+                          <div className="hidden md:grid grid-cols-4 items-center px-2 py-3 border border-transparent rounded-lg transition-all duration-300 group">
                             <div className="col-span-2 flex items-center gap-3">
                               <div className={`w-8 h-8 rounded-full flex items-center justify-center ${trade.realizedPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"}`}>
                                 {trade.realizedPnl >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
@@ -1169,6 +1169,36 @@ export default function Home() {
                                   ≈ {Number(trade.realizedPnl) >= 0 ? "+" : "-"}{currency === "USD" ? "$" : "₹"}{formatCompactNumber(Math.abs(Number(trade.realizedPnl) || 0), currency)}
                                 </div>
                               )}
+                            </div>
+                          </div>
+
+                          {/* Mobile Recent Trade Card */}
+                          <div className="flex md:hidden items-center justify-between p-3 rounded-xl border border-border/70 bg-card/70 hover:bg-card transition-colors">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${trade.realizedPnl >= 0 ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-rose-500/10 text-rose-500 border border-rose-500/20"}`}>
+                                {trade.realizedPnl >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
+                              </div>
+                              <div className="min-w-0 flex flex-col">
+                                <div className="flex items-center gap-1.5 truncate">
+                                  <span className="text-sm font-bold text-foreground truncate">{trade.symbol}</span>
+                                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
+                                    trade.side === 'LONG' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' : 'bg-rose-500/10 text-rose-500 border-rose-500/20'
+                                  }`}>
+                                    {trade.side === 'LONG' ? 'Long' : 'Short'}
+                                  </span>
+                                </div>
+                                <span className="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
+                                  {new Date(trade.closedAt || trade.openedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                  {trade.setup && ` • ${trade.setup}`}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex flex-col items-end shrink-0 pl-2">
+                              <span className={`text-sm font-bold font-mono tabular-nums ${Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "+" : "-"}
+                                {trade.originalCurrency === "INR" ? "₹" : "$"}
+                                {formatCompactNumber(Math.abs(Number(trade.originalPnl ?? trade.realizedPnl) || 0), trade.originalCurrency || "USD")}
+                              </span>
                             </div>
                           </div>
                         </Link>

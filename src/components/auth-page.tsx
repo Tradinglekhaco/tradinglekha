@@ -9,6 +9,8 @@ import { Logo } from "@/components/logo";
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { toast } from 'sonner';
+import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
+import { playSound } from "@/lib/sound";
 
 export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'signup' }) {
   const router = useRouter();
@@ -24,6 +26,15 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isOtpSuccess, setIsOtpSuccess] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
+
+  useEffect(() => {
+    if (resendCountdown > 0) {
+      const timer = setTimeout(() => setResendCountdown((c) => c - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [resendCountdown]);
   
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -146,6 +157,8 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         });
         if (error) throw error;
         setOtpSent(true);
+        setResendCountdown(30);
+        playSound("click");
         toast.success(`OTP email sent to ${email} via Supabase!`);
       } else {
         setError('Please set NEXT_PUBLIC_SUPABASE_ANON_KEY in .env to send OTP emails through Supabase.');
@@ -182,9 +195,12 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           body: JSON.stringify({ email, rememberMe }),
         });
         const syncData = await res.json();
+        playSound("success_save");
+        setIsOtpSuccess(true);
         router.push(syncData.redirectTo || '/dashboard');
       }
     } catch (err: any) {
+      playSound("error");
       setError(err.message || 'Invalid or expired OTP code');
     } finally {
       setIsLoading(false);
@@ -469,17 +485,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="w-full flex flex-col gap-3">
-                <div className="relative flex items-center w-full">
-                  <KeyRound className="absolute left-4 w-4 h-4 text-muted-foreground" />
-                  <input 
-                    type="text" 
-                    placeholder="Enter 6-digit OTP code" 
-                    value={otpCode} 
-                    onChange={(e) => setOtpCode(e.target.value)} 
-                    maxLength={6}
-                    autoFocus
-                    required
-                    className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white font-mono tracking-widest text-base"
+                <div className="py-2">
+                  <MobileOtpInput
+                    value={otpCode}
+                    onChange={(val) => {
+                      setOtpCode(val);
+                      if (error) setError('');
+                    }}
+                    onComplete={(code) => {
+                      if (!isLoading && code.length === 6) {
+                        handleVerifyOtp({ preventDefault: () => {} } as any);
+                      }
+                    }}
+                    hasError={Boolean(error)}
+                    isSuccess={isOtpSuccess}
+                    disabled={isLoading}
                   />
                 </div>
 
@@ -498,10 +518,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                   <button
                     type="button"
                     onClick={handleSendOtp}
-                    disabled={isSendingOtp}
-                    className="text-xs text-primary hover:underline cursor-pointer"
+                    disabled={isSendingOtp || resendCountdown > 0}
+                    className="text-xs text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
                   >
-                    Resend code
+                    {resendCountdown > 0 ? `Resend code (${resendCountdown}s)` : "Resend code"}
                   </button>
                 </div>
 

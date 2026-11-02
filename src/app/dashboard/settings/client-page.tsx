@@ -38,8 +38,10 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
+  Volume2,
   X
 } from "lucide-react";
+import { useSound } from "@/hooks/use-sound";
 import { SUPPORTED_BROKERS, BrokerDefinition } from "@/lib/brokers/types";
 import { BrokerLogo } from "@/components/broker-logos";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
@@ -157,6 +159,7 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
   const [activeTab, setActiveTab] = useState('profile');
   const [isSaved, setIsSaved] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const { soundEnabled, toggleSound } = useSound();
 
   // Privacy & Sharing Settings state
   const [privacySettings, setPrivacySettings] = useState<{
@@ -2569,6 +2572,38 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
                     )}
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Sound Effects & Audio Preferences */}
+            <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-5 sm:p-6 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                    <Volume2 size={20} />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-foreground">Sound Effects & Haptics</h4>
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                      Instant audio feedback for trade logging, AI extraction, saves, navigation, and celebrations.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={soundEnabled}
+                  onClick={() => toggleSound()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    soundEnabled ? "bg-primary" : "bg-muted"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                      soundEnabled ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
               </div>
             </div>
           </motion.div>

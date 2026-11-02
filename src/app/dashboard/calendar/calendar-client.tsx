@@ -16,6 +16,8 @@ import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from "@/lib/client-cache";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
+import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
+import { playSound } from "@/lib/sound";
 
 /* ---------- small pieces ---------- */
 const NoteIcon = () => (
@@ -652,6 +654,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                     onFocus={() => { if (selected == null) setHover(i); }}
                     onKeyDown={(e) => onKey(e, i)}
                     onClick={() => {
+                      playSound("click");
                       setSelected(selected === d ? null : d);
                       if (selected === d) setHover(null);
                     }}
@@ -662,7 +665,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
             </div>
           </section>
 
-          <aside className="tc-panel" aria-live="polite">
+          <aside className="tc-panel hidden md:block" aria-live="polite">
             {!shownDate ? (
               <div className="tc-empty">
                 <b>Pick a day</b>
@@ -812,6 +815,68 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
               </div>
             )}
           </aside>
+
+          {/* Mobile Day Summary Bottom Sheet */}
+          <MobileBottomSheet
+            isOpen={selected !== null && Boolean(shownDate)}
+            onClose={() => {
+              setSelected(null);
+              setHover(null);
+            }}
+            title={shownDate?.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+            description={shown ? `${shown.trades.length} trades • ${pct(shown.wins, shown.trades.length)} won` : undefined}
+            maxHeight="max-h-[88dvh]"
+          >
+            {shownDate && (
+              <div className="tc-detail pt-1 pb-4">
+                {shown ? (
+                  <>
+                    <p className={`tc-big ${shown.pnl >= 0 ? "up" : "down"}`}>{money(shown.pnl, calendarCurrency)}</p>
+                    <p className="tc-sub">{shown.trades.length} {shown.trades.length === 1 ? "trade" : "trades"}, {pct(shown.wins, shown.trades.length)} won</p>
+
+                    <div className="my-3">
+                      <Equity trades={shown.trades} up={shown.pnl >= 0} />
+                    </div>
+
+                    <ul className="tc-trades space-y-2 mt-3">
+                      {shown.trades.map((t: any, i: number) => {
+                        return (
+                          <li 
+                            key={i} 
+                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
+                            className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary/60 flex items-center justify-between gap-3 cursor-pointer touch-manipulation"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="font-mono text-xs text-muted-foreground shrink-0">{clock(t.mins)}</span>
+                              <div className="min-w-0 flex flex-col">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-sm text-foreground truncate">{t.symbol}</span>
+                                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
+                                    t.side === "Long" || t.side === "LONG" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                                  }`}>
+                                    {t.side}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex flex-col items-end shrink-0">
+                              <span className={`font-mono font-bold text-sm tabular-nums ${t.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {money(t.pnl, calendarCurrency)}
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="tc-sub py-6 text-center text-sm text-muted-foreground">
+                    {shownDate.getDay() % 6 === 0 ? "Markets were closed." : shownDate > today ? "This day hasn't happened yet." : "You didn't trade this day."}
+                  </p>
+                )}
+              </div>
+            )}
+          </MobileBottomSheet>
         </div>
       </div>
     </div>
