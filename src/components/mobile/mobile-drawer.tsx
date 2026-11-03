@@ -235,22 +235,29 @@ export function MobileDrawer({
             style={{ willChange: "transform", transform: "translateZ(0)" }}
             className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
           >
-            {/* Top Header: Logo (Dark for light theme, Light for dark theme) + Close Button */}
-            <div className="pt-[calc(env(safe-area-inset-top,0px)+12px)] px-4 pb-3 flex items-center justify-between border-b border-border bg-card shrink-0">
-              <Link href="/" onClick={onClose} className="flex items-center cursor-pointer">
-                <Logo className="h-8 w-auto object-contain" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("drawer_close");
-                  onClose();
-                }}
-                aria-label="Close navigation"
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-              >
-                <X size={19} />
-              </button>
+            {/* Top Header: Hamburger Button + Logo matching MobileTopBar YouTube-style in exact position */}
+            <div className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center border-b border-border bg-card shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("drawer_close");
+                    onClose();
+                  }}
+                  aria-label="Close navigation menu"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
+                >
+                  <div className="w-5 h-4 relative flex flex-col justify-between items-center pointer-events-none">
+                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-200 ease-out" />
+                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-150 ease-out" />
+                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-200 ease-out" />
+                  </div>
+                </button>
+
+                <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 py-1" title="Tradinglekha Dashboard">
+                  <Logo className="h-7 w-auto object-contain" />
+                </Link>
+              </div>
             </div>
 
             {/* 1. Account Switcher Section (At the very top) */}
