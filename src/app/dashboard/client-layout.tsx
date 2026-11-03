@@ -442,7 +442,7 @@ export function DashboardClientLayout({
           {/* Mobile Floating Action Button ("+" Log Trade) */}
           <FloatingActionButton
             onClick={() => setIsLogTradeModalOpen(true)}
-            isSheetOpen={isLogTradeModalOpen}
+            isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen}
           />
 
           {/* Controlled Log Trade Bottom Sheet for Mobile & Header Actions */}

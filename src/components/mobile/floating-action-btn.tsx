@@ -18,9 +18,49 @@ export function FloatingActionButton({
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(true);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isExternallyHidden, setIsExternallyHidden] = useState(false);
+  const [hasActiveOverlay, setHasActiveOverlay] = useState(false);
 
   // Active across all pages in mobile version only
   const isTargetPage = pathname.startsWith("/dashboard") || pathname.startsWith("/pricing");
+
+  // Listen for custom hide requests (e.g. multi-selection active, deletion in progress)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleHide = (e: any) => {
+      setIsExternallyHidden(Boolean(e.detail?.hide));
+    };
+
+    window.addEventListener("hideFloatingActionButton", handleHide);
+    return () => window.removeEventListener("hideFloatingActionButton", handleHide);
+  }, []);
+
+  // Monitor DOM for active modal dialogs, bottom sheets, or scroll locks
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const checkOverlays = () => {
+      const isBodyLocked = document.body.style.overflow === "hidden";
+      const hasModal = Boolean(
+        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[data-radix-portal]') ||
+        document.querySelector('[aria-modal="true"]')
+      );
+      setHasActiveOverlay(isBodyLocked || hasModal);
+    };
+
+    const observer = new MutationObserver(checkOverlays);
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["style", "class", "data-scroll-locked"],
+      childList: true,
+      subtree: true,
+    });
+
+    checkOverlays();
+    return () => observer.disconnect();
+  }, []);
 
   // Detect virtual keyboard on mobile via visualViewport
   useEffect(() => {
@@ -72,7 +112,13 @@ export function FloatingActionButton({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const shouldRender = isTargetPage && isVisible && !isSheetOpen && !isKeyboardOpen;
+  const shouldRender =
+    isTargetPage &&
+    isVisible &&
+    !isSheetOpen &&
+    !isKeyboardOpen &&
+    !isExternallyHidden &&
+    !hasActiveOverlay;
 
   return (
     <AnimatePresence>

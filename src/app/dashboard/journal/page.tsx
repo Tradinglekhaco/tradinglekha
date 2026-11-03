@@ -136,6 +136,42 @@ function JournalContent() {
     }
   }, [tradeParam, searchParams, trades]);
 
+  // Hide mobile floating action button whenever items are selected or any trade sheet/modal is active
+  useEffect(() => {
+    const isSelectingOrActive =
+      selectedTradeIds.size > 0 ||
+      Boolean(expandedId) ||
+      Boolean(tradeToEdit) ||
+      Boolean(tradeToDelete) ||
+      Boolean(viewingScreenshotTrade) ||
+      isBatchDeleteModalOpen;
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("hideFloatingActionButton", {
+          detail: { hide: isSelectingOrActive },
+        })
+      );
+    }
+
+    return () => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("hideFloatingActionButton", {
+            detail: { hide: false },
+          })
+        );
+      }
+    };
+  }, [
+    selectedTradeIds.size,
+    expandedId,
+    tradeToEdit,
+    tradeToDelete,
+    viewingScreenshotTrade,
+    isBatchDeleteModalOpen,
+  ]);
+
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastFetchedRef = useRef<number>(Date.now());
   const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
@@ -1029,58 +1065,67 @@ function JournalContent() {
         )}
       </div>
 
-      {/* Floating Batch Action Bar */}
+      {/* Floating Batch Action Bar (Redesigned & Shrunk for Mobile) */}
       <AnimatePresence>
         {selectedTradeIds.size > 0 && (
           <motion.div
-            initial={{ y: 80, opacity: 0, scale: 0.95 }}
+            initial={{ y: 60, opacity: 0, scale: 0.95 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 80, opacity: 0, scale: 0.95 }}
+            exit={{ y: 60, opacity: 0, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 450, damping: 30 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 bg-card/95 backdrop-blur-md border border-border shadow-2xl rounded-2xl ring-1 ring-border/50 text-sm max-w-[95vw]"
+            className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 bg-card/95 backdrop-blur-md border border-border/80 shadow-2xl rounded-full sm:rounded-2xl ring-1 ring-border/40 text-xs sm:text-sm max-w-[94vw]"
           >
-            <div className="flex items-center gap-2 pr-2.5 border-r border-border shrink-0">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span className="font-semibold text-foreground text-xs sm:text-sm">
-                {selectedTradeIds.size} {selectedTradeIds.size === 1 ? "trade" : "trades"} selected
+            {/* Selected Count Indicator (e.g. "3 selected") */}
+            <div className="flex items-center gap-1.5 pr-2 sm:pr-2.5 border-r border-border shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse shrink-0" />
+              <span className="font-semibold text-foreground text-xs sm:text-sm whitespace-nowrap">
+                {selectedTradeIds.size} selected
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Select All / Deselect Toggle */}
               {selectedTradeIds.size < filteredTrades.length ? (
                 <button
                   type="button"
                   onClick={handleSelectAllInView}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="px-2 py-1 text-[11px] sm:text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Select all ({filteredTrades.length})
+                  <span className="sm:hidden">All</span>
+                  <span className="hidden sm:inline">Select all ({filteredTrades.length})</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleClearSelection}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="px-2 py-1 text-[11px] sm:text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Deselect all
+                  <span className="sm:hidden">Clear</span>
+                  <span className="hidden sm:inline">Deselect all</span>
                 </button>
               )}
 
+              {/* Delete Button (Mobile: Trash Icon Only; Desktop: Trash + Text) */}
               <button
                 type="button"
                 onClick={() => setIsBatchDeleteModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer"
+                aria-label={`Delete ${selectedTradeIds.size} selected trades`}
+                className="inline-flex items-center justify-center gap-1.5 h-7 sm:h-8 w-7 sm:w-auto px-0 sm:px-3 text-xs font-bold rounded-full sm:rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
+                title={`Delete ${selectedTradeIds.size} selected`}
               >
-                <Trash2 size={13} />
-                <span>Delete ({selectedTradeIds.size})</span>
+                <Trash2 size={13} className="shrink-0" />
+                <span className="hidden sm:inline">Delete ({selectedTradeIds.size})</span>
               </button>
 
+              {/* Close / Dismiss Cross Button */}
               <button
                 type="button"
                 onClick={handleClearSelection}
-                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer shrink-0 active:scale-90"
                 title="Deselect all and close"
+                aria-label="Deselect all and close"
               >
-                <X size={15} />
+                <X size={13} />
               </button>
             </div>
           </motion.div>
