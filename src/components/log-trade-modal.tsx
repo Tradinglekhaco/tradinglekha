@@ -2119,11 +2119,12 @@ export function LogTradeModal({
         createPortal(
           <div
             onClick={handleBackdropClick}
-            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/65 dark:bg-black/80 sm:backdrop-blur-md animate-in fade-in duration-200"
             data-lenis-prevent="true"
           >
             <div
               onClick={(e) => e.stopPropagation()}
+              style={{ willChange: "transform, opacity", transform: "translateZ(0)" }}
               className="bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[94dvh] sm:max-h-[92vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom,0px)]"
             >
               {/* Drag Handle on Mobile */}

@@ -21,7 +21,6 @@ import {
 import { Button } from "@/components/base/buttons/button";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
-import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
 import { playSound } from "@/lib/sound";
 import { formatSmartCompactPnl } from "@/lib/utils";
 
@@ -158,11 +157,10 @@ export const TradeCardItem = memo(function TradeCardItem({
   return (
     <motion.div
       id={`trade-${trade.id}`}
-      layout="position"
-      initial={{ opacity: 0, y: -20, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      initial={{ opacity: 0, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
       className={`group/card rounded-2xl border p-4 sm:p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-xs sm:shadow-sm ${
         isSelected
           ? "border-primary/60 bg-primary/[0.03] ring-1 ring-primary/40 shadow-md"
@@ -565,42 +563,6 @@ export const TradeCardItem = memo(function TradeCardItem({
           </button>
         </div>
       </div>
-
-      {/* Mobile Full-Screen Bottom Sheet for Trade Details */}
-      <MobileBottomSheet
-        isOpen={isExpanded}
-        onClose={() => onToggle(trade.id)}
-        title={`${trade.symbol} (${trade.side === "LONG" ? "Long" : "Short"})`}
-        description={trade.aiAnalysis || `Net P&L: ${formattedPnlWithSign}`}
-        maxHeight="max-h-[94dvh]"
-        headerRight={
-          <div className="flex items-center gap-1.5">
-            <Button
-              color="secondary"
-              size="sm"
-              className="h-8 px-2.5 text-xs cursor-pointer"
-              iconLeading={<Edit size={13} />}
-              onClick={() => onEdit(trade)}
-            >
-              Edit
-            </Button>
-            <Button
-              color="secondary-destructive"
-              size="sm"
-              className="h-8 px-2 text-xs text-rose-500 cursor-pointer"
-              iconLeading={<Trash2 size={13} />}
-              onClick={() => onDelete(trade.id)}
-            />
-          </div>
-        }
-      >
-        <div className="py-2 space-y-4">
-          <ExpandedTradeDetails
-            trade={trade}
-            onOpenScreenshot={() => onOpenScreenshot(trade)}
-          />
-        </div>
-      </MobileBottomSheet>
 
       {/* Desktop Inline Accordion (Untouched for desktop screens) */}
       <div className="hidden sm:block">

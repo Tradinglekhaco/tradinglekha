@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { motion, AnimatePresence, PanInfo } from "framer-motion";
+import { motion, AnimatePresence, PanInfo, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
 import { playSound } from "@/lib/sound";
 import { scrimVariants, sheetVariants } from "@/lib/motion";
@@ -28,6 +28,7 @@ export function MobileBottomSheet({
   stickyFooter,
 }: MobileBottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const dragControls = useDragControls();
 
   // Lock body scroll when sheet is open
   useEffect(() => {
@@ -76,7 +77,7 @@ export function MobileBottomSheet({
               playSound("click");
               onClose();
             }}
-            className="fixed inset-0 bg-black/65 dark:bg-black/80 backdrop-blur-xs cursor-pointer"
+            className="fixed inset-0 bg-black/65 dark:bg-black/80 cursor-pointer"
           />
 
           {/* Sheet Container */}
@@ -87,18 +88,30 @@ export function MobileBottomSheet({
             animate="open"
             exit="closed"
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 400 }}
             dragElastic={0.08}
             onDragEnd={handleDragEnd}
+            style={{ willChange: "transform", transform: "translateZ(0)" }}
             className={`relative w-full ${maxHeight} flex flex-col bg-card border-t border-border rounded-t-2xl shadow-2xl z-10 overflow-hidden touch-pan-y pb-[env(safe-area-inset-bottom,0px)]`}
           >
             {/* Top Drag Handle */}
-            <div className="w-full flex items-center justify-center pt-2.5 pb-1 cursor-grab active:cursor-grabbing shrink-0">
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="w-full flex items-center justify-center pt-2.5 pb-1 cursor-grab active:cursor-grabbing shrink-0 touch-none select-none"
+            >
               <div className="w-12 h-1 bg-muted-foreground/30 rounded-full" />
             </div>
 
             {/* Sticky Sheet Header */}
-            <div className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-3 bg-card shrink-0">
+            <div
+              onPointerDown={(e) => {
+                if ((e.target as HTMLElement)?.closest("button, a, input, select")) return;
+                dragControls.start(e);
+              }}
+              className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-3 bg-card shrink-0 select-none"
+            >
               <div className="min-w-0">
                 {title && (
                   <h3 className="text-base font-bold text-foreground truncate">

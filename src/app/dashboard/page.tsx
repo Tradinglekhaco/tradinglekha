@@ -783,7 +783,7 @@ export default function Home() {
                 href="/dashboard/analytics"
                 className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors"
               >
-                Deep AI Coach in Analytics →
+                Analytics →
               </Link>
             </div>
           </div>
@@ -1090,7 +1090,7 @@ export default function Home() {
               </div>
               <div className="flex items-center gap-2">
                 <Link href="/dashboard/analytics" className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 mr-2">
-                  Deep AI Diagnostics in Analytics →
+                  Analytics
                 </Link>
                 <Link href="/dashboard/calendar" className="text-xs font-medium text-foreground bg-secondary hover:bg-secondary/80 border border-border px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors">
                   View Calendar <CalendarIcon size={14} />

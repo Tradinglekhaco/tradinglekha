@@ -23,6 +23,7 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
 import { TradeCardItem } from "./trade-card-item";
+import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { 
   AVAILABLE_ACCOUNTS, 
@@ -555,6 +556,11 @@ function JournalContent() {
   const handleOpenScreenshot = useCallback((trade: any) => {
     setViewingScreenshotTrade(trade);
   }, []);
+
+  const selectedMobileTrade = useMemo(() => {
+    if (!expandedId) return null;
+    return trades.find((t: any) => t.id === expandedId) || null;
+  }, [expandedId, trades]);
 
   const currentAccountLabel = mounted 
     ? getAccountName(activeAccountId) 
@@ -1155,6 +1161,61 @@ function JournalContent() {
           }}
         />
       )}
+
+      {/* Mobile Full-Screen Bottom Sheet for Trade Details (Single Hoisted Instance for 60fps performance) */}
+      <div className="sm:hidden">
+        <MobileBottomSheet
+          isOpen={Boolean(selectedMobileTrade)}
+          onClose={() => setExpandedId(null)}
+          title={selectedMobileTrade ? `${selectedMobileTrade.symbol} (${selectedMobileTrade.side === "LONG" ? "Long" : "Short"})` : ""}
+          description={
+            selectedMobileTrade
+              ? selectedMobileTrade.aiAnalysis ||
+                `Trade ${selectedMobileTrade.entryPrice ? `@ ${selectedMobileTrade.currency === 'INR' ? '₹' : '$'}${selectedMobileTrade.entryPrice}` : ''} • Net PnL: ${Number(selectedMobileTrade.realizedPnl ?? selectedMobileTrade.pnl ?? 0) >= 0 ? "+" : ""}${Number(selectedMobileTrade.realizedPnl ?? selectedMobileTrade.pnl ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : ""
+          }
+          maxHeight="max-h-[94dvh]"
+          headerRight={
+            selectedMobileTrade ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  color="secondary"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                  iconLeading={<Edit size={13} />}
+                  onClick={() => {
+                    const t = selectedMobileTrade;
+                    setExpandedId(null);
+                    handleEditTrade(t);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  color="secondary-destructive"
+                  size="sm"
+                  className="h-8 px-2 text-xs text-rose-500 cursor-pointer"
+                  iconLeading={<Trash2 size={13} />}
+                  onClick={() => {
+                    const id = selectedMobileTrade.id;
+                    setExpandedId(null);
+                    handleRequestDelete(id);
+                  }}
+                />
+              </div>
+            ) : null
+          }
+        >
+          {selectedMobileTrade && (
+            <div className="py-2 space-y-4">
+              <ExpandedTradeDetails
+                trade={selectedMobileTrade}
+                onOpenScreenshot={() => handleOpenScreenshot(selectedMobileTrade)}
+              />
+            </div>
+          )}
+        </MobileBottomSheet>
+      </div>
     </div>
   );
 }

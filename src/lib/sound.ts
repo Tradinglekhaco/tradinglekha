@@ -122,14 +122,17 @@ export function playSound(effect: SoundEffect): void {
   if (now - lastTime < 75) return; // Cooldown prevent spamming
   lastPlayedTimestamp[effect] = now;
 
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  // Run in microtask so user touch/click dispatch finishes UI layout and paint first
+  queueMicrotask(() => {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx || ctx.state === "closed") return;
 
-  const masterGain = ctx.createGain();
-  masterGain.connect(ctx.destination);
-  const startTime = ctx.currentTime;
+      const masterGain = ctx.createGain();
+      masterGain.connect(ctx.destination);
+      const startTime = ctx.currentTime;
 
-  switch (effect) {
+      switch (effect) {
     case "click": {
       // Soft mechanical tick (<60ms)
       triggerHaptic("light");
@@ -327,11 +330,15 @@ export function playSound(effect: SoundEffect): void {
       gain.gain.setValueAtTime(0.12, startTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.16);
 
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start(startTime);
-      osc.stop(startTime + 0.18);
-      break;
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(startTime);
+        osc.stop(startTime + 0.18);
+        break;
+      }
     }
+  } catch {
+    // Audio context error or blocked
   }
+});
 }

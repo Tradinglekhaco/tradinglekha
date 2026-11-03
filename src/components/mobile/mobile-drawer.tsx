@@ -32,7 +32,7 @@ import { getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
 import { performLogout } from "@/lib/auth-client";
 import { useSound } from "@/hooks/use-sound";
 import { playSound } from "@/lib/sound";
-import { drawerVariants, scrimVariants, staggerContainer, staggerItem } from "@/lib/motion";
+import { drawerVariants, scrimVariants } from "@/lib/motion";
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -213,7 +213,7 @@ export function MobileDrawer({
               playSound("drawer_close");
               onClose();
             }}
-            className="fixed inset-0 bg-black/65 dark:bg-black/80 backdrop-blur-xs cursor-pointer"
+            className="fixed inset-0 bg-black/65 dark:bg-black/80 cursor-pointer"
           />
 
           {/* Drawer Sheet */}
@@ -232,6 +232,7 @@ export function MobileDrawer({
                 onClose();
               }
             }}
+            style={{ willChange: "transform", transform: "translateZ(0)" }}
             className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
           >
             {/* Top Header: Logo (Dark for light theme, Light for dark theme) + Close Button */}
@@ -342,25 +343,20 @@ export function MobileDrawer({
               </AnimatePresence>
             </div>
 
-            {/* 2. Main Navigation List (Staggered Entrance) */}
+            {/* 2. Main Navigation List (Fast Hardware-Accelerated Rendering) */}
             <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4 custom-scrollbar">
-              <motion.div
-                variants={staggerContainer}
-                initial="closed"
-                animate="open"
-                className="space-y-4"
-              >
+              <div className="space-y-4">
                 {navSections.map((section) => (
                   <div key={section.title} className="space-y-1">
                     <div className="px-2 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
                       {section.title}
                     </div>
                     {section.items.map((item) => (
-                      <motion.div key={item.href} variants={staggerItem}>
+                      <div key={item.href}>
                         <Link
                           href={item.href}
                           onClick={() => handleNavClick(item.href)}
-                          className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 touch-manipulation cursor-pointer ${
+                          className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 touch-manipulation cursor-pointer ${
                             item.active
                               ? "bg-secondary text-foreground font-bold shadow-2xs"
                               : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
@@ -368,11 +364,7 @@ export function MobileDrawer({
                         >
                           {/* Animated Left Indicator Bar for active item */}
                           {item.active && (
-                            <motion.div
-                              layoutId="mobile-drawer-active-pill"
-                              className="absolute left-0 top-2 bottom-2 w-1 bg-primary rounded-r-full"
-                              transition={{ type: "spring", bounce: 0.15, duration: 0.3 }}
-                            />
+                            <div className="absolute left-0 top-2 bottom-2 w-1 bg-primary rounded-r-full" />
                           )}
 
                           <span
@@ -397,7 +389,7 @@ export function MobileDrawer({
                             </span>
                           )}
                         </Link>
-                      </motion.div>
+                      </div>
                     ))}
                   </div>
                 ))}
@@ -407,7 +399,7 @@ export function MobileDrawer({
                   <div className="px-2 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
                     Account & Support
                   </div>
-                  <motion.div variants={staggerItem}>
+                  <div>
                     <Link
                       href="/dashboard/settings"
                       onClick={() => handleNavClick("/dashboard/settings")}
@@ -420,8 +412,8 @@ export function MobileDrawer({
                       <Settings size={18} className="text-muted-foreground shrink-0" />
                       <span>Settings & Profile</span>
                     </Link>
-                  </motion.div>
-                  <motion.div variants={staggerItem}>
+                  </div>
+                  <div>
                     <Link
                       href="/pricing"
                       onClick={() => handleNavClick("/pricing")}
@@ -434,8 +426,8 @@ export function MobileDrawer({
                       <CreditCard size={18} className="text-muted-foreground shrink-0" />
                       <span>Membership & Plans</span>
                     </Link>
-                  </motion.div>
-                  <motion.div variants={staggerItem}>
+                  </div>
+                  <div>
                     <Link
                       href="/dashboard/support"
                       onClick={() => handleNavClick("/dashboard/support")}
@@ -448,9 +440,9 @@ export function MobileDrawer({
                       <HelpCircle size={18} className="text-muted-foreground shrink-0" />
                       <span>Help & Support Desk</span>
                     </Link>
-                  </motion.div>
+                  </div>
                 </div>
-              </motion.div>
+              </div>
             </nav>
 
             {/* 4. Drawer Footer */}

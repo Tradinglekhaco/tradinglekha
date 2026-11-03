@@ -110,13 +110,13 @@ export const fadeSlideVariants: Variants = {
 export const staggerContainer: Variants = {
   open: {
     transition: {
-      staggerChildren: 0.015,
-      delayChildren: 0.01,
+      staggerChildren: 0,
+      delayChildren: 0,
     },
   },
   closed: {
     transition: {
-      staggerChildren: 0.01,
+      staggerChildren: 0,
       staggerDirection: -1,
     },
   },
