@@ -3961,22 +3961,22 @@ export function LogTradeModal({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 justify-end">
+                <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="px-3.5 py-2 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-3 sm:px-3.5 py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary/60 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 text-center"
                   >
                     Cancel
                   </button>
 
                   {csvTrades.length > 0 ? (
-                    <>
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial justify-end min-w-0">
                       <button
                         type="button"
                         onClick={handleSaveTrade}
                         disabled={isSaving || isBatchSaving || Boolean(currentCsvTrade?.duplicateInfo?.isDuplicate)}
-                        className={`px-3.5 py-2.5 font-bold rounded-xl text-xs transition-all border whitespace-nowrap ${
+                        className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-2.5 font-bold rounded-xl text-xs transition-all border whitespace-nowrap text-center justify-center ${
                           currentCsvTrade?.duplicateInfo?.isDuplicate
                             ? "bg-secondary/40 text-muted-foreground border-border cursor-not-allowed opacity-60"
                             : "bg-secondary hover:bg-secondary/80 text-foreground border-border cursor-pointer"
@@ -3987,36 +3987,39 @@ export function LogTradeModal({
                             : "Save current inspected trade to journal"
                         }
                       >
-                        {currentCsvTrade?.duplicateInfo?.isDuplicate ? "Duplicate Excluded" : "Log Current Trade Only"}
+                        <span className="sm:hidden">{currentCsvTrade?.duplicateInfo?.isDuplicate ? "Duplicate" : "Log This"}</span>
+                        <span className="hidden sm:inline">{currentCsvTrade?.duplicateInfo?.isDuplicate ? "Duplicate Excluded" : "Log This"}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleBatchSaveCsvTrades}
                         disabled={isBatchSaving || selectedCsvTradesCount === 0}
-                        className="px-4 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="flex-1 sm:flex-initial px-3.5 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         {isBatchSaving ? (
                           <>
-                            <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            <span>Logging {selectedCsvTradesCount} Unique Trades...</span>
+                            <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                            <span className="sm:hidden">Logging...</span>
+                            <span className="hidden sm:inline">Logging {selectedCsvTradesCount} Unique Trades...</span>
                           </>
                         ) : (
                           <>
                             <Zap size={13} className="shrink-0" />
-                            <span>
-                              Log {selectedCsvTradesCount} Selected {totalDuplicatesCount > 0 ? `(${totalDuplicatesCount} Dups Excluded)` : "Trades"}
+                            <span className="sm:hidden">Log All</span>
+                            <span className="hidden sm:inline">
+                              Log All {selectedCsvTradesCount > 0 ? `(${selectedCsvTradesCount})` : ""}
                             </span>
                           </>
                         )}
                       </button>
-                    </>
+                    </div>
                   ) : (
                     <button
                       type="button"
                       onClick={handleSaveTrade}
                       disabled={isSaving}
-                      className={`px-5 py-2.5 font-bold rounded-xl text-xs sm:text-sm transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation active:scale-[0.97] min-w-[130px] ${
+                      className={`flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 font-bold rounded-xl text-xs sm:text-sm transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation active:scale-[0.97] min-w-0 sm:min-w-[130px] ${
                         saveButtonState === "success"
                           ? "bg-emerald-600 text-white"
                           : saveButtonState === "error"
@@ -4026,16 +4029,19 @@ export function LogTradeModal({
                     >
                       {saveButtonState === "saving" ? (
                         <>
-                          <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
                           <span>Saving…</span>
                         </>
                       ) : saveButtonState === "success" ? (
                         <>
-                          <Check size={16} className="stroke-[3]" />
+                          <Check size={16} className="stroke-[3] shrink-0" />
                           <span>Saved!</span>
                         </>
                       ) : (
-                        <span>{existingTrade ? "Update Trade" : "Save Trade to Journal"}</span>
+                        <>
+                          <span className="sm:hidden">{existingTrade ? "Update Trade" : "Save Trade"}</span>
+                          <span className="hidden sm:inline">{existingTrade ? "Update Trade" : "Save Trade to Journal"}</span>
+                        </>
                       )}
                     </button>
                   )}
