@@ -247,11 +247,7 @@ export function MobileDrawer({
                   aria-label="Close navigation menu"
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
                 >
-                  <div className="w-5 h-4 relative flex flex-col justify-between items-center pointer-events-none">
-                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-200 ease-out" />
-                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-150 ease-out" />
-                    <span className="w-5 h-0.5 bg-foreground rounded-full transition-all duration-200 ease-out" />
-                  </div>
+                  <X size={20} className="text-foreground" />
                 </button>
 
                 <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 py-1" title="Tradinglekha Dashboard">
