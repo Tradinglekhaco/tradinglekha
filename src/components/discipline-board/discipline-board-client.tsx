@@ -33,10 +33,31 @@ import {
 import { toast } from "sonner";
 import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
-import { MobileArrowStepper } from "@/components/mobile/mobile-selectors";
+import { MobileArrowStepper, MobileDropdown, MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { getActiveCurrency } from "@/lib/currency";
 import { PlanBadge } from "@/components/plan-identifier";
 import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
+import { playSound } from "@/lib/sound";
+
+function formatWeekRangeLabel(weekKey: string): string {
+  try {
+    const parts = weekKey.split("-").map(Number);
+    if (parts.length < 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) {
+      return `Week of ${weekKey}`;
+    }
+    const start = new Date(parts[0], parts[1] - 1, parts[2]);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    const startMonthName = start.toLocaleDateString("en-US", { month: "short" });
+    const endMonthName = end.toLocaleDateString("en-US", { month: "short" });
+    if (startMonthName === endMonthName) {
+      return `Week of ${startMonthName} ${start.getDate()} - ${end.getDate()}, ${start.getFullYear()}`;
+    }
+    return `Week of ${startMonthName} ${start.getDate()} - ${endMonthName} ${end.getDate()}, ${start.getFullYear()}`;
+  } catch {
+    return `Week of ${weekKey}`;
+  }
+}
 
 interface Pillar {
   key: string;
@@ -382,6 +403,8 @@ export function DisciplineBoardClient() {
   }, []);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isWeeklyLoading, setIsWeeklyLoading] = useState(false);
+  const weeklyReqSeq = useRef<number>(0);
   const lastFetchedRef = useRef<number>(Date.now());
   const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 
@@ -412,9 +435,6 @@ export function DisciplineBoardClient() {
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
         setClientCache(`discipline_data_${timeframe}`, json, ["discipline"]);
-        if (json.weeklyData?.weekKey) {
-          setSelectedWeek(json.weeklyData.weekKey);
-        }
         if (force) toast.success("Discipline data refreshed");
       }
     } catch (err) {
@@ -423,8 +443,49 @@ export function DisciplineBoardClient() {
     } finally {
       setLoading(false);
       setIsRefreshing(false);
+      setIsWeeklyLoading(false);
     }
   };
+
+  const switchWeek = useCallback(async (targetWeek: string) => {
+    setSelectedWeek(targetWeek);
+    playSound("click");
+
+    const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
+    const cached = getClientCache<DisciplineApiResponse>(cacheKey);
+    if (cached?.weeklyData) {
+      setData((prev) => (prev ? { ...prev, weeklyData: cached.weeklyData } : cached));
+      setIsWeeklyLoading(false);
+      return;
+    }
+
+    setIsWeeklyLoading(true);
+    const reqId = ++weeklyReqSeq.current;
+
+    try {
+      const json = await dedupedFetch<DisciplineApiResponse>(
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}`,
+        { tags: ["discipline"] }
+      );
+      if (reqId !== weeklyReqSeq.current) return;
+      if (json?.weeklyData) {
+        setData((prev) => {
+          if (!prev) return json;
+          return {
+            ...prev,
+            weeklyData: json.weeklyData,
+          };
+        });
+        setClientCache(cacheKey, json, ["discipline"]);
+      }
+    } catch (err) {
+      console.error("Failed to switch week", err);
+    } finally {
+      if (reqId === weeklyReqSeq.current) {
+        setIsWeeklyLoading(false);
+      }
+    }
+  }, [timeframe]);
 
   useEffect(() => {
     fetchDisciplineData(selectedWeek);
@@ -446,28 +507,30 @@ export function DisciplineBoardClient() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [timeframe, selectedWeek]);
+  }, [timeframe]);
 
   const handlePrevWeek = () => {
     const d = new Date(selectedWeek);
     d.setDate(d.getDate() - 7);
     const nextKey = d.toISOString().split("T")[0];
-    setSelectedWeek(nextKey);
-    fetchDisciplineData(nextKey);
+    switchWeek(nextKey);
   };
 
   const handleNextWeek = () => {
     const d = new Date(selectedWeek);
     d.setDate(d.getDate() + 7);
     const nextKey = d.toISOString().split("T")[0];
-    setSelectedWeek(nextKey);
-    fetchDisciplineData(nextKey);
+    switchWeek(nextKey);
   };
 
   const handleCurrentWeek = () => {
-    const nextKey = "2026-10-19";
-    setSelectedWeek(nextKey);
-    fetchDisciplineData(nextKey);
+    const now = new Date();
+    const day = now.getDay();
+    const diff = (day === 0 ? -6 : 1) - day;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() + diff);
+    const nextKey = monday.toISOString().split("T")[0];
+    switchWeek(nextKey);
   };
 
   const handleVisibilityChange = async (newVisibility: "PUBLIC" | "ANONYMOUS" | "PRIVATE") => {
@@ -600,18 +663,32 @@ export function DisciplineBoardClient() {
 
         {/* Right Tools: Timeframe selector (30 days / 90 days / 1 year) & Controls */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          {/* Mobile Timeframe Stepper (<sm) */}
+          {/* Mobile Timeframe Dropdown (<sm, Dropdown only, NO arrows) */}
           <div className="flex sm:hidden">
-            <MobileArrowStepper
-              label="Timeframe"
+            <MobileDropdown
+              label={timeframe === "30d" ? "30 days" : timeframe === "90d" ? "90 days" : "1 year"}
+              headerTitle="Select Timeframe"
               items={[
-                { id: "30d", label: "30 days" },
-                { id: "90d", label: "90 days" },
-                { id: "1y", label: "1 year" },
+                {
+                  id: "30d",
+                  label: "30 days",
+                  isSelected: timeframe === "30d",
+                  onSelect: () => setTimeframe("30d"),
+                },
+                {
+                  id: "90d",
+                  label: "90 days",
+                  isSelected: timeframe === "90d",
+                  onSelect: () => setTimeframe("90d"),
+                },
+                {
+                  id: "1y",
+                  label: "1 year",
+                  isSelected: timeframe === "1y",
+                  onSelect: () => setTimeframe("1y"),
+                },
               ]}
-              currentId={timeframe}
-              onChange={(newTf) => setTimeframe(newTf as any)}
-              dropdownHeader="Select Timeframe Window"
+              popoverWidth="w-48"
             />
           </div>
 
@@ -693,28 +770,32 @@ export function DisciplineBoardClient() {
         </div>
       </div>
 
-      {/* Mobile Main Tab Stepper (<sm) */}
+      {/* Mobile Main Tab Carousel (<sm, with arrow buttons) */}
       <div className="flex sm:hidden w-full pb-2">
-        <MobileArrowStepper
+        <MobileCarousel
           items={[
             {
               id: "analysis",
               label: "Discipline & Patterns",
+              icon: <Activity size={13} />,
             },
             {
               id: "board",
               label: "Standings & Spotlight",
+              icon: <Trophy size={13} />,
               badge: weeklyData?.totalRankedTraders ? String(weeklyData.totalRankedTraders) : undefined,
             },
             {
               id: "protocol",
               label: "Daily Protocol & Rules",
+              icon: <Target size={13} />,
               badge: data?.userRules?.length ? String(data.userRules.length) : undefined,
             },
           ]}
-          currentId={activeTab}
+          activeId={activeTab}
           onChange={(newTab) => setActiveTab(newTab as any)}
-          dropdownHeader="Discipline Navigation"
+          showArrows={true}
+          layoutId="discipline-main-tab-mobile-carousel"
           className="w-full"
         />
       </div>
@@ -941,9 +1022,9 @@ export function DisciplineBoardClient() {
 
                 {/* Tape Bar Chart Container */}
                 <div className="relative py-3">
-                  {/* Floating tooltip above tape without layout shift */}
+                  {/* Floating tooltip above tape without layout shift - hidden on mobile to avoid overlapping text */}
                   {hoveredTapeItem && (
-                    <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 bg-[#191A19]/95 backdrop-blur-md border border-[#262926] text-[#F4F4F2] px-3 py-1 rounded-xl shadow-xl text-xs flex items-center gap-2.5 whitespace-nowrap">
+                    <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 bg-[#191A19]/95 backdrop-blur-md border border-[#262926] text-[#F4F4F2] px-3 py-1 rounded-xl shadow-xl text-xs hidden sm:flex items-center gap-2.5 whitespace-nowrap">
                       <span className="font-bold">{hoveredTapeItem.symbol}</span>
                       <span className="text-[10px] text-muted-foreground">{hoveredTapeItem.side} · {hoveredTapeItem.date}</span>
                       <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${
@@ -1032,7 +1113,7 @@ export function DisciplineBoardClient() {
                     <span>Latest</span>
                   </div>
 
-                  {/* Pinned / Selected Trade Inspector smoothly appearing below the tape in the same block */}
+                  {/* Pinned / Selected Trade Inspector appearing below tape */}
                   <AnimatePresence>
                     {selectedTapeTrade && (
                       <motion.div
@@ -1043,68 +1124,31 @@ export function DisciplineBoardClient() {
                         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden pt-3"
                       >
-                        <div className="p-4 rounded-xl border border-border bg-secondary/50 hover:border-border/80 transition-all shadow-xs space-y-3">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="space-y-1.5 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-bold text-foreground text-sm">
-                                  {selectedTapeTrade.symbol}
-                                </span>
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-background text-foreground/80 font-semibold border border-border/70">
-                                  {selectedTapeTrade.side} · {selectedTapeTrade.date} {selectedTapeTrade.time}
-                                </span>
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-secondary text-foreground/90 font-semibold border border-border/70">
-                                  {selectedTapeTrade.accountName || "Primary Account"}
-                                </span>
-                                {selectedTapeTrade.verificationStatus === "FLAGGED" ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20">
-                                    <AlertTriangle size={11} className="stroke-[2.5]" />
-                                    <span>Found Anomalies</span>
-                                  </span>
-                                ) : selectedTapeTrade.verificationStatus === "VERIFIED" ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-[#6ccba0] border-emerald-500/20">
-                                    <Check size={11} className="stroke-[2.5]" />
-                                    <span>Verified</span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/60">
-                                    <span>Unverified</span>
-                                  </span>
-                                )}
-                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                                  selectedTapeTrade.followed
-                                    ? "bg-emerald-500/10 text-[#6ccba0] border-emerald-500/20"
-                                    : "bg-rose-500/10 text-[#ee8a7e] border-rose-500/20"
-                                }`}>
-                                  {selectedTapeTrade.followed ? "Plan Followed" : "Rule Breach"}
-                                </span>
-                                <span className={`font-mono font-bold text-sm ${
-                                  selectedTapeTrade.pnl >= 0 ? "text-[#6ccba0]" : "text-[#ee8a7e]"
-                                }`}>
-                                  {formatAmount(selectedTapeTrade.pnl, selectedTapeTrade.currency)}
-                                </span>
-                              </div>
-
-                              <p className="text-xs text-foreground/90 italic leading-relaxed pt-0.5">
-                                &ldquo;{selectedTapeTrade.note}&rdquo;
-                              </p>
-
-                              {/* Tags */}
-                              {selectedTapeTrade.tags && selectedTapeTrade.tags.length > 0 && (
-                                <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                                  {selectedTapeTrade.tags.map((tag) => (
-                                    <span
-                                      key={tag}
-                                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-background/80 text-muted-foreground border border-border/60"
-                                    >
-                                      {tag}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
+                        <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card hover:border-border/80 transition-all shadow-xs space-y-3">
+                          {/* Top Row: Symbol + Side + PnL on left, Action buttons on right */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap min-w-0">
+                              <span className="font-black text-foreground text-base tracking-tight">
+                                {selectedTapeTrade.symbol}
+                              </span>
+                              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                                selectedTapeTrade.side?.toUpperCase() === "LONG" || selectedTapeTrade.side?.toUpperCase() === "BUY"
+                                  ? "bg-emerald-500/10 text-emerald-500 dark:text-[#6ccba0] border border-emerald-500/20"
+                                  : "bg-rose-500/10 text-rose-500 dark:text-[#ee8a7e] border border-rose-500/20"
+                              }`}>
+                                {selectedTapeTrade.side}
+                              </span>
+                              <span className={`font-mono font-black text-sm ${
+                                selectedTapeTrade.pnl >= 0
+                                  ? "text-emerald-500 dark:text-[#6ccba0]"
+                                  : "text-rose-500 dark:text-[#ee8a7e]"
+                              }`}>
+                                {formatAmount(selectedTapeTrade.pnl, selectedTapeTrade.currency)}
+                              </span>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            {/* Actions: Open in Trade Logs + Close */}
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <a
                                 href={`/dashboard/journal?trade=${selectedTapeTrade.id}&tradeId=${selectedTapeTrade.id}&account=${selectedTapeTrade.accountCategory || 'profile_1'}&search=${selectedTapeTrade.symbol}`}
                                 onClick={() => {
@@ -1114,21 +1158,102 @@ export function DisciplineBoardClient() {
                                     window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAcc } }));
                                   }
                                 }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-foreground text-background font-semibold hover:opacity-90 transition-all text-xs cursor-pointer shadow-xs"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-foreground text-background font-semibold hover:opacity-90 transition-all text-xs cursor-pointer shadow-xs active:scale-95"
                                 title="Open this trade in Trade Logs"
                               >
-                                <span>Open in Trade Logs</span>
+                                <span className="hidden sm:inline">Open in Trade Logs</span>
+                                <span className="sm:hidden text-[11px]">Open</span>
                                 <ArrowUpRight size={13} />
                               </a>
                               <button
                                 onClick={() => setSelectedTapeTrade(null)}
-                                className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-background/80 text-xs cursor-pointer transition-colors"
+                                className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-secondary text-xs cursor-pointer transition-colors"
                                 title="Close trade view"
                               >
                                 <X size={15} />
                               </button>
                             </div>
                           </div>
+
+                          {/* Metadata Badges Row: Date/Time, Account, Verification, Plan Verdict */}
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
+                            {/* Date & Time */}
+                            <span className="px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/70 flex items-center gap-1">
+                              <Calendar size={10} className="text-muted-foreground" />
+                              <span>{selectedTapeTrade.date}</span>
+                              {selectedTapeTrade.time && (
+                                <span className="text-muted-foreground">· {selectedTapeTrade.time}</span>
+                              )}
+                            </span>
+
+                            {/* Account */}
+                            <span className="px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/70">
+                              {selectedTapeTrade.accountName || "Primary Account"}
+                            </span>
+
+                            {/* Verification */}
+                            {selectedTapeTrade.verificationStatus === "FLAGGED" ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-500 border border-rose-500/20 font-bold">
+                                <AlertTriangle size={10} className="stroke-[2.5]" />
+                                <span>Flagged</span>
+                              </span>
+                            ) : selectedTapeTrade.verificationStatus === "VERIFIED" ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 dark:text-[#6ccba0] border border-emerald-500/20 font-bold">
+                                <Check size={10} className="stroke-[2.5]" />
+                                <span>Verified</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/60">
+                                <span>Unverified</span>
+                              </span>
+                            )}
+
+                            {/* Followed Plan Verdict Pill */}
+                            <span className={`px-2 py-0.5 rounded-md font-bold border ${
+                              selectedTapeTrade.followed
+                                ? "bg-emerald-500/10 text-emerald-500 dark:text-[#6ccba0] border-emerald-500/20"
+                                : "bg-rose-500/10 text-rose-500 dark:text-[#ee8a7e] border-rose-500/20"
+                            }`}>
+                              {selectedTapeTrade.followed ? "Plan Followed" : "Rule Breach"}
+                            </span>
+                          </div>
+
+                          {/* Note Quote */}
+                          {selectedTapeTrade.note && (
+                            <div className={`p-2.5 rounded-xl border-l-2 bg-secondary/40 text-xs italic text-foreground/90 leading-relaxed ${
+                              selectedTapeTrade.followed
+                                ? "border-emerald-500 dark:border-[#6ccba0]"
+                                : "border-rose-500 dark:border-[#ee8a7e]"
+                            }`}>
+                              &ldquo;{selectedTapeTrade.note}&rdquo;
+                            </div>
+                          )}
+
+                          {/* Setup / Strategy Tags (Filtered without duplicates) */}
+                          {(() => {
+                            const cleanTags = (selectedTapeTrade.tags || []).filter((t) => {
+                              const lower = t.toLowerCase().trim();
+                              return (
+                                lower !== "plan followed" &&
+                                lower !== "followed plan" &&
+                                lower !== "rule breach" &&
+                                lower !== "broke a rule"
+                              );
+                            });
+                            if (cleanTags.length === 0) return null;
+                            return (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                {cleanTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </motion.div>
                     )}
@@ -1491,17 +1616,18 @@ export function DisciplineBoardClient() {
                   </p>
                 </div>
 
-                {/* Filter buttons - Mobile Arrow Stepper (<sm) */}
+                {/* Filter buttons - Mobile Carousel (<sm) */}
                 <div className="flex sm:hidden w-full">
-                  <MobileArrowStepper
+                  <MobileCarousel
                     items={[
                       { id: "all", label: `All (${userDisc?.recentVerdicts?.length || 0})` },
                       { id: "followed", label: "Followed Plan" },
                       { id: "breach", label: "Broke a Rule" },
                     ]}
-                    currentId={verdictFilter}
+                    activeId={verdictFilter}
                     onChange={(f) => setVerdictFilter(f as any)}
-                    dropdownHeader="Filter by Verdict"
+                    showArrows={true}
+                    layoutId="discipline-verdict-filter-mobile-carousel"
                     className="w-full"
                   />
                 </div>
@@ -1687,32 +1813,38 @@ export function DisciplineBoardClient() {
           {/* Top Weekly Navigation Banner */}
           <div className="p-4 rounded-2xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2">
-              <Calendar size={15} className="text-foreground" />
+              <Calendar size={15} className="text-foreground shrink-0" />
               <span className="text-xs font-mono font-bold text-foreground">
-                {weeklyData?.weekLabel || "Current Weekly Cycle"}
+                {weeklyData?.weekLabel || formatWeekRangeLabel(selectedWeek)}
               </span>
+              {isWeeklyLoading && (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground bg-secondary px-2 py-0.5 rounded-full border border-border">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Updating...
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handlePrevWeek}
-                disabled={loading}
-                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer disabled:opacity-50"
+                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer active:scale-95"
                 title="Previous Week"
               >
                 <ChevronLeft size={14} />
               </button>
               <button
+                type="button"
                 onClick={handleCurrentWeek}
-                disabled={loading}
-                className="px-2.5 py-1 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-xs font-mono font-semibold text-foreground transition-all cursor-pointer disabled:opacity-50"
+                className="px-2.5 py-1 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-xs font-mono font-semibold text-foreground transition-all cursor-pointer active:scale-95"
               >
                 Current Week
               </button>
               <button
+                type="button"
                 onClick={handleNextWeek}
-                disabled={loading}
-                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer disabled:opacity-50"
+                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer active:scale-95"
                 title="Next Week"
               >
                 <ChevronRight size={14} />
@@ -1728,12 +1860,18 @@ export function DisciplineBoardClient() {
                   <span className="text-xs font-mono font-bold text-emerald-500 dark:text-[#6ccba0] flex items-center gap-1">
                     <CheckCircle2 size={13} /> Qualified Discipline Trader
                   </span>
-                  <span className="text-xs text-muted-foreground font-mono">
-                    · {userDisc?.tradeCount || 0} trades logged
-                  </span>
-                  <span className="text-xs text-muted-foreground font-mono">
-                    · {userDisc?.tapeStats?.followedPlanPct || 100}% followed plan
-                  </span>
+                  {isWeeklyLoading ? (
+                    <div className="h-3.5 w-40 bg-secondary/80 animate-pulse rounded" />
+                  ) : (
+                    <>
+                      <span className="text-xs text-muted-foreground font-mono">
+                        · {userWeekly ? userWeekly.tradesCount : (userDisc?.tradeCount || 0)} trades logged
+                      </span>
+                      <span className="text-xs text-muted-foreground font-mono">
+                        · {userWeekly ? `${userWeekly.winRate}% win rate` : `${userDisc?.tapeStats?.followedPlanPct || 100}% followed plan`}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <div className="text-sm font-bold text-foreground">
@@ -1741,10 +1879,12 @@ export function DisciplineBoardClient() {
                     <span className="text-muted-foreground flex items-center gap-1">
                       <Lock size={12} /> Profile Private (Hidden from Community Standings)
                     </span>
-                  ) : userDisc?.userRank ? (
+                  ) : isWeeklyLoading ? (
+                    <div className="h-4 w-44 bg-secondary/80 animate-pulse rounded mt-1" />
+                  ) : (userWeekly?.userRank || userDisc?.userRank) ? (
                     <span className="flex items-center gap-1.5">
                       <Trophy size={14} className="text-amber-500" />
-                      Current Community Standing: #{userDisc.userRank}
+                      Current Community Standing: #{userWeekly?.userRank || userDisc?.userRank}
                     </span>
                   ) : (
                     <span>Ranked Trader</span>
@@ -1756,23 +1896,46 @@ export function DisciplineBoardClient() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border/80">
-                <div className="text-left sm:text-right">
-                  <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
-                  <div className="flex items-baseline gap-1.5 justify-start sm:justify-end">
-                    <span className="text-3xl font-black font-mono text-foreground">{userDisc?.score || 74}</span>
-                    <span className="text-xs text-muted-foreground font-mono">/ 100</span>
+              {isWeeklyLoading ? (
+                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border/80">
+                  <div className="text-left sm:text-right space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
+                    <div className="h-8 w-20 bg-secondary/80 animate-pulse rounded-lg" />
+                  </div>
+                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
+                    <div className="h-8 w-16 bg-secondary/80 animate-pulse rounded-lg" />
+                  </div>
+                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
+                    <div className="h-8 w-14 bg-secondary/80 animate-pulse rounded-lg" />
                   </div>
                 </div>
-                <div className="text-left sm:text-right pl-4 border-l border-border">
-                  <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
-                  <span className="text-3xl font-black font-mono text-foreground">{userDisc?.winRate ?? 68}%</span>
+              ) : (
+                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border/80">
+                  <div className="text-left sm:text-right">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
+                    <div className="flex items-baseline gap-1.5 justify-start sm:justify-end">
+                      <span className="text-3xl font-black font-mono text-foreground">
+                        {userWeekly?.score ?? userDisc?.score ?? 74}
+                      </span>
+                      <span className="text-xs text-muted-foreground font-mono">/ 100</span>
+                    </div>
+                  </div>
+                  <div className="text-left sm:text-right pl-4 border-l border-border">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
+                    <span className="text-3xl font-black font-mono text-foreground">
+                      {userWeekly ? userWeekly.winRate : (userDisc?.winRate ?? 68)}%
+                    </span>
+                  </div>
+                  <div className="text-left sm:text-right pl-4 border-l border-border">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
+                    <span className="text-3xl font-black font-mono text-foreground">
+                      {userWeekly?.userRank ? `#${userWeekly.userRank}` : (userDisc?.userRank ? `#${userDisc.userRank}` : "—")}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-left sm:text-right pl-4 border-l border-border">
-                  <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
-                  <span className="text-3xl font-black font-mono text-foreground">#{userDisc?.userRank || 1}</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -1787,7 +1950,25 @@ export function DisciplineBoardClient() {
               </span>
             </div>
 
-            {spotlight ? (
+            {isWeeklyLoading ? (
+              <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/95 shadow-sm">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                  <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+                    <div className="w-12 h-12 rounded-2xl bg-secondary/80 animate-pulse shrink-0" />
+                    <div className="min-w-0 space-y-2 flex-1">
+                      <div className="h-5 w-40 bg-secondary/80 animate-pulse rounded-md" />
+                      <div className="h-3.5 w-56 bg-secondary/80 animate-pulse rounded-md" />
+                      <div className="h-3.5 w-32 bg-secondary/80 animate-pulse rounded-md" />
+                    </div>
+                  </div>
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-border/80 pt-3 sm:pt-0 sm:pl-6 shrink-0 space-y-1.5">
+                    <div className="h-3 w-24 bg-secondary/80 animate-pulse rounded" />
+                    <div className="h-9 w-16 bg-secondary/80 animate-pulse rounded-md" />
+                    <div className="h-2.5 w-20 bg-secondary/80 animate-pulse rounded" />
+                  </div>
+                </div>
+              </div>
+            ) : spotlight ? (
               <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/95 shadow-sm relative overflow-hidden group transition-all hover:border-border">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 relative z-10">
                   <div className="flex items-start sm:items-center gap-4 min-w-0">
@@ -1869,14 +2050,15 @@ export function DisciplineBoardClient() {
 
               {/* Mobile Mode Switcher (<sm) */}
               <div className="flex sm:hidden w-full">
-                <MobileArrowStepper
+                <MobileCarousel
                   items={[
                     { id: "weekly", label: "Weekly Standings" },
                     { id: "allTime", label: "All-Time Champions" },
                   ]}
-                  currentId={leaderboardMode}
+                  activeId={leaderboardMode}
                   onChange={(m) => setLeaderboardMode(m as any)}
-                  dropdownHeader="Select Standings Period"
+                  showArrows={true}
+                  layoutId="discipline-leaderboard-mode-mobile-carousel"
                   className="w-full"
                 />
               </div>
@@ -1935,7 +2117,42 @@ export function DisciplineBoardClient() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {(leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)?.length ? (
+                    {isWeeklyLoading && leaderboardMode === "weekly" ? (
+                      Array.from({ length: 5 }).map((_, i) => (
+                        <tr key={`skel-row-${i}`} className="animate-pulse">
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="w-6 h-6 mx-auto rounded-full bg-secondary/80" />
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-7 h-7 rounded-lg bg-secondary/80 shrink-0" />
+                              <div className="space-y-1.5 flex-1 min-w-0">
+                                <div className="h-3 w-28 bg-secondary/80 rounded" />
+                                <div className="h-2.5 w-20 bg-secondary/60 rounded" />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="h-4 w-10 mx-auto bg-secondary/80 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="h-3.5 w-14 ml-auto bg-secondary/60 rounded" />
+                          </td>
+                        </tr>
+                      ))
+                    ) : (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)?.length ? (
                       (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)!.map((trader: any) => (
                         <tr
                           key={trader.userId}
