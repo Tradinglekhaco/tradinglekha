@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useEffect } from "react";
 import {
@@ -64,12 +64,12 @@ export function AiAnalyzerFlow() {
   }, []);
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-4 md:px-6 py-16 md:py-24 font-sans border-t border-border/50 mt-12 overflow-hidden">
-      <div className="mb-16">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 sm:py-16 md:py-24 font-sans border-t border-border/50 mt-8 sm:mt-12 overflow-hidden">
+      <div className="mb-8 sm:mb-16">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground">
           From screenshot <span className="text-emerald-500">to insights.</span>
         </h2>
-        <p className="text-muted-foreground mt-4 max-w-2xl">
+        <p className="text-sm sm:text-base text-muted-foreground mt-3 sm:mt-4 max-w-2xl">
           No broker API? No problem. Just drop a screenshot of your execution
           platform and watch our AI instantly log your trade and update your
           edge profile.
@@ -78,7 +78,7 @@ export function AiAnalyzerFlow() {
 
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-center">
         {/* Left Sidebar Steps */}
-        <div className="w-full lg:w-1/3 flex flex-col gap-3 lg:gap-4 relative">
+        <div className="w-full lg:w-1/3 flex flex-col gap-2.5 sm:gap-3 lg:gap-4 relative">
           {/* Vertical connection line */}
           <div className="absolute left-6 top-10 bottom-10 w-[2px] bg-border z-0 hidden lg:block" />
 
@@ -90,10 +90,10 @@ export function AiAnalyzerFlow() {
               <div
                 key={step.id}
                 onClick={() => setActiveStep(step.id)}
-                className={`relative z-10 flex gap-3 lg:gap-4 p-3 lg:p-4 rounded-2xl cursor-pointer transition-all duration-300 ${isActive ? "bg-card shadow-lg border border-border scale-[1.02]" : "hover:bg-muted/30"}`}
+                className={`relative z-10 flex gap-3 lg:gap-4 p-2.5 sm:p-3 lg:p-4 rounded-xl sm:rounded-2xl cursor-pointer transition-all duration-300 ${isActive ? "bg-card shadow-lg border border-border scale-[1.02]" : "hover:bg-muted/30"}`}
               >
                 <div
-                  className={`w-10 h-10 lg:w-12 lg:h-12 rounded-full shrink-0 flex items-center justify-center border-2 transition-colors duration-300 ${
+                  className={`w-9 h-9 sm:w-10 sm:h-10 lg:w-12 lg:h-12 rounded-full shrink-0 flex items-center justify-center border-2 transition-colors duration-300 ${
                     isActive
                       ? "bg-emerald-500 border-emerald-500 text-white"
                       : isPast
@@ -105,11 +105,11 @@ export function AiAnalyzerFlow() {
                 </div>
                 <div>
                   <h4
-                    className={`font-bold text-base lg:text-lg transition-colors ${isActive ? "text-foreground" : "text-muted-foreground"}`}
+                    className={`font-bold text-sm sm:text-base lg:text-lg transition-colors ${isActive ? "text-foreground" : "text-muted-foreground"}`}
                   >
                     {step.title}
                   </h4>
-                  <p className="text-xs lg:text-sm text-muted-foreground mt-1 leading-relaxed">
+                  <p className="text-xs lg:text-sm text-muted-foreground mt-0.5 sm:mt-1 leading-relaxed">
                     {step.desc}
                   </p>
                 </div>
@@ -119,7 +119,7 @@ export function AiAnalyzerFlow() {
         </div>
 
         {/* Right Dynamic Visualization */}
-        <div className="w-full lg:w-2/3 h-[350px] sm:h-[400px] lg:h-[450px] bg-card rounded-3xl lg:rounded-[2.5rem] border border-border shadow-[0_8px_30px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.2)] p-4 lg:p-6 relative overflow-hidden flex items-center justify-center">
+        <div className="w-full lg:w-2/3 h-[320px] sm:h-[400px] lg:h-[450px] bg-card rounded-2xl sm:rounded-3xl lg:rounded-[2.5rem] border border-border shadow-[0_8px_30px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.2)] p-4 lg:p-6 relative overflow-hidden flex items-center justify-center">
           {/* Subtle Grid Background */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
 

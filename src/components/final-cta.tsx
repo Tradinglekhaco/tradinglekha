@@ -1,7 +1,6 @@
-﻿"use client";
+"use client";
 
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 export function FinalCta() {
@@ -20,8 +19,8 @@ export function FinalCta() {
   ];
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32 mb-20 relative z-20">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-16 md:gap-12 lg:gap-24 items-start">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32 mb-10 md:mb-20 relative z-20">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12 lg:gap-24 items-start">
         
         {/* Left Column */}
         <motion.div 
@@ -31,7 +30,7 @@ export function FinalCta() {
           transition={{ duration: 0.6, ease: "easeOut" }}
           className="flex flex-col items-start"
         >
-          <h2 className="text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-8">
+          <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-6 sm:mb-8">
             You focus on <br/>
             <span className="text-emerald-500 relative inline-block">
               the trading.
@@ -70,9 +69,9 @@ export function FinalCta() {
             }
           `}} />
           
-          <Link href="/auth/signup">
-            <button className="bg-emerald-500 text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgba(16,185,129,0.2)] flex items-center gap-2">
-              Start Trading Free <ArrowRight size={16} />
+          <Link href="/auth/signup" className="w-full sm:w-auto">
+            <button className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgba(16,185,129,0.2)] inline-flex items-center justify-center">
+              Start Trading Free
             </button>
           </Link>
         </motion.div>
@@ -85,7 +84,7 @@ export function FinalCta() {
           transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
           className="flex flex-col items-start"
         >
-          <h2 className="text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-8">
+          <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-6 sm:mb-8">
             We'll handle <br/>
             <span className="text-emerald-500">
               everything else.

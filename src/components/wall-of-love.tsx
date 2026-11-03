@@ -274,59 +274,29 @@ function StarRating() {
 }
 
 export function WallOfLove() {
-  const [filter, setFilter] = useState<"all" | "fo" | "equity" | "prop" | "crypto">("all");
-
-  const filtered = useMemo(() => {
-    if (filter === "all") return allReviews;
-    return allReviews.filter((r) => r.category === filter);
-  }, [filter]);
-
-  // Split filtered reviews into 3 columns
-  const col1 = useMemo(() => filtered.filter((_, i) => i % 3 === 0), [filtered]);
-  const col2 = useMemo(() => filtered.filter((_, i) => i % 3 === 1), [filtered]);
-  const col3 = useMemo(() => filtered.filter((_, i) => i % 3 === 2), [filtered]);
+  // Split all reviews into 3 columns for balanced distribution
+  const col1 = useMemo(() => allReviews.filter((_, i) => i % 3 === 0), []);
+  const col2 = useMemo(() => allReviews.filter((_, i) => i % 3 === 1), []);
+  const col3 = useMemo(() => allReviews.filter((_, i) => i % 3 === 2), []);
 
   return (
     <section
       id="wall-of-love"
-      className="w-full max-w-[1240px] mx-auto px-6 py-28 flex flex-col items-center border-t border-black/5 dark:border-white/10 relative z-20"
+      className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-16 md:py-28 flex flex-col items-center border-t border-black/5 dark:border-white/10 relative z-20"
     >
-      <div className="mb-12 max-w-2xl text-center flex flex-col items-center">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
+      <div className="mb-8 md:mb-12 max-w-2xl text-center flex flex-col items-center">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
           Less guessing, more{" "}
           <span className="text-emerald-500">consistent discipline.</span>
         </h2>
-        <p className="text-muted-foreground text-base md:text-lg leading-relaxed">
+        <p className="text-muted-foreground text-sm sm:text-base md:text-lg leading-relaxed">
           Read verified feedback from active F&O scalpers, equity swing traders, and prop desk professionals who rely on Tradinglekha every market session.
         </p>
-
-        {/* Category Filters */}
-        <div className="flex flex-wrap items-center justify-center gap-2 mt-8 bg-black/[0.03] dark:bg-white/[0.03] p-1.5 rounded-full border border-black/5 dark:border-white/5">
-          {[
-            { id: "all", label: "All Reviews (24+)" },
-            { id: "fo", label: "F&O Traders" },
-            { id: "equity", label: "Equity & Swing" },
-            { id: "prop", label: "Prop Funded" },
-            { id: "crypto", label: "Forex & Crypto" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setFilter(tab.id as any)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-                filter === tab.id
-                  ? "bg-emerald-500 text-white shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* 3-Column Vertical Infinite Floating Wall */}
       <div
-        className="grid grid-cols-1 md:grid-cols-3 gap-5 h-[800px] overflow-hidden relative w-full"
+        className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 h-[650px] md:h-[800px] overflow-hidden relative w-full"
         style={{
           maskImage: "linear-gradient(to bottom, transparent, black 6%, black 94%, transparent)",
           WebkitMaskImage: "linear-gradient(to bottom, transparent, black 6%, black 94%, transparent)",

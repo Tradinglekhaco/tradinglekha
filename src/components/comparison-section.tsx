@@ -47,17 +47,70 @@ export function ComparisonSection() {
   ];
 
   return (
-    <section className="force-light w-full max-w-[1200px] mx-auto px-6 py-24 font-sans">
-      <div className="mb-12">
-        <h2 className="text-4xl md:text-5xl font-bold dark:text-white tracking-tight text-foreground mb-2">
+    <section className="force-light w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 md:py-24 font-sans overflow-hidden">
+      <div className="mb-8 md:mb-12">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold dark:text-white tracking-tight text-foreground mb-1 sm:mb-2">
           Your next trade.
         </h2>
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-emerald-500 mb-6">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-emerald-500 mb-4 sm:mb-6">
           Logged with total discipline.
         </h2>
       </div>
 
-      <div className="w-full overflow-x-auto pb-8">
+      {/* Mobile Stacked Comparison Cards (<md: Fits 100% in mobile screen, zero horizontal scroll required) */}
+      <div className="md:hidden space-y-4 mb-8">
+        {comparisonData.map((row) => (
+          <div
+            key={row.id}
+            className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-4 sm:p-5 shadow-sm space-y-3"
+          >
+            <div className="flex items-center justify-between border-b border-border/50 pb-2">
+              <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase">
+                {row.id} • Feature
+              </span>
+              <h3 className="font-bold text-foreground text-sm">
+                {row.title}
+              </h3>
+            </div>
+
+            {/* Tradinglekha Solution (Highlighted Advantage) */}
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+              <div>
+                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+                  Tradinglekha Advantage
+                </span>
+                <p className="text-xs font-semibold text-foreground leading-relaxed mt-0.5">
+                  {row.highlight}
+                </p>
+              </div>
+            </div>
+
+            {/* Spreadsheets vs Standard Journals */}
+            <div className="grid grid-cols-2 gap-2 pt-0.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-secondary/50 border border-border/60">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
+                  Spreadsheet
+                </span>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  {row.col1}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-secondary/50 border border-border/60">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
+                  Standard Journal
+                </span>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  {row.col2}
+                </p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table View (Preserved untouched for md+) */}
+      <div className="hidden md:block w-full overflow-x-auto pb-8">
         <div className="min-w-[900px] bg-white border border-zinc-200 rounded-3xl p-6 shadow-sm relative">
           <table className="w-full text-left border-collapse relative z-10">
             <thead>

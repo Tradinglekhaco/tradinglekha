@@ -185,36 +185,36 @@ export function PricingSection({
   ];
 
   return (
-    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-6 pt-6 pb-20">
-      <div className="flex flex-col items-center mb-16 text-center">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
+    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden">
+      <div className="flex flex-col items-center mb-10 sm:mb-16 text-center">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
           Invest in your <span className="text-emerald-500">trading edge.</span>
         </h2>
-        <p className="text-base md:text-lg text-muted-foreground max-w-xl mb-4">
+        <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl mb-3 sm:mb-4">
           One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
         </p>
         
-        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3.5 py-1.5 rounded-full border border-emerald-500/20">
+        <p className="text-[11px] sm:text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/20">
           Tip: Purchasing Pro yearly (₹1,499/yr) automatically unlocks the full Premium plan (Save 37%)
         </p>
 
-        {/* User plan status indicator — ONLY visible when user is logged in */}
+        {/* User plan status indicator — ONLY visible when user is logged in (No arrow icon) */}
         {loggedIn && (
-          <div className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-foreground">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          <div className="mt-4 sm:mt-6 inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-foreground max-w-full">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             <span>
-              Your Active Plan: <strong className="text-emerald-500 uppercase">{resolvedTier}</strong>
+              Active Plan: <strong className="text-emerald-500 uppercase">{resolvedTier}</strong>
             </span>
-            <span className="text-muted-foreground">({plans.find(p => p.planKey === resolvedTier)?.name || resolvedTier} Tier)</span>
-            <Link href="/dashboard" className="text-emerald-600 dark:text-emerald-400 underline ml-1">
-              Go to Dashboard &rarr;
+            <span className="text-muted-foreground hidden sm:inline">({plans.find(p => p.planKey === resolvedTier)?.name || resolvedTier} Tier)</span>
+            <Link href="/dashboard" className="text-emerald-600 dark:text-emerald-400 underline ml-1 hover:text-emerald-500 transition-colors">
+              Go to Dashboard
             </Link>
           </div>
         )}
       </div>
 
       {/* Plans Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto items-center">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 max-w-6xl mx-auto items-stretch md:items-center">
         {plans.map((plan, i) => {
           const isActive = activePlan === i;
           const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
@@ -224,21 +224,13 @@ export function PricingSection({
               (resolvedTier === "pro" && plan.planKey === "basic"));
 
           return (
-            <motion.div
+            <div
               key={plan.name}
               onClick={() => setActivePlan(i)}
-              layout
-              animate={{
-                scale: isActive ? 1.05 : 0.98,
-                opacity: isActive ? 1 : 0.65,
-                zIndex: isActive ? 10 : 0,
-              }}
-              whileHover={!isActive ? { opacity: 0.88, scale: 0.99 } : {}}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className={`cursor-pointer rounded-3xl p-8 flex flex-col relative overflow-hidden transition-colors duration-300 ${
+              className={`cursor-pointer rounded-2xl md:rounded-3xl p-5 sm:p-6 md:p-8 flex flex-col relative overflow-hidden transition-all duration-300 ${
                 isActive
-                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-400 dark:border-sky-500/50 shadow-2xl shadow-sky-500/10'
-                  : 'bg-card text-foreground border border-border shadow-sm'
+                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-400 dark:border-sky-500/50 shadow-xl md:scale-[1.03] z-10'
+                  : 'bg-card text-foreground border border-border shadow-sm md:scale-[0.98] opacity-85 md:opacity-70 hover:opacity-100'
               }`}
             >
               {/* Top Badges */}
@@ -423,7 +415,7 @@ export function PricingSection({
                   </Link>
                 );
               })()}
-            </motion.div>
+            </div>
           );
         })}
       </div>

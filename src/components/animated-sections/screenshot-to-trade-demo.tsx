@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useRef, useState, useEffect } from 'react';
 import { motion, useInView } from 'framer-motion';
@@ -22,17 +22,17 @@ export function ScreenshotToTradeDemo() {
   }, [isInView]);
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32 flex flex-col items-center">
-      <div className="text-center max-w-2xl mb-16">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">From screenshot <span className="text-emerald-500">to insights.</span></h2>
-        <p className="text-lg text-muted-foreground">No broker API? No problem. Just drop a screenshot of your execution platform and watch our AI instantly log your trade and update your edge profile.</p>
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32 flex flex-col items-center">
+      <div className="text-center max-w-2xl mb-8 sm:mb-16">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight mb-3 sm:mb-4 text-foreground">From screenshot <span className="text-emerald-500">to insights.</span></h2>
+        <p className="text-sm sm:text-base md:text-lg text-muted-foreground">No broker API? No problem. Just drop a screenshot of your execution platform and watch our AI instantly log your trade and update your edge profile.</p>
       </div>
       
-      <div className="w-full max-w-5xl bg-secondary rounded-[24px] border border-border p-2 shadow-sm">
-        <div ref={containerRef} className="w-full h-[600px] bg-card border border-border rounded-[20px] p-6 flex flex-col md:flex-row gap-8 shadow-sm overflow-hidden relative">
+      <div className="w-full max-w-5xl bg-secondary rounded-2xl sm:rounded-[24px] border border-border p-1.5 sm:p-2 shadow-sm">
+        <div ref={containerRef} className="w-full h-auto min-h-[500px] md:h-[600px] bg-card border border-border rounded-xl sm:rounded-[20px] p-4 sm:p-6 flex flex-col md:flex-row gap-6 md:gap-8 shadow-sm overflow-hidden relative">
           
           {/* Left Side: The Chart Image */}
-          <div className="w-full md:w-1/2 h-full bg-zinc-50 dark:bg-zinc-900/50 rounded-2xl relative overflow-hidden border border-border flex items-center justify-center p-8">
+          <div className="w-full md:w-1/2 h-[260px] sm:h-[300px] md:h-full bg-zinc-50 dark:bg-zinc-900/50 rounded-2xl relative overflow-hidden border border-border flex items-center justify-center p-4 sm:p-8">
             <motion.div 
               initial={{ y: -50, opacity: 0 }}
               animate={step >= 1 ? { y: 0, opacity: 1 } : { y: -50, opacity: 0 }}

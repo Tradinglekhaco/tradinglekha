@@ -1,9 +1,9 @@
-﻿'use client';
+'use client';
 import { motion } from 'framer-motion';
 import { WordScrub } from '@/components/motion/word-scrub';
 export function StatementSection() {
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-40 flex flex-col md:flex-row gap-12 items-center">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-40 flex flex-col md:flex-row gap-8 md:gap-12 items-center">
       <div className="w-full md:w-1/3 flex justify-start md:justify-center">
         {/* Floating Avatar Chip */}
         <motion.div

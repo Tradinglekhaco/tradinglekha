@@ -4,7 +4,7 @@
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRight, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { MagneticButton } from '@/components/motion/magnetic-button';
 import { PredictiveArc } from '../ui/predictive-arc';
 
@@ -46,20 +46,20 @@ export function CinematicHero({ user }: { user: any }) {
       </div>
 
       {/* Sticky Text Section (Stays fixed while scrolling) */}
-      <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-start pt-[22vh] pointer-events-none z-0">
+      <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-start pt-[16vh] sm:pt-[20vh] md:pt-[22vh] pointer-events-none z-0">
         <motion.section 
-          className="w-full max-w-[1200px] px-6 flex flex-col items-center text-center pointer-events-auto relative"
+          className="w-full max-w-[1200px] px-4 sm:px-6 flex flex-col items-center text-center pointer-events-auto relative"
         >
-          <h1 className="text-6xl sm:text-7xl md:text-[90px] font-bold tracking-tighter leading-[1.1] text-zinc-900 dark:text-white max-w-5xl mb-8">
+          <h1 className="text-4xl sm:text-6xl md:text-[80px] lg:text-[90px] font-bold tracking-tighter leading-[1.1] text-zinc-900 dark:text-white max-w-5xl mb-4 sm:mb-8">
             <WordReveal text="The trading copilot" /> <br className="hidden md:block"/>
-            <span className="relative inline-block mt-2">
+            <span className="relative inline-block mt-1 sm:mt-2">
               <motion.span 
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 bg-emerald-500/10 dark:bg-emerald-500/20 rounded-xl -z-10 origin-left"
               />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-400 px-4">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-400 px-2 sm:px-4">
                 <WordReveal text="that never sleeps." delay={0.4} />
               </span>
             </span>
@@ -69,7 +69,7 @@ export function CinematicHero({ user }: { user: any }) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.8, ease: 'easeOut' }}
-            className="text-lg md:text-xl text-zinc-500 dark:text-zinc-400 max-w-2xl mb-12 leading-relaxed font-medium"
+            className="text-sm sm:text-lg md:text-xl text-zinc-500 dark:text-zinc-400 max-w-2xl mb-6 sm:mb-12 leading-relaxed font-medium"
           >
             Log your trades instantly, discover hidden patterns in your data, and let AI tell you exactly when to step away from the charts.
           </motion.p>
@@ -78,23 +78,23 @@ export function CinematicHero({ user }: { user: any }) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.9, ease: 'easeOut' }}
-            className="flex flex-col sm:flex-row items-center gap-4"
+            className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
           >
             <MagneticButton>
               {user ? (
-                <Link href="/dashboard" className="bg-emerald-500 text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] flex items-center gap-2">
-                  Go to Dashboard <ArrowRight size={16} />
+                <Link href="/dashboard" className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center">
+                  Go to Dashboard
                 </Link>
               ) : (
-                <Link href="/auth/signup" className="bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-full px-8 py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex items-center gap-2">
-                  Start Trading Free <ArrowRight size={16} />
+                <Link href="/auth/signup" className="w-full sm:w-auto bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgb(0,0,0,0.12)] inline-flex items-center justify-center">
+                  Start Trading Free
                 </Link>
               )}
             </MagneticButton>
             <MagneticButton>
               <Link
                 href="/#features"
-                className="bg-transparent text-zinc-900 dark:text-white rounded-full px-8 py-4 font-bold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2"
+                className="w-full sm:w-auto bg-transparent text-zinc-900 dark:text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Play size={16} className="fill-current" /> Explore Demos
               </Link>

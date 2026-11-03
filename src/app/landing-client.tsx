@@ -41,9 +41,9 @@ export function LandingClient({ user }: { user: any }) {
         <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
 
         {/* Floating Premium Navbar */}
-        <header className="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex items-center justify-between px-5 md:px-6 py-3 md:py-4 transition-all">
-          <Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 block scale-[1.4] md:scale-[1.5] origin-left ml-2 w-max">
-            <Logo className="h-7 md:h-9 w-auto" />
+        <header className="fixed top-3 sm:top-4 md:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-3.5 sm:px-5 md:px-6 py-2 sm:py-2.5 md:py-3.5 transition-all">
+          <Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 flex items-center" title="Tradinglekha Home">
+            <Logo className="h-7 sm:h-8 md:h-9 w-auto object-contain" />
           </Link>
           <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
             <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
@@ -51,32 +51,33 @@ export function LandingClient({ user }: { user: any }) {
             <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
             <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
           </nav>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-3.5">
             <ThemeToggle />
             {user ? (
-              <Link href="/dashboard" className="text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap">
-                Go to Dashboard &rarr;
+              <Link
+                href="/dashboard"
+                className="text-xs sm:text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
+              >
+                Dashboard
               </Link>
             ) : (
-              <>
-                <Link href="/auth/login" className="text-sm font-bold text-zinc-500 dark:text-zinc-400 hover:text-foreground transition-colors hidden sm:block whitespace-nowrap">
-                  Log in
-                </Link>
-                <Link href="/auth/signup" className="text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white px-5 py-2.5 rounded-full hover:scale-105 transition-transform shadow-md whitespace-nowrap">
-                  Get Started
-                </Link>
-              </>
+              <Link
+                href="/auth/login"
+                className="text-xs sm:text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white hover:opacity-90 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
+              >
+                Login / Signup
+              </Link>
             )}
           </div>
         </header>
 
-        <main className="w-full flex flex-col items-center relative z-10">
+        <main className="w-full flex flex-col items-center relative z-10 overflow-x-clip">
           <CinematicHero user={user} />
-          <div className="relative z-20 w-full flex flex-col items-center">
+          <div className="relative z-20 w-full flex flex-col items-center overflow-x-clip">
             <StatementSection />
 
             {/* Feature Sections */}
-            <div id="features" className="mt-40 w-full flex flex-col gap-40 mb-40">
+            <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-40 mb-16 md:mb-40 overflow-x-clip">
               <LazyViewportSection minHeight="400px">
                 <ComparisonSection />
               </LazyViewportSection>

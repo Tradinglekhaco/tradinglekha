@@ -56,7 +56,7 @@ export function CalendarHeatmapReveal() {
   };
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32">
       <style>{`
         @keyframes popIn {
           0% { opacity: 0; transform: scale(0.5); }
@@ -69,24 +69,24 @@ export function CalendarHeatmapReveal() {
       `}</style>
 
       <div className="flex flex-col items-center">
-        <div className="text-center mb-12">
-           <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">Consistency <span className="text-emerald-500">Visualized.</span></h2>
-           <p className="text-lg text-muted-foreground">Every green square is a day you followed your rules. Build a streak you'll be afraid to break.</p>
+        <div className="text-center mb-8 sm:mb-12">
+           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight mb-3 sm:mb-4 text-foreground">Consistency <span className="text-emerald-500">Visualized.</span></h2>
+           <p className="text-sm sm:text-base md:text-lg text-muted-foreground">Every green square is a day you followed your rules. Build a streak you'll be afraid to break.</p>
         </div>
         
         <div 
           ref={containerRef} 
           className="w-full bg-secondary dark:bg-zinc-900 border border-border rounded-[24px] p-2 shadow-sm"
         >
-          <div className="bg-card rounded-[20px] border border-border shadow-sm p-8 min-h-[300px] relative overflow-hidden flex flex-col justify-center">
-            <div className="w-full overflow-x-auto pb-4 scrollbar-hide flex justify-center">
+          <div className="bg-card rounded-[20px] border border-border shadow-sm p-4 sm:p-8 min-h-[260px] sm:min-h-[300px] relative overflow-hidden flex flex-col justify-center">
+            <div className="w-full overflow-x-auto pb-4 scrollbar-hide flex justify-start md:justify-center">
               <div className="grid grid-flow-col gap-[3px]" style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))' }}>
                 {data.map((day, i) => {
                   const col = Math.floor(i / 7);
                   const row = i % 7;
                   const delay = (col + row) * 0.012;
 
-                                    return (
+                  return (
                     <div
                       key={day.id}
                       style={{ animationDelay: `${delay}s` }}
@@ -97,7 +97,7 @@ export function CalendarHeatmapReveal() {
               </div>
             </div>
             
-            <div className="flex items-center justify-between mt-6 pt-6 border-t border-border text-xs font-medium text-muted-foreground">
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-0 items-start sm:items-center justify-between mt-6 pt-6 border-t border-border text-xs font-medium text-muted-foreground">
                <div className="flex items-center gap-4">
                   <span>Total Trades: <strong className="text-foreground">1,248</strong></span>
                   <span>Win Rate: <strong className="text-foreground">62%</strong></span>

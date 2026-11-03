@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useEffect } from "react";
 import {
@@ -223,21 +223,21 @@ export function UseCasesTabs() {
   const content = tabContent[activeTab];
 
   return (
-    <section className=" w-full max-w-[1200px] mx-auto px-6 py-20 font-sans">
-      <div className="mb-12">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 sm:py-20 font-sans">
+      <div className="mb-8 sm:mb-12">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground">
           One platform.{" "}
           <span className="text-emerald-500">Every trade it touches.</span>
         </h2>
       </div>
 
-      <div className="bg-secondary rounded-[24px] border border-border p-2 shadow-sm">
-        <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-2 bg-card rounded-[20px] p-2 border border-border shadow-sm">
+      <div className="bg-secondary rounded-2xl sm:rounded-[24px] border border-border p-1.5 sm:p-2 shadow-sm">
+        <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-2 bg-card rounded-xl sm:rounded-[20px] p-1.5 sm:p-2 border border-border shadow-sm">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold transition-all shrink-0 min-w-[140px] relative overflow-hidden ${
+              className={`flex-1 flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 sm:py-3 px-3 sm:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-all shrink-0 min-w-[120px] sm:min-w-[140px] relative overflow-hidden ${
                 activeTab === tab.id
                   ? "bg-muted text-foreground shadow-sm border border-border/50"
                   : "text-muted-foreground hover:bg-muted/50"
@@ -259,7 +259,7 @@ export function UseCasesTabs() {
           ))}
         </div>
 
-        <div className="bg-card rounded-[20px] border border-border shadow-sm p-8 md:p-12 min-h-[400px] relative overflow-hidden">
+        <div className="bg-card rounded-xl sm:rounded-[20px] border border-border shadow-sm p-5 sm:p-8 md:p-12 min-h-[350px] md:min-h-[400px] relative overflow-hidden">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -267,25 +267,25 @@ export function UseCasesTabs() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.3 }}
-              className="flex flex-col md:flex-row gap-12 items-center w-full h-full"
+              className="flex flex-col md:flex-row gap-8 md:gap-12 items-center w-full h-full"
             >
               {/* Content Left */}
-              <div className="w-full md:w-1/2 flex flex-col gap-8">
-                <h3 className="text-3xl md:text-4xl font-serif text-foreground leading-tight">
+              <div className="w-full md:w-1/2 flex flex-col gap-6 sm:gap-8">
+                <h3 className="text-2xl sm:text-3xl md:text-4xl font-serif text-foreground leading-tight">
                   {content.title}
                 </h3>
 
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-5 sm:gap-6">
                   {content.points.map((point: any, idx: number) => (
-                    <div key={idx} className="flex gap-4">
-                      <div className="mt-1">
+                    <div key={idx} className="flex gap-3 sm:gap-4">
+                      <div className="mt-1 shrink-0">
                         <point.icon className="w-5 h-5 text-emerald-500" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-foreground mb-1">
+                        <h4 className="font-bold text-foreground text-sm sm:text-base mb-1">
                           {point.title}
                         </h4>
-                        <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
+                        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-sm">
                           {point.desc}
                         </p>
                       </div>
@@ -295,7 +295,7 @@ export function UseCasesTabs() {
               </div>
 
               {/* Visual Right */}
-              <div className="w-full md:w-1/2 h-[300px] md:h-[350px]">
+              <div className="w-full md:w-1/2 h-[260px] sm:h-[300px] md:h-[350px]">
                 {content.visual}
               </div>
             </motion.div>

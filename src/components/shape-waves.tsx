@@ -25,7 +25,7 @@ const footerLinks = {
 
 export function ShapeWaves() {
   return (
-    <footer className="relative w-full overflow-hidden bg-white dark:bg-[#09090B] py-20 border-t border-zinc-200 dark:border-white/10 transition-colors">
+    <footer className="relative w-full overflow-hidden bg-white dark:bg-[#09090B] py-12 md:py-20 border-t border-zinc-200 dark:border-white/10 transition-colors">
       {/* Background Animated Waves: Light wave + Dark wave overlay */}
       <div className="absolute inset-0 z-0 opacity-40 pointer-events-none">
         <svg
@@ -75,31 +75,31 @@ export function ShapeWaves() {
       </div>
 
       {/* Footer Content */}
-      <div className="relative z-10 max-w-[1200px] mx-auto px-6">
+      <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6">
         {/* Top row: brand + link columns */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-16">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 md:gap-10 mb-10 md:mb-16">
           {/* Brand */}
           <div className="col-span-2">
-            <Link href="/" className="flex items-center mb-6 -ml-3">
-              <Logo className="h-16 md:h-24 w-auto" />
+            <Link href="/" className="flex items-center mb-4 sm:mb-6 -ml-2" title="Tradinglekha">
+              <Logo className="h-8 sm:h-10 md:h-14 w-auto object-contain" />
             </Link>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-xs leading-relaxed font-medium">
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed font-medium">
               The AI-powered trading journal that helps you find your edge, eliminate tilt, and grow your portfolio.
             </p>
           </div>
 
           {/* Link Columns */}
           {Object.entries(footerLinks).map(([category, links]) => (
-            <div key={category}>
-              <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mb-4 uppercase tracking-wider">
+            <div key={category} className="col-span-1">
+              <h4 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 mb-3 sm:mb-4 uppercase tracking-wider">
                 {category}
               </h4>
-              <ul className="space-y-3">
+              <ul className="space-y-2.5 sm:space-y-3">
                 {links.map((link) => (
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                      className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
                     >
                       {link.label}
                     </Link>
@@ -111,9 +111,9 @@ export function ShapeWaves() {
         </div>
 
         {/* Divider */}
-        <div className="border-t border-zinc-200 dark:border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="border-t border-zinc-200 dark:border-white/10 pt-6 sm:pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           {/* Copyright */}
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium">
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 font-medium">
             &copy; {new Date().getFullYear()} Tradinglekha. All rights reserved.
           </p>
 

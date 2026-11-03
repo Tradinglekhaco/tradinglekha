@@ -38,9 +38,9 @@ export function BentoFeatures() {
   ];
 
   return (
-    <section className="force-light w-full max-w-[1200px] mx-auto px-6 py-24 font-sans overflow-hidden">
-      <div className="mb-12">
-        <h2 className="text-4xl md:text-5xl font-bold dark:text-white tracking-tight text-foreground">
+    <section className="force-light w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 sm:py-24 font-sans overflow-hidden">
+      <div className="mb-8 sm:mb-12">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold dark:text-white tracking-tight text-foreground">
           Oh yeah, <span className="text-emerald-500">and all this too.</span>
         </h2>
       </div>
@@ -49,16 +49,16 @@ export function BentoFeatures() {
         {/* Top Row: Two Large Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Card: 1 Column */}
-          <div className="lg:col-span-1 bg-white rounded-[2.5rem] p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-            <div className="bg-[#fafafa] rounded-[2rem] h-full min-h-[400px] border border-border/50 relative overflow-hidden flex flex-col pt-10 px-8 pb-0 group">
+          <div className="lg:col-span-1 bg-white rounded-2xl sm:rounded-[2.5rem] p-1.5 sm:p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+            <div className="bg-[#fafafa] rounded-xl sm:rounded-[2rem] h-full min-h-[380px] sm:min-h-[400px] border border-border/50 relative overflow-hidden flex flex-col pt-6 sm:pt-10 px-5 sm:px-8 pb-0 group">
               {/* Subtle Grid Background */}
               <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]" />
 
               <div className="relative z-10 pb-56">
-                <h3 className="text-3xl font-bold text-foreground mb-4 leading-tight">
+                <h3 className="text-2xl sm:text-3xl font-bold text-foreground mb-3 sm:mb-4 leading-tight">
                   Analyze markets <br /> without headaches.
                 </h3>
-                <p className="text-sm text-muted-foreground font-medium max-w-[250px]">
+                <p className="text-xs sm:text-sm text-muted-foreground font-medium max-w-[250px]">
                   P&L charts, drawdown metrics, and distribution curves
                   generated automatically.
                 </p>

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -25,22 +25,22 @@ export function FaqSection() {
   };
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32 flex flex-col md:flex-row gap-12 md:gap-20 border-t border-border/50">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32 flex flex-col md:flex-row gap-8 md:gap-20 border-t border-border/50 overflow-hidden">
       <div className="w-full md:w-[45%] flex flex-col items-start">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
-            Frequently <span className="text-emerald-500">Asked Questions</span>
-          </h2>
-        <p className="text-muted-foreground text-[15px] leading-relaxed mb-10 max-w-[90%]">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
+          Frequently <span className="text-emerald-500">Asked Questions</span>
+        </h2>
+        <p className="text-muted-foreground text-sm sm:text-[15px] leading-relaxed mb-6 sm:mb-10 max-w-[95%]">
           A quick overview of the most common questions about Tradinglekha AI - from data security to supported brokers.
         </p>
-        <div className="flex flex-wrap gap-2 mb-12">
+        <div className="flex flex-wrap gap-2 mb-6 sm:mb-12">
           {(['general', 'security', 'brokers'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => { setFaqTab(tab); setOpenFaq(null); }}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition-colors capitalize border ${
+              className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors capitalize border cursor-pointer active:scale-95 ${
                 faqTab === tab 
-                  ? 'bg-foreground border-foreground text-background shadow-sm' 
+                  ? 'bg-foreground border-foreground text-background shadow-xs' 
                   : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
               }`}
             >
@@ -48,20 +48,20 @@ export function FaqSection() {
             </button>
           ))}
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs sm:text-sm text-muted-foreground">
           Still need help? <a href="#" className="text-foreground font-medium hover:underline transition-all">Contact us.</a>
         </p>
       </div>
 
-      <div className="w-full md:w-[55%] flex flex-col gap-3">
+      <div className="w-full md:w-[55%] flex flex-col gap-2.5 sm:gap-3">
         {faqs[faqTab].map((faq, idx) => (
-          <div key={idx} className="border border-border rounded-2xl bg-card overflow-hidden transition-colors hover:border-border/80 shadow-sm">
+          <div key={idx} className="border border-border rounded-xl sm:rounded-2xl bg-card overflow-hidden transition-colors hover:border-border/80 shadow-xs">
             <button 
               onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-              className="w-full flex items-center justify-between p-6 text-left"
+              className="w-full flex items-center justify-between p-4 sm:p-6 text-left cursor-pointer"
             >
-              <span className="text-[15px] font-semibold text-foreground">{faq.q}</span>
-              <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-300 ${openFaq === idx ? 'rotate-180' : ''}`} />
+              <span className="text-sm sm:text-[15px] font-semibold text-foreground pr-2">{faq.q}</span>
+              <ChevronDown className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180' : ''}`} />
             </button>
             <AnimatePresence>
               {openFaq === idx && (
@@ -71,7 +71,7 @@ export function FaqSection() {
                   exit={{ height: 0, opacity: 0 }}
                   transition={{ duration: 0.3, ease: "easeInOut" }}
                 >
-                  <div className="px-6 pb-6 text-sm text-muted-foreground leading-relaxed pt-2">
+                  <div className="px-4 pb-4 sm:px-6 sm:pb-6 text-xs sm:text-sm text-muted-foreground leading-relaxed pt-1">
                     {faq.a}
                   </div>
                 </motion.div>

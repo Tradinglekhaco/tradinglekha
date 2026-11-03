@@ -60,16 +60,16 @@ export function DisciplineScoreRing() {
   const scorePercent = 92;
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-28 relative z-20">
-      <div className="flex flex-col gap-12" ref={containerRef}>
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-28 relative z-20">
+      <div className="flex flex-col gap-8 sm:gap-12" ref={containerRef}>
         
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
               Discipline <span className="text-emerald-500">over everything.</span>
             </h2>
-            <p className="text-muted-foreground text-base md:text-lg mt-3 leading-relaxed">
+            <p className="text-muted-foreground text-sm sm:text-base md:text-lg mt-2 sm:mt-3 leading-relaxed">
               Traders don't blow accounts from bad charts. They fail by breaking their own rules. Tradinglekha measures execution discipline independently from random P&L outcomes.
             </p>
           </div>
@@ -84,7 +84,7 @@ export function DisciplineScoreRing() {
         </div>
 
         {/* Board Simulation Container */}
-        <div className="rounded-[2.5rem] border border-black/10 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
+        <div className="rounded-2xl sm:rounded-[2.5rem] border border-black/10 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl p-4 sm:p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.06)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.3)]">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             
             {/* Left 4 Cols: Adherence Score Gauge + Habits */}

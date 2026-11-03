@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { motion } from 'framer-motion';
 
@@ -12,16 +12,16 @@ const trades = [
 
 export function LiveTradeTicker() {
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-32 overflow-hidden">
-      <div className="w-full bg-secondary dark:bg-zinc-900 rounded-[24px] border border-border p-2 shadow-sm">
-        <div className="bg-card rounded-[20px] border border-border p-8 md:p-16 flex flex-col md:flex-row gap-16 items-center shadow-sm">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32 overflow-hidden">
+      <div className="w-full bg-secondary dark:bg-zinc-900 rounded-2xl sm:rounded-[24px] border border-border p-1.5 sm:p-2 shadow-sm">
+        <div className="bg-card rounded-xl sm:rounded-[20px] border border-border p-5 sm:p-8 md:p-16 flex flex-col md:flex-row gap-8 md:gap-16 items-center shadow-sm">
           
           <div className="w-full md:w-1/2">
-            <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-6 text-foreground">Your next trade.<br/><span className="text-emerald-500">Analyzed automatically.</span></h2>
-            <p className="text-lg text-muted-foreground leading-relaxed">Every trade logged across your broker accounts is instantly synced, analyzed, and categorized. Watch your edge play out in real-time without ever touching a spreadsheet.</p>
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight mb-4 sm:mb-6 text-foreground">Your next trade.<br/><span className="text-emerald-500">Analyzed automatically.</span></h2>
+            <p className="text-sm sm:text-base md:text-lg text-muted-foreground leading-relaxed">Every trade logged across your broker accounts is instantly synced, analyzed, and categorized. Watch your edge play out in real-time without ever touching a spreadsheet.</p>
           </div>
           
-          <div className="w-full md:w-1/2 relative h-[500px] flex justify-center items-center overflow-hidden">
+          <div className="w-full md:w-1/2 relative h-[340px] sm:h-[400px] md:h-[500px] flex justify-center items-center overflow-hidden">
             
             {/* Fading masks relative to card */}
             <div className="absolute top-0 w-full h-32 bg-gradient-to-b from-card to-transparent z-10 pointer-events-none" />

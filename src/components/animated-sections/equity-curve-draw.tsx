@@ -52,15 +52,15 @@ export function EquityCurveDraw() {
   };
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-6 py-28 relative z-20">
-      <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-28 relative z-20">
+      <div className="flex flex-col lg:flex-row gap-8 lg:gap-16 items-center">
         {/* Left Column: Context & Value Proposition */}
         <div className="w-full lg:w-5/12 flex flex-col gap-6">
-          <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.15]">
             Your edge, <span className="text-emerald-500">quantified.</span>
           </h2>
 
-          <p className="text-muted-foreground text-base md:text-lg leading-relaxed">
+          <p className="text-muted-foreground text-sm sm:text-base md:text-lg leading-relaxed">
             Watch your actual cumulative equity curve expand as our discipline engine eliminates emotional revenge trades and keeps you focused strictly on high-probability setups.
           </p>
 

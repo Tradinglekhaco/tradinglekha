@@ -40,20 +40,20 @@ export function BeforeAfterSlider() {
   }, [x]);
 
   return (
-    <section className="w-full max-w-[1240px] mx-auto px-6 py-28 flex flex-col items-center relative z-20">
-      <div className="text-center mb-16 max-w-2xl">
-        <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">
+    <section className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-16 md:py-28 flex flex-col items-center relative z-20">
+      <div className="text-center mb-8 sm:mb-16 max-w-2xl">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight mb-3 sm:mb-4 text-foreground">
           The ultimate <span className="text-emerald-500">upgrade.</span>
         </h2>
-        <p className="text-base md:text-lg text-muted-foreground leading-relaxed">
+        <p className="text-sm sm:text-base md:text-lg text-muted-foreground leading-relaxed">
           Drag the slider to compare broken spreadsheet formulas with Tradinglekha's automated, high-fidelity trader journal.
         </p>
       </div>
 
-      <div className="w-full bg-black/[0.03] dark:bg-white/[0.02] rounded-[2.5rem] border border-black/10 dark:border-white/10 p-2 md:p-3 shadow-xl">
+      <div className="w-full bg-black/[0.03] dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] border border-black/10 dark:border-white/10 p-1.5 sm:p-2 md:p-3 shadow-xl">
         <div
           ref={containerRef}
-          className="w-full h-[520px] md:h-[640px] relative rounded-[2rem] overflow-hidden cursor-ew-resize border border-black/10 dark:border-white/10 bg-card shadow-inner"
+          className="w-full h-[440px] sm:h-[520px] md:h-[640px] relative rounded-xl sm:rounded-[2rem] overflow-hidden cursor-ew-resize border border-black/10 dark:border-white/10 bg-card shadow-inner"
         >
           {/* ================= BEFORE (Messy Excel Spreadsheet) ================= */}
           <div className="absolute inset-0 bg-[#f9fafb] text-gray-800 p-4 md:p-8 overflow-hidden select-none">
