@@ -47,10 +47,45 @@ function Equity({ trades, up }: { trades: any[]; up: boolean }) {
 const tone = (d: any) => (!d ? "none" : d.pnl > 0 ? "win" : d.pnl < 0 ? "loss" : "even");
 
 function short(v: number, currency: 'USD' | 'INR' = 'USD') {
-  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  const s = v < 0 ? "-" : "";
   const symbol = currency === 'INR' ? '\u20B9' : '$';
-  if (a >= 1000) return `${s}${symbol}${formatCompactNumber(a, currency)}`;
-  return `${s}${symbol}${Number.isInteger(a) ? a : a.toFixed(1)}`;
+
+  if (currency === 'USD') {
+    if (a >= 1000000) {
+      const m = a / 1000000;
+      return `${s}${symbol}${m >= 10 ? Math.round(m) : m.toFixed(1)}M`;
+    }
+    if (a >= 100000) {
+      // 100,000 to 999,999: integers only (e.g. $600K, $100K) so it fits into day blocks without overflowing
+      return `${s}${symbol}${Math.round(a / 1000)}K`;
+    }
+    if (a >= 10000) {
+      // 10,000 to 99,999: integers only (e.g. $12K, $50K)
+      return `${s}${symbol}${Math.round(a / 1000)}K`;
+    }
+    if (a >= 1000) {
+      // 1,000 to 9,999: e.g. $1.5K or $2K
+      const k = a / 1000;
+      return `${s}${symbol}${k % 1 === 0 ? k : k.toFixed(1)}K`;
+    }
+    return `${s}${symbol}${Math.round(a)}`;
+  } else {
+    // INR formatting
+    if (a >= 10000000) {
+      const cr = a / 10000000;
+      return `${s}${symbol}${cr >= 10 ? Math.round(cr) : cr.toFixed(1)}Cr`;
+    }
+    if (a >= 100000) {
+      const l = a / 100000;
+      return `${s}${symbol}${l >= 10 ? Math.round(l) : l.toFixed(1)}L`;
+    }
+    if (a >= 1000) {
+      const k = a / 1000;
+      return `${s}${symbol}${k % 1 === 0 ? k : k.toFixed(1)}K`;
+    }
+    return `${s}${symbol}${Math.round(a)}`;
+  }
 }
 
 const money = (v: number, currency: 'USD' | 'INR' = 'USD') => {
@@ -1049,7 +1084,7 @@ const css = `
 .dark .has-selection .tc-cell:not(.t-win):not(.t-loss):not(.t-even):hover:not(.sel){--bg:#f4efe6!important;--bd:rgba(45,36,31,0.18)!important;box-shadow:0 4px 14px rgba(0,0,0,0.45)!important}
 .tc-num{font-size:clamp(12.5px,9cqw,15px);font-weight:600;color:#55527a;line-height:1.4}
 .dark .tc-cell .tc-num{color:#55527a}
-.tc-pnl{margin-top:auto;font-size:clamp(14px,17cqw,28px);font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;color:#111827}
+.tc-pnl{margin-top:auto;font-size:clamp(12px,15cqw,28px);font-weight:800;letter-spacing:-.03em;line-height:1.1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:clip;color:#111827}
 .dark .tc-cell .tc-pnl{color:#111827;text-shadow:none}
 .tc-meta,.tc-rate{font-size:clamp(11px,8cqw,13.5px);white-space:nowrap;line-height:1.3;color:#5c5983}.tc-rate{color:#6574d9;font-weight:500}
 .dark .tc-cell .tc-meta{color:#5c5983}
@@ -1093,6 +1128,6 @@ const css = `
 .tc-foot{margin:14px 0 0;font-size:12.5px;color:var(--mute);flex-shrink:0}
 @media (max-width:900px){.tc-body{grid-template-columns:1fr;align-items:stretch}.tc-panel{position:static;min-height:0;max-height:none}.tc-grid{grid-auto-rows:86px}.tc-trades{max-height:280px}}
 @media (max-width:768px){.tc-board{padding:14px;border-radius:20px}.tc-head{gap:12px;margin-bottom:14px}.tc-title{font-size:24px}.tc-stats{gap:16px;margin:4px 0 0}.tc-stats dt{font-size:11px}.tc-stats dd{font-size:15px}.tc-arrow{width:34px;height:34px;border-radius:10px}.tc-today{height:34px;padding:0 12px;font-size:12px;border-radius:10px}}
-@media (max-width:560px){.tc-grid{grid-auto-rows:56px;gap:4px}.tc-cell{min-height:56px;padding:5px 6px;border-radius:10px}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows{gap:4px}.tc-dows span{font-size:11px;padding-right:4px}.tc-pnl{font-size:11.5px;font-weight:700}.tc-num{font-size:11px}}
+@media (max-width:560px){.tc-grid{grid-auto-rows:56px;gap:3px}.tc-cell{min-height:56px;padding:4px 3px;border-radius:10px;min-width:0;overflow:hidden}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows{gap:3px}.tc-dows span{font-size:11px;padding-right:2px}.tc-pnl{font-size:clamp(9px,2.6vw,11px);font-weight:700;letter-spacing:-.04em;max-width:100%;overflow:hidden}.tc-num{font-size:10.5px}}
 @media (prefers-reduced-motion:reduce){.tc-root *{animation:none!important;transition-duration:.01s!important}}
 `;

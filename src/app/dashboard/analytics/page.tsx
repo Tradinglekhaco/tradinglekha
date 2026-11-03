@@ -15,7 +15,8 @@ import {
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
+import { MobileDropdown } from "@/components/mobile/mobile-selectors";
+import { playSound } from "@/lib/sound";
 import {
   BarChart3,
   TrendingUp,
@@ -33,6 +34,8 @@ import {
   Activity,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Flame,
   Award
@@ -121,6 +124,9 @@ export default function AnalyticsPage() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
+
+  // Week offset for weekly navigation (0 = current week, -1 = previous week, +1 = next week)
+  const [weekOffset, setWeekOffset] = useState<number>(0);
 
   // Custom date range state
   const [customStartDate, setCustomStartDate] = useState<string>("");
@@ -314,6 +320,31 @@ export default function AnalyticsPage() {
     return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
   }, [trades]);
 
+  // Active week range calculation
+  const currentWeekRange = useMemo(() => {
+    const now = new Date();
+    const startOfWeek = new Date(now);
+    const day = startOfWeek.getDay();
+    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1) + (weekOffset * 7); // Monday
+    startOfWeek.setDate(diff);
+    startOfWeek.setHours(0, 0, 0, 0);
+    const endOfWeek = new Date(startOfWeek);
+    endOfWeek.setDate(startOfWeek.getDate() + 6);
+    endOfWeek.setHours(23, 59, 59, 999);
+
+    const sameMonth = startOfWeek.getMonth() === endOfWeek.getMonth();
+    const shortLabel = sameMonth
+      ? `${startOfWeek.toLocaleDateString("en-US", { month: "short" })} ${startOfWeek.getDate()}–${endOfWeek.getDate()}`
+      : `${startOfWeek.toLocaleDateString("en-US", { month: "short", day: "numeric" })}–${endOfWeek.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+
+    return {
+      start: startOfWeek,
+      end: endOfWeek,
+      label: weekOffset === 0 ? "Current Week" : `Week of ${startOfWeek.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+      shortLabel,
+    };
+  }, [weekOffset]);
+
   // Window title / label
   const windowLabel = useMemo(() => {
     if (windowMode === "month") {
@@ -321,7 +352,7 @@ export default function AnalyticsPage() {
       const date = new Date(parseInt(year), parseInt(month) - 1, 1);
       return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
     }
-    if (windowMode === "week") return "Current Week";
+    if (windowMode === "week") return currentWeekRange.label;
     if (windowMode === "all") return "All Time";
     if (windowMode === "custom") {
       if (customStartDate && customEndDate) return `${customStartDate} → ${customEndDate}`;
@@ -330,7 +361,46 @@ export default function AnalyticsPage() {
       return "Custom Period";
     }
     return "Selected Window";
-  }, [windowMode, selectedMonth, customStartDate, customEndDate]);
+  }, [windowMode, selectedMonth, customStartDate, customEndDate, currentWeekRange]);
+
+  // Handlers for month/week arrow switcher
+  const handlePrevPeriod = () => {
+    playSound("toggle");
+    if (windowMode === "week") {
+      setWeekOffset((prev) => prev - 1);
+    } else {
+      const [year, month] = selectedMonth.split("-").map(Number);
+      const prevDate = new Date(year, month - 2, 1);
+      const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+      setSelectedMonth(prevKey);
+      setWindowMode("month");
+    }
+  };
+
+  const handleNextPeriod = () => {
+    playSound("toggle");
+    if (windowMode === "week") {
+      setWeekOffset((prev) => prev + 1);
+    } else {
+      const [year, month] = selectedMonth.split("-").map(Number);
+      const nextDate = new Date(year, month, 1);
+      const nextKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, "0")}`;
+      setSelectedMonth(nextKey);
+      setWindowMode("month");
+    }
+  };
+
+  const periodStepperLabel = useMemo(() => {
+    if (windowMode === "month") {
+      const [year, month] = selectedMonth.split("-");
+      const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+      return date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    }
+    if (windowMode === "week") {
+      return currentWeekRange.shortLabel;
+    }
+    return "All Time";
+  }, [windowMode, selectedMonth, currentWeekRange]);
 
   // Filter trades based on the active timeframe window
   const filteredTrades = useMemo(() => {
@@ -346,13 +416,7 @@ export default function AnalyticsPage() {
       }
 
       if (windowMode === "week") {
-        const now = new Date();
-        const startOfWeek = new Date(now);
-        const day = startOfWeek.getDay();
-        const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1); // Monday
-        startOfWeek.setDate(diff);
-        startOfWeek.setHours(0, 0, 0, 0);
-        return d >= startOfWeek;
+        return d >= currentWeekRange.start && d <= currentWeekRange.end;
       }
 
       if (windowMode === "custom") {
@@ -366,7 +430,7 @@ export default function AnalyticsPage() {
 
       return true;
     });
-  }, [trades, windowMode, selectedMonth, customStartDate, customEndDate]);
+  }, [trades, windowMode, selectedMonth, customStartDate, customEndDate, currentWeekRange]);
 
   // Convert each trade's P&L and fees to the active currency
   const convertedTrades = useMemo(() => {
@@ -783,57 +847,112 @@ export default function AnalyticsPage() {
             ))}
           </div>
 
-          {/* Mobile Stepper + Dates Toggle + Refresh (Spacious, side-by-side) */}
-          <div className="flex md:hidden items-center gap-2 w-full">
-            <MobileArrowStepper
-              items={[
-                { id: "this-month", label: "This Month" },
-                { id: "this-week", label: "This Week" },
-                { id: "all", label: "All Time" },
-              ]}
-              currentId={
-                windowMode === "all"
-                  ? "all"
+          {/* Mobile Timeframe Dropdown + Month/Week Arrow Stepper + Dates + Refresh */}
+          <div className="flex md:hidden items-center gap-1.5 w-full">
+            {/* 1. Timeframe Mode Dropdown: Month, Week, All Time */}
+            <MobileDropdown
+              label={
+                windowMode === "month"
+                  ? "Month"
                   : windowMode === "week"
-                  ? "this-week"
-                  : "this-month"
+                  ? "Week"
+                  : windowMode === "all"
+                  ? "All Time"
+                  : "Custom"
               }
-              onChange={(newMode) => {
-                if (newMode === "this-month") {
-                  setWindowMode("month");
-                  const now = new Date();
-                  setSelectedMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
-                } else if (newMode === "this-week") {
-                  setWindowMode("week");
-                } else if (newMode === "all") {
-                  setWindowMode("all");
-                }
-              }}
-              dropdownHeader="Select Timeframe"
-              className="flex-1 min-w-0"
+              icon={
+                windowMode === "month" ? (
+                  <Calendar size={13} className="text-primary" />
+                ) : windowMode === "week" ? (
+                  <Clock size={13} className="text-primary" />
+                ) : (
+                  <Layers size={13} className="text-primary" />
+                )
+              }
+              headerTitle="Select Timeframe"
+              popoverWidth="w-44"
+              items={[
+                {
+                  id: "month",
+                  label: "Month",
+                  icon: <Calendar size={14} />,
+                  isSelected: windowMode === "month",
+                  onSelect: () => {
+                    setWindowMode("month");
+                  },
+                },
+                {
+                  id: "week",
+                  label: "Week",
+                  icon: <Clock size={14} />,
+                  isSelected: windowMode === "week",
+                  onSelect: () => {
+                    setWindowMode("week");
+                  },
+                },
+                {
+                  id: "all",
+                  label: "All Time",
+                  icon: <Layers size={14} />,
+                  isSelected: windowMode === "all",
+                  onSelect: () => {
+                    setWindowMode("all");
+                  },
+                },
+              ]}
             />
 
-            {/* Mobile Dates Button */}
+            {/* 2. Month / Week Stepper with Arrow Buttons */}
+            {windowMode !== "all" ? (
+              <div className="flex items-center bg-secondary/80 rounded-xl border border-border p-0.5 min-w-0 flex-1 justify-between shadow-2xs">
+                <button
+                  type="button"
+                  onClick={handlePrevPeriod}
+                  aria-label="Previous period"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer active:scale-90 shrink-0"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="px-1 text-xs font-bold text-foreground truncate text-center">
+                  {periodStepperLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleNextPeriod}
+                  aria-label="Next period"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer active:scale-90 shrink-0"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center bg-secondary/80 rounded-xl border border-border h-9 px-3 min-w-0 flex-1 shadow-2xs">
+                <span className="text-xs font-bold text-muted-foreground truncate">All Trades</span>
+              </div>
+            )}
+
+            {/* 3. Mobile Dates Button (Toggles Custom Date Range) */}
             <button
               onClick={() => setWindowMode(windowMode === "custom" ? "month" : "custom")}
-              className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+              className={`h-9 px-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
                 windowMode === "custom"
                   ? "bg-primary text-primary-foreground border-primary shadow-xs"
                   : "bg-secondary text-muted-foreground hover:text-foreground border-border"
               }`}
+              title="Custom Date Range"
             >
               <Calendar size={13} />
-              <span>Dates</span>
+              <span className="hidden xs:inline">Dates</span>
             </button>
 
-            {/* Mobile Refresh */}
+            {/* 4. Mobile Refresh Button */}
             <button
               onClick={() => fetchTrades(true)}
               disabled={isRefreshing || loading}
-              className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer shrink-0"
               title="Refresh Data"
             >
-              <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+              <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
           </div>
 
@@ -854,9 +973,12 @@ export default function AnalyticsPage() {
               This Month
             </button>
             <button
-              onClick={() => setWindowMode("week")}
+              onClick={() => {
+                setWindowMode("week");
+                setWeekOffset(0);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                windowMode === "week" ? "bg-card text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
+                windowMode === "week" && weekOffset === 0 ? "bg-card text-foreground shadow-xs font-bold" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               This Week
