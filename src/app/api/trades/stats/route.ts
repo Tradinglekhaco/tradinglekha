@@ -154,10 +154,10 @@ export async function GET(req: Request) {
     });
 
     const winRate = totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0;
-    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 999 : 0;
+    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99.99 : 0;
     const avgWin = totalWins > 0 ? grossProfit / totalWins : 0;
     const avgLoss = totalLosses > 0 ? grossLoss / totalLosses : 0;
-    const riskRewardRatio = avgLoss > 0 ? avgWin / avgLoss : 0;
+    const riskRewardRatio = avgLoss > 0 ? avgWin / avgLoss : avgWin > 0 ? 99.99 : 0;
 
     // Behavioral insights & leaks detection
     const insights: Array<{ type: "leak" | "strength" | "tip"; title: string; desc: string }> = [];

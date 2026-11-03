@@ -95,7 +95,7 @@ const money = (v: number, currency: 'USD' | 'INR' = 'USD') => {
 };
 
 const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-const pct = (w: number, n: number) => `${+((w / n) * 100).toFixed(2)}%`;
+const pct = (w: number, n: number) => n > 0 ? `${+((w / n) * 100).toFixed(2)}%` : "0%";
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

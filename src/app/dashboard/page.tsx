@@ -388,21 +388,24 @@ export default function Home() {
     holdDisparityRatio,
     tiltTrades,
     tiltWinRate,
+    breakEvenTrades,
   } = useMemo(() => {
     const activeNetProfit = displayTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) || 0), 0);
     const winningTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) > 0);
     const losingTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) < 0);
+    const breakEvenTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) === 0);
     const activeWinRate = displayTrades.length > 0 ? (winningTrades.length / displayTrades.length) * 100 : 0;
     const activeGrossProfit = winningTrades.reduce((acc: number, t: any) => acc + Number(t.realizedPnl), 0);
     const activeGrossLoss = losingTrades.reduce((acc: number, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
-    const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 8.5 : 1.0);
+    const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 99.99 : 0);
 
-    // Fix date parsing for daily PnL
+    // Unambiguous YYYY-MM-DD date aggregation for calendar linking and daily PnL
     const dailyPnlData = displayTrades.reduce((acc: any, trade: any) => {
       const timestamp = trade.closedAt || trade.openedAt;
       if (!timestamp) return acc;
-      const dateStr = new Date(timestamp).toLocaleDateString();
-      const existing = acc.find((d: any) => d.date === dateStr);
+      const d = new Date(timestamp);
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const existing = acc.find((item: any) => item.date === dateStr);
       if (existing) {
         existing.pnl += Number(trade.realizedPnl) || 0;
       } else {
@@ -419,40 +422,54 @@ export default function Home() {
 
     const avgWin = winningTrades.length ? totalWinPnl / winningTrades.length : 0;
     const avgLoss = losingTrades.length ? totalLossPnl / losingTrades.length : 0;
-    const avgWinLossRatio = avgLoss > 0 ? avgWin / avgLoss : avgWin;
+    const avgWinLossRatio = avgLoss > 0 ? avgWin / avgLoss : 0;
 
-    const bestTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
-    const worstTradeObj = displayTrades.length ? displayTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, displayTrades[0]) : null;
+    // Strict definitions: Best Trade MUST be profitable (>0), Worst Trade MUST be a loss (<0)
+    const bestTradeObj = winningTrades.length > 0 
+      ? winningTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) > Number(current.realizedPnl)) ? prev : current, winningTrades[0]) 
+      : null;
+    const worstTradeObj = losingTrades.length > 0 
+      ? losingTrades.reduce((prev: any, current: any) => (Number(prev.realizedPnl) < Number(current.realizedPnl)) ? prev : current, losingTrades[0]) 
+      : null;
     
-    const bestDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl > current.pnl) ? prev : current, dailyPnlData[0]) : null;
-    const worstDayObj = dailyPnlData.length ? dailyPnlData.reduce((prev: any, current: any) => (prev.pnl < current.pnl) ? prev : current, dailyPnlData[0]) : null;
+    // Strict definitions: Best Day MUST be profitable (>0), Worst Day MUST be a loss (<0)
+    const winningDaysList = dailyPnlData.filter((d: any) => d.pnl > 0);
+    const losingDaysList = dailyPnlData.filter((d: any) => d.pnl < 0);
 
-    const winningDays = dailyPnlData.filter((d: any) => d.pnl > 0).length;
-    const losingDays = dailyPnlData.filter((d: any) => d.pnl < 0).length;
+    const bestDayObj = winningDaysList.length > 0 
+      ? winningDaysList.reduce((prev: any, current: any) => (prev.pnl > current.pnl) ? prev : current, winningDaysList[0]) 
+      : null;
+    const worstDayObj = losingDaysList.length > 0 
+      ? losingDaysList.reduce((prev: any, current: any) => (prev.pnl < current.pnl) ? prev : current, losingDaysList[0]) 
+      : null;
+
+    const winningDays = winningDaysList.length;
+    const losingDays = losingDaysList.length;
     const breakEvenDays = dailyPnlData.filter((d: any) => d.pnl === 0).length;
     const totalDays = dailyPnlData.length;
     const dayWinPct = totalDays > 0 ? Number(((winningDays / totalDays) * 100).toFixed(1)) : 0;
 
-    // Behavioral Leak & Discipline calculations (with rich demo fallback if empty)
+    // Behavioral Leak & Discipline calculations (truthful calculation without artificial demo constants)
     const brokeTrades = displayTrades.filter((t: any) => t.followedPlan === false);
     const brokePlanCost = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
-    const totalBrokePlanPnl = brokePlanCost > 0 ? brokePlanCost : 940;
-    const brokePlanCount = brokeTrades.length > 0 ? brokeTrades.length : 4;
+    const totalBrokePlanPnl = brokePlanCost;
+    const brokePlanCount = brokeTrades.length;
 
-    const winHoldMins = winningTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 18), 0);
-    const lossHoldMins = losingTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 52), 0);
-    const avgWinHold = winningTrades.length > 0 ? Math.round(winHoldMins / winningTrades.length) : 18;
-    const avgLossHold = losingTrades.length > 0 ? Math.round(lossHoldMins / losingTrades.length) : 52;
-    const holdDisparityRatio = avgWinHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "2.9";
+    const winHoldMins = winningTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 0), 0);
+    const lossHoldMins = losingTrades.reduce((acc: number, t: any) => acc + (t.holdMinutes || 0), 0);
+    const avgWinHold = winningTrades.length > 0 ? Math.round(winHoldMins / winningTrades.length) : 0;
+    const avgLossHold = losingTrades.length > 0 ? Math.round(lossHoldMins / losingTrades.length) : 0;
+    const holdDisparityRatio = avgWinHold > 0 && avgLossHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "0.0";
 
     const tiltTrades = displayTrades.filter((t: any) => t.emotion === 'FOMO' || t.emotion === 'Angry/Revenge' || t.emotion === 'Revenge');
     const tiltWins = tiltTrades.filter((t: any) => Number(t.realizedPnl) > 0).length;
-    const tiltWinRate = tiltTrades.length > 0 ? Math.round((tiltWins / tiltTrades.length) * 100) : 20;
+    const tiltWinRate = tiltTrades.length > 0 ? Math.round((tiltWins / tiltTrades.length) * 100) : 0;
 
     return {
       activeNetProfit,
       winningTrades,
       losingTrades,
+      breakEvenTrades,
       activeWinRate,
       activeGrossProfit,
       activeGrossLoss,
@@ -558,8 +575,8 @@ export default function Home() {
     const currSym = currency === "USD" ? "$" : "₹";
 
     if (feedbackPreference === "negative") {
-      // Priority: Anomaly detection and behavioral leakage
-      if (avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
+      // Priority: Anomaly detection and behavioral leakage (strictly requires sufficient sample size)
+      if (winningTrades.length >= 2 && losingTrades.length >= 2 && avgWinHold > 0 && avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
         return {
           type: "leak" as const,
           badge: "Hold Anomaly",
@@ -816,12 +833,12 @@ export default function Home() {
             chartType: "half-donut",
             chartData: [
               { value: Number(activeWinRate.toFixed(1)), color: "#10b981" },
-              { value: 5, color: "#3b82f6" }, 
-              { value: Math.max(0, 100 - Number(activeWinRate.toFixed(1)) - 5), color: "#f43f5e" }
+              { value: Number((displayTrades.length > 0 ? (breakEvenTrades.length / displayTrades.length) * 100 : 0).toFixed(1)), color: "#3b82f6" }, 
+              { value: Math.max(0, 100 - Number(activeWinRate.toFixed(1)) - Number((displayTrades.length > 0 ? (breakEvenTrades.length / displayTrades.length) * 100 : 0).toFixed(1))), color: "#f43f5e" }
             ],
             legend: [
               { label: winningTrades.length, color: "text-emerald-500" },
-              { label: 0, color: "text-blue-500" },
+              { label: breakEvenTrades.length, color: "text-blue-500" },
               { label: losingTrades.length, color: "text-rose-500" }
             ]
           },
@@ -833,7 +850,8 @@ export default function Home() {
             chartType: "half-donut",
             chartData: [
               { value: dayWinPct, color: "#10b981" },
-              { value: Math.max(0, 100 - dayWinPct), color: "#f43f5e" }
+              { value: Number((totalDays > 0 ? (breakEvenDays / totalDays) * 100 : 0).toFixed(1)), color: "#3b82f6" },
+              { value: Math.max(0, 100 - dayWinPct - Number((totalDays > 0 ? (breakEvenDays / totalDays) * 100 : 0).toFixed(1))), color: "#f43f5e" }
             ],
             legend: [
               { label: winningDays, color: "text-emerald-500" },
@@ -843,9 +861,12 @@ export default function Home() {
           },
           { 
             label: "Avg win/loss trade", tooltip: "Ratio of your average winning trade amount vs average losing trade amount.",
-            value: avgWinLossRatio || 0,
+            value: avgWinLossRatio,
+            isEmpty: losingTrades.length === 0,
+            displayText: displayTrades.length === 0 ? "--" : (winningTrades.length > 0 ? "N/A" : "0.00x"),
+            detail: losingTrades.length === 0 && winningTrades.length > 0 ? "Zero Losses" : undefined,
             decimals: 2,
-            suffix: "x",
+            suffix: losingTrades.length > 0 ? "x" : "",
             chart: null
           }
         ].map((stat: any, i) => (
@@ -864,9 +885,15 @@ export default function Home() {
                       )}
                     </div>
                   <div className={`text-2xl font-bold tracking-tight mt-auto ${stat.color || 'text-foreground'}`}>
-                    {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
-                    <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} currency={stat.currency ? currency : "USD"} />
-                    {stat.suffix}
+                    {stat.isEmpty ? (
+                      <span className="text-xl font-bold tracking-normal">{stat.displayText}</span>
+                    ) : (
+                      <>
+                        {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
+                        <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} currency={stat.currency ? currency : "USD"} />
+                        {stat.suffix}
+                      </>
+                    )}
                   </div>
                 </div>
                 
@@ -937,36 +964,64 @@ export default function Home() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             {
-              label: "Best Trade", tooltip: "The single most profitable trade in your journal.",
+              label: "Best Trade",
+              tooltip: "The single most profitable trade in your journal.",
               value: bestTradeObj ? Number(bestTradeObj.realizedPnl) : 0,
+              isEmpty: !bestTradeObj,
+              displayText: displayTrades.length === 0 ? "No Trades" : "No Wins Recorded",
               detail: bestTradeObj ? `${bestTradeObj.symbol} ${bestTradeObj.side}` : "-",
-              link: bestTradeObj ? `/dashboard/journal?trade=${bestTradeObj.id}` : "#",
-              currency: true,
-              color: "text-emerald-500",
+              link: bestTradeObj ? `/dashboard/journal?trade=${bestTradeObj.id}` : "/dashboard/journal",
+              currency: Boolean(bestTradeObj),
+              color: bestTradeObj ? "text-emerald-500" : "text-muted-foreground",
             },
             {
-              label: "Worst Trade", tooltip: "The single largest loss recorded in your journal.",
+              label: "Worst Trade",
+              tooltip: "The single largest loss recorded in your journal.",
               value: worstTradeObj ? Number(worstTradeObj.realizedPnl) : 0,
-              detail: worstTradeObj ? `${worstTradeObj.symbol} ${worstTradeObj.side}` : "-",
-              link: worstTradeObj ? `/dashboard/journal?trade=${worstTradeObj.id}` : "#",
-              currency: true,
-              color: "text-rose-500",
+              isEmpty: !worstTradeObj,
+              displayText: displayTrades.length === 0 ? "No Trades" : "Zero Losses",
+              detail: worstTradeObj ? `${worstTradeObj.symbol} ${worstTradeObj.side}` : (displayTrades.length > 0 ? "100% Win Rate" : "-"),
+              link: worstTradeObj ? `/dashboard/journal?trade=${worstTradeObj.id}` : "/dashboard/journal",
+              currency: Boolean(worstTradeObj),
+              color: worstTradeObj ? "text-rose-500" : (displayTrades.length > 0 ? "text-emerald-500" : "text-muted-foreground"),
             },
             {
-              label: "Best Day", tooltip: "The calendar day with the highest total net profit.",
+              label: "Best Day",
+              tooltip: "The calendar day with the highest total net profit.",
               value: bestDayObj ? bestDayObj.pnl : 0,
-              detail: bestDayObj ? bestDayObj.date : "-",
-                link: bestDayObj ? `/dashboard/calendar?date=${bestDayObj.date}` : "/dashboard/calendar",
-              currency: true,
-              color: "text-emerald-500",
+              isEmpty: !bestDayObj,
+              displayText: dailyPnlData.length === 0 ? "No Days" : "No Green Days",
+              detail: bestDayObj ? (() => {
+                try {
+                  const parts = bestDayObj.date.split("-").map(Number);
+                  if (parts.length === 3 && !isNaN(parts[0])) {
+                    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                  }
+                  return bestDayObj.date;
+                } catch { return bestDayObj.date; }
+              })() : "-",
+              link: bestDayObj ? `/dashboard/calendar?date=${bestDayObj.date}` : "/dashboard/calendar",
+              currency: Boolean(bestDayObj),
+              color: bestDayObj ? "text-emerald-500" : "text-muted-foreground",
             },
             {
-              label: "Worst Day", tooltip: "The calendar day with the largest total net loss.",
+              label: "Worst Day",
+              tooltip: "The calendar day with the largest total net loss.",
               value: worstDayObj ? worstDayObj.pnl : 0,
-              detail: worstDayObj ? worstDayObj.date : "-",
-                link: worstDayObj ? `/dashboard/calendar?date=${worstDayObj.date}` : "/dashboard/calendar",
-              currency: true,
-              color: "text-rose-500",
+              isEmpty: !worstDayObj,
+              displayText: dailyPnlData.length === 0 ? "No Days" : "Zero Red Days",
+              detail: worstDayObj ? (() => {
+                try {
+                  const parts = worstDayObj.date.split("-").map(Number);
+                  if (parts.length === 3 && !isNaN(parts[0])) {
+                    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                  }
+                  return worstDayObj.date;
+                } catch { return worstDayObj.date; }
+              })() : (dailyPnlData.length > 0 ? "All Days Green" : "-"),
+              link: worstDayObj ? `/dashboard/calendar?date=${worstDayObj.date}` : "/dashboard/calendar",
+              currency: Boolean(worstDayObj),
+              color: worstDayObj ? "text-rose-500" : (dailyPnlData.length > 0 ? "text-emerald-500" : "text-muted-foreground"),
             }
           ].map((stat: any, i) => (
             <motion.div key={`additional-${i}`} variants={item}>
@@ -982,11 +1037,17 @@ export default function Home() {
                           {stat.detail}
                         </span>
                       </div>
-                      <div className={`text-2xl font-bold tracking-tight mt-auto flex items-center ${stat.color || 'text-foreground'}`}>
-                        {stat.value < 0 ? "-" : (stat.value > 0 ? "+" : "")}
-                        {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
-                        <span>{formatCompactNumber(Math.abs(stat.value), currency)}</span>
-                        {stat.suffix}
+                      <div className={`text-xl sm:text-2xl font-bold tracking-tight mt-auto flex items-center ${stat.color || 'text-foreground'}`}>
+                        {stat.isEmpty ? (
+                          <span className="text-sm sm:text-base font-semibold tracking-normal truncate">{stat.displayText}</span>
+                        ) : (
+                          <>
+                            {stat.value < 0 ? "-" : (stat.value > 0 ? "+" : "")}
+                            {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
+                            <span>{formatCompactNumber(Math.abs(stat.value), currency)}</span>
+                            {stat.suffix}
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

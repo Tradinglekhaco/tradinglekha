@@ -475,8 +475,8 @@ export default function AnalyticsPage() {
     let winningCount = 0;
     let losingCount = 0;
     let followedPlanCount = 0;
-    let bestTrade = 0;
-    let worstTrade = 0;
+    let bestTrade: number | null = null;
+    let worstTrade: number | null = null;
 
     convertedTrades.forEach((t) => {
       const tradeNet = t.netPnl;
@@ -485,11 +485,11 @@ export default function AnalyticsPage() {
       if (tradeNet > 0) {
         winningCount++;
         grossProfit += tradeNet;
-        if (tradeNet > bestTrade || bestTrade === 0) bestTrade = tradeNet;
+        if (bestTrade === null || tradeNet > bestTrade) bestTrade = tradeNet;
       } else if (tradeNet < 0) {
         losingCount++;
         grossLoss += Math.abs(tradeNet);
-        if (tradeNet < worstTrade || worstTrade === 0) worstTrade = tradeNet;
+        if (worstTrade === null || tradeNet < worstTrade) worstTrade = tradeNet;
       }
 
       if (t.followedPlan !== false) {
@@ -1137,7 +1137,9 @@ export default function AnalyticsPage() {
             <span>Profit Factor</span>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                profitFactor >= 2.0
+                totalTrades === 0
+                  ? "bg-muted text-muted-foreground"
+                  : profitFactor >= 2.0 || grossLoss === 0
                   ? "bg-emerald-500/10 text-emerald-500"
                   : profitFactor >= 1.3
                   ? "bg-blue-500/10 text-blue-500"
@@ -1146,11 +1148,11 @@ export default function AnalyticsPage() {
                   : "bg-rose-500/10 text-rose-500"
               }`}
             >
-              {profitFactor >= 2.0 ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
+              {totalTrades === 0 ? "NO DATA" : (profitFactor >= 2.0 || grossLoss === 0) ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
             </span>
           </div>
           <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
-            {profitFactor.toFixed(2)}
+            {totalTrades === 0 ? "--" : (grossLoss === 0 && grossProfit > 0) ? "MAX" : profitFactor.toFixed(2)}
           </div>
           <div className="text-xs text-muted-foreground mt-2 truncate">
             Gross: <span className="text-emerald-500">+{currSym}{formatCompactNumber(grossProfit, currency)}</span> / <span className="text-rose-500">-{currSym}{formatCompactNumber(grossLoss, currency)}</span>
@@ -1170,9 +1172,19 @@ export default function AnalyticsPage() {
           >
             {formatMoney(avgTradePnl)}
           </div>
-          <div className="text-xs text-muted-foreground mt-2 flex justify-between">
-            <span className="text-emerald-500 font-semibold truncate">Best: +{currSym}{formatCompactNumber(bestTrade, currency)}</span>
-            <span className="text-rose-500 font-semibold truncate">Worst: -{currSym}{formatCompactNumber(Math.abs(worstTrade), currency)}</span>
+          <div className="text-xs text-muted-foreground mt-2 flex justify-between gap-2">
+            {bestTrade !== null ? (
+              <span className="text-emerald-500 font-semibold truncate">Best: +{currSym}{formatCompactNumber(bestTrade, currency)}</span>
+            ) : (
+              <span className="text-muted-foreground font-semibold truncate">Best: --</span>
+            )}
+            {worstTrade !== null ? (
+              <span className="text-rose-500 font-semibold truncate">Worst: -{currSym}{formatCompactNumber(Math.abs(worstTrade), currency)}</span>
+            ) : winningCount > 0 ? (
+              <span className="text-emerald-500 font-semibold truncate">Worst: Zero Losses</span>
+            ) : (
+              <span className="text-muted-foreground font-semibold truncate">Worst: --</span>
+            )}
           </div>
         </div>
       </div>
