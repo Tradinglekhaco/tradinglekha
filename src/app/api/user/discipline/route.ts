@@ -19,20 +19,28 @@ export async function GET(req: NextRequest) {
       take: 20
     });
 
-    let riskScore = 20; // out of 25
-    let ruleScore = 15; // out of 20
-    let psychScore = 12; // out of 15
-    let journalScore = 10; // out of 15
-    let consistencyScore = 12; // out of 15
-    let improvementScore = 8; // out of 10
+    // Exact 6-pillar breakdown from client spec:
+    // Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
+    // No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
+    let strategyPoints = 22; // out of 25
+    let riskPoints = 24; // out of 25
+    let stopLossPoints = 15; // out of 15
+    let noOvertradingPoints = 12; // out of 15
+    let psychPoints = 7; // out of 10
+    let journalPoints = 6; // out of 10
 
-    // Basic logic just as a placeholder
     if (trades.length > 0) {
       const tradesWithJournal = trades.filter(t => t.entryReason || t.lessonLearned).length;
-      journalScore = Math.round((tradesWithJournal / trades.length) * 15);
+      journalPoints = Math.round((tradesWithJournal / trades.length) * 10);
+      
+      const tradesWithStop = trades.filter(t => t.stopLoss !== null || t.hasStop).length;
+      stopLossPoints = Math.round((tradesWithStop / trades.length) * 15);
+
+      const planFollowed = trades.filter(t => t.followedPlan !== false).length;
+      strategyPoints = Math.round((planFollowed / trades.length) * 25);
     }
 
-    const totalScore = riskScore + ruleScore + psychScore + journalScore + consistencyScore + improvementScore;
+    const totalScore = strategyPoints + riskPoints + stopLossPoints + noOvertradingPoints + psychPoints + journalPoints;
 
     // Optionally update user's score in db
     await prisma.user.update({
@@ -43,12 +51,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       score: totalScore,
       breakdown: {
-        risk: riskScore,
-        rules: ruleScore,
-        psychology: psychScore,
-        journal: journalScore,
-        consistency: consistencyScore,
-        improvement: improvementScore
+        strategy: strategyPoints,
+        risk: riskPoints,
+        stopLoss: stopLossPoints,
+        noOvertrading: noOvertradingPoints,
+        psychology: psychPoints,
+        journaling: journalPoints,
       }
     });
   } catch (error) {

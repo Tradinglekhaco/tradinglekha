@@ -1,9 +1,22 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 
 export function FinalCta() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  useEffect(() => {
+    const cachedUser =
+      typeof window !== "undefined" &&
+      (localStorage.getItem("tradinglekha_user") ||
+        localStorage.getItem("tradinglekha_tier") ||
+        localStorage.getItem("tradinglekha_user_profiles"));
+    if (cachedUser) {
+      setIsLoggedIn(true);
+    }
+  }, []);
   const features = [
     "Automated Journaling",
     "AI Trade Analysis",
@@ -69,9 +82,9 @@ export function FinalCta() {
             }
           `}} />
           
-          <Link href="/auth/signup" className="w-full sm:w-auto">
+          <Link href={isLoggedIn ? "/dashboard" : "/auth/signup"} className="w-full sm:w-auto">
             <button className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgba(16,185,129,0.2)] inline-flex items-center justify-center">
-              Start Trading Free
+              {isLoggedIn ? "Dashboard" : "Get Started"}
             </button>
           </Link>
         </motion.div>

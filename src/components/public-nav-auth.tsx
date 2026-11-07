@@ -31,7 +31,7 @@ export function PublicNavAuth() {
         href="/dashboard"
         className="text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap shrink-0"
       >
-        Go to Dashboard &rarr;
+        Dashboard
       </Link>
     );
   }

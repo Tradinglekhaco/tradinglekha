@@ -1,6 +1,7 @@
 'use client';
 
 
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -35,6 +36,22 @@ const WordReveal = ({ text, delay = 0 }: { text: string; delay?: number }) => {
 };
 
 export function CinematicHero({ user }: { user: any }) {
+  const [isLoggedIn, setIsLoggedIn] = useState(!!user);
+
+  useEffect(() => {
+    if (user) {
+      setIsLoggedIn(true);
+      return;
+    }
+    const cachedUser =
+      typeof window !== 'undefined' &&
+      (localStorage.getItem('tradinglekha_user') ||
+        localStorage.getItem('tradinglekha_tier') ||
+        localStorage.getItem('tradinglekha_user_profiles'));
+    if (cachedUser) {
+      setIsLoggedIn(true);
+    }
+  }, [user]);
   return (
     <div className="relative w-full z-10">
       {/* Background that stays fixed */}
@@ -81,13 +98,13 @@ export function CinematicHero({ user }: { user: any }) {
             className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
           >
             <MagneticButton>
-              {user ? (
+              {isLoggedIn ? (
                 <Link href="/dashboard" className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center">
-                  Go to Dashboard
+                  Dashboard
                 </Link>
               ) : (
                 <Link href="/auth/signup" className="w-full sm:w-auto bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgb(0,0,0,0.12)] inline-flex items-center justify-center">
-                  Start Trading Free
+                  Get Started
                 </Link>
               )}
             </MagneticButton>

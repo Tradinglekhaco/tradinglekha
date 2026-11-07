@@ -207,7 +207,7 @@ export function PricingSection({
             </span>
             <span className="text-muted-foreground hidden sm:inline">({plans.find(p => p.planKey === resolvedTier)?.name || resolvedTier} Tier)</span>
             <Link href="/dashboard" className="text-emerald-600 dark:text-emerald-400 underline ml-1 hover:text-emerald-500 transition-colors">
-              Go to Dashboard
+              Dashboard
             </Link>
           </div>
         )}

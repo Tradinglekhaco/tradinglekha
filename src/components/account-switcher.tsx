@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { PremiumFeatureModal } from "@/components/premium-feature-modal";
-import { ChevronDown, Check, Lock, Pencil, X, Check as CheckIcon, Clock } from 'lucide-react';
+import { ChevronDown, Check, Lock, Pencil, X, Check as CheckIcon, Clock, Plus } from 'lucide-react';
 import { Button } from 'react-aria-components';
 import { Dropdown } from '@/components/base/dropdown/dropdown';
 import { toast } from 'sonner';
@@ -311,9 +311,8 @@ export function AccountSwitcher({
           </div>
 
           <div className="space-y-1 py-1">
-            {profiles.map((prof, idx) => {
+            {profiles.slice(0, maxAllowedSlots).map((prof) => {
               const isSelected = prof.id === activeAccountId;
-              const isLocked = idx >= maxAllowedSlots;
               const pnl = accountPnls[prof.id] ?? 0;
               const isEditing = editingSlot === prof.slotNumber;
 
@@ -388,37 +387,67 @@ export function AccountSwitcher({
                     </span>
 
                     {/* Pencil rename button or 90-day cooldown indicator */}
-                    {!isLocked ? (
-                      isCooldownActive ? (
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartRename(e, prof)}
-                          title={`Account name locked for 90 days (${prof.daysRemaining} days remaining)`}
-                          className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-card border border-border/40 text-muted-foreground/80 hover:text-foreground text-[10px] font-mono transition-all cursor-pointer"
-                        >
-                          <Clock size={10} className="text-muted-foreground" />
-                          <span>{prof.daysRemaining}d</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartRename(e, prof)}
-                          title="Rename Account (90-Day Policy)"
-                          className="p-1 rounded hover:bg-card border border-transparent hover:border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
-                        >
-                          <Pencil size={12} />
-                        </button>
-                      )
+                    {isCooldownActive ? (
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartRename(e, prof)}
+                        title={`Account name locked for 90 days (${prof.daysRemaining} days remaining)`}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-card border border-border/40 text-muted-foreground/80 hover:text-foreground text-[10px] font-mono transition-all cursor-pointer"
+                      >
+                        <Clock size={10} className="text-muted-foreground" />
+                        <span>{prof.daysRemaining}d</span>
+                      </button>
                     ) : (
-                      <div className="flex items-center gap-1">
-                        <Lock size={10} className="text-muted-foreground" />
-                        <PlanBadge plan={prof.requiredTier} size="xs" />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartRename(e, prof)}
+                        title="Rename Account (90-Day Policy)"
+                        className="p-1 rounded hover:bg-card border border-transparent hover:border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                      >
+                        <Pencil size={12} />
+                      </button>
                     )}
                   </div>
                 </div>
               );
             })}
+
+            {/* Unlock Additional Account Buttons based on tier */}
+            {resolvedTier === 'basic' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setUpgradeFeature('Secondary & Additional Trading Accounts (Pro / Premium)');
+                  setShowUpgradeModal(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl border border-dashed border-emerald-500/30 mt-1.5 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-1.5">
+                  <Plus size={13} className="text-emerald-500" />
+                  <span>Unlock additional account (Pro / Premium)</span>
+                </div>
+                <Lock size={11} className="opacity-70" />
+              </button>
+            )}
+
+            {resolvedTier === 'pro' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setUpgradeFeature('3rd Trading Account (Premium Plan)');
+                  setShowUpgradeModal(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 rounded-xl border border-dashed border-purple-500/30 mt-1.5 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-1.5">
+                  <Plus size={13} className="text-purple-500" />
+                  <span>Unlock 3rd account (Premium)</span>
+                </div>
+                <Lock size={11} className="opacity-70" />
+              </button>
+            )}
           </div>
         </Dropdown.Popover>
       </Dropdown.Root>

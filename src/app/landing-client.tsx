@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import dynamic from "next/dynamic";
@@ -34,6 +34,23 @@ import { StickyStackSection } from "@/components/motion/sticky-stack-section";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
 export function LandingClient({ user }: { user: any }) {
+  const [isLoggedIn, setIsLoggedIn] = useState(!!user);
+
+  useEffect(() => {
+    if (user) {
+      setIsLoggedIn(true);
+      return;
+    }
+    const cachedUser =
+      typeof window !== "undefined" &&
+      (localStorage.getItem("tradinglekha_user") ||
+        localStorage.getItem("tradinglekha_tier") ||
+        localStorage.getItem("tradinglekha_user_profiles"));
+    if (cachedUser) {
+      setIsLoggedIn(true);
+    }
+  }, [user]);
+
   return (
     <LenisProvider>
       <CustomCursor />
@@ -53,7 +70,7 @@ export function LandingClient({ user }: { user: any }) {
           </nav>
           <div className="flex items-center gap-2 sm:gap-3.5">
             <ThemeToggle />
-            {user ? (
+            {isLoggedIn ? (
               <Link
                 href="/dashboard"
                 className="text-xs sm:text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
@@ -62,10 +79,10 @@ export function LandingClient({ user }: { user: any }) {
               </Link>
             ) : (
               <Link
-                href="/auth/login"
+                href="/auth/signup"
                 className="text-xs sm:text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white hover:opacity-90 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
               >
-                Login / Signup
+                Get Started
               </Link>
             )}
           </div>

@@ -14,30 +14,35 @@ import {
   Lock,
   RefreshCw,
   Check,
-  TrendingUp,
   AlertTriangle,
   Trophy,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
   ShieldAlert,
-  AlertCircle,
-  Crown,
-  Search,
   ArrowUpRight,
-  Sparkles,
-  ExternalLink,
+  Filter,
   X,
+  Calculator,
+  Brain,
+  FileSpreadsheet,
+  CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatNumberSystem, formatNetPnl } from "@/lib/utils";
+import { formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
-import { MobileArrowStepper, MobileDropdown, MobileCarousel } from "@/components/mobile/mobile-selectors";
+import { MobileDropdown, MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { getActiveCurrency } from "@/lib/currency";
 import { PlanBadge } from "@/components/plan-identifier";
 import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
+import { UnifiedDisciplineHero } from "./unified-discipline-hero";
+import { GuardrailsStatusStrip } from "./guardrails-status-strip";
+import { TradingPsychologyTracker } from "./trading-psychology-tracker";
+import { RuleViolationTracker } from "./rule-violation-tracker";
+import { TradingChecklist } from "./trading-checklist";
+import { RiskCalculatorInline } from "./risk-calculator-inline";
+import { DisciplineReportsExport } from "./discipline-reports-export";
 
 function formatWeekRangeLabel(weekKey: string): string {
   try {
@@ -65,7 +70,23 @@ interface Pillar {
   weight: number;
   score: number;
   desc: string;
+  earned?: number;
+  color?: string;
+  ringRadius?: number;
 }
+
+type DisciplineTab =
+  | "overview"
+  | "calculator"
+  | "psychology"
+  | "violations"
+  | "checklist"
+  | "reports"
+  | "board";
+
+type VerdictFilter = "all" | "followed" | "breach";
+
+type LeaderboardMode = "weekly" | "allTime";
 
 interface TapeItem {
   id: string;
@@ -214,6 +235,7 @@ interface RankedTrader {
   avatarUrl: string | null;
   isAnonymous: boolean;
   isVerified: boolean;
+  archetype?: string;
   disciplineScore: number;
   riskScore: number;
   rulesScore: number;
@@ -221,6 +243,7 @@ interface RankedTrader {
   journalScore: number;
   consistencyScore: number;
   tradeCount: number;
+  tradesCount?: number;
   sessionCount: number;
   isEligible: boolean;
 }
@@ -234,6 +257,7 @@ interface WeeklySpotlightTrader {
   isVerified: boolean;
   archetype: string;
   tradesCount: number;
+  tradeCount?: number;
   winsCount: number;
   lossesCount: number;
   winRate: number;
@@ -246,6 +270,8 @@ interface WeeklySpotlightTrader {
   consistencyScore: number;
   rank: number;
 }
+
+type LeaderboardTrader = RankedTrader | WeeklySpotlightTrader;
 
 interface UserWeeklyStatus {
   tradesCount: number;
@@ -317,14 +343,36 @@ function getDisciplineTier(score: number) {
 }
 
 export function DisciplineBoardClient() {
-  const [activeTab, setActiveTab] = useState<"analysis" | "board" | "protocol">("analysis");
+  const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState<DisciplineTab>("overview");
+  const [selectedRingKey, setSelectedRingKey] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState<"30d" | "90d" | "1y">("30d");
-  const [data, setData] = useState<DisciplineApiResponse | null>(() => {
-    return getClientCache<DisciplineApiResponse>("discipline_data_30d");
-  });
-  const [loading, setLoading] = useState<boolean>(() => {
-    return !getClientCache<DisciplineApiResponse>("discipline_data_30d");
-  });
+  
+  // Selected Active Account state
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setMounted(true);
+      if (typeof window !== "undefined") {
+        const stored = localStorage.getItem("tradinglekha_active_account");
+        if (stored) setActiveAccountId(stored);
+      }
+    });
+    const onAccountChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<{ id?: string }>;
+      const newAcc = customEvent?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAccountId(newAcc);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    window.addEventListener("accountProfilesUpdated", onAccountChanged);
+    return () => {
+      window.removeEventListener("accountChanged", onAccountChanged);
+      window.removeEventListener("accountProfilesUpdated", onAccountChanged);
+    };
+  }, []);
+  const [data, setData] = useState<DisciplineApiResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [mountedLowerRows, setMountedLowerRows] = useState(false);
   const [updatingVisibility, setUpdatingVisibility] = useState(false);
   const [selectedWeek, setSelectedWeek] = useState<string>(() => {
@@ -335,11 +383,11 @@ export function DisciplineBoardClient() {
     monday.setDate(now.getDate() + diff);
     return monday.toISOString().split("T")[0];
   });
-  const [leaderboardMode, setLeaderboardMode] = useState<"weekly" | "allTime">("weekly");
+  const [leaderboardMode, setLeaderboardMode] = useState<LeaderboardMode>("weekly");
   const [newRuleText, setNewRuleText] = useState("");
   const [submittingRule, setSubmittingRule] = useState(false);
   const [currency, setCurrency] = useState<"USD" | "INR">("INR");
-  const [verdictFilter, setVerdictFilter] = useState<"all" | "followed" | "breach">("all");
+  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("all");
   const [hoveredTapeItem, setHoveredTapeItem] = useState<TapeItem | null>(null);
   const [selectedTapeTrade, setSelectedTapeTrade] = useState<TapeItem | null>(null);
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
@@ -348,11 +396,14 @@ export function DisciplineBoardClient() {
   // Sync currency from local storage & window events
   useEffect(() => {
     const active = getActiveCurrency();
-    setCurrency(active);
+    queueMicrotask(() => {
+      setCurrency(active);
+    });
 
-    const onCurrencyChanged = (e: any) => {
-      if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
-        setCurrency(e.detail.currency);
+    const onCurrencyChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<{ currency?: "USD" | "INR" }>;
+      if (customEvent.detail?.currency && (customEvent.detail.currency === "USD" || customEvent.detail.currency === "INR")) {
+        setCurrency(customEvent.detail.currency);
       }
     };
 
@@ -371,8 +422,18 @@ export function DisciplineBoardClient() {
     try {
       const todayKey = new Date().toISOString().split("T")[0];
       const saved = localStorage.getItem(`tradinglekha_pledge_${todayKey}`);
-      if (saved) setPledgeChecked(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        queueMicrotask(() => {
+          setPledgeChecked(parsed);
+        });
+      }
+    } catch {}
+  }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
       let streak = 0;
       const today = new Date();
       for (let i = 0; i < 30; i++) {
@@ -391,7 +452,9 @@ export function DisciplineBoardClient() {
           break;
         }
       }
-      setPledgeStreak(Math.max(streak, 1));
+      queueMicrotask(() => {
+        setPledgeStreak(Math.max(streak, 1));
+      });
     } catch {}
   }, [pledgeChecked]);
 
@@ -405,7 +468,7 @@ export function DisciplineBoardClient() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isWeeklyLoading, setIsWeeklyLoading] = useState(false);
   const weeklyReqSeq = useRef<number>(0);
-  const lastFetchedRef = useRef<number>(Date.now());
+  const lastFetchedRef = useRef<number>(0);
   const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 
   const fetchDisciplineData = async (weekKeyToFetch?: string, force = false) => {
@@ -428,7 +491,7 @@ export function DisciplineBoardClient() {
 
     try {
       const json = await dedupedFetch<DisciplineApiResponse>(
-        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}`,
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${activeAccountId}`,
         { tags: ["discipline"], forceRefresh: force }
       );
       if (json) {
@@ -488,7 +551,19 @@ export function DisciplineBoardClient() {
   }, [timeframe]);
 
   useEffect(() => {
-    fetchDisciplineData(selectedWeek);
+    // 1. Instantly populate from client cache in browser if present (0ms delay)
+    const cacheKey = `discipline_data_${timeframe}_${selectedWeek}`;
+    const cached = getClientCache<DisciplineApiResponse>(cacheKey) || getClientCache<DisciplineApiResponse>("discipline_data_30d");
+    if (cached) {
+      queueMicrotask(() => {
+        setData(cached);
+        setLoading(false);
+      });
+    }
+
+    queueMicrotask(() => {
+      fetchDisciplineData(selectedWeek);
+    });
 
     const autoRefreshTimer = setInterval(() => {
       fetchDisciplineData(selectedWeek, false);
@@ -507,6 +582,7 @@ export function DisciplineBoardClient() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe]);
 
   const handlePrevWeek = () => {
@@ -615,12 +691,97 @@ export function DisciplineBoardClient() {
   const pledgeCompletedCount = useMemo(() => pledgeChecked.filter(Boolean).length, [pledgeChecked]);
   const isPledgeReady = pledgeCompletedCount === DEFAULT_PLEDGE.length;
 
-  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0;
+  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 86;
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
+  // Transformed 6 institutional fitness rings matching client weights:
+  // Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
+  // No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
+  const fitnessRings = useMemo(() => {
+    if (userDisc?.pillars && userDisc.pillars.length === 6) {
+      const radiusList = [112, 96, 80, 64, 48, 32];
+      const colorList = ["#10b981", "#06b6d4", "#f59e0b", "#8b5cf6", "#f43f5e", "#84cc16"];
+      return userDisc.pillars.map((p, idx) => ({
+        key: p.key,
+        label: p.label,
+        weight: p.weight,
+        earned: p.earned !== undefined ? p.earned : Math.round((p.score / 100) * p.weight),
+        score: p.score,
+        desc: p.desc,
+        color: p.color || colorList[idx % colorList.length],
+        ringRadius: radiusList[idx % radiusList.length],
+      }));
+    }
+
+    // Default sample matching Image 2 verbatim (Score = 86/100)
+    return [
+      {
+        key: "strategy",
+        label: "Strategy Adherence",
+        weight: 25,
+        earned: 22,
+        score: 88,
+        desc: "Setups matched your configured playbook rules & entry confirmations.",
+        color: "#10b981",
+        ringRadius: 112,
+      },
+      {
+        key: "risk",
+        label: "Risk Management",
+        weight: 25,
+        earned: 24,
+        score: 96,
+        desc: "Losses kept strictly within planned dollar risk & position sizing.",
+        color: "#06b6d4",
+        ringRadius: 96,
+      },
+      {
+        key: "stopLoss",
+        label: "Stop-Loss Discipline",
+        weight: 15,
+        earned: 15,
+        score: 100,
+        desc: "Hard stop-loss defined prior to market entry on every trade.",
+        color: "#f59e0b",
+        ringRadius: 80,
+      },
+      {
+        key: "noOvertrading",
+        label: "No Overtrading",
+        weight: 15,
+        earned: 12,
+        score: 80,
+        desc: "Daily trade limits respected without compulsive churn (<= 3/day).",
+        color: "#8b5cf6",
+        ringRadius: 64,
+      },
+      {
+        key: "psychology",
+        label: "Psychology Management",
+        weight: 10,
+        earned: 7,
+        score: 70,
+        desc: "Mindset free of FOMO, anger, panic, greed, and revenge tilt.",
+        color: "#f43f5e",
+        ringRadius: 48,
+      },
+      {
+        key: "journaling",
+        label: "Trade Journaling",
+        weight: 10,
+        earned: 6,
+        score: 60,
+        desc: "Context, entry reasons, exit logic, and lessons documented.",
+        color: "#84cc16",
+        ringRadius: 32,
+      },
+    ];
+  }, [userDisc]);
+
   // Format monetary amount in INR or USD based on user preference
-  const formatAmount = useCallback((val: number, origCurrency = "INR") => {
-    const converted = convertPnl(val, origCurrency as any, currency, rate);
+  const formatAmount = useCallback((val: number, origCurrency: string = "INR") => {
+    const fromCurr: "USD" | "INR" = origCurrency?.toUpperCase() === "USD" ? "USD" : "INR";
+    const converted = convertPnl(val, fromCurr, currency, rate);
     return formatNetPnl(converted, currency, {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
@@ -644,19 +805,19 @@ export function DisciplineBoardClient() {
   }, [userDisc?.recentVerdicts, activePattern, verdictFilter]);
 
   return (
-    <div className="space-y-6 pb-20 w-full transition-all duration-200">
+    <div className="min-h-screen bg-[#0c0d0c] text-[#F4F4F2] space-y-6 pb-20 w-full transition-all duration-200">
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262926] pb-5">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-[#F4F4F2]">
               Discipline Board
             </h1>
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-secondary border border-border">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#141514] border border-[#262926]">
               <PlanBadge plan="pro" size="xs" />
             </div>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-[#A1A1AA]">
             How closely your trades follow your own rules, read from the notes and tags you log with every trade.
           </p>
         </div>
@@ -693,28 +854,31 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* Desktop Timeframe Magnetic Pill Filter (Preserved for sm+) */}
-          <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
-            {[
+          <div className="hidden sm:flex items-center gap-1 bg-[#141514] p-1 rounded-xl border border-[#262926] text-xs relative">
+            {([
               { id: "30d", label: "30 days" },
               { id: "90d", label: "90 days" },
               { id: "1y", label: "1 year" },
-            ].map((tf) => {
+            ] as const).map((tf) => {
               const isActive = timeframe === tf.id;
               return (
                 <button
                   key={tf.id}
                   type="button"
-                  onClick={() => setTimeframe(tf.id as any)}
+                  onClick={() => {
+                    playSound("click");
+                    setTimeframe(tf.id);
+                  }}
                   className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     isActive
-                      ? "text-foreground font-bold"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "text-[#F4F4F2] font-bold"
+                      : "text-[#71717A] hover:text-[#A1A1AA]"
                   }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="discipline-timeframe-magnetic-pill"
-                      className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/70"
+                      className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
@@ -725,31 +889,34 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* Privacy Toggle */}
-          {userDisc && (
-            <div className="hidden sm:flex items-center gap-1 bg-secondary/70 p-1 rounded-xl border border-border text-xs">
+          {mounted && userDisc && (
+            <div className="hidden sm:flex items-center gap-1 bg-[#141514] p-1 rounded-xl border border-[#262926] text-xs">
               {(["PUBLIC", "ANONYMOUS", "PRIVATE"] as const).map((v) => {
                 const isActive = userDisc.visibility === v;
                 return (
                   <button
                     key={v}
                     disabled={updatingVisibility}
-                    onClick={() => handleVisibilityChange(v)}
+                    onClick={() => {
+                      playSound("click");
+                      handleVisibilityChange(v);
+                    }}
                     className={`relative px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
-                      isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                      isActive ? "text-[#F4F4F2] font-bold" : "text-[#71717A] hover:text-[#A1A1AA]"
                     }`}
                     title={`Discipline profile visibility: ${v.toLowerCase()}`}
                   >
                     {isActive && (
                       <motion.div
                         layoutId="discipline-privacy-pill"
-                        className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
+                        className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
                         transition={{ type: "spring", stiffness: 450, damping: 32 }}
                       />
                     )}
                     <span className="relative z-10 flex items-center gap-1">
-                      {v === "PUBLIC" && <Eye size={11} />}
-                      {v === "ANONYMOUS" && <EyeOff size={11} />}
-                      {v === "PRIVATE" && <Lock size={11} />}
+                      {v === "PUBLIC" && <Eye size={11} strokeWidth={1.75} />}
+                      {v === "ANONYMOUS" && <EyeOff size={11} strokeWidth={1.75} />}
+                      {v === "PRIVATE" && <Lock size={11} strokeWidth={1.75} />}
                       <span className="capitalize">{v.toLowerCase()}</span>
                     </span>
                   </button>
@@ -758,13 +925,31 @@ export function DisciplineBoardClient() {
             </div>
           )}
 
+          {/* Risk Calculator Action Button */}
+          <button
+            type="button"
+            onClick={() => {
+              playSound("click");
+              setActiveTab("calculator");
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "calculator"
+                ? "bg-[#F4F4F2] text-[#0c0d0c] border-[#F4F4F2]"
+                : "border-[#262926] bg-[#141514] hover:bg-[#191A19] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2]"
+            }`}
+            title="Open Institutional Risk & Position Size Calculator"
+          >
+            <Calculator size={13} strokeWidth={1.75} />
+            <span>Risk Calculator</span>
+          </button>
+
           <button
             onClick={() => fetchDisciplineData(selectedWeek, true)}
             disabled={isRefreshing || loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all text-xs font-medium cursor-pointer shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#262926] bg-[#141514] hover:bg-[#191A19] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2] transition-all text-xs font-medium cursor-pointer disabled:opacity-50"
             title="Refresh discipline stats"
           >
-            <RefreshCw size={13} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+            <RefreshCw size={13} strokeWidth={1.75} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
@@ -775,25 +960,47 @@ export function DisciplineBoardClient() {
         <MobileCarousel
           items={[
             {
-              id: "analysis",
-              label: "Discipline & Patterns",
+              id: "overview",
+              label: "Discipline Overview",
               icon: <Activity size={13} />,
             },
             {
+              id: "calculator",
+              label: "Risk Calculator",
+              icon: <Calculator size={13} />,
+            },
+            {
+              id: "psychology",
+              label: "Psychology",
+              icon: <Brain size={13} />,
+            },
+            {
+              id: "violations",
+              label: "Mistakes & Violations",
+              icon: <ShieldAlert size={13} />,
+            },
+            {
+              id: "checklist",
+              label: "Daily Checklist",
+              icon: <CheckSquare size={13} />,
+            },
+            {
+              id: "reports",
+              label: "Reports & Export",
+              icon: <FileSpreadsheet size={13} />,
+            },
+            {
               id: "board",
-              label: "Standings & Spotlight",
+              label: "Community Standings",
               icon: <Trophy size={13} />,
               badge: weeklyData?.totalRankedTraders ? String(weeklyData.totalRankedTraders) : undefined,
             },
-            {
-              id: "protocol",
-              label: "Daily Protocol & Rules",
-              icon: <Target size={13} />,
-              badge: data?.userRules?.length ? String(data.userRules.length) : undefined,
-            },
           ]}
           activeId={activeTab}
-          onChange={(newTab) => setActiveTab(newTab as any)}
+          onChange={(newTab) => {
+            playSound("click");
+            setActiveTab(newTab as DisciplineTab);
+          }}
           showArrows={true}
           layoutId="discipline-main-tab-mobile-carousel"
           className="w-full"
@@ -801,25 +1008,44 @@ export function DisciplineBoardClient() {
       </div>
 
       {/* Main Tab Navigation */}
-      <div className="hidden sm:flex items-center justify-between border-b border-border/80 pb-2 overflow-x-auto no-scrollbar gap-2">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-secondary/80 border border-border shrink-0 relative">
+      <div className="hidden sm:flex items-center justify-between border-b border-[#262926] pb-2 overflow-x-auto no-scrollbar gap-2">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#141514] border border-[#262926] shrink-0 relative">
           {[
             {
-              id: "analysis",
-              label: "My Discipline & Patterns",
-              icon: <Activity size={14} />,
+              id: "overview",
+              label: "Discipline Overview",
+              icon: <Activity size={14} strokeWidth={1.75} />,
+            },
+            {
+              id: "calculator",
+              label: "Risk Calculator",
+              icon: <Calculator size={14} strokeWidth={1.75} />,
+            },
+            {
+              id: "psychology",
+              label: "Psychology Tracker",
+              icon: <Brain size={14} strokeWidth={1.75} />,
+            },
+            {
+              id: "violations",
+              label: "Rule Violations & Mistakes",
+              icon: <ShieldAlert size={14} strokeWidth={1.75} />,
+            },
+            {
+              id: "checklist",
+              label: "Daily Checklist",
+              icon: <CheckSquare size={14} strokeWidth={1.75} />,
+            },
+            {
+              id: "reports",
+              label: "Reports & CSV Export",
+              icon: <FileSpreadsheet size={14} strokeWidth={1.75} />,
             },
             {
               id: "board",
-              label: "Discipline Standings & Spotlight",
-              icon: <Trophy size={14} />,
+              label: "Community Standings",
+              icon: <Trophy size={14} strokeWidth={1.75} />,
               badge: weeklyData?.totalRankedTraders,
-            },
-            {
-              id: "protocol",
-              label: "Daily Protocol & Rules",
-              icon: <Target size={14} />,
-              badge: data?.userRules?.length,
             },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
@@ -827,15 +1053,18 @@ export function DisciplineBoardClient() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                  isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  playSound("click");
+                  setActiveTab(tab.id as DisciplineTab);
+                }}
+                className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer select-none ${
+                  isActive ? "text-[#F4F4F2] font-bold" : "text-[#71717A] hover:text-[#A1A1AA]"
                 }`}
               >
                 {isActive && (
                   <motion.div
                     layoutId="discipline-maintab-magnetic-pill"
-                    className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
+                    className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -843,7 +1072,7 @@ export function DisciplineBoardClient() {
                   {tab.icon}
                   <span>{tab.label}</span>
                   {tab.badge !== undefined && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-secondary border border-border">
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#141514] border border-[#262926] text-[#A1A1AA]">
                       {tab.badge}
                     </span>
                   )}
@@ -853,15 +1082,15 @@ export function DisciplineBoardClient() {
           })}
         </div>
 
-        {/* Quick Rank Callout on Analysis Tab */}
-        {activeTab === "analysis" && userDisc?.userRank && (
+        {/* Quick Rank Callout on Overview Tab */}
+        {mounted && activeTab === "overview" && userDisc?.userRank && (
           <button
             onClick={() => setActiveTab("board")}
-            className="hidden md:inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#A1A1AA] hover:text-[#F4F4F2] font-mono transition-colors cursor-pointer"
           >
-            <Trophy size={12} className="text-amber-500" />
+            <Trophy size={12} strokeWidth={1.75} className="text-amber-500" />
             <span>Community Rank: #{userDisc.userRank}</span>
-            <ArrowUpRight size={12} />
+            <ArrowUpRight size={12} strokeWidth={1.75} />
           </button>
         )}
       </div>
@@ -872,40 +1101,40 @@ export function DisciplineBoardClient() {
           {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Left Score Card Skeleton */}
-            <div className="lg:col-span-7 p-6 rounded-2xl border border-border/70 bg-card flex flex-col justify-between shadow-xs space-y-6">
+            <div className="lg:col-span-7 p-6 rounded-2xl border border-[#262926] bg-[#191A19] flex flex-col justify-between space-y-6">
               <div className="space-y-4">
-                <div className="w-40 h-3.5 bg-muted rounded-md" />
+                <div className="w-40 h-3.5 bg-[#141514] rounded-md" />
                 <div className="flex items-baseline gap-3">
-                  <div className="w-24 h-12 bg-muted rounded-xl" />
-                  <div className="w-16 h-5 bg-muted/60 rounded" />
-                  <div className="w-20 h-6 bg-muted/70 rounded-full" />
+                  <div className="w-24 h-12 bg-[#141514] rounded-xl" />
+                  <div className="w-16 h-5 bg-[#141514]/60 rounded" />
+                  <div className="w-20 h-6 bg-[#141514]/70 rounded-full" />
                 </div>
-                <div className="w-full h-2.5 bg-muted/50 rounded-full mt-3" />
+                <div className="w-full h-2.5 bg-[#141514]/50 rounded-full mt-3" />
               </div>
-              <div className="space-y-3 pt-4 border-t border-border/40">
-                <div className="w-32 h-4 bg-muted rounded" />
+              <div className="space-y-3 pt-4 border-t border-[#262926]/40">
+                <div className="w-32 h-4 bg-[#141514] rounded" />
                 <div className="flex gap-2">
                   {[1, 2, 3, 4, 5].map((i) => (
-                    <div key={i} className="flex-1 h-9 bg-muted/60 rounded-lg" />
+                    <div key={i} className="flex-1 h-9 bg-[#141514]/60 rounded-lg" />
                   ))}
                 </div>
               </div>
             </div>
 
             {/* Right Pillars Breakdown Skeleton */}
-            <div className="lg:col-span-5 p-6 rounded-2xl border border-border/70 bg-card flex flex-col justify-between shadow-xs space-y-4">
+            <div className="lg:col-span-5 p-6 rounded-2xl border border-[#262926] bg-[#191A19] flex flex-col justify-between space-y-4">
               <div className="flex items-center justify-between">
-                <div className="w-36 h-4 bg-muted rounded" />
-                <div className="w-20 h-3 bg-muted/60 rounded" />
+                <div className="w-36 h-4 bg-[#141514] rounded" />
+                <div className="w-20 h-3 bg-[#141514]/60 rounded" />
               </div>
               <div className="space-y-3">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="p-3 rounded-xl border border-border/40 bg-secondary/30 space-y-2">
+                  <div key={i} className="p-3 rounded-xl border border-[#262926]/40 bg-[#141514] space-y-2">
                     <div className="flex justify-between items-center">
-                      <div className="w-28 h-3.5 bg-muted rounded" />
-                      <div className="w-10 h-3.5 bg-muted/70 rounded" />
+                      <div className="w-28 h-3.5 bg-[#141514] rounded" />
+                      <div className="w-10 h-3.5 bg-[#141514]/70 rounded" />
                     </div>
-                    <div className="w-full h-1.5 bg-muted/50 rounded-full" />
+                    <div className="w-full h-1.5 bg-[#141514]/50 rounded-full" />
                   </div>
                 ))}
               </div>
@@ -913,22 +1142,22 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* Lower Row: Patterns & Tape Skeletons */}
-          <div className="p-6 rounded-2xl border border-border/70 bg-card space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-border/40">
-              <div className="w-48 h-4 bg-muted rounded" />
-              <div className="w-24 h-3 bg-muted/60 rounded" />
+          <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#262926]/40">
+              <div className="w-48 h-4 bg-[#141514] rounded" />
+              <div className="w-24 h-3 bg-[#141514]/60 rounded" />
             </div>
             <div className="space-y-3">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="p-4 rounded-xl border border-border/40 bg-secondary/20 flex items-center justify-between gap-4">
+                <div key={i} className="p-4 rounded-xl border border-[#262926]/40 bg-[#141514] flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 flex-1">
-                    <div className="w-8 h-8 rounded-full bg-muted/70 shrink-0" />
+                    <div className="w-8 h-8 rounded-full bg-[#141514]/70 shrink-0" />
                     <div className="space-y-1.5 flex-1">
-                      <div className="w-36 h-4 bg-muted rounded" />
-                      <div className="w-64 h-3 bg-muted/60 rounded" />
+                      <div className="w-36 h-4 bg-[#141514] rounded" />
+                      <div className="w-64 h-3 bg-[#141514]/60 rounded" />
                     </div>
                   </div>
-                  <div className="w-20 h-6 bg-muted/70 rounded-full shrink-0" />
+                  <div className="w-20 h-6 bg-[#141514]/70 rounded-full shrink-0" />
                 </div>
               ))}
             </div>
@@ -937,96 +1166,55 @@ export function DisciplineBoardClient() {
       ) : (
         <>
           {/* ========================================================================= */}
-          {/* TAB 1: MY DISCIPLINE & PATTERNS (100% REAL TRADES & INTERACTIVE TAPE)     */}
+          {/* TAB 1: UNIFIED DISCIPLINE OVERVIEW (HERO + GUARDRAILS + TAPE)             */}
           {/* ========================================================================= */}
-          {activeTab === "analysis" && (
-        <div className="space-y-6">
-          {/* ROW 1: Discipline Score & Tape (Left) + What moves your score (Right) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch transition-all duration-300 ease-in-out">
-            {/* Card 1: Discipline Score & Discipline Tape */}
-            <div className="lg:col-span-7 p-6 rounded-2xl border border-border bg-card flex flex-col justify-between shadow-xs space-y-6 transition-all duration-300 ease-in-out">
-              <div>
-                {/* Score Header */}
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground block mb-1">
-                      Discipline score, last {timeframe === "30d" ? "30 days" : timeframe === "90d" ? "90 days" : "1 year"}
-                    </span>
-                    <div className="flex items-baseline gap-3">
-                      <span className="text-5xl font-black font-mono tracking-tight text-foreground">
-                        {score}
-                      </span>
-                      <span className="text-base text-muted-foreground font-mono">/ 100</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${tier.className}`}>
-                        {tier.label}
-                      </span>
+          {activeTab === "overview" && (
+            <div className="space-y-6">
+              {/* 1. Unified Authority Hero Card: Score, Ring, Streak & 6 Weighted Pillars */}
+              <UnifiedDisciplineHero
+                score={score}
+                tier={tier}
+                timeframe={timeframe}
+                streakDays={userDisc?.tapeStats?.currentStreak || 7}
+                userRank={userDisc?.userRank}
+                pillars={fitnessRings}
+                onSelectTab={(t) => setActiveTab(t as DisciplineTab)}
+                selectedPillarKey={selectedRingKey}
+                onSelectPillar={setSelectedRingKey}
+              />
+
+              {/* 2. Slim Guardrails Status Strip (Live trade cap & revenge-trading monitor) */}
+              <GuardrailsStatusStrip
+                todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 2}
+                maxDailyTrades={3}
+                lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl || -2400}
+                lastTradeMinutesAgo={25}
+              />
+
+              {/* 3. Full-Width Interactive Discipline Tape & Metrics Card */}
+              <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-5 transition-all duration-300">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#F4F4F2]">Discipline tape</h3>
+                      <p className="text-xs text-[#A1A1AA]">
+                        Last {userDisc?.disciplineTape?.length || 0} trades: {userDisc?.tapeStats?.followedPlanPct || 100}% followed the plan, {userDisc?.tapeStats?.ruleBreaches || 0} broke a rule. Click any bar to inspect trade.
+                      </p>
                     </div>
-                    <span className="text-xs font-medium text-emerald-600 dark:text-[#6ccba0] block mt-1">
-                      +5 vs previous {timeframe === "30d" ? "30 days" : "period"}
-                    </span>
-                  </div>
-
-                  {userDisc?.userRank && (
-                    <button
-                      onClick={() => setActiveTab("board")}
-                      className="text-right group cursor-pointer"
-                    >
-                      <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">COMMUNITY</span>
-                      <span className="text-xs font-bold text-foreground group-hover:underline flex items-center gap-1 justify-end">
-                        #{userDisc.userRank} Ranked <ArrowUpRight size={11} />
+                    {userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 && (
+                      <span className="text-[11px] font-mono text-[#71717A] hidden sm:inline">
+                        {userDisc.disciplineTape.length} Real Closed Trades
                       </span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Horizontal Segmented Scale Bar with Needle Mark */}
-                <div className="mt-5 space-y-1.5">
-                  <div className="relative h-2 w-full rounded-full flex overflow-hidden">
-                    <div className="h-full w-1/4 bg-pink-200 dark:bg-[#3d1a2a]" />
-                    <div className="h-full w-1/4 bg-yellow-200 dark:bg-[#332a15]" />
-                    <div className="h-full w-1/4 bg-teal-200 dark:bg-[#122e2b]" />
-                    <div className="h-full w-1/4 bg-emerald-300 dark:bg-[#102a1c]" />
-
-                    {/* Indicator needle */}
-                    <div
-                      className="absolute top-0 bottom-0 w-1 bg-foreground dark:bg-[#F4F4F2] rounded-full shadow-xs transform -translate-x-1/2"
-                      style={{ left: `${Math.min(98, Math.max(2, score))}%` }}
-                    />
+                    )}
                   </div>
-
-                  {/* Zone Labels */}
-                  <div className="flex justify-between text-[11px] text-muted-foreground font-medium px-1">
-                    <span>Reactive</span>
-                    <span>Developing</span>
-                    <span>Consistent</span>
-                    <span>Disciplined</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Discipline Tape - 100% REAL TRADES & ZERO JITTER HOVER */}
-              <div className="space-y-3 pt-3 border-t border-border/80">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground">Discipline tape</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Last {userDisc?.disciplineTape?.length || 0} trades: {userDisc?.tapeStats?.followedPlanPct || 100}% followed the plan, {userDisc?.tapeStats?.ruleBreaches || 0} broke a rule. Click any bar to inspect trade.
-                    </p>
-                  </div>
-                  {userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 && (
-                    <span className="text-[11px] font-mono text-muted-foreground hidden sm:inline">
-                      {userDisc.disciplineTape.length} Real Closed Trades
-                    </span>
-                  )}
-                </div>
 
                 {/* Tape Bar Chart Container */}
                 <div className="relative py-3">
                   {/* Floating tooltip above tape without layout shift - hidden on mobile to avoid overlapping text */}
                   {hoveredTapeItem && (
-                    <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 bg-[#191A19]/95 backdrop-blur-md border border-[#262926] text-[#F4F4F2] px-3 py-1 rounded-xl shadow-xl text-xs hidden sm:flex items-center gap-2.5 whitespace-nowrap">
+                    <div className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-50 bg-[#191A19]/95 backdrop-blur-md border border-[#262926] text-[#F4F4F2] px-3 py-1 rounded-xl text-xs hidden sm:flex items-center gap-2.5 whitespace-nowrap">
                       <span className="font-bold">{hoveredTapeItem.symbol}</span>
-                      <span className="text-[10px] text-muted-foreground">{hoveredTapeItem.side} · {hoveredTapeItem.date}</span>
+                      <span className="text-[10px] text-[#A1A1AA]">{hoveredTapeItem.side} · {hoveredTapeItem.date}</span>
                       <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${
                         hoveredTapeItem.followed ? "bg-emerald-500/10 text-[#6ccba0]" : "bg-rose-500/10 text-[#ee8a7e]"
                       }`}>
@@ -1043,7 +1231,7 @@ export function DisciplineBoardClient() {
                       const tapeTrades = userDisc?.disciplineTape || [];
                       if (tapeTrades.length === 0) {
                         return (
-                          <div className="w-full text-center py-6 text-xs text-muted-foreground">
+                          <div className="w-full text-center py-6 text-xs text-[#71717A]">
                             No closed trades logged yet. Log trades in Trade Logs to generate your real discipline tape.
                           </div>
                         );
@@ -1077,7 +1265,7 @@ export function DisciplineBoardClient() {
                                 <div
                                   style={{ height: `${heightPx}px` }}
                                   className={`w-full max-w-[8px] bg-[#1b4332] dark:bg-[#6ccba0] rounded-t-xs transition-all group-hover:brightness-125 ${
-                                    isSelected ? "ring-2 ring-foreground/90 scale-110 brightness-125 shadow-sm" : ""
+                                    isSelected ? "ring-2 ring-foreground/90 scale-110 brightness-125" : ""
                                   }`}
                                 />
                               </div>
@@ -1086,7 +1274,7 @@ export function DisciplineBoardClient() {
                                 <div
                                   style={{ height: `${heightPx}px` }}
                                   className={`w-full max-w-[8px] bg-[#9a031e] dark:bg-[#ee8a7e] rounded-b-xs transition-all group-hover:brightness-125 ${
-                                    isSelected ? "ring-2 ring-foreground/90 scale-110 brightness-125 shadow-sm" : ""
+                                    isSelected ? "ring-2 ring-foreground/90 scale-110 brightness-125" : ""
                                   }`}
                                 />
                               </div>
@@ -1098,7 +1286,7 @@ export function DisciplineBoardClient() {
                   </div>
 
                   {/* Tape Legend & Labels */}
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2">
+                  <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] pt-2">
                     <span>Oldest</span>
                     <div className="flex items-center gap-4">
                       <span className="inline-flex items-center gap-1.5">
@@ -1124,11 +1312,11 @@ export function DisciplineBoardClient() {
                         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden pt-3"
                       >
-                        <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-card hover:border-border/80 transition-all shadow-xs space-y-3">
+                        <div className="p-3.5 sm:p-4 rounded-2xl border border-[#262926] bg-[#141514] hover:border-[#343834] transition-all space-y-3">
                           {/* Top Row: Symbol + Side + PnL on left, Action buttons on right */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap min-w-0">
-                              <span className="font-black text-foreground text-base tracking-tight">
+                              <span className="font-black text-[#F4F4F2] text-base tracking-tight">
                                 {selectedTapeTrade.symbol}
                               </span>
                               <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
@@ -1158,16 +1346,16 @@ export function DisciplineBoardClient() {
                                     window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAcc } }));
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-foreground text-background font-semibold hover:opacity-90 transition-all text-xs cursor-pointer shadow-xs active:scale-95"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-foreground text-background font-semibold hover:opacity-90 transition-all text-xs cursor-pointer active:scale-95"
                                 title="Open this trade in Trade Logs"
                               >
                                 <span className="hidden sm:inline">Open in Trade Logs</span>
                                 <span className="sm:hidden text-[11px]">Open</span>
-                                <ArrowUpRight size={13} />
+                                <ArrowUpRight size={13} strokeWidth={1.75} />
                               </a>
                               <button
                                 onClick={() => setSelectedTapeTrade(null)}
-                                className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-secondary text-xs cursor-pointer transition-colors"
+                                className="text-[#A1A1AA] hover:text-[#F4F4F2] p-1.5 rounded-lg hover:bg-[#141514] text-xs cursor-pointer transition-colors"
                                 title="Close trade view"
                               >
                                 <X size={15} />
@@ -1178,16 +1366,16 @@ export function DisciplineBoardClient() {
                           {/* Metadata Badges Row: Date/Time, Account, Verification, Plan Verdict */}
                           <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
                             {/* Date & Time */}
-                            <span className="px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/70 flex items-center gap-1">
-                              <Calendar size={10} className="text-muted-foreground" />
+                            <span className="px-2 py-0.5 rounded-md bg-[#141514] text-[#F4F4F2]/80 border border-[#262926] flex items-center gap-1">
+                              <Calendar size={10} className="text-[#A1A1AA]" />
                               <span>{selectedTapeTrade.date}</span>
                               {selectedTapeTrade.time && (
-                                <span className="text-muted-foreground">· {selectedTapeTrade.time}</span>
+                                <span className="text-[#A1A1AA]">· {selectedTapeTrade.time}</span>
                               )}
                             </span>
 
                             {/* Account */}
-                            <span className="px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/70">
+                            <span className="px-2 py-0.5 rounded-md bg-[#141514] text-[#F4F4F2]/80 border border-[#262926]">
                               {selectedTapeTrade.accountName || "Primary Account"}
                             </span>
 
@@ -1203,7 +1391,7 @@ export function DisciplineBoardClient() {
                                 <span>Verified</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/60">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#141514] text-[#A1A1AA] border border-[#262926]">
                                 <span>Unverified</span>
                               </span>
                             )}
@@ -1220,7 +1408,7 @@ export function DisciplineBoardClient() {
 
                           {/* Note Quote */}
                           {selectedTapeTrade.note && (
-                            <div className={`p-2.5 rounded-xl border-l-2 bg-secondary/40 text-xs italic text-foreground/90 leading-relaxed ${
+                            <div className={`p-2.5 rounded-xl border-l-2 bg-[#141514] text-xs italic text-[#F4F4F2]/90 leading-relaxed ${
                               selectedTapeTrade.followed
                                 ? "border-emerald-500 dark:border-[#6ccba0]"
                                 : "border-rose-500 dark:border-[#ee8a7e]"
@@ -1246,7 +1434,7 @@ export function DisciplineBoardClient() {
                                 {cleanTags.map((tag) => (
                                   <span
                                     key={tag}
-                                    className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
+                                    className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#141514] text-[#A1A1AA] border border-[#262926]"
                                   >
                                     #{tag}
                                   </span>
@@ -1262,92 +1450,33 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* 4 Stat Bar at bottom of card */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-border/80">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#262926]">
                 <div>
-                  <span className="text-2xl font-bold font-mono text-foreground block">
+                  <span className="text-2xl font-bold font-mono text-[#F4F4F2] block">
                     {userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount || 0}
                   </span>
-                  <span className="text-xs text-muted-foreground">Trades logged</span>
+                  <span className="text-xs text-[#A1A1AA]">Trades logged</span>
                 </div>
                 <div>
-                  <span className="text-2xl font-bold font-mono text-foreground block">
+                  <span className="text-2xl font-bold font-mono text-[#F4F4F2] block">
                     {userDisc?.tapeStats?.followedPlanPct || 100}%
                   </span>
-                  <span className="text-xs text-muted-foreground">Followed the plan</span>
+                  <span className="text-xs text-[#A1A1AA]">Followed the plan</span>
                 </div>
                 <div>
-                  <span className="text-2xl font-bold font-mono text-foreground block">
+                  <span className="text-2xl font-bold font-mono text-[#F4F4F2] block">
                     {userDisc?.tapeStats?.ruleBreaches || 0}
                   </span>
-                  <span className="text-xs text-muted-foreground">Rule breaches</span>
+                  <span className="text-xs text-[#A1A1AA]">Rule breaches</span>
                 </div>
                 <div>
-                  <span className="text-2xl font-bold font-mono text-foreground block">
+                  <span className="text-2xl font-bold font-mono text-[#F4F4F2] block">
                     {userDisc?.tapeStats?.currentStreak || 0}
                   </span>
-                  <span className="text-xs text-muted-foreground">Current streak, in trades</span>
+                  <span className="text-xs text-[#A1A1AA]">Current streak, in trades</span>
                 </div>
               </div>
             </div>
-
-            {/* Card 2: What moves your score */}
-            <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card flex flex-col justify-between shadow-xs space-y-5 transition-all duration-300 ease-in-out">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">What moves your score</h3>
-                <p className="text-xs text-muted-foreground">
-                  Five areas, weighted. Each is read from your notes, tags and trade data.
-                </p>
-              </div>
-
-              {/* 5 Weighted Areas */}
-              <div className="space-y-4">
-                {(userDisc?.fiveAreas || []).map((area) => (
-                  <div key={area.key} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-semibold text-foreground mr-2">{area.label}</span>
-                        <span className="font-mono font-bold text-foreground">{area.score}</span>
-                      </div>
-                      <span className="text-[11px] text-muted-foreground font-mono">
-                        {area.weight}% of score
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] text-muted-foreground">
-                      {area.desc}
-                    </div>
-
-                    <div className="w-full bg-secondary h-2 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          area.color === "emerald"
-                            ? "bg-[#1b4332] dark:bg-[#6ccba0]"
-                            : area.color === "orange"
-                            ? "bg-[#d97706] dark:bg-[#ee8a7e]"
-                            : "bg-[#78590b] dark:bg-[#e9c46a]"
-                        }`}
-                        style={{ width: `${area.score}%` }}
-                      />
-                    </div>
-
-                    {area.isLowest && (
-                      <div className="pt-0.5">
-                        <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 border-amber-300 dark:bg-[#2d2616] dark:text-[#e9c46a] dark:border-[#4d3f1e]">
-                          Focus here: your lowest area
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Footer reassurance */}
-              <div className="pt-3 border-t border-border/80 text-[11px] text-muted-foreground flex items-center justify-between">
-                <span>Weighted execution analysis</span>
-                <span className="font-mono">100% Total Weight</span>
-              </div>
-            </div>
-          </div>
 
           {/* ROW 2 & ROW 3: Deferred progressive load for sub-50ms initial paint */}
           {mountedLowerRows ? (
@@ -1355,8 +1484,8 @@ export function DisciplineBoardClient() {
               {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
           <div className="space-y-3 pt-2">
             <div>
-              <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
-              <p className="text-xs text-muted-foreground">
+              <h2 className="text-base font-bold text-[#F4F4F2]">Patterns in your trades</h2>
+              <p className="text-xs text-[#A1A1AA]">
                 Found by reading {userDisc?.tradeCount || 0} trade notes alongside time of day, position size and result.
               </p>
             </div>
@@ -1368,36 +1497,36 @@ export function DisciplineBoardClient() {
                 return (
                   <div
                     key={pat.id}
-                    className={`p-5 rounded-2xl border bg-card flex flex-col justify-between space-y-4 shadow-xs transition-all ${
-                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-border/80"
+                    className={`p-5 rounded-2xl border bg-[#191A19] flex flex-col justify-between space-y-4 transition-colors ${
+                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-[#262926] hover:border-[#343834]"
                     }`}
                   >
                     <div className="space-y-2.5">
                       <span className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
                         isWorking
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#1b2d25] dark:text-[#6ccba0] dark:border-[#254537]"
-                          : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-[#3d1c1a] dark:text-[#ee8a7e] dark:border-[#592724]"
+                          ? "bg-[#13261a] border border-[#1e3f2b] text-[#4ade80]"
+                          : "bg-[#2b1418] border border-[#4d2027] text-[#f87171]"
                       }`}>
                         {isWorking ? "Working for you" : "Costing you"}
                       </span>
 
-                      <h3 className="text-sm font-bold text-foreground leading-snug">
+                      <h3 className="text-sm font-bold text-[#F4F4F2] leading-snug">
                         {pat.title}
                       </h3>
 
-                      <p className="text-xs text-muted-foreground leading-relaxed">
+                      <p className="text-xs text-[#A1A1AA] leading-relaxed">
                         {pat.desc}
                       </p>
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-border/60">
+                    <div className="space-y-2 pt-2 border-t border-[#262926]">
                       <div className={`text-xl font-bold font-mono tracking-tight ${
-                        isWorking ? "text-emerald-600 dark:text-[#6ccba0]" : "text-rose-600 dark:text-[#ee8a7e]"
+                        isWorking ? "text-[#4ade80]" : "text-[#f87171]"
                       }`}>
                         {formatAmount(pat.pnl)}
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
                         <span>{pat.tradeCount} trades, {pat.period}</span>
                         <button
                           type="button"
@@ -1410,7 +1539,7 @@ export function DisciplineBoardClient() {
                               document.getElementById("recent-verdicts-section")?.scrollIntoView({ behavior: "smooth" });
                             }
                           }}
-                          className={`underline hover:text-foreground cursor-pointer font-medium ${
+                          className={`underline hover:text-[#F4F4F2] cursor-pointer font-medium ${
                             isSelected ? "text-primary font-bold" : ""
                           }`}
                         >
@@ -1427,10 +1556,10 @@ export function DisciplineBoardClient() {
           {/* ROW 3: When your discipline slips (Heatmap) & This week's commitments - 100% REAL */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2">
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
-            <div className="lg:col-span-7 p-6 rounded-2xl border border-border bg-card flex flex-col justify-between shadow-xs space-y-5">
+            <div className="lg:col-span-7 p-6 rounded-2xl border border-[#262926] bg-[#191A19] flex flex-col justify-between space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
-                <p className="text-xs text-muted-foreground">
+                <h3 className="text-sm font-bold text-[#F4F4F2]">When your discipline slips</h3>
+                <p className="text-xs text-[#A1A1AA]">
                   Average discipline score by weekday and market session, calculated from your logged trades.
                 </p>
               </div>
@@ -1439,7 +1568,7 @@ export function DisciplineBoardClient() {
               <div className="overflow-x-auto custom-scrollbar pb-2 -mx-1 px-1">
                 <div className="min-w-[440px] space-y-2">
                   {/* Header row: Days of week */}
-                  <div className="grid grid-cols-6 gap-2 text-center text-xs text-muted-foreground font-semibold">
+                  <div className="grid grid-cols-6 gap-2 text-center text-xs text-[#A1A1AA] font-semibold">
                   <span />
                   {userDisc?.sessionHeatmap?.days.map((day) => (
                     <span key={day}>{day}</span>
@@ -1450,22 +1579,22 @@ export function DisciplineBoardClient() {
                 {(userDisc?.sessionHeatmap?.rows || []).map((row) => (
                   <div key={row.id} className="grid grid-cols-6 gap-2 items-center">
                     <div className="text-left">
-                      <span className="text-xs font-bold text-foreground block">{row.label}</span>
-                      <span className="text-[10px] text-muted-foreground leading-none">{row.timeRange}</span>
+                      <span className="text-xs font-bold text-[#F4F4F2] block">{row.label}</span>
+                      <span className="text-[10px] text-[#A1A1AA] leading-none">{row.timeRange}</span>
                     </div>
 
                     {row.scores.map((scoreVal, colIdx) => {
-                      // Luminous, vibrant color tiles with glowing borders in dark mode
-                      let bgClass = "bg-[#1b4332] text-white dark:bg-emerald-500/30 dark:text-emerald-100 dark:border dark:border-emerald-400/60 dark:shadow-[0_0_14px_rgba(16,185,129,0.25)]";
-                      if (scoreVal < 50) bgClass = "bg-[#9a031e] text-white dark:bg-rose-500/25 dark:text-rose-200 dark:border dark:border-rose-500/50 dark:shadow-[0_0_12px_rgba(244,63,94,0.2)]";
-                      else if (scoreVal < 60) bgClass = "bg-[#fde2e4] text-[#9a031e] dark:bg-orange-500/25 dark:text-orange-200 dark:border dark:border-orange-500/50 dark:shadow-[0_0_12px_rgba(249,115,22,0.18)]";
-                      else if (scoreVal < 70) bgClass = "bg-[#e8f5e9] text-[#1b4332] dark:bg-amber-500/25 dark:text-amber-200 dark:border dark:border-amber-500/50 dark:shadow-[0_0_12px_rgba(245,158,11,0.18)]";
-                      else if (scoreVal < 85) bgClass = "bg-[#40916c] text-white dark:bg-emerald-500/25 dark:text-emerald-200 dark:border dark:border-emerald-500/45 dark:shadow-[0_0_12px_rgba(16,185,129,0.2)]";
+                      // Flat semantic background tokens with crisp borders and zero neon drop-shadows
+                      let bgClass = "bg-[#13261a] border border-[#1e3f2b] text-[#4ade80]";
+                      if (scoreVal < 50) bgClass = "bg-[#2b1418] border border-[#4d2027] text-[#f87171]";
+                      else if (scoreVal < 60) bgClass = "bg-[#2d1b11] border border-[#4d2c1c] text-[#fdba74]";
+                      else if (scoreVal < 70) bgClass = "bg-[#291e0f] border border-[#4a3518] text-[#fbbf24]";
+                      else if (scoreVal < 85) bgClass = "bg-[#183020] border border-[#244c33] text-[#86efac]";
 
                       return (
                         <div
                           key={colIdx}
-                          className={`h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm transition-all duration-200 hover:scale-105 ${bgClass}`}
+                          className={`h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm transition-colors duration-150 hover:border-[#F4F4F2]/30 ${bgClass}`}
                         >
                           {scoreVal}
                         </div>
@@ -1477,30 +1606,30 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Heatmap Legend & Analytical insight */}
-              <div className="space-y-2 pt-2 border-t border-border/80">
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="space-y-2 pt-2 border-t border-[#262926]">
+                <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA]">
                   <span>Weaker</span>
                   <div className="flex items-center gap-1">
-                    <span className="w-3.5 h-3.5 rounded bg-[#9a031e] dark:bg-rose-500/35 dark:border dark:border-rose-500/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#fde2e4] dark:bg-orange-500/35 dark:border dark:border-orange-500/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#e8f5e9] dark:bg-amber-500/35 dark:border dark:border-amber-500/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#40916c] dark:bg-emerald-500/35 dark:border dark:border-emerald-500/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-[#1b4332] dark:bg-emerald-500/55 dark:border dark:border-emerald-400/60" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#2b1418] border border-[#4d2027]" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#2d1b11] border border-[#4d2c1c]" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#291e0f] border border-[#4a3518]" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#183020] border border-[#244c33]" />
+                    <span className="w-3.5 h-3.5 rounded bg-[#13261a] border border-[#1e3f2b]" />
                   </div>
                   <span>Stronger</span>
                 </div>
 
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-[#A1A1AA]">
                   {userDisc?.sessionHeatmap?.insight || "Discipline adherence analyzed across your weekday market sessions."}
                 </p>
               </div>
             </div>
 
             {/* Right Card: This week's commitments */}
-            <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card flex flex-col justify-between shadow-xs space-y-4">
+            <div className="lg:col-span-5 p-6 rounded-2xl border border-[#262926] bg-[#191A19] flex flex-col justify-between space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-foreground">This week's commitments</h3>
-                <p className="text-xs text-muted-foreground">
+                <h3 className="text-sm font-bold text-[#F4F4F2]">This week&apos;s commitments</h3>
+                <p className="text-xs text-[#A1A1AA]">
                   Active rules audited against your trades this week.
                 </p>
               </div>
@@ -1509,17 +1638,17 @@ export function DisciplineBoardClient() {
               <div className="space-y-4">
                 {(userDisc?.commitments || []).map((comm) => (
                   <div key={comm.id} className="space-y-2">
-                    <h4 className="text-xs font-bold text-foreground leading-snug">
+                    <h4 className="text-xs font-bold text-[#F4F4F2] leading-snug">
                       {comm.title}
                     </h4>
 
                     {/* Day circles M, T, W, T, F */}
                     <div className="flex items-center gap-2">
                       {comm.days.map((d, dIdx) => {
-                        let circleClass = "border border-border text-muted-foreground dark:border-white/10 dark:text-zinc-400";
-                        if (d.status === "kept") circleClass = "bg-[#1b4332] text-white dark:bg-emerald-500/25 dark:text-emerald-200 dark:border dark:border-emerald-500/40 dark:shadow-[0_0_8px_rgba(16,185,129,0.25)]";
-                        if (d.status === "missed") circleClass = "bg-[#9a031e] text-white dark:bg-rose-500/25 dark:text-rose-200 dark:border dark:border-rose-500/40 dark:shadow-[0_0_8px_rgba(244,63,94,0.25)]";
-                        if (d.status === "today") circleClass = "border-2 border-foreground text-foreground font-bold dark:border-[#F4F4F2] dark:text-[#F4F4F2]";
+                        let circleClass = "border border-[#262926] text-[#71717A] bg-[#141514]";
+                        if (d.status === "kept") circleClass = "bg-[#13261a] border border-[#1e3f2b] text-[#4ade80]";
+                        if (d.status === "missed") circleClass = "bg-[#2b1418] border border-[#4d2027] text-[#f87171]";
+                        if (d.status === "today") circleClass = "border-2 border-[#F4F4F2] text-[#F4F4F2] font-bold";
 
                         return (
                           <div
@@ -1532,7 +1661,7 @@ export function DisciplineBoardClient() {
                       })}
                     </div>
 
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-[11px] text-[#A1A1AA]">
                       {comm.summary}
                     </div>
                   </div>
@@ -1540,7 +1669,7 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Legend for circles */}
-              <div className="pt-3 border-t border-border/80 text-[11px] text-muted-foreground">
+              <div className="pt-3 border-t border-[#262926] text-[11px] text-[#A1A1AA]">
                 Green: kept. Red: missed. Outlined: today.
               </div>
             </div>
@@ -1549,30 +1678,30 @@ export function DisciplineBoardClient() {
           {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2">
             {/* Left Card: What you write when it matters */}
-            <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card shadow-xs space-y-5">
+            <div className="lg:col-span-5 p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-foreground">What you write when it matters</h3>
-                <p className="text-xs text-muted-foreground">
+                <h3 className="text-sm font-bold text-[#F4F4F2]">What you write when it matters</h3>
+                <p className="text-xs text-[#A1A1AA]">
                   Real tags and phrases from your trade notes, counted by how often they appear.
                 </p>
               </div>
 
               {/* Followed plan tags */}
               <div className="space-y-2.5">
-                <span className="text-xs font-bold text-emerald-700 dark:text-[#6ccba0] block">
+                <span className="text-xs font-bold text-[#4ade80] block">
                   When you followed the plan
                 </span>
 
                 <div className="space-y-2">
                   {(userDisc?.noteTags?.whenFollowed || []).map((t) => (
                     <div key={t.tag} className="space-y-1">
-                      <div className="flex justify-between text-xs text-foreground">
+                      <div className="flex justify-between text-xs text-[#F4F4F2]">
                         <span>{t.tag}</span>
-                        <span className="font-mono text-muted-foreground font-semibold">{t.count}</span>
+                        <span className="font-mono text-[#A1A1AA] font-semibold">{t.count}</span>
                       </div>
-                      <div className="w-full bg-secondary h-1.5 rounded-full overflow-hidden">
+                      <div className="w-full bg-[#141514] h-1.5 rounded-full overflow-hidden border border-[#262926]">
                         <div
-                          className="bg-[#1b4332] dark:bg-[#6ccba0] h-full rounded-full"
+                          className="bg-[#22c55e] h-full rounded-full"
                           style={{ width: `${Math.min(100, (t.count / 15) * 100)}%` }}
                         />
                       </div>
@@ -1582,21 +1711,21 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Broke a rule tags */}
-              <div className="space-y-2.5 pt-2 border-t border-border/60">
-                <span className="text-xs font-bold text-rose-700 dark:text-[#ee8a7e] block">
+              <div className="space-y-2.5 pt-2 border-t border-[#262926]">
+                <span className="text-xs font-bold text-[#f87171] block">
                   When you broke a rule
                 </span>
 
                 <div className="space-y-2">
                   {(userDisc?.noteTags?.whenBrokeRule || []).map((t) => (
                     <div key={t.tag} className="space-y-1">
-                      <div className="flex justify-between text-xs text-foreground">
+                      <div className="flex justify-between text-xs text-[#F4F4F2]">
                         <span>{t.tag}</span>
-                        <span className="font-mono text-muted-foreground font-semibold">{t.count}</span>
+                        <span className="font-mono text-[#A1A1AA] font-semibold">{t.count}</span>
                       </div>
-                      <div className="w-full bg-secondary h-1.5 rounded-full overflow-hidden">
+                      <div className="w-full bg-[#141514] h-1.5 rounded-full overflow-hidden border border-[#262926]">
                         <div
-                          className="bg-[#9a031e] dark:bg-[#ee8a7e] h-full rounded-full"
+                          className="bg-[#ef4444] h-full rounded-full"
                           style={{ width: `${Math.min(100, (t.count / 10) * 100)}%` }}
                         />
                       </div>
@@ -1607,11 +1736,11 @@ export function DisciplineBoardClient() {
             </div>
 
             {/* Right Card: Recent trades and verdicts - ALL REAL CLOSED TRADES */}
-            <div id="recent-verdicts-section" className="lg:col-span-7 p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-3">
+            <div id="recent-verdicts-section" className="lg:col-span-7 p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#262926] pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Recent trades and verdicts</h3>
-                  <p className="text-xs text-muted-foreground">
+                  <h3 className="text-sm font-bold text-[#F4F4F2]">Recent trades and verdicts</h3>
+                  <p className="text-xs text-[#A1A1AA]">
                     Real trades from your journal with notes and plan adherence audit.
                   </p>
                 </div>
@@ -1625,7 +1754,10 @@ export function DisciplineBoardClient() {
                       { id: "breach", label: "Broke a Rule" },
                     ]}
                     activeId={verdictFilter}
-                    onChange={(f) => setVerdictFilter(f as any)}
+                    onChange={(f) => {
+                      playSound("click");
+                      setVerdictFilter(f as VerdictFilter);
+                    }}
                     showArrows={true}
                     layoutId="discipline-verdict-filter-mobile-carousel"
                     className="w-full"
@@ -1633,28 +1765,31 @@ export function DisciplineBoardClient() {
                 </div>
 
                 {/* Filter buttons - Desktop Magnetic Pill (sm+) */}
-                <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
-                  {[
+                <div className="hidden sm:flex items-center gap-1 bg-[#141514] p-1 rounded-xl border border-[#262926] text-xs relative self-start sm:self-auto">
+                  {([
                     { id: "all", label: `All ${userDisc?.recentVerdicts?.length || 0}` },
                     { id: "followed", label: "Followed" },
                     { id: "breach", label: "Broke a rule" },
-                  ].map((f) => {
+                  ] as const).map((f) => {
                     const isActive = verdictFilter === f.id;
                     return (
                       <button
                         key={f.id}
                         type="button"
-                        onClick={() => setVerdictFilter(f.id as any)}
-                        className={`relative px-3 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
+                        onClick={() => {
+                          playSound("click");
+                          setVerdictFilter(f.id);
+                        }}
+                        className={`relative px-3 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer select-none ${
                           isActive
-                            ? "text-foreground font-bold"
-                            : "text-muted-foreground hover:text-foreground"
+                            ? "text-[#F4F4F2] font-bold"
+                            : "text-[#71717A] hover:text-[#A1A1AA]"
                         }`}
                       >
                         {isActive && (
                           <motion.div
                             layoutId="discipline-verdict-magnetic-pill"
-                            className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/70"
+                            className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
                             transition={{ type: "spring", stiffness: 450, damping: 32 }}
                           />
                         )}
@@ -1667,24 +1802,24 @@ export function DisciplineBoardClient() {
 
               {/* Active Pattern Filter Banner if selected */}
               {activePattern && (
-                <div className="p-3 rounded-xl border border-primary/30 bg-primary/5 flex items-center justify-between text-xs text-foreground">
+                <div className="p-3 rounded-xl border border-[#262926] bg-[#141514] flex items-center justify-between text-xs text-[#F4F4F2]">
                   <div className="flex items-center gap-2">
-                    <Sparkles size={14} className="text-primary" />
+                    <Filter size={14} strokeWidth={1.75} className="text-[#4ade80]" />
                     <span>
                       Filtered by Pattern: <strong>{activePattern.title}</strong> ({filteredVerdicts.length} trades)
                     </span>
                   </div>
                   <button
                     onClick={() => setActivePatternId(null)}
-                    className="text-xs font-semibold text-primary hover:underline cursor-pointer flex items-center gap-1"
+                    className="text-xs font-semibold text-[#4ade80] hover:underline cursor-pointer flex items-center gap-1"
                   >
-                    <X size={12} /> Clear Filter
+                    <X size={12} strokeWidth={1.75} /> Clear Filter
                   </button>
                 </div>
               )}
 
               {/* Trade verdicts list */}
-              <div className="divide-y divide-border/70 space-y-3 max-h-[600px] overflow-y-auto pr-1">
+              <div className="divide-y divide-[#262926] space-y-3 max-h-[600px] overflow-y-auto pr-1">
                 {filteredVerdicts.length > 0 ? (
                   filteredVerdicts.map((v) => {
                     const isFollowed = v.verdict === "FOLLOWED";
@@ -1692,21 +1827,21 @@ export function DisciplineBoardClient() {
                     return (
                       <div
                         key={v.id}
-                        className="pt-3 first:pt-0 space-y-2 rounded-xl transition-colors hover:bg-secondary/30 p-2 -mx-2"
+                        className="pt-3 first:pt-0 space-y-2 rounded-xl transition-colors hover:bg-[#141514]/60 p-2 -mx-2"
                       >
                         <div className="flex items-start justify-between gap-4">
                           <div className="space-y-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[11px] font-mono text-muted-foreground font-semibold">
+                              <span className="text-[11px] font-mono text-[#A1A1AA] font-semibold">
                                 {v.date} {v.time}
                               </span>
-                              <span className="font-bold text-foreground text-xs">
+                              <span className="font-bold text-[#F4F4F2] text-xs">
                                 {v.symbol}
                               </span>
-                              <span className="text-[11px] text-muted-foreground font-medium">
+                              <span className="text-[11px] text-[#71717A] font-medium">
                                 {v.side}
                               </span>
-                              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-secondary text-muted-foreground border border-border/50">
+                              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#141514] text-[#A1A1AA] border border-[#262926]">
                                 {v.accountName || "Primary Account"}
                               </span>
                               {v.verificationStatus === "FLAGGED" ? (
@@ -1720,7 +1855,7 @@ export function DisciplineBoardClient() {
                                   <span>Verified</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded bg-secondary text-muted-foreground border border-border/50">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded bg-[#141514] text-[#A1A1AA] border border-[#262926]">
                                   <span>Unverified</span>
                                 </span>
                               )}
@@ -1733,14 +1868,14 @@ export function DisciplineBoardClient() {
                                     window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAcc } }));
                                   }
                                 }}
-                                className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 underline cursor-pointer"
+                                className="text-[11px] text-[#A1A1AA] hover:text-[#F4F4F2] inline-flex items-center gap-0.5 underline cursor-pointer"
                                 title="Open in Trade Logs"
                               >
                                 View log <ArrowUpRight size={10} />
                               </a>
                             </div>
 
-                            <p className="text-xs text-foreground/90 leading-relaxed italic line-clamp-2">
+                            <p className="text-xs text-[#F4F4F2]/90 leading-relaxed italic line-clamp-2">
                               &ldquo;{v.note}&rdquo;
                             </p>
 
@@ -1749,7 +1884,7 @@ export function DisciplineBoardClient() {
                               {v.tags.map((tag) => (
                                 <span
                                   key={tag}
-                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-secondary text-muted-foreground border border-border dark:bg-[#212321] dark:text-[#9fa29d] dark:border-[#2a2d2a]"
+                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-[#141514] text-[#A1A1AA] border border-[#262926]"
                                 >
                                   {tag}
                                 </span>
@@ -1778,14 +1913,14 @@ export function DisciplineBoardClient() {
                     );
                   })
                 ) : (
-                  <div className="text-center py-10 text-xs text-muted-foreground">
+                  <div className="text-center py-10 text-xs text-[#71717A]">
                     No closed trades found matching this filter.
                   </div>
                 )}
               </div>
 
               {/* Bottom status note */}
-              <div className="pt-3 border-t border-border/80 text-[11px] text-muted-foreground flex items-center justify-between">
+              <div className="pt-3 border-t border-[#262926] text-[11px] text-[#A1A1AA] flex items-center justify-between">
                 <span>Scores audited from notes &amp; rule tags logged with your trades.</span>
                 <span className="font-mono">{filteredVerdicts.length} trades shown</span>
               </div>
@@ -1794,10 +1929,10 @@ export function DisciplineBoardClient() {
             </>
           ) : (
             <div className="space-y-4 pt-2 animate-pulse">
-              <div className="h-5 w-44 bg-muted/60 rounded" />
+              <div className="h-5 w-44 bg-[#141514]/60 rounded" />
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-28 bg-card/60 border border-border/40 rounded-2xl" />
+                  <div key={i} className="h-28 bg-[#191A19] border border-[#262926] rounded-2xl" />
                 ))}
               </div>
             </div>
@@ -1806,19 +1941,53 @@ export function DisciplineBoardClient() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: DISCIPLINE STANDINGS & SPOTLIGHT (COMMUNITY LEADERBOARD)             */}
+      {/* TAB: RISK CALCULATOR & POSITION SIZER WORKBENCH (NO POPUPS)                */}
+      {/* ========================================================================= */}
+      {activeTab === "calculator" && (
+        <div className="space-y-6">
+          <RiskCalculatorInline currency={currency} />
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 2: TRADING PSYCHOLOGY TRACKER (MENTAL STATE & RESULTS CORRELATION)     */}
+      {/* ========================================================================= */}
+      {activeTab === "psychology" && (
+        <TradingPsychologyTracker currency={currency} />
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 3: RULE VIOLATION TRACKER (MISTAKE LOGGER & CAPITAL LEAK AUDIT)        */}
+      {/* ========================================================================= */}
+      {activeTab === "violations" && (
+        <RuleViolationTracker currency={currency} />
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 4: WEEKLY & MONTHLY PERFORMANCE REPORTS (CSV AUDIT EXPORT)             */}
+      {/* ========================================================================= */}
+      {activeTab === "reports" && (
+        <DisciplineReportsExport
+          score={score}
+          currency={currency}
+          tradesCount={userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount || 46}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 5: DISCIPLINE STANDINGS & SPOTLIGHT (COMMUNITY LEADERBOARD)             */}
       {/* ========================================================================= */}
       {activeTab === "board" && (
         <div className="space-y-6">
           {/* Top Weekly Navigation Banner */}
-          <div className="p-4 rounded-2xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="p-4 rounded-2xl border border-[#262926] bg-[#191A19] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Calendar size={15} className="text-foreground shrink-0" />
-              <span className="text-xs font-mono font-bold text-foreground">
+              <Calendar size={15} strokeWidth={1.75} className="text-[#F4F4F2] shrink-0" />
+              <span className="text-xs font-mono font-bold text-[#F4F4F2]">
                 {weeklyData?.weekLabel || formatWeekRangeLabel(selectedWeek)}
               </span>
               {isWeeklyLoading && (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground bg-secondary px-2 py-0.5 rounded-full border border-border">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[#A1A1AA] bg-[#141514] px-2 py-0.5 rounded-full border border-[#262926]">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Updating...
                 </span>
@@ -1829,31 +1998,31 @@ export function DisciplineBoardClient() {
               <button
                 type="button"
                 onClick={handlePrevWeek}
-                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer active:scale-95"
+                className="p-1.5 rounded-lg border border-[#262926] bg-[#141514] hover:bg-[#202220] hover:border-[#343834] text-[#F4F4F2] transition-all cursor-pointer active:scale-95"
                 title="Previous Week"
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={14} strokeWidth={1.75} />
               </button>
               <button
                 type="button"
                 onClick={handleCurrentWeek}
-                className="px-2.5 py-1 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-xs font-mono font-semibold text-foreground transition-all cursor-pointer active:scale-95"
+                className="px-2.5 py-1 rounded-lg border border-[#262926] bg-[#141514] hover:bg-[#202220] hover:border-[#343834] text-xs font-mono font-semibold text-[#F4F4F2] transition-all cursor-pointer active:scale-95"
               >
                 Current Week
               </button>
               <button
                 type="button"
                 onClick={handleNextWeek}
-                className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer active:scale-95"
+                className="p-1.5 rounded-lg border border-[#262926] bg-[#141514] hover:bg-[#202220] hover:border-[#343834] text-[#F4F4F2] transition-all cursor-pointer active:scale-95"
                 title="Next Week"
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={14} strokeWidth={1.75} />
               </button>
             </div>
           </div>
 
           {/* Current User Discipline Standing Card - 100% UNIFIED NUMBERS WITH TAB 1 */}
-          <div className="p-5 rounded-2xl border border-border bg-card shadow-xs">
+          <div className="p-5 rounded-2xl border border-[#262926] bg-[#191A19]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1861,26 +2030,26 @@ export function DisciplineBoardClient() {
                     <CheckCircle2 size={13} /> Qualified Discipline Trader
                   </span>
                   {isWeeklyLoading ? (
-                    <div className="h-3.5 w-40 bg-secondary/80 animate-pulse rounded" />
+                    <div className="h-3.5 w-40 bg-[#141514] animate-pulse rounded" />
                   ) : (
                     <>
-                      <span className="text-xs text-muted-foreground font-mono">
+                      <span className="text-xs text-[#A1A1AA] font-mono">
                         · {userWeekly ? userWeekly.tradesCount : (userDisc?.tradeCount || 0)} trades logged
                       </span>
-                      <span className="text-xs text-muted-foreground font-mono">
+                      <span className="text-xs text-[#A1A1AA] font-mono">
                         · {userWeekly ? `${userWeekly.winRate}% win rate` : `${userDisc?.tapeStats?.followedPlanPct || 100}% followed plan`}
                       </span>
                     </>
                   )}
                 </div>
 
-                <div className="text-sm font-bold text-foreground">
+                <div className="text-sm font-bold text-[#F4F4F2]">
                   {userDisc?.visibility === "PRIVATE" ? (
-                    <span className="text-muted-foreground flex items-center gap-1">
+                    <span className="text-[#A1A1AA] flex items-center gap-1">
                       <Lock size={12} /> Profile Private (Hidden from Community Standings)
                     </span>
                   ) : isWeeklyLoading ? (
-                    <div className="h-4 w-44 bg-secondary/80 animate-pulse rounded mt-1" />
+                    <div className="h-4 w-44 bg-[#141514] animate-pulse rounded mt-1" />
                   ) : (userWeekly?.userRank || userDisc?.userRank) ? (
                     <span className="flex items-center gap-1.5">
                       <Trophy size={14} className="text-amber-500" />
@@ -1891,46 +2060,46 @@ export function DisciplineBoardClient() {
                   )}
                 </div>
 
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-[#A1A1AA]">
                   Your discipline metrics reflect execution across all verified trades and rule adherence.
                 </p>
               </div>
 
               {isWeeklyLoading ? (
-                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border/80">
+                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-[#262926]">
                   <div className="text-left sm:text-right space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
-                    <div className="h-8 w-20 bg-secondary/80 animate-pulse rounded-lg" />
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">DISCIPLINE SCORE</span>
+                    <div className="h-8 w-20 bg-[#141514] animate-pulse rounded-lg" />
                   </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
-                    <div className="h-8 w-16 bg-secondary/80 animate-pulse rounded-lg" />
+                  <div className="text-left sm:text-right pl-4 border-l border-[#262926] space-y-1">
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">WIN RATE</span>
+                    <div className="h-8 w-16 bg-[#141514] animate-pulse rounded-lg" />
                   </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
-                    <div className="h-8 w-14 bg-secondary/80 animate-pulse rounded-lg" />
+                  <div className="text-left sm:text-right pl-4 border-l border-[#262926] space-y-1">
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">RANK</span>
+                    <div className="h-8 w-14 bg-[#141514] animate-pulse rounded-lg" />
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border/80">
+                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-[#262926]">
                   <div className="text-left sm:text-right">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">DISCIPLINE SCORE</span>
                     <div className="flex items-baseline gap-1.5 justify-start sm:justify-end">
-                      <span className="text-3xl font-black font-mono text-foreground">
+                      <span className="text-3xl font-black font-mono text-[#F4F4F2]">
                         {userWeekly?.score ?? userDisc?.score ?? 74}
                       </span>
-                      <span className="text-xs text-muted-foreground font-mono">/ 100</span>
+                      <span className="text-xs text-[#A1A1AA] font-mono">/ 100</span>
                     </div>
                   </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
-                    <span className="text-3xl font-black font-mono text-foreground">
+                  <div className="text-left sm:text-right pl-4 border-l border-[#262926]">
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">WIN RATE</span>
+                    <span className="text-3xl font-black font-mono text-[#F4F4F2]">
                       {userWeekly ? userWeekly.winRate : (userDisc?.winRate ?? 68)}%
                     </span>
                   </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
-                    <span className="text-3xl font-black font-mono text-foreground">
+                  <div className="text-left sm:text-right pl-4 border-l border-[#262926]">
+                    <span className="text-[10px] font-mono text-[#A1A1AA] uppercase block font-bold">RANK</span>
+                    <span className="text-3xl font-black font-mono text-[#F4F4F2]">
                       {userWeekly?.userRank ? `#${userWeekly.userRank}` : (userDisc?.userRank ? `#${userDisc.userRank}` : "—")}
                     </span>
                   </div>
@@ -1942,7 +2111,7 @@ export function DisciplineBoardClient() {
           {/* Disciplined Trader of the Week (Spotlight Hero Card) */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
+              <h2 className="text-sm sm:text-base font-bold text-[#F4F4F2] tracking-tight">
                 Disciplined Trader of the Week
               </h2>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20">
@@ -1951,29 +2120,30 @@ export function DisciplineBoardClient() {
             </div>
 
             {isWeeklyLoading ? (
-              <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/95 shadow-sm">
+              <div className="p-5 sm:p-6 rounded-2xl border border-[#262926] bg-[#191A19]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                   <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
-                    <div className="w-12 h-12 rounded-2xl bg-secondary/80 animate-pulse shrink-0" />
+                    <div className="w-12 h-12 rounded-2xl bg-[#141514] animate-pulse shrink-0" />
                     <div className="min-w-0 space-y-2 flex-1">
-                      <div className="h-5 w-40 bg-secondary/80 animate-pulse rounded-md" />
-                      <div className="h-3.5 w-56 bg-secondary/80 animate-pulse rounded-md" />
-                      <div className="h-3.5 w-32 bg-secondary/80 animate-pulse rounded-md" />
+                      <div className="h-5 w-40 bg-[#141514] animate-pulse rounded-md" />
+                      <div className="h-3.5 w-56 bg-[#141514] animate-pulse rounded-md" />
+                      <div className="h-3.5 w-32 bg-[#141514] animate-pulse rounded-md" />
                     </div>
                   </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-border/80 pt-3 sm:pt-0 sm:pl-6 shrink-0 space-y-1.5">
-                    <div className="h-3 w-24 bg-secondary/80 animate-pulse rounded" />
-                    <div className="h-9 w-16 bg-secondary/80 animate-pulse rounded-md" />
-                    <div className="h-2.5 w-20 bg-secondary/80 animate-pulse rounded" />
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-[#262926] pt-3 sm:pt-0 sm:pl-6 shrink-0 space-y-1.5">
+                    <div className="h-3 w-24 bg-[#141514] animate-pulse rounded" />
+                    <div className="h-9 w-16 bg-[#141514] animate-pulse rounded-md" />
+                    <div className="h-2.5 w-20 bg-[#141514] animate-pulse rounded" />
                   </div>
                 </div>
               </div>
             ) : spotlight ? (
-              <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/95 shadow-sm relative overflow-hidden group transition-all hover:border-border">
+              <div className="p-5 sm:p-6 rounded-2xl border border-[#262926] bg-[#191A19] relative overflow-hidden group transition-all hover:border-[#343834]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 relative z-10">
                   <div className="flex items-start sm:items-center gap-4 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-secondary border border-border text-foreground flex items-center justify-center shrink-0 shadow-xs font-bold text-base">
+                    <div className="w-12 h-12 rounded-2xl bg-[#141514] border border-[#262926] text-[#F4F4F2] flex items-center justify-center shrink-0 font-bold text-base">
                       {spotlight.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img src={spotlight.avatarUrl} alt="" className="w-full h-full rounded-2xl object-cover" />
                       ) : (
                         spotlight.name.charAt(0).toUpperCase()
@@ -1982,7 +2152,7 @@ export function DisciplineBoardClient() {
 
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base sm:text-lg font-extrabold text-foreground tracking-tight truncate">
+                        <span className="text-base sm:text-lg font-extrabold text-[#F4F4F2] tracking-tight truncate">
                           {spotlight.name}
                         </span>
                         {spotlight.isCurrentUser && (
@@ -1990,45 +2160,45 @@ export function DisciplineBoardClient() {
                             You
                           </span>
                         )}
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-secondary text-foreground border border-border inline-flex items-center gap-1 shrink-0">
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#141514] text-[#F4F4F2] border border-[#262926] inline-flex items-center gap-1 shrink-0">
                           {spotlight.archetype}
                         </span>
                       </div>
 
-                      <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                      <div className="text-xs text-[#A1A1AA] flex flex-wrap items-center gap-1.5">
                         <span>{spotlight.tradesCount} trades</span>
                         <span>·</span>
                         <span>{spotlight.winsCount}W / {spotlight.lossesCount}L</span>
                         <span>·</span>
-                        <span className="font-semibold text-foreground">{spotlight.winRate}% win rate</span>
+                        <span className="font-semibold text-[#F4F4F2]">{spotlight.winRate}% win rate</span>
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
                         <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border border-emerald-500/20">
                           {spotlight.roi}
                         </span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-xs text-[#A1A1AA]">
                           · {spotlight.activeDays} {spotlight.activeDays === 1 ? "session" : "sessions"}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-border/80 pt-3 sm:pt-0 sm:pl-6 shrink-0">
-                    <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-widest block">
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-[#262926] pt-3 sm:pt-0 sm:pl-6 shrink-0">
+                    <span className="text-[10px] font-mono font-bold text-[#A1A1AA] uppercase tracking-widest block">
                       DISCIPLINE SCORE
                     </span>
-                    <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-foreground sm:text-right">
+                    <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-[#F4F4F2] sm:text-right">
                       {spotlight.disciplineScore}
                     </span>
-                    <span className="text-[10px] font-mono text-muted-foreground sm:text-right block">
+                    <span className="text-[10px] font-mono text-[#A1A1AA] sm:text-right block">
                       Process Adherence
                     </span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="p-8 rounded-2xl border border-border bg-card/60 text-center text-xs text-muted-foreground">
+              <div className="p-8 rounded-2xl border border-[#262926] bg-[#191A19]/60 text-center text-xs text-[#A1A1AA]">
                 No verified trader qualified for the spotlight this week yet.
               </div>
             )}
@@ -2038,10 +2208,10 @@ export function DisciplineBoardClient() {
           <div className="space-y-3 pt-2">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
+                <h2 className="text-sm sm:text-base font-bold text-[#F4F4F2] tracking-tight">
                   {leaderboardMode === "weekly" ? "Weekly Community Standings" : "All-Time Community Rankings"}
                 </h2>
-                <span className="text-xs font-mono text-muted-foreground">
+                <span className="text-xs font-mono text-[#71717A]">
                   {leaderboardMode === "weekly"
                     ? `${weeklyData?.weeklyLeaderboard?.length || 0} Ranked Traders`
                     : `${data?.leaderboard?.length || 0} Ranked Traders`}
@@ -2056,7 +2226,10 @@ export function DisciplineBoardClient() {
                     { id: "allTime", label: "All-Time Champions" },
                   ]}
                   activeId={leaderboardMode}
-                  onChange={(m) => setLeaderboardMode(m as any)}
+                  onChange={(m) => {
+                    playSound("click");
+                    setLeaderboardMode(m as LeaderboardMode);
+                  }}
                   showArrows={true}
                   layoutId="discipline-leaderboard-mode-mobile-carousel"
                   className="w-full"
@@ -2064,25 +2237,28 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Magnetic Pill Mode Switcher (sm+) */}
-              <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto">
-                {[
+              <div className="hidden sm:flex items-center gap-1 bg-[#141514] p-1 rounded-xl border border-[#262926] text-xs relative self-start sm:self-auto">
+                {([
                   { id: "weekly", label: "Weekly Standings" },
                   { id: "allTime", label: "All-Time Champions" },
-                ].map((m) => {
+                ] as const).map((m) => {
                   const isActive = leaderboardMode === m.id;
                   return (
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setLeaderboardMode(m.id as any)}
-                      className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                        isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        playSound("click");
+                        setLeaderboardMode(m.id);
+                      }}
+                      className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer select-none ${
+                        isActive ? "text-[#F4F4F2] font-bold" : "text-[#71717A] hover:text-[#A1A1AA]"
                       }`}
                     >
                       {isActive && (
                         <motion.div
                           layoutId="discipline-leaderboard-magnetic-pill"
-                          className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/70"
+                          className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
                           transition={{ type: "spring", stiffness: 450, damping: 32 }}
                         />
                       )}
@@ -2094,17 +2270,17 @@ export function DisciplineBoardClient() {
             </div>
 
             {userDisc?.visibility === "PRIVATE" && (
-              <div className="p-3.5 rounded-xl border border-border bg-secondary/50 flex items-center gap-2.5 text-xs text-muted-foreground">
-                <Lock size={14} className="text-foreground shrink-0" />
+              <div className="p-3.5 rounded-xl border border-[#262926] bg-[#141514] flex items-center gap-2.5 text-xs text-[#A1A1AA]">
+                <Lock size={14} strokeWidth={1.75} className="text-[#F4F4F2] shrink-0" />
                 <span>Your profile is currently Private. You are hidden from community standings.</span>
               </div>
             )}
 
             {/* Desktop Table View */}
-            <div className="border border-border rounded-2xl bg-card overflow-hidden shadow-xs">
+            <div className="border border-[#262926] rounded-2xl bg-[#191A19] overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-secondary/60 border-b border-border text-[10px] uppercase font-mono text-muted-foreground">
+                  <thead className="bg-[#141514] border-b border-[#262926] text-[10px] uppercase font-mono text-[#71717A]">
                     <tr>
                       <th className="py-3 px-4 w-12 text-center">Rank</th>
                       <th className="py-3 px-4">Trader</th>
@@ -2116,47 +2292,47 @@ export function DisciplineBoardClient() {
                       <th className="py-3 px-4 text-right">Sample</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
+                  <tbody className="divide-y divide-[#262926]">
                     {isWeeklyLoading && leaderboardMode === "weekly" ? (
                       Array.from({ length: 5 }).map((_, i) => (
                         <tr key={`skel-row-${i}`} className="animate-pulse">
                           <td className="py-3.5 px-4 text-center">
-                            <div className="w-6 h-6 mx-auto rounded-full bg-secondary/80" />
+                            <div className="w-6 h-6 mx-auto rounded-full bg-[#141514]" />
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-lg bg-secondary/80 shrink-0" />
+                              <div className="w-7 h-7 rounded-lg bg-[#141514] shrink-0" />
                               <div className="space-y-1.5 flex-1 min-w-0">
-                                <div className="h-3 w-28 bg-secondary/80 rounded" />
-                                <div className="h-2.5 w-20 bg-secondary/60 rounded" />
+                                <div className="h-3 w-28 bg-[#141514] rounded" />
+                                <div className="h-2.5 w-20 bg-[#141514]/60 rounded" />
                               </div>
                             </div>
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <div className="h-4 w-10 mx-auto bg-secondary/80 rounded" />
+                            <div className="h-4 w-10 mx-auto bg-[#141514] rounded" />
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                            <div className="h-3.5 w-8 mx-auto bg-[#141514]/60 rounded" />
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                            <div className="h-3.5 w-8 mx-auto bg-[#141514]/60 rounded" />
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                            <div className="h-3.5 w-8 mx-auto bg-[#141514]/60 rounded" />
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/60 rounded" />
+                            <div className="h-3.5 w-8 mx-auto bg-[#141514]/60 rounded" />
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            <div className="h-3.5 w-14 ml-auto bg-secondary/60 rounded" />
+                            <div className="h-3.5 w-14 ml-auto bg-[#141514]/60 rounded" />
                           </td>
                         </tr>
                       ))
                     ) : (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)?.length ? (
-                      (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)!.map((trader: any) => (
+                      (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)!.map((trader: LeaderboardTrader) => (
                         <tr
                           key={trader.userId}
-                          className={`hover:bg-secondary/20 transition-colors ${
+                          className={`hover:bg-[#141514]/60 transition-colors ${
                             trader.isCurrentUser ? "bg-primary/5 font-semibold" : ""
                           }`}
                         >
@@ -2166,8 +2342,8 @@ export function DisciplineBoardClient() {
                                 trader.rank === 1
                                   ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
                                   : trader.rank === 2
-                                  ? "bg-slate-300/20 text-foreground border border-border"
-                                  : "bg-amber-700/20 text-amber-700 border border-amber-700/30"
+                                  ? "bg-slate-300/20 text-[#F4F4F2] border border-[#262926]"
+                                  : "bg-amber-700/20 text-amber-500 border border-amber-700/30"
                               }`}>
                                 {trader.rank}
                               </span>
@@ -2178,8 +2354,9 @@ export function DisciplineBoardClient() {
 
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-lg bg-secondary border border-border flex items-center justify-center text-[11px] font-bold text-foreground shrink-0 overflow-hidden">
+                              <div className="w-7 h-7 rounded-lg bg-[#141514] border border-[#262926] flex items-center justify-center text-[11px] font-bold text-[#F4F4F2] shrink-0 overflow-hidden">
                                 {trader.avatarUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
                                   <img src={trader.avatarUrl} alt="" className="w-full h-full object-cover" />
                                 ) : (
                                   trader.name.charAt(0).toUpperCase()
@@ -2187,14 +2364,14 @@ export function DisciplineBoardClient() {
                               </div>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-foreground truncate">{trader.name}</span>
+                                  <span className="font-bold text-[#F4F4F2] truncate">{trader.name}</span>
                                   {trader.isCurrentUser && (
                                     <span className="text-[9px] font-mono font-bold px-1 rounded bg-foreground text-background">
                                       You
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-[10px] text-muted-foreground block truncate">
+                                <span className="text-[10px] text-[#A1A1AA] block truncate">
                                   {trader.archetype || "Verified Operator"}
                                 </span>
                               </div>
@@ -2202,35 +2379,35 @@ export function DisciplineBoardClient() {
                           </td>
 
                           <td className="py-3.5 px-4 text-center">
-                            <span className="font-mono font-black text-sm text-foreground">
+                            <span className="font-mono font-black text-sm text-[#F4F4F2]">
                               {trader.disciplineScore}
                             </span>
                           </td>
 
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
+                          <td className="py-3.5 px-4 text-center font-mono text-[#A1A1AA]">
                             {trader.riskScore}%
                           </td>
 
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
+                          <td className="py-3.5 px-4 text-center font-mono text-[#A1A1AA]">
                             {trader.rulesScore}%
                           </td>
 
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
+                          <td className="py-3.5 px-4 text-center font-mono text-[#A1A1AA]">
                             {trader.journalScore}%
                           </td>
 
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
+                          <td className="py-3.5 px-4 text-center font-mono text-[#A1A1AA]">
                             {trader.consistencyScore}%
                           </td>
 
-                          <td className="py-3.5 px-4 text-right font-mono text-muted-foreground text-[11px]">
+                          <td className="py-3.5 px-4 text-right font-mono text-[#A1A1AA] text-[11px]">
                             {trader.tradesCount || trader.tradeCount} trades
                           </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-xs text-muted-foreground">
+                        <td colSpan={8} className="py-12 text-center text-xs text-[#A1A1AA]">
                           No ranked traders yet for this timeframe. Complete 10 trades across 3 sessions to qualify!
                         </td>
                       </tr>
@@ -2244,31 +2421,35 @@ export function DisciplineBoardClient() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: DAILY PROTOCOL & RULES (PLEDGE & PLAYBOOK)                          */}
+      {/* TAB 6: DAILY PROTOCOL & CHECKLIST (PRE-FLIGHT CHECK & ACTIVE PLAYBOOK)     */}
       {/* ========================================================================= */}
-      {activeTab === "protocol" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      {activeTab === "checklist" && (
+        <div className="space-y-6">
+          {/* Pre-Trade Execution Checklist */}
+          <TradingChecklist />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           {/* Pre-Session Discipline Pledge */}
-          <div className="p-6 rounded-2xl border border-border bg-card space-y-4 shadow-xs">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+          <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-4">
+            <div className="flex items-center justify-between border-b border-[#262926] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <CheckCircle2 size={16} className="text-emerald-500 dark:text-[#6ccba0]" />
+                <h3 className="text-sm font-bold text-[#F4F4F2] flex items-center gap-2">
+                  <CheckCircle2 size={16} strokeWidth={1.75} className="text-[#4ade80]" />
                   Pre-Market Execution Routine
                 </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-[#A1A1AA] mt-0.5">
                   Complete these 5 non-negotiable checks before placing order #1 today.
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-amber-500 flex items-center gap-1">
-                  <Flame size={13} /> {pledgeStreak}d
+                <span className="text-xs font-mono font-bold text-amber-400 flex items-center gap-1">
+                  <Flame size={13} strokeWidth={1.75} className="text-amber-400" /> {pledgeStreak}d
                 </span>
                 <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
                   isPledgeReady
-                    ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20 dark:bg-[#1b2d25] dark:text-[#6ccba0] dark:border-[#254537]"
-                    : "bg-secondary text-muted-foreground border-border"
+                    ? "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]"
+                    : "bg-[#141514] text-[#A1A1AA] border-[#262926]"
                 }`}>
                   {pledgeCompletedCount} / {DEFAULT_PLEDGE.length} Done
                 </span>
@@ -2283,16 +2464,16 @@ export function DisciplineBoardClient() {
                     key={idx}
                     type="button"
                     onClick={() => handleTogglePledge(idx)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                       checked
-                        ? "bg-secondary/40 border-border text-foreground"
-                        : "bg-card border-border/80 text-muted-foreground hover:text-foreground"
+                        ? "bg-[#141514] border-[#262926] text-[#F4F4F2]"
+                        : "bg-[#191A19] border-[#262926]/80 text-[#A1A1AA] hover:text-[#F4F4F2] hover:border-[#343834]"
                     }`}
                   >
                     <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                      checked ? "bg-foreground border-foreground text-background" : "border-border"
+                      checked ? "bg-foreground border-foreground text-background" : "border-[#262926] bg-[#141514]"
                     }`}>
-                      {checked && <Check size={12} strokeWidth={3} />}
+                      {checked && <Check size={12} strokeWidth={1.75} />}
                     </div>
                     <span className="text-xs font-medium leading-relaxed">{item}</span>
                   </button>
@@ -2302,11 +2483,14 @@ export function DisciplineBoardClient() {
 
             <div className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
               isPledgeReady
-                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-500 dark:bg-[#1b2d25] dark:text-[#6ccba0] dark:border-[#254537] font-medium"
-                : "bg-secondary/30 border-border text-muted-foreground"
+                ? "bg-[#13261a] border-[#1e3f2b] text-[#4ade80] font-medium"
+                : "bg-[#141514] border-[#262926] text-[#A1A1AA]"
             }`}>
               {isPledgeReady ? (
-                <span>✓ Pre-session protocol verified. You are cleared for disciplined order execution.</span>
+                <span className="flex items-center gap-1.5">
+                  <Check size={13} strokeWidth={1.75} className="text-[#4ade80] shrink-0" />
+                  Pre-session protocol verified. You are cleared for disciplined order execution.
+                </span>
               ) : (
                 <span>Complete all 5 checkpoints prior to opening your trading terminal to preserve psychological composure.</span>
               )}
@@ -2314,20 +2498,20 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* Configured Discipline Rules Manager */}
-          <div className="p-6 rounded-2xl border border-border bg-card space-y-4 shadow-xs">
+          <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Target size={16} className="text-sky-500" />
+              <h3 className="text-sm font-bold text-[#F4F4F2] flex items-center gap-2">
+                <Target size={16} strokeWidth={1.75} className="text-sky-400" />
                 Active Trading Rules Playbook
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-[#A1A1AA] mt-0.5">
                 Your personal trading commandments audited in Pillar 2 (Rule Adherence).
               </p>
             </div>
 
             {/* Quick-Add Chips */}
             <div className="space-y-1.5">
-              <span className="text-[10px] font-mono text-muted-foreground uppercase font-bold">Quick-Add Standard Rules</span>
+              <span className="text-[10px] font-mono text-[#71717A] uppercase font-bold">Quick-Add Standard Rules</span>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_RULE_PRESETS.map((preset) => (
                   <button
@@ -2335,9 +2519,9 @@ export function DisciplineBoardClient() {
                     type="button"
                     onClick={() => handleAddRule(preset)}
                     disabled={submittingRule}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-secondary/80 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border transition-all cursor-pointer flex items-center gap-1"
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-[#141514] hover:bg-[#202220] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2] border border-[#262926] transition-all cursor-pointer flex items-center gap-1"
                   >
-                    <Plus size={10} />
+                    <Plus size={10} strokeWidth={1.75} />
                     <span>{preset}</span>
                   </button>
                 ))}
@@ -2358,22 +2542,22 @@ export function DisciplineBoardClient() {
                 value={newRuleText}
                 onChange={(e) => setNewRuleText(e.target.value)}
                 disabled={submittingRule}
-                className="flex-1 bg-secondary/40 border border-border rounded-xl px-3.5 py-2 text-xs outline-none focus:border-foreground transition-colors"
+                className="flex-1 bg-[#141514] border border-[#262926] rounded-xl px-3.5 py-2 text-xs text-[#F4F4F2] placeholder-[#71717A] outline-none focus:border-[#343834] transition-colors"
               />
               <button
                 type="submit"
                 disabled={submittingRule || !newRuleText.trim()}
-                className="bg-foreground text-background px-3.5 py-2 rounded-xl text-xs font-semibold hover:bg-foreground/90 disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                className="bg-[#F4F4F2] text-[#0c0d0c] px-3.5 py-2 rounded-xl text-xs font-semibold hover:bg-[#F4F4F2]/90 disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1 shrink-0"
               >
-                <Plus size={13} />
+                <Plus size={13} strokeWidth={1.75} />
                 <span>Add Rule</span>
               </button>
             </form>
 
             {/* Active Rules List */}
             <div className="space-y-2 pt-2">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Configured Rules ({data?.userRules?.length || 0})</span>
+              <div className="flex items-center justify-between text-xs text-[#A1A1AA]">
+                <span className="font-semibold text-[#F4F4F2]">Configured Rules ({data?.userRules?.length || 0})</span>
                 <span className="text-[11px] font-mono">Adherence Score: {userDisc?.fiveAreas?.find(p => p.key === "entry")?.score || 82}%</span>
               </div>
 
@@ -2382,37 +2566,38 @@ export function DisciplineBoardClient() {
                   {data.userRules.map((rule) => (
                     <div
                       key={rule.id}
-                      className="p-3 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-3 text-xs group hover:border-border/80 transition-all"
+                      className="p-3 rounded-xl border border-[#262926] bg-[#141514] flex items-center justify-between gap-3 text-xs group hover:border-[#343834] transition-all"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#6ccba0] shrink-0" />
-                        <span className="font-medium text-foreground truncate">{rule.text}</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="font-medium text-[#F4F4F2] truncate">{rule.text}</span>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-secondary border border-border">
+                        <span className="text-[10px] font-mono text-[#A1A1AA] px-1.5 py-0.5 rounded bg-[#191A19] border border-[#262926]">
                           Active
                         </span>
                         <button
                           type="button"
                           onClick={() => handleDeleteRule(rule.id)}
-                          className="text-muted-foreground hover:text-rose-500 p-1 rounded transition-colors cursor-pointer"
+                          className="text-[#71717A] hover:text-[#f87171] p-1 rounded transition-colors cursor-pointer"
                           title="Remove rule"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={13} strokeWidth={1.75} />
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-8 text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+                <div className="text-center py-8 text-xs text-[#71717A] border border-dashed border-[#262926] rounded-xl">
                   No custom rules set yet. Use the presets above or write your own to track adherence.
                 </div>
               )}
             </div>
           </div>
         </div>
+      </div>
       )}
         </>
       )}

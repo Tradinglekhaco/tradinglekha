@@ -434,40 +434,52 @@ function JournalContent() {
   };
 
   const handleDeleteTrade = async (id: string) => {
-    try {
-      const res = await fetch(`/api/trades/${id}`, {
-        method: 'DELETE',
-      });
-      if (res.ok) {
-        setTrades(prev => {
-          const next = prev.filter(t => t.id !== id);
-          tradesRef.current = next;
-          setTradesInMemory(next);
-          return next;
-        });
-        if (expandedId === id) setExpandedId(null);
-        setSelectedTradeIds(prev => {
-          if (prev.has(id)) {
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          }
-          return prev;
-        });
-        const stored = localStorage.getItem('tradinglekha_trades');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          const filtered = parsed.filter((t: any) => t.id !== id);
-          localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
-        }
-        invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
-        toast.success("Trade deleted successfully");
-      } else {
-        toast.error("Failed to delete trade.");
+    // 1. Instant Optimistic Removal (0ms UI latency)
+    setTrades(prev => {
+      const next = prev.filter(t => t.id !== id);
+      tradesRef.current = next;
+      setTradesInMemory(next);
+      return next;
+    });
+
+    if (expandedId === id) setExpandedId(null);
+    setSelectedTradeIds(prev => {
+      if (prev.has(id)) {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
       }
-    } catch (e) {
-      console.error(e);
-      toast.error("Error deleting trade.");
+      return prev;
+    });
+
+    try {
+      const stored = localStorage.getItem('tradinglekha_trades');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const filtered = parsed.filter((t: any) => t.id !== id);
+        localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
+        localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+      }
+    } catch {}
+
+    invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tradeDeleted", { detail: { id } }));
+      window.dispatchEvent(new CustomEvent("tradesBatchDeleted", { detail: { ids: [id] } }));
+    }
+
+    toast.success("Trade deleted successfully");
+
+    // 2. Background Database Sync
+    if (!id.startsWith("temp-")) {
+      try {
+        await fetch(`/api/trades/${id}`, {
+          method: 'DELETE',
+        });
+      } catch (e) {
+        console.error("Error deleting trade from backend:", e);
+      }
     }
   };
 
@@ -567,19 +579,21 @@ function JournalContent() {
   };
 
   const toggle = useCallback((id: string) => {
-    setExpandedId((prev) => {
-      const next = prev === id ? null : id;
-      if (!next && typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        if (url.searchParams.has('trade') || url.searchParams.has('tradeId')) {
-          url.searchParams.delete('trade');
-          url.searchParams.delete('tradeId');
-          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
-        }
-      }
-      return next;
-    });
+    setExpandedId((prev) => (prev === id ? null : id));
   }, []);
+
+  // Synchronize URL search params safely in an effect when the expanded trade collapses or changes
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      const currentUrlTrade = url.searchParams.get('trade') || url.searchParams.get('tradeId');
+      if (currentUrlTrade && currentUrlTrade !== expandedId) {
+        url.searchParams.delete('trade');
+        url.searchParams.delete('tradeId');
+        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+      }
+    }
+  }, [expandedId]);
 
   const handleEditTrade = useCallback((trade: any) => {
     setTradeToEdit(trade);

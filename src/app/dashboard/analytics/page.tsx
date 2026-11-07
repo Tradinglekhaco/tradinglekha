@@ -14,6 +14,7 @@ import {
 } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
+import { getTradeAccountCategory, getUserProfiles } from "@/lib/trade-accounts";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { playSound } from "@/lib/sound";
@@ -134,6 +135,26 @@ export default function AnalyticsPage() {
 
   // Behavioral mode toggle: "edge" (Positive Notes) | "leak" (Negative Notes)
   const [behavioralTab, setBehavioralTab] = useState<"edge" | "leak">("edge");
+
+  // Selected Active Account state
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAccountId(stored);
+    }
+    const onAccountChanged = (e: any) => {
+      const newAcc = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAccountId(newAcc);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    window.addEventListener("accountProfilesUpdated", onAccountChanged);
+    return () => {
+      window.removeEventListener("accountChanged", onAccountChanged);
+      window.removeEventListener("accountProfilesUpdated", onAccountChanged);
+    };
+  }, []);
 
   // Sync currency from local storage & window events
   useEffect(() => {
@@ -302,6 +323,23 @@ export default function AnalyticsPage() {
     return d ? d.getTime() : 0;
   };
 
+  // Filter trades strictly to the selected active account
+  const accountTrades = useMemo(() => {
+    return trades.filter((t) => {
+      const cat = getTradeAccountCategory(t);
+      if (activeAccountId === "profile_1") {
+        return cat === "profile_1" || cat === "primary" || cat === "main" || !cat;
+      }
+      return cat === activeAccountId;
+    });
+  }, [trades, activeAccountId]);
+
+  const activeProfileName = useMemo(() => {
+    const profs = getUserProfiles();
+    const match = profs.find((p) => p.id === activeAccountId);
+    return match?.name || (activeAccountId === "profile_2" ? "Secondary Account" : activeAccountId === "profile_3" ? "Additional Account" : "Primary Account");
+  }, [activeAccountId]);
+
   // Compute available calendar months from trades history
   const availableMonths = useMemo(() => {
     const monthSet = new Set<string>();
@@ -309,7 +347,7 @@ export default function AnalyticsPage() {
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     monthSet.add(currentMonthKey);
 
-    trades.forEach((t) => {
+    accountTrades.forEach((t) => {
       const d = getTradeDate(t);
       if (d) {
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -318,7 +356,7 @@ export default function AnalyticsPage() {
     });
 
     return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
-  }, [trades]);
+  }, [accountTrades]);
 
   // Active week range calculation
   const currentWeekRange = useMemo(() => {
@@ -404,9 +442,9 @@ export default function AnalyticsPage() {
 
   // Filter trades based on the active timeframe window
   const filteredTrades = useMemo(() => {
-    if (windowMode === "all") return trades;
+    if (windowMode === "all") return accountTrades;
 
-    return trades.filter((t) => {
+    return accountTrades.filter((t) => {
       const d = getTradeDate(t);
       if (!d) return false;
 
@@ -430,7 +468,7 @@ export default function AnalyticsPage() {
 
       return true;
     });
-  }, [trades, windowMode, selectedMonth, customStartDate, customEndDate, currentWeekRange]);
+  }, [accountTrades, windowMode, selectedMonth, customStartDate, customEndDate, currentWeekRange]);
 
   // Convert each trade's P&L and fees to the active currency
   const convertedTrades = useMemo(() => {
@@ -802,6 +840,9 @@ export default function AnalyticsPage() {
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
               <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
                 {windowLabel}
+              </span>
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-secondary text-foreground border border-border">
+                {activeProfileName}
               </span>
             </div>
 

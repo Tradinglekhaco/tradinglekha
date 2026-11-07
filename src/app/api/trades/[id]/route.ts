@@ -122,11 +122,22 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const resolvedParams = await params;
   const { id } = resolvedParams;
 
+  // Check if ID is a valid UUID to prevent Postgres crash on client temp-* IDs
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid || id.startsWith("temp-")) {
+    return NextResponse.json({ message: "Temporary trade cleared", id }, { status: 200 });
+  }
+
   try {
     const trade = await prisma.trade.findUnique({ where: { id } });
 
-    if (!trade || trade.userId !== user.id) {
-      return NextResponse.json({ error: "Trade not found" }, { status: 404 });
+    if (!trade) {
+      // Already absent from DB, return 200 so client successfully finishes local removal
+      return NextResponse.json({ message: "Trade already deleted or not found", id }, { status: 200 });
+    }
+
+    if (trade.userId !== user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     await prisma.trade.delete({ where: { id } });
@@ -135,9 +146,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     await recomputeUserLeaderboard(user.id);
     clearLeaderboardApiCache();
 
-    return NextResponse.json({ message: "Trade deleted successfully" });
+    return NextResponse.json({ message: "Trade deleted successfully", id });
   } catch (error) {
-    console.error(error);
+    console.error("DELETE /api/trades/[id] error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

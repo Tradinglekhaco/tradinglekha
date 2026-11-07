@@ -25,10 +25,19 @@ import {
   VolumeX,
   X,
   Lock,
+  Pencil,
+  Clock,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Logo } from "@/components/logo";
 import { PlanBadge } from "@/components/plan-identifier";
-import { getUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import {
+  getUserProfiles,
+  syncUserProfilesFromApi,
+  UserProfileAccount,
+  ProfileTier,
+  renameAccount,
+} from "@/lib/trade-accounts";
 import { performLogout } from "@/lib/auth-client";
 import { useSound } from "@/hooks/use-sound";
 import { playSound } from "@/lib/sound";
@@ -55,15 +64,104 @@ export function MobileDrawer({
   const [activeAccountId, setActiveAccountId] = useState("profile_1");
   const drawerRef = useRef<HTMLDivElement>(null);
 
+  // Rename account state
+  const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
+
+  // Resolve tier strictly based on subscription
+  const resolvedTier: ProfileTier =
+    user?.tier ||
+    (typeof window !== "undefined" &&
+    (document.cookie.includes("mock_tier=premium") ||
+      localStorage.getItem("tradinglekha_tier") === "premium")
+      ? "premium"
+      : user?.isPro ||
+        (typeof window !== "undefined" &&
+          (document.cookie.includes("mock_pro=true") ||
+            localStorage.getItem("tradinglekha_tier") === "pro"))
+      ? "pro"
+      : "basic");
+
+  const maxAllowedSlots = resolvedTier === "premium" ? 3 : resolvedTier === "pro" ? 2 : 1;
+  const visibleProfiles = profiles.slice(0, maxAllowedSlots);
+
   // Sync available user profiles and active account
   useEffect(() => {
+    const loadAndVerify = () => {
+      if (typeof window !== "undefined") {
+        const p = getUserProfiles();
+        setProfiles(p);
+        const active = localStorage.getItem("tradinglekha_active_account") || "profile_1";
+        if (
+          (active === "profile_2" && maxAllowedSlots < 2) ||
+          (active === "profile_3" && maxAllowedSlots < 3)
+        ) {
+          setActiveAccountId("profile_1");
+          localStorage.setItem("tradinglekha_active_account", "profile_1");
+        } else {
+          setActiveAccountId(active);
+        }
+      }
+    };
+
+    loadAndVerify();
+
     if (typeof window !== "undefined") {
-      const p = getUserProfiles();
-      setProfiles(p);
-      const active = localStorage.getItem("tradinglekha_active_account") || "profile_1";
-      setActiveAccountId(active);
+      syncUserProfilesFromApi().then((synced) => {
+        if (Array.isArray(synced)) {
+          setProfiles(synced);
+        }
+      });
     }
-  }, [isOpen]);
+
+    const handleSync = () => {
+      loadAndVerify();
+    };
+
+    window.addEventListener("accountProfilesUpdated", handleSync);
+    window.addEventListener("accountChanged", handleSync);
+    return () => {
+      window.removeEventListener("accountProfilesUpdated", handleSync);
+      window.removeEventListener("accountChanged", handleSync);
+    };
+  }, [isOpen, maxAllowedSlots]);
+
+  const handleStartRename = (e: React.MouseEvent, prof: UserProfileAccount) => {
+    e.stopPropagation();
+    if (prof.canRename === false && (prof.daysRemaining || 0) > 0) {
+      toast.info(
+        `Account name is locked for 90 days to preserve trade journal consistency. Next rename available in ${prof.daysRemaining} days.`
+      );
+      return;
+    }
+    setEditingSlot(prof.slotNumber);
+    setRenameValue(prof.name);
+  };
+
+  const handleSaveRename = async (e: React.FormEvent | React.MouseEvent, slotNumber: 1 | 2 | 3) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const trimmed = renameValue.trim();
+    if (!trimmed) return;
+
+    setIsRenaming(true);
+    const result = await renameAccount(slotNumber, trimmed);
+    setIsRenaming(false);
+
+    if (!result.success) {
+      toast.error(result.error || "Failed to rename account.");
+      const fresh = getUserProfiles();
+      setProfiles(fresh);
+      return;
+    }
+
+    setEditingSlot(null);
+    toast.success(`Account renamed to "${trimmed}". Next change available in 90 days.`);
+    const fresh = getUserProfiles();
+    setProfiles(fresh);
+    window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
+  };
 
   // Lock body scroll and handle Escape key
   useEffect(() => {
@@ -274,10 +372,10 @@ export function MobileDrawer({
                       <span className="text-xs font-bold text-foreground truncate">
                         {activeProfile.name}
                       </span>
-                      <PlanBadge plan={user?.tier} size="sm" />
+                      <PlanBadge plan={resolvedTier} size="sm" />
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono truncate">
-                      {activeProfile.marketType} • {activeProfile.currency || "USD"}
+                      {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
                     </span>
                   </div>
                 </div>
@@ -297,9 +395,20 @@ export function MobileDrawer({
                     animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: 0.22, ease: "easeOut" }}
-                    className="overflow-hidden mt-2 pt-1 border-t border-border/60 space-y-1"
+                    className="overflow-hidden mt-2 pt-1 border-t border-border/60 space-y-1.5"
                   >
-                    {profiles.map((acc, idx) => {
+                    <div className="text-[10px] font-semibold text-muted-foreground px-1 pb-0.5 flex items-center justify-between">
+                      <span>
+                        {resolvedTier === "basic"
+                          ? "Basic Plan (1 Account)"
+                          : resolvedTier === "pro"
+                          ? "Pro Plan (2 Accounts)"
+                          : "Premium Plan (3 Accounts)"}
+                      </span>
+                      <span className="font-mono">{visibleProfiles.length}/{maxAllowedSlots}</span>
+                    </div>
+
+                    {visibleProfiles.map((acc, idx) => {
                       const isSelected = acc.id === activeAccountId;
                       const dotColor =
                         acc.id === "profile_1" || idx === 0
@@ -307,11 +416,58 @@ export function MobileDrawer({
                           : acc.id === "profile_2" || idx === 1
                           ? "bg-blue-500"
                           : "bg-amber-500";
+                      const isEditing = editingSlot === acc.slotNumber;
+                      const isCooldownActive = acc.canRename === false && (acc.daysRemaining || 0) > 0;
+
+                      if (isEditing) {
+                        return (
+                          <div
+                            key={acc.id}
+                            className="p-2.5 rounded-xl bg-card border border-primary/40 shadow-xs space-y-2 my-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                              <span>Rename Account {acc.slotNumber}</span>
+                              <button
+                                type="button"
+                                onClick={() => setEditingSlot(null)}
+                                className="p-1 text-muted-foreground hover:text-foreground rounded-md transition-colors cursor-pointer"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                autoFocus
+                                value={renameValue}
+                                onChange={(e) => setRenameValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleSaveRename(e, acc.slotNumber as 1 | 2 | 3);
+                                  if (e.key === "Escape") setEditingSlot(null);
+                                }}
+                                placeholder="e.g. Main Account, Scalping, Swing"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg bg-secondary/80 border border-border text-foreground outline-none focus:border-primary font-medium"
+                              />
+                              <button
+                                type="button"
+                                onClick={(e) => handleSaveRename(e, acc.slotNumber as 1 | 2 | 3)}
+                                disabled={isRenaming}
+                                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shrink-0 disabled:opacity-50 active:scale-95 shadow-xs cursor-pointer"
+                              >
+                                {isRenaming ? "Saving..." : "Save"}
+                              </button>
+                            </div>
+                            <p className="text-[10px] text-muted-foreground leading-tight">
+                              Note: Once saved, this account name cannot be changed for 90 days.
+                            </p>
+                          </div>
+                        );
+                      }
 
                       return (
-                        <button
+                        <div
                           key={acc.id}
-                          type="button"
                           onClick={() => handleSelectAccount(acc)}
                           className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
                             isSelected
@@ -319,28 +475,75 @@ export function MobileDrawer({
                               : "text-muted-foreground hover:text-foreground hover:bg-secondary/60 text-xs font-medium"
                           }`}
                         >
-                          <div className="flex items-center gap-2 truncate">
+                          <div className="flex items-center gap-2 truncate min-w-0 pr-2">
                             <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                             <span className="truncate text-xs">{acc.name}</span>
-                            <span className="text-[10px] opacity-60 font-mono">
+                            <span className="text-[10px] opacity-60 font-mono shrink-0">
                               ({acc.currency || "USD"})
                             </span>
                           </div>
-                          {isSelected && (
-                            <Check size={14} className="text-primary shrink-0 stroke-[2.5]" />
-                          )}
-                        </button>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {/* Pen Button for Renaming */}
+                            {isCooldownActive ? (
+                              <button
+                                type="button"
+                                onClick={(e) => handleStartRename(e, acc)}
+                                title={`Account name locked for 90 days (${acc.daysRemaining} days remaining)`}
+                                className="flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-card border border-border/40 text-muted-foreground/80 hover:text-foreground text-[10px] font-mono transition-all cursor-pointer"
+                              >
+                                <Clock size={10} className="text-muted-foreground" />
+                                <span>{acc.daysRemaining}d</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => handleStartRename(e, acc)}
+                                title="Rename Account (90-Day Policy)"
+                                className="p-1 rounded-md hover:bg-card border border-transparent hover:border-border text-muted-foreground hover:text-primary transition-all cursor-pointer"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            )}
+
+                            {isSelected && (
+                              <Check size={14} className="text-primary shrink-0 stroke-[2.5]" />
+                            )}
+                          </div>
+                        </div>
                       );
                     })}
 
-                    <Link
-                      href="/pricing"
-                      onClick={() => handleNavClick("/pricing")}
-                      className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-primary hover:underline"
-                    >
-                      <Plus size={13} />
-                      <span>Unlock additional accounts (Pro / Premium)</span>
-                    </Link>
+                    {/* Unlock Additional Account Option — strictly conditioned on tier */}
+                    {resolvedTier === "basic" && (
+                      <Link
+                        href="/pricing"
+                        onClick={() => handleNavClick("/pricing")}
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg border border-dashed border-emerald-500/30 mt-1 transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <Plus size={13} className="text-emerald-500 shrink-0" />
+                          <span>Unlock additional account (Pro / Premium)</span>
+                        </div>
+                        <Lock size={12} className="opacity-70 shrink-0" />
+                      </Link>
+                    )}
+
+                    {resolvedTier === "pro" && (
+                      <Link
+                        href="/pricing"
+                        onClick={() => handleNavClick("/pricing")}
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 rounded-lg border border-dashed border-purple-500/30 mt-1 transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <Plus size={13} className="text-purple-500 shrink-0" />
+                          <span>Unlock 3rd account (Premium)</span>
+                        </div>
+                        <Lock size={12} className="opacity-70 shrink-0" />
+                      </Link>
+                    )}
+
+                    {/* Premium users see all 3 accounts and NO unlock button */}
                   </motion.div>
                 )}
               </AnimatePresence>

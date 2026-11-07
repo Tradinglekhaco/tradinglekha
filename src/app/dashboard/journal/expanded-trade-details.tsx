@@ -1,6 +1,6 @@
 import { useState, useMemo, memo } from "react";
 import { motion } from "framer-motion";
-import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet, Hash, Copy } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet, Hash, Copy, FileText } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
@@ -520,40 +520,102 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         </div>
       )}
 
-      {/* Section 4: Journaling text (Full width) */}
-      {(trade.entryReason || trade.exitReason || trade.lessonLearned) && (
-        <div className="mt-8 space-y-4">
-          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 pb-2">
-            Journal Notes
-          </h4>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {trade.entryReason && (
-              <div className="bg-card p-3 rounded-lg border border-border shadow-sm">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                  Entry Reason
-                </span>
-                <p className="text-sm text-foreground leading-relaxed">{trade.entryReason}</p>
+      {/* Section 4: Journal Notes & Reflection (Classified Positive vs Negative) */}
+      {(() => {
+        const positiveNote =
+          trade.positiveNotes ||
+          trade.psychology?.positiveNotes ||
+          trade.tradeMetadata?.positiveNotes ||
+          (trade.psychology?.noteSentiment === "POSITIVE" ? trade.entryReason : null) ||
+          (trade.followedPlan && trade.entryReason ? trade.entryReason : null);
+
+        const negativeNote =
+          trade.negativeNotes ||
+          trade.psychology?.negativeNotes ||
+          trade.tradeMetadata?.negativeNotes ||
+          (trade.psychology?.noteSentiment === "NEGATIVE" ? trade.entryReason : null) ||
+          (!trade.followedPlan && trade.entryReason ? trade.entryReason : null) ||
+          (Array.isArray(trade.mistakes) && trade.mistakes.length > 0 ? trade.mistakes.join(", ") : null);
+
+        const hasAnyNotes = positiveNote || negativeNote || trade.exitReason || trade.lessonLearned;
+        if (!hasAnyNotes) return null;
+
+        return (
+          <div className="mt-8 space-y-4">
+            <div className="flex items-center justify-between border-b border-border/50 pb-2">
+              <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <FileText size={13} className="text-primary" />
+                Journal Notes &amp; Trader Reflection
+              </h4>
+              <span className="text-[11px] text-muted-foreground">Classified Execution Log</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Positive Note (Strengths / What Went Well) */}
+              <div className="bg-card p-4 rounded-xl border border-emerald-500/25 shadow-xs bg-emerald-500/[0.02]">
+                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
+                  <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 size={13} />
+                    Positive Note (What Went Well)
+                  </span>
+                  {trade.psychology?.positiveTag && (
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">
+                      {trade.psychology.positiveTag}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm text-foreground leading-relaxed">
+                  {positiveNote || "No positive note recorded"}
+                </p>
               </div>
-            )}
-            {trade.exitReason && (
-              <div className="bg-card p-3 rounded-lg border border-border shadow-sm">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                  Exit Reason
-                </span>
-                <p className="text-sm text-foreground leading-relaxed">{trade.exitReason}</p>
+
+              {/* Negative Note (Mistakes / Areas to Improve) */}
+              <div className={`p-4 rounded-xl border shadow-xs ${
+                negativeNote
+                  ? "bg-card border-rose-500/25 bg-rose-500/[0.02]"
+                  : "bg-secondary/20 border-border/60"
+              }`}>
+                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
+                  <span className={`text-[10px] uppercase font-bold flex items-center gap-1.5 ${
+                    negativeNote ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
+                  }`}>
+                    <AlertTriangle size={13} />
+                    Negative Note (Mistakes &amp; Leaks)
+                  </span>
+                  {trade.psychology?.negativeTag && (
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 font-semibold">
+                      {trade.psychology.negativeTag}
+                    </span>
+                  )}
+                </div>
+                <p className={`text-xs sm:text-sm leading-relaxed ${negativeNote ? "text-foreground" : "text-muted-foreground/80 font-mono text-xs"}`}>
+                  {negativeNote || "No negative note"}
+                </p>
               </div>
-            )}
-            {trade.lessonLearned && (
-              <div className="bg-card p-3 rounded-lg border border-border shadow-sm border-l-2 border-l-emerald-500">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                  Lesson Learned
-                </span>
-                <p className="text-sm text-foreground leading-relaxed">{trade.lessonLearned}</p>
-              </div>
-            )}
+
+              {/* Optional Exit Reason */}
+              {trade.exitReason && (
+                <div className="bg-card p-4 rounded-xl border border-border shadow-xs">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1.5 pb-1 border-b border-border/40">
+                    Exit Reason
+                  </span>
+                  <p className="text-xs sm:text-sm text-foreground leading-relaxed">{trade.exitReason}</p>
+                </div>
+              )}
+
+              {/* Optional Lesson Learned */}
+              {trade.lessonLearned && (
+                <div className="bg-card p-4 rounded-xl border border-border shadow-xs border-l-2 border-l-primary">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block mb-1.5 pb-1 border-b border-border/40">
+                    Lesson Learned
+                  </span>
+                  <p className="text-xs sm:text-sm text-foreground leading-relaxed">{trade.lessonLearned}</p>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Section: Exchange Forensic & Anti-Fraud Integrity Audit */}
       {(() => {

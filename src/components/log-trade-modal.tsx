@@ -420,6 +420,30 @@ export function LogTradeModal({
   const [timeframe, setTimeframe] = useState(existingTrade?.timeframe || "");
   const [setup, setSetup] = useState(existingTrade?.setup || existingTrade?.setupLegacy || "");
   const [notes, setNotes] = useState(existingTrade?.entryReason || "");
+  
+  // Independent Positive & Negative Trade Notes
+  const [positiveNotes, setPositiveNotes] = useState(
+    existingTrade?.positiveNotes ||
+      existingTrade?.psychology?.positiveNotes ||
+      existingTrade?.tradeMetadata?.positiveNotes ||
+      (existingTrade?.psychology?.noteSentiment === "POSITIVE" ? (existingTrade?.entryReason || "") : "")
+  );
+  const [negativeNotes, setNegativeNotes] = useState(
+    existingTrade?.negativeNotes ||
+      existingTrade?.psychology?.negativeNotes ||
+      existingTrade?.tradeMetadata?.negativeNotes ||
+      (existingTrade?.psychology?.noteSentiment === "NEGATIVE" ? (existingTrade?.entryReason || "") : "")
+  );
+  const [selectedPositiveTag, setSelectedPositiveTag] = useState<string>(
+    existingTrade?.psychology?.positiveTag || ""
+  );
+  const [selectedNegativeTag, setSelectedNegativeTag] = useState<string>(
+    existingTrade?.psychology?.negativeTag ||
+      existingTrade?.psychology?.behavioralTag ||
+      (existingTrade?.mistakes && existingTrade.mistakes[0]) ||
+      ""
+  );
+  const [activeNoteTab, setActiveNoteTab] = useState<"POSITIVE" | "NEGATIVE">("POSITIVE");
   const [noteSentiment, setNoteSentiment] = useState<"POSITIVE" | "NEGATIVE">(
     existingTrade?.psychology?.noteSentiment ||
       (existingTrade?.realizedPnl && Number(existingTrade.realizedPnl) < 0 ? "NEGATIVE" : "POSITIVE")
@@ -660,6 +684,28 @@ export function LogTradeModal({
         setTimeframe(existingTrade.timeframe || "");
         setSetup(existingTrade.setup || existingTrade.setupLegacy || "");
         setNotes(existingTrade.entryReason || "");
+        
+        const posNote =
+          existingTrade.positiveNotes ||
+          existingTrade.psychology?.positiveNotes ||
+          existingTrade.tradeMetadata?.positiveNotes ||
+          (existingTrade.psychology?.noteSentiment === "POSITIVE" ? (existingTrade.entryReason || "") : "");
+        const negNote =
+          existingTrade.negativeNotes ||
+          existingTrade.psychology?.negativeNotes ||
+          existingTrade.tradeMetadata?.negativeNotes ||
+          (existingTrade.psychology?.noteSentiment === "NEGATIVE" ? (existingTrade.entryReason || "") : "");
+        setPositiveNotes(posNote);
+        setNegativeNotes(negNote);
+        setSelectedPositiveTag(existingTrade.psychology?.positiveTag || "");
+        setSelectedNegativeTag(
+          existingTrade.psychology?.negativeTag ||
+            existingTrade.psychology?.behavioralTag ||
+            (existingTrade.mistakes && existingTrade.mistakes[0]) ||
+            ""
+        );
+        setActiveNoteTab(negNote && !posNote ? "NEGATIVE" : "POSITIVE");
+
         setNoteSentiment(
           existingTrade.psychology?.noteSentiment ||
             (existingTrade.realizedPnl && Number(existingTrade.realizedPnl) < 0 ? "NEGATIVE" : "POSITIVE")
@@ -1894,15 +1940,21 @@ export function LogTradeModal({
       status: "CLOSED",
       timeframe,
       setup: setup.trim() || null,
-      entryReason: notes.trim() || selectedBehavioralTag || null,
+      positiveNotes: positiveNotes.trim() || null,
+      negativeNotes: negativeNotes.trim() || null,
+      entryReason: [positiveNotes.trim(), negativeNotes.trim()].filter(Boolean).join(" • ") || notes.trim() || null,
       psychology: {
         ...(typeof existingTrade?.psychology === "object" ? existingTrade.psychology : {}),
-        noteSentiment,
-        behavioralTag: selectedBehavioralTag || null,
+        positiveNotes: positiveNotes.trim() || null,
+        negativeNotes: negativeNotes.trim() || null,
+        positiveTag: selectedPositiveTag || null,
+        negativeTag: selectedNegativeTag || null,
+        behavioralTag: selectedNegativeTag || selectedPositiveTag || null,
+        noteSentiment: negativeNotes.trim() ? "NEGATIVE" : "POSITIVE",
       },
       mistakes:
-        noteSentiment === "NEGATIVE" && selectedBehavioralTag
-          ? [selectedBehavioralTag]
+        selectedNegativeTag
+          ? [selectedNegativeTag]
           : (existingTrade?.mistakes || []),
       fees: parseFloat(fees) || 0,
       emotion,
@@ -3720,125 +3772,190 @@ export function LogTradeModal({
                       </div>
                     </div>
 
-                    {/* Right Column: Trade Notes & Behavioral Reflection */}
+                    {/* Right Column: Independent Positive & Negative Trade Notes */}
                     <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
                               <FileText size={14} className="text-muted-foreground" />
-                              Trade Notes &amp; Behavioral Reflection
+                              Journal Notes &amp; Reflection
                             </label>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Categorize as a Positive Edge or a Negative Leak for habit analytics.
+                              Record positive edge habits and negative leaks separately.
                             </p>
                           </div>
 
-                          {/* Note Sentiment Toggle */}
+                          {/* Dual Note Mode Switcher */}
                           <div className="flex items-center gap-1 bg-secondary/80 p-0.5 rounded-xl border border-border shrink-0 relative">
                             <button
                               type="button"
-                              onClick={() => {
-                                setNoteSentiment("POSITIVE");
-                                if (negativeLeakTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
-                              }}
+                              onClick={() => setActiveNoteTab("POSITIVE")}
                               className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
-                                noteSentiment === "POSITIVE"
+                                activeNoteTab === "POSITIVE"
                                   ? "text-emerald-500 font-bold"
                                   : "text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              {noteSentiment === "POSITIVE" && (
+                              {activeNoteTab === "POSITIVE" && (
                                 <motion.div
-                                  layoutId="trade-note-sentiment-pill"
+                                  layoutId="trade-note-active-tab-pill"
                                   className="absolute inset-0 bg-emerald-500/15 border border-emerald-500/30 rounded-lg shadow-xs"
                                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                                 />
                               )}
                               <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                 <CheckCircle2 size={12} />
-                                Positive
+                                Positive Note
+                                {positiveNotes.trim().length > 0 && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block ml-0.5" />
+                                )}
                               </span>
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => {
-                                setNoteSentiment("NEGATIVE");
-                                if (positiveHabitTags.includes(selectedBehavioralTag)) setSelectedBehavioralTag("");
-                              }}
+                              onClick={() => setActiveNoteTab("NEGATIVE")}
                               className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
-                                noteSentiment === "NEGATIVE"
+                                activeNoteTab === "NEGATIVE"
                                   ? "text-rose-500 font-bold"
                                   : "text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              {noteSentiment === "NEGATIVE" && (
+                              {activeNoteTab === "NEGATIVE" && (
                                 <motion.div
-                                  layoutId="trade-note-sentiment-pill"
+                                  layoutId="trade-note-active-tab-pill"
                                   className="absolute inset-0 bg-rose-500/15 border border-rose-500/30 rounded-lg shadow-xs"
                                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                                 />
                               )}
                               <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                 <AlertTriangle size={12} />
-                                Negative
+                                Negative Note
+                                {negativeNotes.trim().length > 0 && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block ml-0.5" />
+                                )}
                               </span>
                             </button>
                           </div>
                         </div>
 
-                        {/* Quick Behavioral Tags */}
-                        <div>
-                          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block mb-1">
-                            {noteSentiment === "POSITIVE" ? "Strengths & What Went Well:" : "Mistakes & Habit Leaks:"}
-                          </span>
-                          <div className="flex flex-wrap gap-1">
-                            {(noteSentiment === "POSITIVE" ? positiveHabitTags : negativeLeakTags).map((tag) => {
-                              const isSelected = selectedBehavioralTag === tag;
-                              return (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={() => {
-                                    if (isSelected) {
-                                      setSelectedBehavioralTag("");
-                                    } else {
-                                      setSelectedBehavioralTag(tag);
-                                      if (!notes.trim()) {
-                                        setNotes(tag);
-                                      } else if (!notes.toLowerCase().includes(tag.toLowerCase())) {
-                                        setNotes(`${notes.trim()} • ${tag}`);
-                                      }
-                                    }
-                                  }}
-                                  className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
-                                    isSelected
-                                      ? noteSentiment === "POSITIVE"
-                                        ? "bg-emerald-500 text-white border-emerald-600 shadow-xs font-semibold"
-                                        : "bg-rose-500 text-white border-rose-600 shadow-xs font-semibold"
-                                      : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60"
-                                  }`}
-                                >
-                                  {tag}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        {/* Positive Note Tab */}
+                        {activeNoteTab === "POSITIVE" && (
+                          <div className="space-y-2">
+                            <div>
+                              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block mb-1">
+                                Positive Edge (What Went Well):
+                              </span>
+                              <div className="flex flex-wrap gap-1">
+                                {positiveHabitTags.map((tag) => {
+                                  const isSelected = selectedPositiveTag === tag;
+                                  return (
+                                    <button
+                                      key={tag}
+                                      type="button"
+                                      onClick={() => {
+                                        if (isSelected) {
+                                          setSelectedPositiveTag("");
+                                        } else {
+                                          setSelectedPositiveTag(tag);
+                                          if (!positiveNotes.trim()) {
+                                            setPositiveNotes(tag);
+                                          } else if (!positiveNotes.toLowerCase().includes(tag.toLowerCase())) {
+                                            setPositiveNotes(`${positiveNotes.trim()} • ${tag}`);
+                                          }
+                                        }
+                                      }}
+                                      className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                                        isSelected
+                                          ? "bg-emerald-500 text-white border-emerald-600 shadow-xs font-semibold"
+                                          : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60"
+                                      }`}
+                                    >
+                                      {tag}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
 
-                        {/* Custom Note Textarea */}
-                        <div className="relative">
-                          <textarea
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            placeholder={
-                              noteSentiment === "POSITIVE"
-                                ? "Describe what worked: e.g. Waited patiently for key level retest, honored stop loss, respected sizing..."
-                                : "Describe the issue: e.g. Revenge trade after morning loss, chased market due to FOMO, moved stop loss..."
-                            }
-                            className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground resize-y font-normal"
-                          />
+                            <div className="relative">
+                              <textarea
+                                value={positiveNotes}
+                                onChange={(e) => setPositiveNotes(e.target.value)}
+                                placeholder="Describe what worked: e.g. Patient entry on key support retest, honored stop loss, let winner run to target..."
+                                className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-emerald-500 text-foreground resize-y font-normal"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Negative Note Tab */}
+                        {activeNoteTab === "NEGATIVE" && (
+                          <div className="space-y-2">
+                            <div>
+                              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block mb-1">
+                                Habit Leak / Mistake (What Went Wrong):
+                              </span>
+                              <div className="flex flex-wrap gap-1">
+                                {negativeLeakTags.map((tag) => {
+                                  const isSelected = selectedNegativeTag === tag;
+                                  return (
+                                    <button
+                                      key={tag}
+                                      type="button"
+                                      onClick={() => {
+                                        if (isSelected) {
+                                          setSelectedNegativeTag("");
+                                        } else {
+                                          setSelectedNegativeTag(tag);
+                                          if (!negativeNotes.trim()) {
+                                            setNegativeNotes(tag);
+                                          } else if (!negativeNotes.toLowerCase().includes(tag.toLowerCase())) {
+                                            setNegativeNotes(`${negativeNotes.trim()} • ${tag}`);
+                                          }
+                                        }
+                                      }}
+                                      className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                                        isSelected
+                                          ? "bg-rose-500 text-white border-rose-600 shadow-xs font-semibold"
+                                          : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60"
+                                      }`}
+                                    >
+                                      {tag}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="relative">
+                              <textarea
+                                value={negativeNotes}
+                                onChange={(e) => setNegativeNotes(e.target.value)}
+                                placeholder="Describe the issue: e.g. Chased entry due to FOMO, revenge trade after morning loss, moved stop loss..."
+                                className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-rose-500 text-foreground resize-y font-normal"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Real-time Status Indicator showing both notes state */}
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 border-t border-border/40">
+                          <span className="flex items-center gap-1 font-mono">
+                            {positiveNotes.trim() ? (
+                              <span className="text-emerald-500 font-semibold">✓ Positive Note Added</span>
+                            ) : (
+                              <span>No positive note</span>
+                            )}
+                          </span>
+                          <span className="flex items-center gap-1 font-mono">
+                            {negativeNotes.trim() ? (
+                              <span className="text-rose-500 font-semibold">⚠ Negative Note Added</span>
+                            ) : (
+                              <span className="text-muted-foreground/80">No negative note</span>
+                            )}
+                          </span>
                         </div>
                       </div>
                     </div>

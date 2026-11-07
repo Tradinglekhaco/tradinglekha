@@ -29,38 +29,65 @@ import {
   CheckSquare,
   Crosshair,
   Maximize2,
+  LayoutGrid,
+  List,
+  MoreVertical,
+  PauseCircle,
+  PlayCircle,
+  Archive,
+  Eye,
+  Lock,
+  Share2,
+  Clock,
+  ArrowUpRight,
+  ArrowDownRight,
+  HelpCircle,
+  ChevronDown,
+  ChevronRight,
+  BookmarkCheck,
+  BookOpen,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
-import { MobileArrowStepper, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { Input } from "@/components/base/input/input";
 import { toast } from "sonner";
 import { LogTradeModal } from "@/components/log-trade-modal";
 
+export type SetupColor = "emerald" | "sky" | "purple" | "amber" | "rose" | "indigo";
+
+export interface PlaybookRuleGroup {
+  id: string;
+  title: string;
+  rules: string[];
+}
+
 export interface PlaybookStrategy {
   id: string;
   name: string;
+  avatarInitial: string;
+  avatarColor: SetupColor;
+  description: string;
   category: string;
-  tags: string[];
-  netPnl: number;
+  status: "active" | "paused" | "archived";
+  isShared: boolean;
+  executedCount: number;
+  missedTradesCount: number;
+  realizedPnl: number;
   winRate: number;
   profitFactor: number;
+  expectancy: number;
+  rulesFollowedPct: number;
   avgWin: number;
   avgLoss: number;
-  tradeCount: number;
-  context: string;
-  entryTrigger: string;
-  invalidation: string;
-  targetRule: string;
-  checklist: string[];
-  // Personalized Strategy Document / Recipe fields
-  screenshotUrl?: string;
+  timeframe: string;
   entryPriceMark?: string;
   stopLossMark?: string;
   targetMark?: string;
   riskRewardRatio?: string;
-  timeframe?: string;
+  screenshotUrl?: string;
+  ruleGroups: PlaybookRuleGroup[];
+  checklist: string[];
   recentTrades: {
     symbol: string;
     side: "Buy" | "Sell";
@@ -71,207 +98,996 @@ export interface PlaybookStrategy {
   }[];
 }
 
+export interface MissedTradeRecord {
+  id: string;
+  setupId: string;
+  setupName: string;
+  date: string;
+  reason: string;
+  potentialPnl?: number;
+  notes?: string;
+}
+
+const COLOR_MAP: Record<SetupColor, {
+  bg: string;
+  text: string;
+  border: string;
+  ring: string;
+  bar: string;
+  label: string;
+}> = {
+  emerald: {
+    bg: "bg-emerald-500/10 dark:bg-emerald-950/40",
+    text: "text-emerald-600 dark:text-emerald-400",
+    border: "border-emerald-500/30",
+    ring: "#10b981",
+    bar: "bg-emerald-500",
+    label: "Emerald",
+  },
+  sky: {
+    bg: "bg-sky-500/10 dark:bg-sky-950/40",
+    text: "text-sky-600 dark:text-sky-400",
+    border: "border-sky-500/30",
+    ring: "#0ea5e9",
+    bar: "bg-sky-500",
+    label: "Blue",
+  },
+  purple: {
+    bg: "bg-purple-500/10 dark:bg-purple-950/40",
+    text: "text-purple-600 dark:text-purple-400",
+    border: "border-purple-500/30",
+    ring: "#a855f7",
+    bar: "bg-purple-500",
+    label: "Purple",
+  },
+  amber: {
+    bg: "bg-amber-500/10 dark:bg-amber-950/40",
+    text: "text-amber-600 dark:text-amber-400",
+    border: "border-amber-500/30",
+    ring: "#f59e0b",
+    bar: "bg-amber-500",
+    label: "Orange",
+  },
+  rose: {
+    bg: "bg-rose-500/10 dark:bg-rose-950/40",
+    text: "text-rose-600 dark:text-rose-400",
+    border: "border-rose-500/30",
+    ring: "#f43f5e",
+    bar: "bg-rose-500",
+    label: "Red",
+  },
+  indigo: {
+    bg: "bg-indigo-500/10 dark:bg-indigo-950/40",
+    text: "text-indigo-600 dark:text-indigo-400",
+    border: "border-indigo-500/30",
+    ring: "#6366f1",
+    bar: "bg-indigo-500",
+    label: "Indigo",
+  },
+};
+
 const DEFAULT_STRATEGIES: PlaybookStrategy[] = [
   {
-    id: "london-breakout",
-    name: "London Breakout",
-    category: "Breakout • London Session",
-    tags: ["Forex", "High Volatility", "Opening Range"],
-    netPnl: 4545.23,
-    winRate: 57.8,
-    profitFactor: 1.74,
-    avgWin: 288.54,
-    avgLoss: 227.06,
-    tradeCount: 64,
+    id: "mother-candle-breakout",
+    name: "Mother candle breakout",
+    avatarInitial: "M",
+    avatarColor: "emerald",
+    description: "Trade the break of the first 15-minute candle high or low with institutional volume expansion.",
+    category: "Breakout • Opening Range",
+    status: "active",
+    isShared: false,
+    executedCount: 14,
+    missedTradesCount: 3,
+    realizedPnl: 21300,
+    winRate: 58,
+    profitFactor: 1.9,
+    expectancy: 412,
+    rulesFollowedPct: 84,
+    avgWin: 2450,
+    avgLoss: 1290,
     timeframe: "15m",
-    entryPriceMark: "1.0850",
-    stopLossMark: "1.0820 (-30 pips)",
-    targetMark: "1.0925 (+75 pips)",
+    entryPriceMark: "Break of candle high / low",
+    stopLossMark: "Opposite side of mother candle",
+    targetMark: "2.0R trailing target",
+    riskRewardRatio: "1 : 2.0",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Wait for the 9:30 AM candle close",
+          "Close above candle high with volume",
+          "RSI above 55 confirming directional pressure",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Stop loss below the candle low",
+          "Target 2R, trail after 1R reached",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: [
+          "Risk max 1% of total capital",
+          "No new entry if market is within 5 mins of economic news",
+        ],
+      },
+    ],
+    checklist: [
+      "9:30 AM 15m candle fully closed",
+      "Volume is 1.5x 20-period moving average",
+      "Stop loss strictly placed before order transmission",
+      "Risk strictly clamped to 1.0% equity",
+    ],
+    recentTrades: [
+      { symbol: "NIFTY", side: "Buy", pnl: 4800, date: "Yesterday", rr: 2.2 },
+      { symbol: "RELIANCE", side: "Buy", pnl: 3600, date: "3 days ago", rr: 1.9 },
+      { symbol: "BANKNIFTY", side: "Sell", pnl: -2200, date: "5 days ago", loss: true, rr: -1.0 },
+    ],
+  },
+  {
+    id: "9-20-scalp",
+    name: "9:20 scalp",
+    avatarInitial: "9",
+    avatarColor: "sky",
+    description: "Early morning momentum scalp riding initial 5-minute directional thrust aligned with EMA trend.",
+    category: "Scalp • Morning Momentum",
+    status: "active",
+    isShared: false,
+    executedCount: 22,
+    missedTradesCount: 5,
+    realizedPnl: 9800,
+    winRate: 52,
+    profitFactor: 1.4,
+    expectancy: 186,
+    rulesFollowedPct: 76,
+    avgWin: 1100,
+    avgLoss: 780,
+    timeframe: "5m",
+    entryPriceMark: "Break of 9:15-9:20 high",
+    stopLossMark: "Low of 9:20 candle",
+    targetMark: "1.5R quick target",
+    riskRewardRatio: "1 : 1.5",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "5m candle close at 9:20 AM",
+          "Strong directional body with tiny wicks",
+          "Price holding above 9 EMA",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Hard stop at low of 9:20 candle",
+          "Scale out 80% at 1.5R target",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: [
+          "Maximum 1 attempt per session",
+          "Max risk ₹1,000 per trade",
+        ],
+      },
+    ],
+    checklist: [
+      "Clean 5m opening bar confirmed",
+      "Index gap not exceeding 0.75%",
+      "Spread normal and liquidity filled",
+    ],
+    recentTrades: [
+      { symbol: "HDFCBANK", side: "Buy", pnl: 1450, date: "Yesterday", rr: 1.6 },
+      { symbol: "INFY", side: "Sell", pnl: -950, date: "2 days ago", loss: true, rr: -1.0 },
+    ],
+  },
+  {
+    id: "gap-fill",
+    name: "Gap fill",
+    avatarInitial: "G",
+    avatarColor: "purple",
+    description: "Fade morning opening exhaustion gaps when price tests overnight liquidity extremes.",
+    category: "Mean Reversion • Gaps",
+    status: "active",
+    isShared: false,
+    executedCount: 8,
+    missedTradesCount: 2,
+    realizedPnl: 3100,
+    winRate: 50,
+    profitFactor: 1.2,
+    expectancy: 95,
+    rulesFollowedPct: 71,
+    avgWin: 1650,
+    avgLoss: 1370,
+    timeframe: "15m",
+    entryPriceMark: "First 15m reversal bar close",
+    stopLossMark: "Above day's open wick",
+    targetMark: "Prior day close level",
+    riskRewardRatio: "1 : 2.0",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Gap size between 0.5% and 1.2%",
+          "Rejection wick at key higher timeframe level",
+          "Volume drying up on gap direction",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Primary target is prior day close (gap fill line)",
+          "Stop loss beyond day's extreme high/low",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: [
+          "Never trade if gap is driven by major quarterly earnings",
+        ],
+      },
+    ],
+    checklist: [
+      "Gap within permissible percentage band",
+      "Reversal candlestick pattern formed",
+      "Favorable risk:reward ≥ 1:2 to gap fill line",
+    ],
+    recentTrades: [
+      { symbol: "TCS", side: "Sell", pnl: 2100, date: "4 days ago", rr: 2.1 },
+    ],
+  },
+  {
+    id: "vwap-pullback",
+    name: "VWAP pullback",
+    avatarInitial: "V",
+    avatarColor: "amber",
+    description: "Intraday trend continuation setup buying bounces off the Volume Weighted Average Price.",
+    category: "Trend Continuation • VWAP",
+    status: "active",
+    isShared: false,
+    executedCount: 11,
+    missedTradesCount: 4,
+    realizedPnl: 17900,
+    winRate: 64,
+    profitFactor: 2.1,
+    expectancy: 530,
+    rulesFollowedPct: 88,
+    avgWin: 2900,
+    avgLoss: 1380,
+    timeframe: "5m",
+    entryPriceMark: "Bullish rejection candle at VWAP",
+    stopLossMark: "0.2% below VWAP anchor line",
+    targetMark: "Day's high / 2.5R target",
     riskRewardRatio: "1 : 2.5",
-    context: "Wait for the first 1 hour of the London session (07:00-08:00 UTC) to establish an initial range between high and low. Look for liquidity absorption at Asian session extremes.",
-    entryTrigger: "15m candle close cleanly outside the established 1h session range with volume confirmation and RSI above/below 50.",
-    invalidation: "Stop loss placed 2 pips beyond the opposite side of the 15m breakout candle or the midpoint of the established 1h range.",
-    targetRule: "Target 2.0x to 3.0x risk-to-reward ratio, or prior day high/low level. Scale out 50% at 1:1.5 R:R and move stop to breakeven.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Clear trending market above VWAP all morning",
+          "Slow retracement to VWAP with falling volume",
+          "Engulfing or hammer candle rejection off VWAP",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Two consecutive 5m closes below VWAP invalidate trade",
+          "Target day's high for partials, runner trailed",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: [
+          "Standard 1% capital risk",
+          "No re-entry if VWAP is sliced horizontally more than twice",
+        ],
+      },
+    ],
     checklist: [
-      "Asian session range was less than 40 pips (coiling)",
-      "London open established clear 1-hour boundaries",
-      "Breakout candle closed outside range body",
-      "No high-impact CPI or Central Bank news within 30 mins",
-      "Risk strictly clamped to 1.0% of account equity",
+      "Clear higher-timeframe trend in direction of trade",
+      "VWAP slope is upward (minimum 15 degrees)",
+      "Clear rejection wick leaving VWAP intact",
     ],
     recentTrades: [
-      { symbol: "EURUSD", side: "Buy", pnl: 462.38, date: "Yesterday", rr: 2.1 },
-      { symbol: "GBPUSD", side: "Buy", pnl: 384.12, date: "3 days ago", rr: 1.8 },
-      { symbol: "EURUSD", side: "Sell", pnl: -220.0, date: "5 days ago", loss: true, rr: -1.0 },
-      { symbol: "XAUUSD", side: "Buy", pnl: 580.4, date: "1 week ago", rr: 2.6 },
+      { symbol: "SBIN", side: "Buy", pnl: 4200, date: "3 days ago", rr: 2.8 },
+      { symbol: "ICICIBANK", side: "Buy", pnl: 3100, date: "1 week ago", rr: 2.2 },
     ],
   },
   {
-    id: "liquidity-sweep",
-    name: "Liquidity Sweep Reversal",
-    category: "Reversal • ICT / Smart Money",
-    tags: ["Reversal", "Futures & Crypto", "Sweep"],
-    netPnl: 5852.91,
-    winRate: 68.2,
-    profitFactor: 2.45,
-    avgWin: 412.3,
-    avgLoss: 180.5,
-    tradeCount: 24,
-    timeframe: "5m",
-    entryPriceMark: "67,450.00",
-    stopLossMark: "68,120.00 (-670 pts)",
-    targetMark: "65,300.00 (+2,150 pts)",
-    riskRewardRatio: "1 : 3.2",
-    context: "Identify key swing highs or lows from the previous day. Price must aggressively probe beyond the level to trigger retail stop orders.",
-    entryTrigger: "Rapid rejection wick leaving liquidity tapped, followed by a 5m displacement candle back inside the range and Market Structure Shift (MSS).",
-    invalidation: "Stop loss placed strictly 1 pip beyond the extreme sweep wick tip. If broken, setup is invalidated immediately.",
-    targetRule: "Target opposing internal liquidity pool (fair value gap or opposing swing low/high). Minimum acceptable R:R is 1:3.",
+    id: "expiry-day-fade",
+    name: "Expiry day fade",
+    avatarInitial: "E",
+    avatarColor: "rose",
+    description: "Range fade on weekly options expiry day capitalizing on rapid theta decay and pin risk.",
+    category: "Options • Theta Range Fade",
+    status: "paused",
+    isShared: false,
+    executedCount: 6,
+    missedTradesCount: 1,
+    realizedPnl: -6400,
+    winRate: 17,
+    profitFactor: 0.5,
+    expectancy: -610,
+    rulesFollowedPct: 52,
+    avgWin: 1800,
+    avgLoss: 3600,
+    timeframe: "15m",
+    entryPriceMark: "Failed test of 1.5 standard deviation band",
+    stopLossMark: "Strict 30% premium stop loss",
+    targetMark: "Mean reversion to ATM strike",
+    riskRewardRatio: "1 : 1.2",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Thursday 1:30 PM post-lunch session only",
+          "Implied volatility elevated",
+          "Strike pinned near highest open interest wall",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Hard stop loss at 30% of entry premium",
+          "Close all positions by 3:15 PM strictly",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: [
+          "Strict sizing: max 0.5% risk on 0DTE options",
+        ],
+      },
+    ],
     checklist: [
-      "Key higher timeframe (1H/4H) liquidity level identified",
-      "Wick-only violation beyond the level (no body close)",
-      "Strong displacement candle showing institutional footprint",
-      "Fair Value Gap (FVG) formed on lower timeframe entry",
-      "Max slippage tolerance verified before execution",
+      "Expiry day verified",
+      "Max loss calculated and accepted",
+      "Zero overnight hold tolerance",
     ],
     recentTrades: [
-      { symbol: "NAS100", side: "Sell", pnl: 740.0, date: "2 days ago", rr: 3.2 },
-      { symbol: "BTCUSDT", side: "Buy", pnl: 620.5, date: "4 days ago", rr: 2.8 },
-      { symbol: "XAUUSD", side: "Sell", pnl: 485.9, date: "6 days ago", rr: 2.5 },
+      { symbol: "NIFTY24DEC", side: "Sell", pnl: -4200, date: "Last Thursday", loss: true, rr: -1.0 },
+      { symbol: "BANKNIFTY24DEC", side: "Sell", pnl: -2200, date: "2 weeks ago", loss: true, rr: -1.0 },
+    ],
+  },
+];
+
+const TEMPLATES = [
+  {
+    name: "Mother Candle Breakout",
+    initial: "M",
+    color: "emerald" as SetupColor,
+    category: "Breakout • Opening Range",
+    timeframe: "15m",
+    description: "Trade the break of the first 15-minute candle high or low with institutional volume expansion.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Wait for the 9:30 AM candle close",
+          "Close above candle high with volume",
+          "RSI above 55 confirming directional pressure",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Stop loss below the candle low",
+          "Target 2R, trail after 1R reached",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Risk max 1% of total capital"],
+      },
     ],
   },
   {
-    id: "trend-continuation",
-    name: "Opening Range Trend Pullback",
-    category: "Trend • Indices & Equities",
-    tags: ["Trend Following", "Pullback", "Equities"],
-    netPnl: 2243.94,
-    winRate: 53.1,
-    profitFactor: 1.62,
-    avgWin: 210.8,
-    avgLoss: 145.2,
-    tradeCount: 32,
+    name: "9:20 Scalp",
+    initial: "9",
+    color: "sky" as SetupColor,
+    category: "Scalp • Morning Momentum",
     timeframe: "5m",
-    entryPriceMark: "₹2,950.00",
-    stopLossMark: "₹2,920.00 (-₹30.00)",
-    targetMark: "₹3,050.00 (+₹100.00)",
-    riskRewardRatio: "1 : 3.3",
-    context: "Market exhibits strong directional momentum from the opening bell. 20 EMA and 50 EMA stacked cleanly on 5m and 15m timeframes.",
-    entryTrigger: "First pullback to the 20 EMA with bullish/bearish engulfing confirmation candle and lower wick rejection.",
-    invalidation: "Two consecutive 5m candle closes below the 50 EMA, or violation of previous swing low.",
-    targetRule: "Trailing stop along the 20 EMA until first swing failure, or fixed 1:2 R:R.",
-    checklist: [
-      "Overall daily market bias aligns with intraday direction",
-      "Volume decreasing during the pullback phase",
-      "20 EMA holding dynamic support/resistance",
-      "No imminent economic data releases scheduled",
+    description: "Early morning momentum scalp riding initial 5-minute directional thrust aligned with EMA trend.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "5m candle close at 9:20 AM",
+          "Strong directional body with tiny wicks",
+          "Price holding above 9 EMA",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Hard stop at low of 9:20 candle",
+          "Scale out 80% at 1.5R target",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Maximum 1 attempt per session", "Max risk ₹1,000 per trade"],
+      },
     ],
-    recentTrades: [
-      { symbol: "RELIANCE", side: "Buy", pnl: 240.5, date: "3 days ago", rr: 2.0 },
-      { symbol: "NIFTY", side: "Buy", pnl: 310.0, date: "1 week ago", rr: 2.4 },
-      { symbol: "BANKNIFTY", side: "Sell", pnl: -145.0, date: "1 week ago", loss: true, rr: -1.0 },
+  },
+  {
+    name: "VWAP Pullback",
+    initial: "V",
+    color: "amber" as SetupColor,
+    category: "Trend Continuation • VWAP",
+    timeframe: "5m",
+    description: "Intraday trend continuation setup buying bounces off the Volume Weighted Average Price.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Clear trending market above VWAP all morning",
+          "Slow retracement to VWAP with falling volume",
+          "Engulfing or hammer candle rejection off VWAP",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Two consecutive 5m closes below VWAP invalidate trade",
+          "Target day's high for partials, runner trailed",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Standard 1% capital risk"],
+      },
+    ],
+  },
+  {
+    name: "Opening Range Gap Fill",
+    initial: "G",
+    color: "purple" as SetupColor,
+    category: "Mean Reversion • Gaps",
+    timeframe: "15m",
+    description: "Fade morning opening exhaustion gaps when price tests overnight liquidity extremes.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Gap size between 0.5% and 1.2%",
+          "Rejection wick at key higher timeframe level",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: ["Primary target is prior day close (gap fill line)"],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Never trade if gap is driven by major quarterly earnings"],
+      },
+    ],
+  },
+  {
+    name: "ICT Liquidity Sweep",
+    initial: "S",
+    color: "indigo" as SetupColor,
+    category: "ICT • Smart Money",
+    timeframe: "5m",
+    description: "Sweep of Asian or previous day high/low followed by lower timeframe displacement and Market Structure Shift.",
+    ruleGroups: [
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: [
+          "Higher timeframe liquidity level probed",
+          "Wick rejection with Fair Value Gap formed",
+          "Market structure shift confirmed on 5m",
+        ],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: [
+          "Stop loss 1 pip beyond sweep tip",
+          "Target opposing internal liquidity pool",
+        ],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Minimum acceptable R:R is 1:2.5"],
+      },
     ],
   },
 ];
 
 export function PlaybookClientPage() {
   const [strategies, setStrategies] = useState<PlaybookStrategy[]>(DEFAULT_STRATEGIES);
-  const [activeStrategyId, setActiveStrategyId] = useState<string>("london-breakout");
-  const [activeTab, setActiveTab] = useState<"recipe" | "describe" | "define" | "checklist" | "review">("recipe");
+  const [activeStrategyId, setActiveStrategyId] = useState<string>("mother-candle-breakout");
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "archived">("all");
+  const [activeScopeTab, setActiveScopeTab] = useState<"my" | "shared">("my");
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [sortBy, setSortBy] = useState<"name" | "pnl" | "winRate" | "trades" | "missed">("name");
 
-  // Checked state for live pre-flight checklist execution
-  const [checkedRules, setCheckedRules] = useState<Record<string, boolean>>({});
+  // Currency & Account Switcher state
+  const [currency, setCurrency] = useState<"INR" | "USD">("INR");
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
 
-  // Edit Marks / Screenshot Modal State
-  const [isEditMarksModalOpen, setIsEditMarksModalOpen] = useState(false);
-  const [editEntry, setEditEntry] = useState("");
-  const [editStopLoss, setEditStopLoss] = useState("");
-  const [editTarget, setEditTarget] = useState("");
-  const [editRr, setEditRr] = useState("");
-  const [editTimeframe, setEditTimeframe] = useState("");
-  const [editScreenshotUrl, setEditScreenshotUrl] = useState("");
+  // Drawer & Modal States
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [editingStrategyId, setEditingStrategyId] = useState<string | null>(null);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [isMissedModalOpen, setIsMissedModalOpen] = useState(false);
+  const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
 
-  // New Strategy Modal State
-  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
-  const [newStratName, setNewStratName] = useState("");
-  const [newStratCategory, setNewStratCategory] = useState("Breakout • Session");
-  const [newStratContext, setNewStratContext] = useState("");
-  const [newStratTrigger, setNewStratTrigger] = useState("");
-  const [newStratInvalidation, setNewStratInvalidation] = useState("");
-  const [newStratTarget, setNewStratTarget] = useState("");
-  const [newStratEntryMark, setNewStratEntryMark] = useState("");
-  const [newStratSlMark, setNewStratSlMark] = useState("");
-  const [newStratTargetMark, setNewStratTargetMark] = useState("");
-  const [newStratRr, setNewStratRr] = useState("1 : 2.5");
-  const [newStratTimeframe, setNewStratTimeframe] = useState("15m");
-  const [newStratScreenshotUrl, setNewStratScreenshotUrl] = useState("");
+  // Drawer Form Fields
+  const [formName, setFormName] = useState("");
+  const [formInitial, setFormInitial] = useState("");
+  const [formColor, setFormColor] = useState<SetupColor>("emerald");
+  const [formDescription, setFormDescription] = useState("");
+  const [formCategory, setFormCategory] = useState("Breakout • Session");
+  const [formTimeframe, setFormTimeframe] = useState("15m");
+  const [formRuleGroups, setFormRuleGroups] = useState<PlaybookRuleGroup[]>([
+    { id: "entry", title: "Entry criteria", rules: [""] },
+    { id: "exit", title: "Exit rules", rules: [""] },
+    { id: "risk", title: "Risk rules", rules: [""] },
+  ]);
 
-  // New Rule input for active checklist
-  const [newRuleInput, setNewRuleInput] = useState("");
+  // Missed Trade Form Fields
+  const [missedSetupId, setMissedSetupId] = useState("");
+  const [missedReason, setMissedReason] = useState("Hesitation / Fear of pulling trigger");
+  const [missedPotentialPnl, setMissedPotentialPnl] = useState("");
+  const [missedNotes, setMissedNotes] = useState("");
 
+  // Chart Screenshot & Marks
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [checkedChecklist, setCheckedChecklist] = useState<Record<string, boolean>>({});
 
-  // Load persisted strategies from localStorage or sync from API
+  // Account sync listener
   useEffect(() => {
-    const cached = localStorage.getItem("tradinglekha_playbook_strategies");
+    if (typeof window !== "undefined") {
+      const storedCurr = localStorage.getItem("tradinglekha_currency");
+      if (storedCurr === "USD" || storedCurr === "INR") setCurrency(storedCurr);
+      const storedAcc = localStorage.getItem("tradinglekha_active_account");
+      if (storedAcc) setActiveAccountId(storedAcc);
+    }
+    const handleAccountChange = (e: any) => {
+      const newAcc = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAccountId(newAcc);
+    };
+    const handleCurrencyChange = (e: any) => {
+      const newCurr = e?.detail?.currency || localStorage.getItem("tradinglekha_currency") || "INR";
+      setCurrency(newCurr === "USD" ? "USD" : "INR");
+    };
+
+    window.addEventListener("accountChanged", handleAccountChange);
+    window.addEventListener("accountProfilesUpdated", handleAccountChange);
+    window.addEventListener("currencyChanged", handleCurrencyChange);
+    return () => {
+      window.removeEventListener("accountChanged", handleAccountChange);
+      window.removeEventListener("accountProfilesUpdated", handleAccountChange);
+      window.removeEventListener("currencyChanged", handleCurrencyChange);
+    };
+  }, []);
+
+  // Load persisted setups from localStorage
+  useEffect(() => {
+    const cached = localStorage.getItem("tradinglekha_playbook_strategies_v2");
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setStrategies(parsed);
           setActiveStrategyId(parsed[0].id);
+          return;
         }
       } catch (e) {
         console.error("Failed to parse cached strategies", e);
+      }
+    }
+    // Also check legacy storage
+    const legacy = localStorage.getItem("tradinglekha_playbook_strategies");
+    if (legacy) {
+      try {
+        const parsed = JSON.parse(legacy);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const upgraded: PlaybookStrategy[] = parsed.map((item: any, i: number) => ({
+            ...DEFAULT_STRATEGIES[i % DEFAULT_STRATEGIES.length],
+            ...item,
+            avatarInitial: item.avatarInitial || (item.name ? item.name.charAt(0).toUpperCase() : "S"),
+            avatarColor: item.avatarColor || "emerald",
+            ruleGroups: item.ruleGroups || [
+              { id: "entry", title: "Entry criteria", rules: [item.entryTrigger || "Entry trigger"] },
+              { id: "exit", title: "Exit rules", rules: [item.targetRule || "Exit rule"] },
+              { id: "risk", title: "Risk rules", rules: [item.invalidation || "Risk control"] },
+            ],
+          }));
+          setStrategies(upgraded);
+          setActiveStrategyId(upgraded[0].id);
+          // Free legacy storage immediately to prevent QuotaExceededError
+          localStorage.removeItem("tradinglekha_playbook_strategies");
+        }
+      } catch (e) {
+        console.error("Failed to migrate legacy strategies", e);
       }
     }
   }, []);
 
   const saveStrategies = (updated: PlaybookStrategy[]) => {
     setStrategies(updated);
-    localStorage.setItem("tradinglekha_playbook_strategies", JSON.stringify(updated));
+    try {
+      // Remove legacy key to ensure maximum quota headroom
+      localStorage.removeItem("tradinglekha_playbook_strategies");
+      localStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(updated));
+    } catch (e: any) {
+      console.warn("Storage quota exceeded in saveStrategies, applying safe eviction & sanitization...", e);
+      try {
+        // 1. Evict ephemeral/stale cache entries
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (
+            key &&
+            (key.startsWith("tl_cache_") ||
+              key.startsWith("discipline_") ||
+              key === "tradinglekha_playbook_strategies")
+          ) {
+            localStorage.removeItem(key);
+          }
+        }
+        // 2. Sanitize any oversized embedded data URLs (>40KB)
+        const sanitized = updated.map((s) => ({
+          ...s,
+          screenshotUrl:
+            s.screenshotUrl && s.screenshotUrl.startsWith("data:") && s.screenshotUrl.length > 40000
+              ? undefined
+              : s.screenshotUrl,
+        }));
+        localStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(sanitized));
+      } catch (innerErr) {
+        // 3. Fallback: store in sessionStorage if localStorage is completely full
+        try {
+          sessionStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(updated));
+        } catch {}
+        console.warn("Local storage quota completely exceeded; kept in session & memory", innerErr);
+      }
+    }
+  };
+
+  const toggleCurrency = () => {
+    const nextCurr = currency === "INR" ? "USD" : "INR";
+    setCurrency(nextCurr);
+    try {
+      localStorage.setItem("tradinglekha_currency", nextCurr);
+    } catch {}
+    window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: nextCurr } }));
+  };
+
+  const formatMoney = (amount: number) => {
+    const sym = currency === "USD" ? "$" : "₹";
+    const converted = currency === "USD" ? amount / 83 : amount;
+    const sign = converted > 0 ? "+" : converted < 0 ? "-" : "";
+    const absVal = Math.abs(converted);
+    const formatted = absVal.toLocaleString(undefined, {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: currency === "USD" ? 2 : 0,
+    });
+    return `${sign}${sym}${formatted}`;
   };
 
   const currentStrategy = useMemo(() => {
-    return strategies.find((s) => s.id === activeStrategyId) || strategies[0];
+    return strategies.find((s) => s.id === activeStrategyId) || strategies[0] || DEFAULT_STRATEGIES[0];
   }, [strategies, activeStrategyId]);
 
-  // Open Edit Marks modal with active strategy's values
-  const handleOpenEditMarks = () => {
-    if (!currentStrategy) return;
-    setEditEntry(currentStrategy.entryPriceMark || "");
-    setEditStopLoss(currentStrategy.stopLossMark || "");
-    setEditTarget(currentStrategy.targetMark || "");
-    setEditRr(currentStrategy.riskRewardRatio || "1 : 2.5");
-    setEditTimeframe(currentStrategy.timeframe || "15m");
-    setEditScreenshotUrl(currentStrategy.screenshotUrl || "");
-    setIsEditMarksModalOpen(true);
+  // Filter & Sort Setups
+  const filteredStrategies = useMemo(() => {
+    let result = [...strategies];
+
+    // Scope Tab: My vs Shared
+    if (activeScopeTab === "shared") {
+      result = result.filter((s) => s.isShared);
+    }
+
+    // Status Filter
+    if (statusFilter !== "all") {
+      result = result.filter((s) => s.status === statusFilter);
+    }
+
+    // Search Query
+    const q = searchQuery.toLowerCase().trim();
+    if (q) {
+      result = result.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q) ||
+          s.ruleGroups.some((g) => g.rules.some((r) => r.toLowerCase().includes(q)))
+      );
+    }
+
+    // Sort
+    result.sort((a, b) => {
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "pnl") return b.realizedPnl - a.realizedPnl;
+      if (sortBy === "winRate") return b.winRate - a.winRate;
+      if (sortBy === "trades") return b.executedCount - a.executedCount;
+      if (sortBy === "missed") return b.missedTradesCount - a.missedTradesCount;
+      return 0;
+    });
+
+    return result;
+  }, [strategies, activeScopeTab, statusFilter, searchQuery, sortBy]);
+
+  // Status Counts
+  const counts = useMemo(() => {
+    const all = strategies.length;
+    const active = strategies.filter((s) => s.status === "active").length;
+    const paused = strategies.filter((s) => s.status === "paused").length;
+    const archived = strategies.filter((s) => s.status === "archived").length;
+    const totalMissed = strategies.reduce((acc, s) => acc + (s.missedTradesCount || 0), 0);
+    return { all, active, paused, archived, totalMissed };
+  }, [strategies]);
+
+  // Open Create Setup Drawer
+  const handleOpenCreateDrawer = () => {
+    setEditingStrategyId(null);
+    setFormName("");
+    setFormInitial("N");
+    setFormColor("emerald");
+    setFormDescription("");
+    setFormCategory("Breakout • Session");
+    setFormTimeframe("15m");
+    setFormRuleGroups([
+      {
+        id: "entry",
+        title: "Entry criteria",
+        rules: ["Wait for the 9:30 AM candle close", "Close above candle high with volume"],
+      },
+      {
+        id: "exit",
+        title: "Exit rules",
+        rules: ["Stop loss below the candle low", "Target 2R, trail after 1R"],
+      },
+      {
+        id: "risk",
+        title: "Risk rules",
+        rules: ["Risk max 1% of capital"],
+      },
+    ]);
+    setIsDrawerOpen(true);
   };
 
-  const handleSaveMarks = (e: React.FormEvent) => {
+  // Open Edit Setup Drawer
+  const handleOpenEditDrawer = (strat: PlaybookStrategy) => {
+    setEditingStrategyId(strat.id);
+    setFormName(strat.name);
+    setFormInitial(strat.avatarInitial || strat.name.charAt(0).toUpperCase());
+    setFormColor(strat.avatarColor || "emerald");
+    setFormDescription(strat.description || "");
+    setFormCategory(strat.category || "General Strategy");
+    setFormTimeframe(strat.timeframe || "15m");
+    setFormRuleGroups(
+      strat.ruleGroups && strat.ruleGroups.length > 0
+        ? JSON.parse(JSON.stringify(strat.ruleGroups))
+        : [
+            { id: "entry", title: "Entry criteria", rules: [""] },
+            { id: "exit", title: "Exit rules", rules: [""] },
+            { id: "risk", title: "Risk rules", rules: [""] },
+          ]
+    );
+    setIsDrawerOpen(true);
+  };
+
+  // Apply Template
+  const handleApplyTemplate = (tmpl: typeof TEMPLATES[0]) => {
+    setFormName(tmpl.name);
+    setFormInitial(tmpl.initial);
+    setFormColor(tmpl.color);
+    setFormDescription(tmpl.description);
+    setFormCategory(tmpl.category);
+    setFormTimeframe(tmpl.timeframe);
+    setFormRuleGroups(JSON.parse(JSON.stringify(tmpl.ruleGroups)));
+    setIsTemplateModalOpen(false);
+    toast.success(`Template "${tmpl.name}" applied!`);
+  };
+
+  // Rule Group Helpers in Form
+  const handleAddRuleToGroup = (groupId: string) => {
+    setFormRuleGroups((prev) =>
+      prev.map((g) => (g.id === groupId ? { ...g, rules: [...g.rules, ""] } : g))
+    );
+  };
+
+  const handleUpdateRuleInGroup = (groupId: string, index: number, value: string) => {
+    setFormRuleGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? { ...g, rules: g.rules.map((r, i) => (i === index ? value : r)) }
+          : g
+      )
+    );
+  };
+
+  const handleRemoveRuleFromGroup = (groupId: string, index: number) => {
+    setFormRuleGroups((prev) =>
+      prev.map((g) =>
+        g.id === groupId
+          ? { ...g, rules: g.rules.filter((_, i) => i !== index) }
+          : g
+      )
+    );
+  };
+
+  const handleAddCustomRuleGroup = () => {
+    const id = `group-${Date.now()}`;
+    setFormRuleGroups((prev) => [
+      ...prev,
+      { id, title: "Market conditions & bias", rules: [""] },
+    ]);
+  };
+
+  // Save Setup from Drawer
+  const handleSaveSetup = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formName.trim()) {
+      toast.error("Please enter a setup name");
+      return;
+    }
+
+    const cleanedGroups = formRuleGroups.map((g) => ({
+      ...g,
+      rules: g.rules.map((r) => r.trim()).filter(Boolean),
+    }));
+
+    if (editingStrategyId) {
+      // Update existing
+      const updated = strategies.map((s) => {
+        if (s.id === editingStrategyId) {
+          return {
+            ...s,
+            name: formName.trim(),
+            avatarInitial: formInitial.trim() || formName.trim().charAt(0).toUpperCase(),
+            avatarColor: formColor,
+            description: formDescription.trim(),
+            category: formCategory.trim() || "General Strategy",
+            timeframe: formTimeframe.trim() || "15m",
+            ruleGroups: cleanedGroups,
+            checklist: cleanedGroups.flatMap((g) => g.rules),
+          };
+        }
+        return s;
+      });
+      saveStrategies(updated);
+      toast.success("Setup updated successfully!");
+    } else {
+      // Create new
+      const newStrat: PlaybookStrategy = {
+        id: `setup-${Date.now()}`,
+        name: formName.trim(),
+        avatarInitial: formInitial.trim() || formName.trim().charAt(0).toUpperCase(),
+        avatarColor: formColor,
+        description: formDescription.trim(),
+        category: formCategory.trim() || "General Strategy",
+        status: "active",
+        isShared: false,
+        executedCount: 0,
+        missedTradesCount: 0,
+        realizedPnl: 0,
+        winRate: 0,
+        profitFactor: 0,
+        expectancy: 0,
+        rulesFollowedPct: 100,
+        avgWin: 0,
+        avgLoss: 0,
+        timeframe: formTimeframe.trim() || "15m",
+        ruleGroups: cleanedGroups,
+        checklist: cleanedGroups.flatMap((g) => g.rules),
+        recentTrades: [],
+      };
+      const updated = [newStrat, ...strategies];
+      saveStrategies(updated);
+      setActiveStrategyId(newStrat.id);
+      toast.success("New setup created in Playbook!");
+    }
+
+    setIsDrawerOpen(false);
+  };
+
+  // Status Toggles
+  const handleToggleStatus = (stratId: string, newStatus: "active" | "paused" | "archived") => {
+    const updated = strategies.map((s) => (s.id === stratId ? { ...s, status: newStatus } : s));
+    saveStrategies(updated);
+    toast.success(`Setup marked as ${newStatus}`);
+  };
+
+  // Delete Setup
+  const handleDeleteSetup = (stratId: string) => {
+    if (confirm("Are you sure you want to delete this setup?")) {
+      const updated = strategies.filter((s) => s.id !== stratId);
+      saveStrategies(updated);
+      toast.info("Setup removed");
+    }
+  };
+
+  // Log Missed Trade Submission
+  const handleSaveMissedTrade = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!missedSetupId) {
+      toast.error("Please select a setup");
+      return;
+    }
+
     const updated = strategies.map((s) => {
-      if (s.id === currentStrategy.id) {
+      if (s.id === missedSetupId) {
         return {
           ...s,
-          entryPriceMark: editEntry,
-          stopLossMark: editStopLoss,
-          targetMark: editTarget,
-          riskRewardRatio: editRr,
-          timeframe: editTimeframe,
-          screenshotUrl: editScreenshotUrl,
+          missedTradesCount: (s.missedTradesCount || 0) + 1,
         };
       }
       return s;
     });
+
     saveStrategies(updated);
-    setIsEditMarksModalOpen(false);
-    toast.success("Strategy Recipe updated!");
+
+    // Save record to local storage log
+    try {
+      const existingMissed = JSON.parse(localStorage.getItem("tradinglekha_missed_trades") || "[]");
+      const newRecord: MissedTradeRecord = {
+        id: `missed-${Date.now()}`,
+        setupId: missedSetupId,
+        setupName: strategies.find((s) => s.id === missedSetupId)?.name || "Setup",
+        date: new Date().toISOString(),
+        reason: missedReason,
+        potentialPnl: missedPotentialPnl ? parseFloat(missedPotentialPnl) : undefined,
+        notes: missedNotes,
+      };
+      // Keep only recent 50 missed setups to prevent storage bloat
+      const trimmed = [newRecord, ...existingMissed].slice(0, 50);
+      localStorage.setItem("tradinglekha_missed_trades", JSON.stringify(trimmed));
+    } catch (err) {
+      console.warn("Could not persist missed trade to storage", err);
+    }
+
+    setIsMissedModalOpen(false);
+    setMissedPotentialPnl("");
+    setMissedNotes("");
+    toast.success("Missed setup logged to audit journal!");
   };
 
-  // Image Upload Handler (converts to Data URL for instant local storage persistence)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, isNewModal = false) => {
+  // View Blueprint Handler
+  const handleViewBlueprint = (strat: PlaybookStrategy) => {
+    setActiveStrategyId(strat.id);
+    setIsBlueprintModalOpen(true);
+  };
+
+  // Screenshot Upload Handler with Canvas Compression
+  const handleScreenshotUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -282,11 +1098,44 @@ export function PlaybookClientPage() {
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (isNewModal) {
-        setNewStratScreenshotUrl(dataUrl);
-      } else {
-        setEditScreenshotUrl(dataUrl);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const maxDim = 900;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height && width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.65);
+            const updated = strategies.map((s) => {
+              if (s.id === currentStrategy.id) {
+                return { ...s, screenshotUrl: compressedDataUrl };
+              }
+              return s;
+            });
+            saveStrategies(updated);
+            toast.success("Setup chart blueprint uploaded!");
+            return;
+          }
+        } catch (err) {
+          console.error("Canvas compression error", err);
+        }
+
+        // Fallback to raw dataUrl if canvas fails
+        const dataUrl = event.target?.result as string;
         const updated = strategies.map((s) => {
           if (s.id === currentStrategy.id) {
             return { ...s, screenshotUrl: dataUrl };
@@ -294,998 +1143,1194 @@ export function PlaybookClientPage() {
           return s;
         });
         saveStrategies(updated);
-        toast.success("Setup chart screenshot uploaded!");
-      }
+        toast.success("Setup chart blueprint uploaded!");
+      };
+      img.src = event.target?.result as string;
     };
     reader.readAsDataURL(file);
   };
 
-  const handleAddRule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRuleInput.trim()) return;
+  // Circular Win Rate SVG Ring Component
+  const renderWinRateRing = (winRate: number, colorKey: SetupColor) => {
+    const size = 52;
+    const strokeWidth = 4.5;
+    const radius = (size - strokeWidth) / 2;
+    const circumference = 2 * Math.PI * radius;
+    const offset = circumference - (Math.min(Math.max(winRate, 0), 100) / 100) * circumference;
+    const strokeColor = COLOR_MAP[colorKey]?.ring || "#10b981";
 
-    const updated = strategies.map((s) => {
-      if (s.id === currentStrategy.id) {
-        return {
-          ...s,
-          checklist: [...s.checklist, newRuleInput.trim()],
-        };
-      }
-      return s;
-    });
-
-    saveStrategies(updated);
-    setNewRuleInput("");
-    toast.success("Rule added to checklist");
-  };
-
-  const handleDeleteRule = (ruleIndex: number) => {
-    const updated = strategies.map((s) => {
-      if (s.id === currentStrategy.id) {
-        return {
-          ...s,
-          checklist: s.checklist.filter((_, idx) => idx !== ruleIndex),
-        };
-      }
-      return s;
-    });
-
-    saveStrategies(updated);
-    toast.info("Rule removed");
-  };
-
-  const handleCreateNewStrategy = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newStratName.trim()) return;
-
-    const newStrat: PlaybookStrategy = {
-      id: `strat-${Date.now()}`,
-      name: newStratName.trim(),
-      category: newStratCategory.trim() || "General Strategy",
-      tags: ["Custom Edge"],
-      netPnl: 0,
-      winRate: 0,
-      profitFactor: 0,
-      avgWin: 0,
-      avgLoss: 0,
-      tradeCount: 0,
-      context: newStratContext.trim() || "Define the environmental conditions and market session where this setup thrives.",
-      entryTrigger: newStratTrigger.trim() || "Wait for the specific candlestick or trigger pattern before executing.",
-      invalidation: newStratInvalidation.trim() || "Stop loss strictly placed beyond the setup invalidation boundary.",
-      targetRule: newStratTarget.trim() || "Take profit at next major support/resistance or 1:2.0 R:R.",
-      entryPriceMark: newStratEntryMark || "Trigger Zone",
-      stopLossMark: newStratSlMark || "Invalidation Wick",
-      targetMark: newStratTargetMark || "Opposing Liquidity",
-      riskRewardRatio: newStratRr || "1 : 2.5",
-      timeframe: newStratTimeframe || "15m",
-      screenshotUrl: newStratScreenshotUrl || undefined,
-      checklist: [
-        "Higher timeframe bias confirmed",
-        "Volume expansion on breakout candle",
-        "Risk strictly sized to 1% of equity",
-        "Stop loss in place immediately",
-      ],
-      recentTrades: [],
-    };
-
-    const updated = [newStrat, ...strategies];
-    saveStrategies(updated);
-    setActiveStrategyId(newStrat.id);
-    setIsNewModalOpen(false);
-
-    // Reset inputs
-    setNewStratName("");
-    setNewStratCategory("Breakout • Session");
-    setNewStratContext("");
-    setNewStratTrigger("");
-    setNewStratInvalidation("");
-    setNewStratTarget("");
-    setNewStratEntryMark("");
-    setNewStratSlMark("");
-    setNewStratTargetMark("");
-    setNewStratScreenshotUrl("");
-
-    toast.success("New Strategy Recipe created in Playbook!");
-  };
-
-  const toggleCheckRule = (idx: number) => {
-    setCheckedRules((prev) => ({
-      ...prev,
-      [`${currentStrategy.id}-${idx}`]: !prev[`${currentStrategy.id}-${idx}`],
-    }));
-  };
-
-  const checkedCount = useMemo(() => {
-    return (currentStrategy?.checklist || []).filter(
-      (_, idx) => checkedRules[`${currentStrategy?.id}-${idx}`]
-    ).length;
-  }, [currentStrategy?.checklist, currentStrategy?.id, checkedRules]);
-
-  const totalCount = currentStrategy?.checklist?.length || 0;
-  const isClearedForExecution = totalCount > 0 && checkedCount === totalCount;
-
-  const filteredStrategies = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return strategies;
-    return strategies.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.category.toLowerCase().includes(q) ||
-        s.tags.some((t) => t.toLowerCase().includes(q))
+    return (
+      <div className="relative inline-flex items-center justify-center shrink-0">
+        <svg width={size} height={size} className="-rotate-90">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+            className="text-secondary"
+            fill="transparent"
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            strokeLinecap="round"
+            fill="transparent"
+            className="transition-all duration-700 ease-out"
+          />
+        </svg>
+        <span className="absolute font-mono text-[11px] font-bold text-foreground">
+          {winRate}%
+        </span>
+      </div>
     );
-  }, [strategies, searchQuery]);
+  };
 
   return (
-    <div className="flex h-[calc(100vh-80px)] w-full overflow-hidden bg-background border border-border rounded-xl">
+    <div className="min-h-[calc(100vh-80px)] w-full bg-background text-foreground space-y-6 pb-12">
       {/* Hidden file input for screenshot upload */}
       <input
         type="file"
         ref={fileInputRef}
-        onChange={(e) => handleFileUpload(e, false)}
+        onChange={handleScreenshotUpload}
         accept="image/*"
         className="hidden"
       />
 
-      {/* LEFT SIDEBAR: STRATEGIES LIST (Desktop preserved, hidden on mobile) */}
-      <div className="hidden md:flex w-[330px] border-r border-border bg-card flex-col shrink-0">
-        <div className="p-5 pb-4 border-b border-border">
-          <div className="flex justify-between items-start mb-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="bg-foreground text-background font-mono font-bold text-[9px] uppercase tracking-widest px-2 py-0.5 rounded">
-                  RECIPES
-                </span>
-                <span className="text-xs text-muted-foreground font-mono">
-                  {filteredStrategies.length} Setups
-                </span>
-              </div>
-              <h2 className="text-xl font-bold text-foreground tracking-tight mt-1">Playbook</h2>
-              <p className="text-xs text-muted-foreground">Standardized Strategy Documents</p>
-            </div>
+      {/* ========================================================================= */}
+      {/* TOP INSTITUTIONAL BAR: SCOPE TABS, CURRENCY, ACCOUNT, MISSED, + CREATE    */}
+      {/* ========================================================================= */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-border/80">
+        {/* Scope Tabs: My Playbooks vs Shared Playbooks */}
+        <div className="flex items-center gap-1 p-1 bg-secondary/80 border border-border rounded-xl">
+          <button
+            type="button"
+            onClick={() => setActiveScopeTab("my")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeScopeTab === "my"
+                ? "bg-foreground text-background shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            My Playbooks
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveScopeTab("shared")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeScopeTab === "shared"
+                ? "bg-foreground text-background shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Share2 size={12} />
+            <span>Shared Playbooks</span>
+          </button>
+        </div>
 
+        {/* Global Action Bar */}
+        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto justify-end">
+          {/* Currency Toggle */}
+          <button
+            type="button"
+            onClick={toggleCurrency}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-mono font-semibold transition-colors cursor-pointer shadow-xs"
+            title="Toggle Currency (USD / INR)"
+          >
+            <span className="text-muted-foreground">{currency === "USD" ? "$" : "₹"}</span>
+            <span>{currency}</span>
+          </button>
+
+          {/* Account Filter Badge */}
+          <div className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground shadow-xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="font-mono text-foreground font-semibold">
+              {activeAccountId === "profile_1" ? "Primary Acc" : activeAccountId === "profile_2" ? "Pro Growth" : "Apex VIP"}
+            </span>
+          </div>
+
+          {/* View Mode Toggle */}
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-secondary/80 border border-border">
             <button
-              onClick={() => setIsNewModalOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-foreground text-background hover:opacity-90 font-semibold text-xs transition-all shadow-xs cursor-pointer"
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-foreground text-background shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Grid Cards View"
             >
-              <Plus size={13} />
-              <span>New Setup</span>
+              <LayoutGrid size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-foreground text-background shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Table View"
+            >
+              <List size={14} />
             </button>
           </div>
 
-          <div className="mt-3">
-            <Input
-              placeholder="Search playbook recipes..."
-              icon={Search}
-              value={searchQuery}
-              onChange={(e: any) => setSearchQuery(typeof e === "string" ? e : e?.target?.value || "")}
-            />
-          </div>
-        </div>
+          {/* Missed Trades Action Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              setMissedSetupId(strategies[0]?.id || "");
+              setIsMissedModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shadow-xs"
+          >
+            <Clock size={13} className="text-amber-500" />
+            <span>Missed trades</span>
+            <span className="font-mono text-[10px] bg-secondary px-1.5 py-0.2 rounded border border-border">
+              {counts.totalMissed}
+            </span>
+          </button>
 
-        {/* Strategies Scroll List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
-          {filteredStrategies.map((strat, idx) => {
-            const isActive = strat.id === currentStrategy.id;
-            return (
-              <div
-                key={strat.id}
-                onClick={() => setActiveStrategyId(strat.id)}
-                className={`p-3 rounded-lg cursor-pointer transition-all border ${
-                  isActive
-                    ? "border-foreground/40 bg-secondary shadow-xs"
-                    : "border-border/60 bg-card hover:bg-secondary/50 hover:border-border"
-                }`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <div
-                    className={`text-[11px] font-mono font-bold mt-0.5 ${
-                      isActive ? "text-foreground" : "text-muted-foreground"
-                    }`}
-                  >
-                    #{String(idx + 1).padStart(2, "0")}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-center mb-0.5 gap-2">
-                      <h4 className="font-bold text-foreground text-xs truncate">{strat.name}</h4>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border">
-                        {strat.timeframe || "15m"}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate mb-1.5">{strat.category}</p>
-
-                    <div className="flex items-center justify-between text-xs">
-                      <span
-                        className={`font-mono font-semibold ${
-                          strat.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
-                        }`}
-                      >
-                        {strat.netPnl >= 0 ? "+" : ""}${strat.netPnl.toLocaleString()}
-                      </span>
-                      <span className="text-muted-foreground font-medium text-[11px]">
-                        {strat.winRate}% Win • {strat.tradeCount} Trades
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {/* + New Setup Primary Button */}
+          <button
+            type="button"
+            onClick={handleOpenCreateDrawer}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold transition-all cursor-pointer shadow-xs"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+            <span>New setup</span>
+          </button>
         </div>
       </div>
 
-      {/* MAIN STRATEGY DOCUMENT WORKSPACE */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
-        <div className="max-w-4xl mx-auto space-y-5 animate-in fade-in duration-200">
-          
-          {/* Mobile Strategy Switcher (Arrow Stepper & Dropdown) */}
-          <div className="flex md:hidden items-center justify-between gap-2 border-b border-border pb-3">
-            <MobileArrowStepper
-              label="Setup"
-              items={strategies.map((s) => ({
-                id: s.id,
-                label: s.name,
-                badge: s.timeframe || "15m",
-              }))}
-              currentId={activeStrategyId}
-              onChange={(newId) => setActiveStrategyId(newId)}
-              dropdownHeader="Select Playbook Setup"
-              className="w-full justify-between"
-            />
-          </div>
+      {/* ========================================================================= */}
+      {/* HEADER TITLE, SUBTITLE & LIVE SEARCH / STATUS FILTER TOOLBAR              */}
+      {/* ========================================================================= */}
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            Playbook
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Create your own setups, name them anything, and see which ones make you money.
+          </p>
+        </div>
 
-          {/* Strategy Title & Quick Actions */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-border">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2 py-0.5 rounded bg-secondary border border-border text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                  {currentStrategy.category}
-                </span>
-                <span className="text-xs text-muted-foreground font-mono">
-                  Target R:R: {currentStrategy.riskRewardRatio || "1 : 2.5"}
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
-                {currentStrategy.name}
-              </h1>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleOpenEditMarks}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold border border-border transition-all cursor-pointer"
-              >
-                <Edit3 size={13} />
-                <span>Edit Recipe & Marks</span>
-              </button>
-
-              <LogTradeModal
-                customTrigger={
-                  <Button size="sm" className="font-bold flex items-center gap-1.5 shadow-xs">
-                    <Plus size={14} /> Log Trade With Setup
-                  </Button>
-                }
-              />
-            </div>
-          </div>
-
-          {/* Mobile Document Tabs Stepper (<sm) */}
-          <div className="flex sm:hidden items-center justify-between gap-2 border-b border-border pb-3">
-            <MobileArrowStepper
-              label="Section"
-              items={[
-                { id: "recipe", label: "Strategy Recipe" },
-                { id: "define", label: "Execution Rules" },
-                { id: "checklist", label: "Pre-Flight Checklist" },
-                { id: "review", label: "Trade History" },
-              ]}
-              currentId={activeTab}
-              onChange={(tabId) => setActiveTab(tabId as any)}
-              dropdownHeader="Document Section"
-              className="w-full justify-between"
-            />
-          </div>
-
-          {/* Desktop Document Navigation Tabs (Preserved for sm+) */}
-          <div className="hidden sm:flex items-center gap-2 border-b border-border pb-2 overflow-x-auto">
+        {/* Filter Controls Row */}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+          {/* Status Tabs: All, Active, Paused, Archived */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
             {[
-              { id: "recipe", title: "Strategy Recipe", subtitle: "Visual setup & blueprint" },
-              { id: "define", title: "Execution Rules", subtitle: "Entry, SL, and TP criteria" },
-              { id: "checklist", title: "Pre-Flight Checklist", subtitle: "Rules verification" },
-              { id: "review", title: "Trade History", subtitle: "Linked journal executions" },
+              { id: "all", label: `All setups ${counts.all}` },
+              { id: "active", label: `Active (${counts.active})` },
+              { id: "paused", label: `Paused (${counts.paused})` },
+              { id: "archived", label: `Archived (${counts.archived})` },
             ].map((tab) => {
-              const isTabActive = activeTab === tab.id;
+              const isActive = statusFilter === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isTabActive
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id as any)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                    isActive
                       ? "bg-foreground text-background shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/80"
                   }`}
                 >
-                  {tab.title}
+                  {tab.label}
                 </button>
               );
             })}
           </div>
 
-          {/* TAB 1: THE STRATEGY RECIPE (VISUAL DOCUMENT WITH MARKED CHART) */}
-          {activeTab === "recipe" && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              
-              {/* VISUAL SETUP SHOWCASE CARD (SCREENSHOT WITH ANNOTATED MARKS) */}
-              <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
-                {/* Visual Header Toolbar */}
-                <div className="px-4 py-3 border-b border-border bg-secondary/40 flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-xs font-bold text-foreground uppercase tracking-wide">
-                      Exemplary Setup Chart Blueprint
-                    </span>
-                    <span className="text-[11px] font-mono text-muted-foreground">
-                      Timeframe: {currentStrategy.timeframe || "15m"}
-                    </span>
-                  </div>
+          {/* Search Bar & Sort Dropdown */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-64">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search setups..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-3 py-1.5 text-xs outline-none focus:border-foreground transition-colors"
+              />
+            </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground bg-secondary px-2.5 py-1 rounded border border-border transition-colors cursor-pointer"
-                    >
-                      <Camera size={12} />
-                      <span>{currentStrategy.screenshotUrl ? "Replace Screenshot" : "Upload Screenshot"}</span>
-                    </button>
-                  </div>
-                </div>
+            <div className="flex items-center gap-1 text-xs text-muted-foreground bg-secondary/50 border border-border rounded-xl px-2.5 py-1.5 shrink-0">
+              <span className="hidden sm:inline">Sort:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="bg-transparent text-xs font-semibold text-foreground outline-none cursor-pointer"
+              >
+                <option value="name" className="bg-card text-foreground">Name A-Z</option>
+                <option value="pnl" className="bg-card text-foreground">Realized P&L</option>
+                <option value="winRate" className="bg-card text-foreground">Win Rate</option>
+                <option value="trades" className="bg-card text-foreground">Trade Count</option>
+                <option value="missed" className="bg-card text-foreground">Missed Trades</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
 
-                {/* Screenshot Frame / Interactive Chart Canvas */}
-                <div className="relative w-full min-h-[300px] bg-secondary/20 flex flex-col items-center justify-center p-4 overflow-hidden">
-                  {currentStrategy.screenshotUrl ? (
-                    <div className="relative w-full max-h-[460px] flex items-center justify-center rounded-lg overflow-hidden border border-border">
-                      <img
-                        src={currentStrategy.screenshotUrl}
-                        alt={`${currentStrategy.name} setup`}
-                        className="w-full h-full object-contain max-h-[460px]"
-                      />
-                    </div>
-                  ) : (
-                    /* Default Blueprint SVG Illustration */
-                    <div className="w-full max-w-2xl py-6 flex flex-col items-center justify-center text-center">
-                      <div className="w-full h-48 bg-secondary/40 border border-dashed border-border rounded-lg flex flex-col items-center justify-center p-6 mb-4">
-                        <ImageIcon size={32} className="text-muted-foreground mb-2" />
-                        <span className="text-xs font-semibold text-foreground">
-                          No setup chart screenshot uploaded yet
-                        </span>
-                        <p className="text-[11px] text-muted-foreground max-w-sm mt-1">
-                          Take a screenshot of your ideal chart setup, upload it here, and mark your entry, stop loss, and target levels.
-                        </p>
-                        <button
-                          onClick={() => fileInputRef.current?.click()}
-                          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all cursor-pointer"
-                        >
-                          <UploadCloud size={13} />
-                          <span>Upload Chart Screenshot</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+      {/* ========================================================================= */}
+      {/* VIEW MODE 1: GRID CARDS VIEW (SCREENSHOT 1 & 2 MATCHED)                   */}
+      {/* ========================================================================= */}
+      {viewMode === "grid" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filteredStrategies.map((strat) => {
+            const colorCfg = COLOR_MAP[strat.avatarColor] || COLOR_MAP.emerald;
+            const isProfit = strat.realizedPnl >= 0;
 
-                  {/* Execution Marks HUD (Heads-Up Display) */}
-                  <div className="w-full mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-border">
-                    <div className="p-2.5 rounded-lg bg-secondary/80 border border-border">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        Entry Trigger Zone
-                      </div>
-                      <span className="text-xs font-mono font-bold text-foreground mt-0.5 block">
-                        {currentStrategy.entryPriceMark || "Breakout Confirmation"}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-lg bg-secondary/80 border border-border">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                        <span className="w-2 h-2 rounded-full bg-rose-500" />
-                        Invalidation / Stop
-                      </div>
-                      <span className="text-xs font-mono font-bold text-foreground mt-0.5 block">
-                        {currentStrategy.stopLossMark || "Beyond Invalidation Wick"}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-lg bg-secondary/80 border border-border">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        Profit Target
-                      </div>
-                      <span className="text-xs font-mono font-bold text-foreground mt-0.5 block">
-                        {currentStrategy.targetMark || "1:2.5 Asymmetry / Pool"}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-lg bg-secondary/80 border border-border">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <span className="w-2 h-2 rounded-full bg-foreground" />
-                        Planned R:R Asymmetry
-                      </div>
-                      <span className="text-xs font-mono font-bold text-foreground mt-0.5 block">
-                        {currentStrategy.riskRewardRatio || "1 : 2.5"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4-STEP RECIPE FORMULA */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                    <FileText size={13} className="text-foreground" />
-                    The Strategy Recipe (Step-by-Step Instructions)
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* Step 1: Context */}
-                  <div className="p-4 rounded-xl bg-card border border-border flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="w-5 h-5 rounded-md bg-secondary text-foreground text-[11px] font-mono font-bold flex items-center justify-center border border-border">
-                          1
-                        </span>
-                        <span className="text-xs font-bold text-foreground">Market Ingredients (Context)</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {currentStrategy.context}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Step 2: Trigger */}
-                  <div className="p-4 rounded-xl bg-card border border-border flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="w-5 h-5 rounded-md bg-emerald-600 text-white text-[11px] font-mono font-bold flex items-center justify-center">
-                          2
-                        </span>
-                        <span className="text-xs font-bold text-foreground">The Trigger Signal</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {currentStrategy.entryTrigger}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Step 3: Stop Loss */}
-                  <div className="p-4 rounded-xl bg-card border border-border flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="w-5 h-5 rounded-md bg-rose-600 text-white text-[11px] font-mono font-bold flex items-center justify-center">
-                          3
-                        </span>
-                        <span className="text-xs font-bold text-foreground">Invalidation & Stop Loss</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {currentStrategy.invalidation}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Step 4: Take Profit */}
-                  <div className="p-4 rounded-xl bg-card border border-border flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="w-5 h-5 rounded-md bg-emerald-600 text-white text-[11px] font-mono font-bold flex items-center justify-center">
-                          4
-                        </span>
-                        <span className="text-xs font-bold text-foreground">Take Profit & Scale Out</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {currentStrategy.targetRule}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* INTERACTIVE PRE-FLIGHT CHECKLIST (EXECUTION VERIFICATION) */}
-              <div className="p-5 rounded-xl bg-card border border-border space-y-3">
-                <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <CheckSquare size={16} className="text-foreground" />
-                    <div>
-                      <h4 className="text-xs font-bold text-foreground">Pre-Flight Execution Checklist</h4>
-                      <p className="text-[11px] text-muted-foreground">Tick off each rule before pressing Buy or Sell</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded ${
-                        isClearedForExecution
-                          ? "bg-emerald-600 text-white"
-                          : "bg-secondary text-foreground border border-border"
-                      }`}
-                    >
-                      {checkedCount} / {totalCount} Rules Verified
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 pt-1">
-                  {currentStrategy.checklist.map((rule, idx) => {
-                    const isChecked = !!checkedRules[`${currentStrategy.id}-${idx}`];
-                    return (
+            return (
+              <motion.div
+                key={strat.id}
+                layout
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="group relative rounded-2xl border border-border bg-card p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  {/* Card Header: Avatar Initial, Title, Subtitle & Realized PnL */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      {/* Square Letter Initial Avatar */}
                       <div
-                        key={idx}
-                        onClick={() => toggleCheckRule(idx)}
-                        className={`p-2.5 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
-                          isChecked
-                            ? "bg-emerald-500/10 border-emerald-500/30 text-foreground"
-                            : "bg-secondary/40 border-border/70 hover:bg-secondary text-muted-foreground"
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
+                      >
+                        {strat.avatarInitial}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="font-bold text-foreground text-sm truncate leading-snug group-hover:text-foreground">
+                            {strat.name}
+                          </h3>
+                          {strat.status === "paused" && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                              Paused
+                            </span>
+                          )}
+                          {strat.status === "archived" && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border">
+                              Archived
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {strat.executedCount} executed, {strat.missedTradesCount} missed
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Realized PnL Display */}
+                    <div className="text-right shrink-0">
+                      <span
+                        className={`font-mono font-extrabold text-sm ${
+                          isProfit ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"
                         }`}
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold transition-all ${
-                              isChecked
-                                ? "bg-emerald-600 text-white"
-                                : "border border-border bg-card"
-                            }`}
-                          >
-                            {isChecked && <Check size={11} />}
-                          </div>
-                          <span className={`text-xs font-medium ${isChecked ? "text-foreground font-semibold" : ""}`}>
-                            {rule}
-                          </span>
-                        </div>
+                        {formatMoney(strat.realizedPnl)}
+                      </span>
+                      <span className="block text-[10px] font-mono text-muted-foreground">
+                        {strat.timeframe}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Description Preview */}
+                  {strat.description && (
+                    <p className="text-xs text-muted-foreground line-clamp-2 mt-3 leading-relaxed">
+                      {strat.description}
+                    </p>
+                  )}
+
+                  {/* Core Metrics Row: Win Rate Ring, Profit Factor, Expectancy */}
+                  <div className="grid grid-cols-3 gap-2 py-4 my-2 border-y border-border/70 items-center">
+                    <div className="flex items-center gap-2">
+                      {renderWinRateRing(strat.winRate, strat.avatarColor)}
+                      <div className="hidden sm:block">
+                        <span className="text-[10px] text-muted-foreground uppercase font-bold block">
+                          Win rate
+                        </span>
+                        <span className="font-mono text-xs font-bold text-foreground">
+                          {strat.winRate}%
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+                    </div>
 
-            </div>
-          )}
+                    <div className="text-center border-x border-border/70 px-2">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold block">
+                        Profit factor
+                      </span>
+                      <span className="font-mono text-sm font-bold text-foreground mt-0.5 block">
+                        {strat.profitFactor.toFixed(1)}
+                      </span>
+                    </div>
 
-          {/* TAB 2: DEFINE (DETAILED RULES BREAKDOWN) */}
-          {activeTab === "define" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-in fade-in duration-200">
-              <div className="p-5 rounded-xl bg-card border border-border space-y-3 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-white uppercase tracking-widest bg-emerald-600 px-2 py-0.5 rounded">
-                    Entry Rule
-                  </span>
-                  <h3 className="text-sm font-bold text-foreground mt-2 mb-1">Entry Trigger</h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed bg-secondary/50 p-3 rounded-lg border border-border mt-2">
-                    {currentStrategy.entryTrigger}
-                  </p>
-                </div>
-              </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold block">
+                        Expectancy
+                      </span>
+                      <span
+                        className={`font-mono text-sm font-bold mt-0.5 block ${
+                          strat.expectancy >= 0 ? "text-foreground" : "text-rose-500"
+                        }`}
+                      >
+                        {formatMoney(strat.expectancy)}
+                      </span>
+                    </div>
+                  </div>
 
-              <div className="p-5 rounded-xl bg-card border border-border space-y-3 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-white uppercase tracking-widest bg-rose-600 px-2 py-0.5 rounded">
-                    Stop Loss Rule
-                  </span>
-                  <h3 className="text-sm font-bold text-foreground mt-2 mb-1">Invalidation</h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed bg-secondary/50 p-3 rounded-lg border border-border mt-2">
-                    {currentStrategy.invalidation}
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-xl bg-card border border-border space-y-3 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-white uppercase tracking-widest bg-emerald-600 px-2 py-0.5 rounded">
-                    Take Profit Rule
-                  </span>
-                  <h3 className="text-sm font-bold text-foreground mt-2 mb-1">Target Strategy</h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed bg-secondary/50 p-3 rounded-lg border border-border mt-2">
-                    {currentStrategy.targetRule}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: CHECKLIST BUILDER */}
-          {activeTab === "checklist" && (
-            <div className="space-y-4 animate-in fade-in duration-200">
-              <div className="p-5 rounded-xl bg-card border border-border space-y-4">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground">
-                      Checklist Management ({currentStrategy.checklist.length} Rules)
-                    </h3>
-                    <p className="text-xs text-muted-foreground">Add or remove non-negotiable execution criteria.</p>
+                  {/* Rules Followed Progress Bar (Screenshot 1) */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[11px] text-muted-foreground font-medium">Rules followed</span>
+                      <span className="font-mono text-xs font-bold text-foreground">
+                        {strat.rulesFollowedPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${colorCfg.bar}`}
+                        style={{ width: `${Math.min(strat.rulesFollowedPct, 100)}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {currentStrategy.checklist.map((rule, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 border border-border"
+                {/* Card Action Footer */}
+                <div className="flex items-center justify-between gap-2 pt-4 mt-3 border-t border-border/70">
+                  <button
+                    type="button"
+                    onClick={() => handleViewBlueprint(strat)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    <BookOpen size={13} />
+                    <span>View Blueprint</span>
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditDrawer(strat)}
+                      className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-secondary transition-colors cursor-pointer"
+                      title="Edit Setup"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <CheckCircle2 size={15} className="text-foreground shrink-0" />
-                        <span className="text-xs font-medium text-foreground">{rule}</span>
+                      <Edit3 size={13} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleStatus(
+                          strat.id,
+                          strat.status === "active" ? "paused" : "active"
+                        )
+                      }
+                      className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-secondary transition-colors cursor-pointer"
+                      title={strat.status === "active" ? "Pause Setup" : "Activate Setup"}
+                    >
+                      {strat.status === "active" ? <PauseCircle size={13} /> : <PlayCircle size={13} />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSetup(strat.id)}
+                      className="p-1.5 text-muted-foreground hover:text-rose-500 rounded-lg hover:bg-secondary transition-colors cursor-pointer"
+                      title="Delete Setup"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+
+                    <LogTradeModal
+                      customTrigger={
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-bold border border-border transition-all cursor-pointer shadow-xs ml-1"
+                        >
+                          <Plus size={12} />
+                          <span>Log</span>
+                        </button>
+                      }
+                    />
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
+
+          {/* "+ Create your own setup" Card (Screenshot 1) */}
+          <button
+            type="button"
+            onClick={handleOpenCreateDrawer}
+            className="rounded-2xl border-2 border-dashed border-border/80 hover:border-foreground/40 bg-card/40 hover:bg-secondary/30 p-8 flex flex-col items-center justify-center text-center transition-all cursor-pointer group min-h-[260px]"
+          >
+            <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-foreground group-hover:text-background transition-all mb-3">
+              <Plus size={18} strokeWidth={2.5} />
+            </div>
+            <h4 className="font-bold text-sm text-foreground group-hover:text-foreground">
+              Create your own setup
+            </h4>
+            <p className="text-xs text-muted-foreground mt-1">
+              Or start from a template
+            </p>
+          </button>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* VIEW MODE 2: HIGH-DENSITY TABLE VIEW (SCREENSHOT 3 MATCHED)               */}
+      {/* ========================================================================= */}
+      {viewMode === "table" && (
+        <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-border bg-secondary/40 text-[11px] font-mono text-muted-foreground uppercase">
+                  <th className="py-3 px-4 font-bold">Playbook Name</th>
+                  <th className="py-3 px-4 font-bold text-center">Trades</th>
+                  <th className="py-3 px-4 font-bold text-center">Expectancy</th>
+                  <th className="py-3 px-4 font-bold text-center">Win Rate</th>
+                  <th className="py-3 px-4 font-bold text-center">Profit Factor</th>
+                  <th className="py-3 px-4 font-bold text-center">Rules Followed</th>
+                  <th className="py-3 px-4 font-bold text-center">Missed Trades</th>
+                  <th className="py-3 px-4 font-bold text-right">Net P&L</th>
+                  <th className="py-3 px-4 font-bold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredStrategies.map((strat) => {
+                  const colorCfg = COLOR_MAP[strat.avatarColor] || COLOR_MAP.emerald;
+                  const isProfit = strat.realizedPnl >= 0;
+
+                  return (
+                    <tr
+                      key={strat.id}
+                      className="hover:bg-secondary/40 transition-colors group cursor-pointer"
+                      onClick={() => handleViewBlueprint(strat)}
+                    >
+                      {/* Name + Avatar */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold font-mono text-xs border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
+                          >
+                            {strat.avatarInitial}
+                          </div>
+                          <div>
+                            <span className="font-bold text-foreground text-xs block group-hover:underline">
+                              {strat.name}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              {strat.timeframe} • {strat.category}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Executed Trades */}
+                      <td className="py-3.5 px-4 text-center font-mono font-semibold text-foreground">
+                        {strat.executedCount}
+                      </td>
+
+                      {/* Expectancy */}
+                      <td className="py-3.5 px-4 text-center font-mono font-semibold">
+                        <span className={strat.expectancy >= 0 ? "text-foreground" : "text-rose-500"}>
+                          {formatMoney(strat.expectancy)}
+                        </span>
+                      </td>
+
+                      {/* Win Rate */}
+                      <td className="py-3.5 px-4 text-center">
+                        <span className="font-mono font-bold text-xs px-2 py-0.5 rounded-full bg-secondary border border-border">
+                          {strat.winRate}%
+                        </span>
+                      </td>
+
+                      {/* Profit Factor */}
+                      <td className="py-3.5 px-4 text-center font-mono font-semibold text-foreground">
+                        {strat.profitFactor.toFixed(2)}
+                      </td>
+
+                      {/* Rules Followed */}
+                      <td className="py-3.5 px-4 text-center">
+                        <div className="inline-flex items-center gap-2">
+                          <div className="w-16 h-1.5 rounded-full bg-secondary overflow-hidden">
+                            <div
+                              className={`h-full ${colorCfg.bar}`}
+                              style={{ width: `${Math.min(strat.rulesFollowedPct, 100)}%` }}
+                            />
+                          </div>
+                          <span className="font-mono text-[11px] text-muted-foreground font-semibold">
+                            {strat.rulesFollowedPct}%
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Missed Trades */}
+                      <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
+                        {strat.missedTradesCount}
+                      </td>
+
+                      {/* Net Realized PnL */}
+                      <td className="py-3.5 px-4 text-right font-mono font-bold">
+                        <span className={isProfit ? "text-emerald-500" : "text-rose-500"}>
+                          {formatMoney(strat.realizedPnl)}
+                        </span>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditDrawer(strat)}
+                            className="p-1 text-muted-foreground hover:text-foreground rounded transition-colors cursor-pointer"
+                            title="Edit Setup"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSetup(strat.id)}
+                            className="p-1 text-muted-foreground hover:text-rose-500 rounded transition-colors cursor-pointer"
+                            title="Delete Setup"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* SLIDE-OVER DRAWER: "CREATE NEW SETUP" / "EDIT SETUP" (SCREENSHOT 1 MATCH)  */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isDrawerOpen && (
+          <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsDrawerOpen(false)}
+              className="fixed inset-0 bg-background/80 backdrop-blur-xs transition-opacity"
+            />
+
+            {/* Slide-over Drawer Panel */}
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", damping: 28, stiffness: 300 }}
+              className="relative w-full max-w-lg bg-card border-l border-border h-full shadow-2xl flex flex-col z-10 overflow-hidden"
+            >
+              {/* Drawer Header */}
+              <div className="p-6 border-b border-border flex items-center justify-between shrink-0">
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">
+                    {editingStrategyId ? "Edit Setup" : "Create new setup"}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Define structured rules to audit your execution quality.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsTemplateModalOpen(true)}
+                    className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Start from template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsDrawerOpen(false)}
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Drawer Scrollable Body */}
+              <form onSubmit={handleSaveSetup} className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
+                {/* SETUP NAME */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                    SETUP NAME
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Mother candle breakout"
+                    value={formName}
+                    onChange={(e) => {
+                      setFormName(e.target.value);
+                      if (!formInitial || formInitial === formName.charAt(0).toUpperCase()) {
+                        setFormInitial(e.target.value.charAt(0).toUpperCase());
+                      }
+                    }}
+                    required
+                    className="w-full bg-secondary/40 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground outline-none focus:border-foreground transition-colors font-medium"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Name it anything. You will pick it when you log a trade.
+                  </p>
+                </div>
+
+                {/* ICON AND COLOR PALETTE */}
+                <div className="space-y-2">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                    ICON AND COLOR
+                  </label>
+                  <div className="flex items-center gap-3">
+                    {/* Live Preview Avatar */}
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold font-mono text-base border shrink-0 ${
+                        COLOR_MAP[formColor].bg
+                      } ${COLOR_MAP[formColor].text} ${COLOR_MAP[formColor].border}`}
+                    >
+                      {formInitial || formName.charAt(0).toUpperCase() || "S"}
+                    </div>
+
+                    {/* Color Swatches */}
+                    <div className="flex items-center gap-2">
+                      {(["emerald", "sky", "purple", "amber", "rose", "indigo"] as SetupColor[]).map((c) => {
+                        const isSelected = formColor === c;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setFormColor(c)}
+                            className={`w-7 h-7 rounded-full transition-all cursor-pointer border-2 ${
+                              isSelected ? "ring-2 ring-foreground ring-offset-2 scale-110" : "opacity-80 hover:opacity-100"
+                            }`}
+                            style={{ backgroundColor: COLOR_MAP[c].ring }}
+                            title={COLOR_MAP[c].label}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* DESCRIPTION */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                    DESCRIPTION
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Trade the break of the first 15-minute candle high or low..."
+                    value={formDescription}
+                    onChange={(e) => setFormDescription(e.target.value)}
+                    className="w-full bg-secondary/40 border border-border rounded-xl p-3 text-xs text-foreground outline-none focus:border-foreground transition-colors resize-none"
+                  />
+                </div>
+
+                {/* TIMEFRAME & CATEGORY */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono uppercase font-bold text-muted-foreground block">
+                      Timeframe
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 15m, 5m, 1h"
+                      value={formTimeframe}
+                      onChange={(e) => setFormTimeframe(e.target.value)}
+                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono uppercase font-bold text-muted-foreground block">
+                      Category
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Breakout, Reversal"
+                      value={formCategory}
+                      onChange={(e) => setFormCategory(e.target.value)}
+                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
+                    />
+                  </div>
+                </div>
+
+                {/* GROUPED RULES MANAGER (Entry criteria, Exit rules, Risk rules) */}
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-between border-b border-border pb-1.5">
+                    <span className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider">
+                      Strategy Rules & Criteria
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAddCustomRuleGroup}
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus size={12} />
+                      <span>Add rule group</span>
+                    </button>
+                  </div>
+
+                  {formRuleGroups.map((group) => (
+                    <div key={group.id} className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                        <span className="capitalize">{group.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleAddRuleToGroup(group.id)}
+                          className="text-[11px] text-muted-foreground hover:text-foreground font-mono flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus size={11} /> Add rule
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRule(idx)}
-                        className="text-muted-foreground hover:text-rose-500 p-1 transition-colors cursor-pointer"
-                        title="Remove Rule"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+
+                      <div className="space-y-2">
+                        {group.rules.map((rule, rIdx) => (
+                          <div key={rIdx} className="flex items-center gap-2">
+                            <span className="text-muted-foreground text-xs select-none">•</span>
+                            <input
+                              type="text"
+                              value={rule}
+                              placeholder={`Rule ${rIdx + 1}...`}
+                              onChange={(e) =>
+                                handleUpdateRuleInGroup(group.id, rIdx, e.target.value)
+                              }
+                              className="flex-1 bg-secondary/30 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground transition-colors"
+                            />
+                            {group.rules.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveRuleFromGroup(group.id, rIdx)}
+                                className="p-1.5 text-muted-foreground hover:text-rose-500 rounded transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>
 
-                <form onSubmit={handleAddRule} className="flex gap-2 pt-2 border-t border-border">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Type a new rule (e.g. Higher timeframe 1H trend is aligned)..."
-                    value={newRuleInput}
-                    onChange={(e) => setNewRuleInput(e.target.value)}
-                    className="flex-1 px-3.5 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/40 text-foreground"
-                  />
+                {/* Drawer Footer Buttons */}
+                <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsDrawerOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground bg-secondary hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all cursor-pointer"
+                    className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 transition-all cursor-pointer shadow-sm"
                   >
-                    Add Rule
+                    {editingStrategyId ? "Save changes" : "Create setup"}
                   </button>
-                </form>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ========================================================================= */}
+      {/* MODAL: "START FROM TEMPLATE" PICKER                                       */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isTemplateModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsTemplateModalOpen(false)}
+              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-xl bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-foreground">Playbook Setup Templates</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Select a battle-tested rule blueprint to fast-track your setup.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsTemplateModalOpen(false)}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <X size={16} />
+                </button>
               </div>
-            </div>
-          )}
 
-          {/* TAB 4: REVIEW (TAGGED TRADES) */}
-          {activeTab === "review" && (
-            <div className="p-5 rounded-xl bg-card border border-border space-y-4 animate-in fade-in duration-200">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Recorded Journal Executions
-              </h3>
-
-              <div className="space-y-2">
-                {currentStrategy.recentTrades.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-muted-foreground bg-secondary/30 rounded-lg">
-                    No trades tagged with {currentStrategy.name} yet.
-                  </div>
-                ) : (
-                  currentStrategy.recentTrades.map((trade, i) => (
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
+                {TEMPLATES.map((tmpl) => {
+                  const cfg = COLOR_MAP[tmpl.color];
+                  return (
                     <div
-                      key={i}
-                      className="flex justify-between items-center p-3 rounded-lg bg-secondary/40 border border-border"
+                      key={tmpl.name}
+                      onClick={() => handleApplyTemplate(tmpl)}
+                      className="p-3.5 rounded-xl border border-border bg-secondary/30 hover:bg-secondary hover:border-foreground/40 transition-all cursor-pointer flex items-start gap-3 group"
                     >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`w-1.5 h-6 rounded-full ${
-                            trade.loss ? "bg-rose-500" : "bg-emerald-500"
-                          }`}
-                        />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-foreground text-xs">{trade.symbol}</span>
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded text-white ${
-                                trade.side === "Buy" ? "bg-emerald-600" : "bg-rose-600"
-                              }`}
-                            >
-                              {trade.side.toUpperCase()}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-muted-foreground">
-                            {trade.date} {trade.rr ? `• ${trade.rr}R` : ""}
+                      <div
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold font-mono text-sm border shrink-0 ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                      >
+                        {tmpl.initial}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-bold text-foreground text-xs group-hover:text-foreground">
+                            {tmpl.name}
+                          </h4>
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-card border border-border text-muted-foreground">
+                            {tmpl.timeframe}
                           </span>
                         </div>
-                      </div>
-
-                      <div className="text-right font-mono text-xs font-bold">
-                        <span className={trade.loss ? "text-rose-500" : "text-emerald-500"}>
-                          {trade.loss ? "" : "+"}${trade.pnl.toFixed(2)}
+                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                          {tmpl.description}
+                        </p>
+                        <span className="text-[10px] text-muted-foreground font-mono mt-1 block">
+                          {tmpl.ruleGroups.reduce((acc, g) => acc + g.rules.length, 0)} non-negotiable rules
                         </span>
                       </div>
                     </div>
-                  ))
-                )}
+                  );
+                })}
               </div>
-            </div>
-          )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
-        </div>
-      </div>
-
-      {/* EDIT MARKS & SCREENSHOT MODAL */}
-      {isEditMarksModalOpen && (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-card border border-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-          >
-            <div className="px-5 py-3.5 border-b border-border flex justify-between items-center bg-card">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Edit Recipe Execution Marks</h3>
-                <p className="text-[11px] text-muted-foreground">Annotate Entry, Stop Loss & Target parameters</p>
-              </div>
-              <button
-                onClick={() => setIsEditMarksModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-secondary text-muted-foreground transition-colors cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveMarks} className="p-5 overflow-y-auto space-y-3.5 custom-scrollbar">
-              <div className="grid grid-cols-2 gap-3">
+      {/* ========================================================================= */}
+      {/* MODAL: "LOG MISSED TRADE" (PSYCHOLOGY & FORFEITED EDGE AUDIT)              */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isMissedModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMissedModalOpen(false)}
+              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Entry Level / Trigger *
+                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                    <Clock size={16} className="text-amber-500" />
+                    Log Missed Setup Execution
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Record spotted edge you hesitated on or failed to enter.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMissedModalOpen(false)}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveMissedTrade} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block">
+                    Playbook Setup
                   </label>
-                  <input
-                    type="text"
+                  <select
+                    value={missedSetupId}
+                    onChange={(e) => setMissedSetupId(e.target.value)}
+                    className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
                     required
-                    placeholder="e.g. ₹2,950.00 or 1.0850"
-                    value={editEntry}
-                    onChange={(e) => setEditEntry(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
+                  >
+                    {strategies.map((s) => (
+                      <option key={s.id} value={s.id} className="bg-card">
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Stop Loss / Invalidation *
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block">
+                    Primary Reason for Missing
+                  </label>
+                  <select
+                    value={missedReason}
+                    onChange={(e) => setMissedReason(e.target.value)}
+                    className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
+                  >
+                    <option value="Hesitation / Fear of pulling trigger">Hesitation / Fear of pulling trigger</option>
+                    <option value="Distracted / Away from trading terminal">Distracted / Away from trading terminal</option>
+                    <option value="Limit order not filled by 1-2 ticks">Limit order not filled by 1-2 ticks</option>
+                    <option value="Rule ambiguity / Second-guessing criteria">Rule ambiguity / Second-guessing criteria</option>
+                    <option value="Chased too late / Adverse risk-reward">Chased too late / Adverse risk-reward</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block">
+                    Estimated Potential P&L Forfeited ({currency})
                   </label>
                   <input
-                    type="text"
-                    required
-                    placeholder="e.g. ₹2,920.00 (-30 pts)"
-                    value={editStopLoss}
-                    onChange={(e) => setEditStopLoss(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 3500"
+                    value={missedPotentialPnl}
+                    onChange={(e) => setMissedPotentialPnl(e.target.value)}
+                    className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground font-mono"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Profit Target *
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block">
+                    Trader Reflection Notes
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. ₹3,050.00 (+100 pts)"
-                    value={editTarget}
-                    onChange={(e) => setEditTarget(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
+                  <textarea
+                    rows={2}
+                    placeholder="What emotion blocked the trigger? How will you counter this next time?"
+                    value={missedNotes}
+                    onChange={(e) => setMissedNotes(e.target.value)}
+                    className="w-full bg-secondary/50 border border-border rounded-xl p-3 text-xs outline-none focus:border-foreground resize-none"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Risk : Reward Ratio
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 1 : 2.5"
-                    value={editRr}
-                    onChange={(e) => setEditRr(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsMissedModalOpen(false)}
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground bg-secondary"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-xl text-xs font-bold text-background bg-foreground hover:bg-foreground/90 shadow-sm"
+                  >
+                    Log Missed Setup
+                  </button>
                 </div>
-              </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
-              <div>
-                <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                  Timeframe
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 5m, 15m, 1H"
-                  value={editTimeframe}
-                  onChange={(e) => setEditTimeframe(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                />
-              </div>
+      {/* ========================================================================= */}
+      {/* MODAL: "STRATEGY BLUEPRINT & RECIPE" (CHART SCREENSHOT & HUD EXECUTION)    */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {isBlueprintModalOpen && currentStrategy && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsBlueprintModalOpen(false)}
+              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-4xl max-h-[90vh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="p-5 border-b border-border flex items-center justify-between shrink-0 bg-secondary/30">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm border shrink-0 ${
+                      COLOR_MAP[currentStrategy.avatarColor]?.bg
+                    } ${COLOR_MAP[currentStrategy.avatarColor]?.text} ${
+                      COLOR_MAP[currentStrategy.avatarColor]?.border
+                    }`}
+                  >
+                    {currentStrategy.avatarInitial}
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-foreground">
+                      {currentStrategy.name} Blueprint
+                    </h3>
+                    <span className="text-[11px] text-muted-foreground font-mono">
+                      {currentStrategy.timeframe} • {currentStrategy.category}
+                    </span>
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                  Screenshot Image URL or Upload File
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Paste image link or upload below..."
-                    value={editScreenshotUrl}
-                    onChange={(e) => setEditScreenshotUrl(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono truncate"
-                  />
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3 py-2 rounded-lg bg-secondary border border-border hover:bg-secondary/80 text-foreground text-xs font-semibold cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold cursor-pointer"
                   >
-                    Browse
+                    <Camera size={13} />
+                    <span>Upload Chart</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsBlueprintModalOpen(false)}
+                    className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                  >
+                    <X size={16} />
                   </button>
                 </div>
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-border">
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+                {/* Visual Chart Blueprint Area */}
+                <div className="rounded-xl border border-border bg-secondary/20 p-4 flex flex-col items-center justify-center overflow-hidden min-h-[260px]">
+                  {currentStrategy.screenshotUrl ? (
+                    <div className="relative w-full max-h-[380px] flex items-center justify-center rounded-lg overflow-hidden border border-border">
+                      <img
+                        src={currentStrategy.screenshotUrl}
+                        alt={currentStrategy.name}
+                        className="w-full h-full object-contain max-h-[380px]"
+                      />
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 space-y-2">
+                      <ImageIcon size={32} className="mx-auto text-muted-foreground opacity-60" />
+                      <h4 className="text-xs font-bold text-foreground">No Chart Blueprint Attached</h4>
+                      <p className="text-[11px] text-muted-foreground max-w-xs">
+                        Upload an exemplary screenshot marking ideal trigger, invalidation, and profit target.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold cursor-pointer"
+                      >
+                        <UploadCloud size={13} />
+                        <span>Upload Screenshot</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Execution Marks HUD */}
+                  <div className="w-full mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-border">
+                    <div className="p-2.5 rounded-xl bg-card border border-border">
+                      <span className="text-[10px] font-mono uppercase font-bold text-emerald-500 block">
+                        Entry Trigger
+                      </span>
+                      <span className="text-xs font-semibold text-foreground mt-0.5 block truncate">
+                        {currentStrategy.entryPriceMark || "Breakout confirmation"}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-card border border-border">
+                      <span className="text-[10px] font-mono uppercase font-bold text-rose-500 block">
+                        Invalidation / Stop
+                      </span>
+                      <span className="text-xs font-semibold text-foreground mt-0.5 block truncate">
+                        {currentStrategy.stopLossMark || "Beyond invalidation wick"}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-card border border-border">
+                      <span className="text-[10px] font-mono uppercase font-bold text-emerald-500 block">
+                        Target Level
+                      </span>
+                      <span className="text-xs font-semibold text-foreground mt-0.5 block truncate">
+                        {currentStrategy.targetMark || "2.0R trailing target"}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-card border border-border">
+                      <span className="text-[10px] font-mono uppercase font-bold text-muted-foreground block">
+                        Risk : Reward
+                      </span>
+                      <span className="text-xs font-mono font-bold text-foreground mt-0.5 block">
+                        {currentStrategy.riskRewardRatio || "1 : 2.0"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Grouped Rules Audit Checklist */}
+                <div className="space-y-4">
+                  <h4 className="text-xs font-mono uppercase font-bold text-muted-foreground tracking-wider">
+                    Non-Negotiable Execution Commandments
+                  </h4>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {currentStrategy.ruleGroups.map((group) => (
+                      <div
+                        key={group.id}
+                        className="p-4 rounded-xl border border-border bg-card space-y-2.5"
+                      >
+                        <h5 className="font-bold text-xs text-foreground capitalize flex items-center gap-1.5">
+                          <CheckCircle2 size={13} className="text-emerald-500" />
+                          {group.title}
+                        </h5>
+                        <ul className="space-y-1.5">
+                          {group.rules.map((rule, idx) => (
+                            <li
+                              key={idx}
+                              className="text-xs text-muted-foreground leading-relaxed flex items-start gap-1.5"
+                            >
+                              <span className="text-foreground shrink-0 select-none">•</span>
+                              <span>{rule}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="p-4 border-t border-border bg-secondary/30 flex items-center justify-between">
+                <span className="text-xs text-muted-foreground font-mono">
+                  {currentStrategy.executedCount} Trades Logged with this edge
+                </span>
                 <button
                   type="button"
-                  onClick={() => setIsEditMarksModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
+                  onClick={() => setIsBlueprintModalOpen(false)}
+                  className="px-4 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all cursor-pointer"
-                >
-                  Save Marks
+                  Close
                 </button>
               </div>
-            </form>
+            </motion.div>
           </div>
-        </div>
-      )}
-
-      {/* NEW STRATEGY RECIPE MODAL */}
-      {isNewModalOpen && (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-card border border-border rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-          >
-            <div className="px-5 py-3.5 border-b border-border flex justify-between items-center bg-card">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Create Strategy Recipe</h3>
-                <p className="text-[11px] text-muted-foreground">Define your repeatable execution recipe</p>
-              </div>
-              <button
-                onClick={() => setIsNewModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-secondary text-muted-foreground transition-colors cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateNewStrategy} className="p-5 overflow-y-auto space-y-3.5 custom-scrollbar">
-              <div>
-                <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                  Recipe Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Bull Flag Breakout, Asian Range Sweep"
-                  value={newStratName}
-                  onChange={(e) => setNewStratName(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-semibold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Category / Market
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Breakout • London, Trend • Equities"
-                    value={newStratCategory}
-                    onChange={(e) => setNewStratCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Timeframe
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 5m, 15m, 1H"
-                    value={newStratTimeframe}
-                    onChange={(e) => setNewStratTimeframe(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Execution Marks */}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Entry Level
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. ₹2,950"
-                    value={newStratEntryMark}
-                    onChange={(e) => setNewStratEntryMark(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-secondary border border-border rounded text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Stop Loss
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. ₹2,920"
-                    value={newStratSlMark}
-                    onChange={(e) => setNewStratSlMark(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-secondary border border-border rounded text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Target
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. ₹3,050"
-                    value={newStratTargetMark}
-                    onChange={(e) => setNewStratTargetMark(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-secondary border border-border rounded text-xs outline-none focus:border-foreground/50 text-foreground font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Rules Recipe */}
-              <div>
-                <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                  Market Context (When to look for it)
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="What market structure or session conditions must be present?"
-                  value={newStratContext}
-                  onChange={(e) => setNewStratContext(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                  The Exact Entry Trigger
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="What candle close, pattern or volume expansion pulls the trigger?"
-                  value={newStratTrigger}
-                  onChange={(e) => setNewStratTrigger(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary border border-border rounded-lg text-xs outline-none focus:border-foreground/50 text-foreground resize-none"
-                />
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsNewModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all cursor-pointer"
-                >
-                  Save Strategy Recipe
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }

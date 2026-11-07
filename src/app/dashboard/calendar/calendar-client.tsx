@@ -246,11 +246,42 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   }, []);
 
   const [tradeList, setTradeList] = useState<any[]>(trades || []);
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+
+  // Listen to active account change
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAccountId(stored);
+    }
+    const onAccountChanged = (e: any) => {
+      const newAcc = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAccountId(newAcc);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    return () => window.removeEventListener("accountChanged", onAccountChanged);
+  }, []);
+
+  // Filter trades strictly for the selected active account
+  const filteredTrades = useMemo(() => {
+    return tradeList.filter((t) => {
+      const cat = getTradeAccountCategory(t);
+      if (activeAccountId === "profile_1") {
+        return cat === "profile_1" || cat === "primary" || cat === "main" || !cat;
+      }
+      return cat === activeAccountId;
+    });
+  }, [tradeList, activeAccountId]);
+
+  const activeProfileName = useMemo(() => {
+    const match = profiles.find((p) => p.id === activeAccountId);
+    return match?.name || (activeAccountId === "profile_2" ? "Secondary Account" : activeAccountId === "profile_3" ? "Additional Account" : "Primary Account");
+  }, [profiles, activeAccountId]);
 
   // Currency State & Live Exchange Rate
   const [calendarCurrency, setCalendarCurrency] = useState<'USD' | 'INR'>('USD');
   const { rate, loading: rateLoading, lastUpdated, refreshRate } = useExchangeRate();
-  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(tradeList), [tradeList]);
+  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(filteredTrades), [filteredTrades]);
 
   // Load and listen to currency changes & cache
   useEffect(() => {
@@ -413,9 +444,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   const { y, m } = ym;
   const data = useMemo(() => {
     const out: Record<number, any> = {};
-    if (!tradeList) return out;
+    if (!filteredTrades) return out;
 
-    tradeList.forEach((t) => {
+    filteredTrades.forEach((t) => {
       const dt = new Date(t.openedAt || t.closedAt);
       if (dt.getFullYear() === y && dt.getMonth() === m) {
         const d = dt.getDate();
@@ -495,7 +526,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     });
 
     return out;
-  }, [y, m, tradeList, calendarCurrency, rate, profiles]);
+  }, [y, m, filteredTrades, calendarCurrency, rate, profiles]);
 
   const nDays = new Date(y, m + 1, 0).getDate();
   const offset = new Date(y, m, 1).getDay();
@@ -568,8 +599,11 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       <div className="tc-board">
         <header className="tc-head">
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <h1 className="tc-title">{MONTHS[m]} <span>{y}</span></h1>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 shrink-0">
+                {activeProfileName}
+              </span>
             </div>
             <dl className="tc-stats">
               <div><dt>Net P&amp;L</dt><dd className={stats.net >= 0 ? "up" : "down"}>{money(stats.net, calendarCurrency)}</dd></div>
