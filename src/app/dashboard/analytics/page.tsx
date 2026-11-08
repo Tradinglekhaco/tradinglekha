@@ -10,11 +10,14 @@ import {
   invalidateClientCache,
   getTradesFromMemory,
   setTradesInMemory,
-  clearTradesMemory
+  clearTradesMemory,
+  hasUserChangePending,
+  clearUserChangePending,
+  DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
-import { getTradeAccountCategory, getUserProfiles } from "@/lib/trade-accounts";
+import { getTradeAccountCategory, getUserProfiles, filterTradesByAccount } from "@/lib/trade-accounts";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { playSound } from "@/lib/sound";
@@ -177,7 +180,7 @@ export default function AnalyticsPage() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastFetchedRef = useRef<number>(Date.now());
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
+  const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   const fetchTrades = async (force = false) => {
     lastFetchedRef.current = Date.now();
@@ -199,9 +202,10 @@ export default function AnalyticsPage() {
       const tradesData = await dedupedFetch<any[]>("/api/trades", { 
         tags: ["trades"],
         forceRefresh: force,
-        cacheTtlMs: 5 * 60 * 1000,
+        cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
       if (Array.isArray(tradesData)) {
+        clearUserChangePending();
         tradesRef.current = tradesData;
         setTradesInMemory(tradesData);
         syncDominantCurrency(tradesData);
@@ -257,16 +261,19 @@ export default function AnalyticsPage() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (timeSince > 5 * 1000) {
+        if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
           fetchTrades(false);
         }
       }
     };
 
-    // Fast 30-Second Auto-Refresh
+    // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
-      fetchTrades(false);
-    }, 30 * 1000);
+      const timeSince = Date.now() - lastFetchedRef.current;
+      if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+        fetchTrades(false);
+      }
+    }, AUTO_REFRESH_INTERVAL);
 
     const onTradesBatchLogged = (e: any) => {
       if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
@@ -302,7 +309,58 @@ export default function AnalyticsPage() {
     const onTradeDeleted = (e: any) => {
       const delId = e?.detail?.id;
       if (delId) {
-        setTrades((current) => current.filter((t) => t.id !== delId));
+        setTrades((current) => {
+          const next = current.filter((t) => t.id !== delId);
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchDeleted = (e: any) => {
+      const ids = e?.detail?.ids;
+      if (Array.isArray(ids) && ids.length > 0) {
+        const idSet = new Set(ids);
+        setTrades((current) => {
+          const next = current.filter((t) => !idSet.has(t.id));
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchMoved = (e: any) => {
+      const { ids, targetCategory, targetAccountName } = e?.detail || {};
+      if (Array.isArray(ids) && ids.length > 0 && targetCategory) {
+        const idSet = new Set(ids);
+        setTrades((current) => {
+          const next = current.map((t) => {
+            if (!idSet.has(t.id)) return t;
+            const accName = targetAccountName || t.accountName || targetCategory;
+            return {
+              ...t,
+              accountCategory: targetCategory,
+              accountCategorySlot: targetCategory,
+              accountId: targetCategory,
+              accountName: accName,
+              account: { id: targetCategory, name: accName },
+              tradeMetadata: {
+                ...(typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+                accountCategory: targetCategory,
+                accountId: targetCategory,
+                accountName: accName,
+              },
+            };
+          });
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
       }
     };
 
@@ -326,6 +384,8 @@ export default function AnalyticsPage() {
     window.addEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
     window.addEventListener("tradeSaved", onTradeSaved);
     window.addEventListener("tradeDeleted", onTradeDeleted);
+    window.addEventListener("tradesBatchDeleted", onTradesBatchDeleted);
+    window.addEventListener("tradesBatchMoved", onTradesBatchMoved);
 
     return () => {
       clearInterval(autoRefreshTimer);
@@ -335,6 +395,8 @@ export default function AnalyticsPage() {
       window.removeEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
       window.removeEventListener("tradeSaved", onTradeSaved);
       window.removeEventListener("tradeDeleted", onTradeDeleted);
+      window.removeEventListener("tradesBatchDeleted", onTradesBatchDeleted);
+      window.removeEventListener("tradesBatchMoved", onTradesBatchMoved);
     };
   }, []);
 
@@ -351,15 +413,18 @@ export default function AnalyticsPage() {
     return d ? d.getTime() : 0;
   };
 
-  // Filter trades strictly to the selected active account
+  // Filter trades strictly to the selected active account with deduplication protection
   const accountTrades = useMemo(() => {
-    return trades.filter((t) => {
-      const cat = getTradeAccountCategory(t);
-      if (activeAccountId === "profile_1") {
-        return cat === "profile_1" || cat === "primary" || cat === "main" || !cat;
-      }
-      return cat === activeAccountId;
+    // Defensively deduplicate trades by unique id
+    const seenIds = new Set<string>();
+    const uniqueTrades = trades.filter((t) => {
+      if (!t || !t.id) return false;
+      if (seenIds.has(t.id)) return false;
+      seenIds.add(t.id);
+      return true;
     });
+
+    return filterTradesByAccount(uniqueTrades, activeAccountId);
   }, [trades, activeAccountId]);
 
   const activeProfileName = useMemo(() => {

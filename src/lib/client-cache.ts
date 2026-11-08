@@ -16,12 +16,56 @@ type CacheEntry<T> = {
 
 const memoryCache = new Map<string, CacheEntry<any>>();
 
+export const DB_SYNC_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (120,000ms)
+
+// Track user mutations so background DB revalidations only trigger when necessary
+let hasPendingUserChanges = false;
+let lastUserMutationTimestamp = 0;
+
+export function markUserChangePending(): void {
+  hasPendingUserChanges = true;
+  lastUserMutationTimestamp = Date.now();
+}
+
+export function hasUserChangePending(): boolean {
+  return hasPendingUserChanges;
+}
+
+export function clearUserChangePending(): void {
+  hasPendingUserChanges = false;
+}
+
+export function getLastUserMutationTimestamp(): number {
+  return lastUserMutationTimestamp;
+}
+
+// 2-minute tombstone maps to prevent in-flight or cached DB fetches from resurrecting deleted/unshifted trades
+const recentlyDeletedTradeIds = new Map<string, number>();
+const recentlyShiftedTrades = new Map<
+  string,
+  { targetCategory: string; targetAccountName?: string; timestamp: number }
+>();
+
+function cleanExpiredTombstones(): void {
+  const now = Date.now();
+  for (const [id, ts] of recentlyDeletedTradeIds.entries()) {
+    if (now - ts > DB_SYNC_INTERVAL_MS) {
+      recentlyDeletedTradeIds.delete(id);
+    }
+  }
+  for (const [id, val] of recentlyShiftedTrades.entries()) {
+    if (now - val.timestamp > DB_SYNC_INTERVAL_MS) {
+      recentlyShiftedTrades.delete(id);
+    }
+  }
+}
+
 // Ultra-fast dedicated in-memory trades store (0.0001ms RAM access across route switches)
 let memoryTradesCache: any[] | null = null;
 let memoryTradesTimestamp = 0;
 
 export function getTradesFromMemory(): any[] | null {
-  if (memoryTradesCache && (Date.now() - memoryTradesTimestamp < 5 * 60 * 1000)) {
+  if (memoryTradesCache && (Date.now() - memoryTradesTimestamp < DB_SYNC_INTERVAL_MS)) {
     return memoryTradesCache;
   }
   return null;
@@ -37,6 +81,290 @@ export function setTradesInMemory(trades: any[]): void {
 export function clearTradesMemory(): void {
   memoryTradesCache = null;
   memoryTradesTimestamp = 0;
+}
+
+/**
+ * Instant in-cache trade deletion (<1s / 0ms UI latency).
+ * Synchronously removes trades from:
+ * 1. Dedicated RAM store (memoryTradesCache)
+ * 2. In-memory general cache Map (memoryCache for /api/trades*)
+ * 3. Browser sessionStorage (tl_cache_/api/trades*)
+ * 4. Browser localStorage (tradinglekha_trades)
+ * 5. Clears matching ETags and marks pending user changes for 2-min sync
+ */
+export function removeTradesFromCache(ids: string[]): void {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  cleanExpiredTombstones();
+  const idSet = new Set(ids);
+  const now = Date.now();
+
+  // Add to 2-minute delete tombstone
+  for (const id of ids) {
+    recentlyDeletedTradeIds.set(id, now);
+    recentlyShiftedTrades.delete(id);
+  }
+
+  // 1. Mutate memoryTradesCache
+  if (Array.isArray(memoryTradesCache)) {
+    memoryTradesCache = memoryTradesCache.filter((t) => !idSet.has(t?.id));
+    memoryTradesTimestamp = now;
+  }
+
+  // 2. Mutate memoryCache
+  for (const [key, entry] of memoryCache.entries()) {
+    if (key.startsWith("/api/trades")) {
+      if (Array.isArray(entry.data)) {
+        entry.data = entry.data.filter((t: any) => !idSet.has(t?.id));
+        entry.timestamp = now;
+      } else if (entry.data && typeof entry.data === "object") {
+        if (Array.isArray((entry.data as any).trades)) {
+          (entry.data as any).trades = (entry.data as any).trades.filter((t: any) => !idSet.has(t?.id));
+        }
+      }
+    }
+  }
+
+  // 3. Mutate sessionStorage
+  if (typeof window !== "undefined") {
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith("tl_cache_/api/trades")) {
+          const raw = sessionStorage.getItem(k);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.data)) {
+              parsed.data = parsed.data.filter((t: any) => !idSet.has(t?.id));
+              parsed.timestamp = now;
+              sessionStorage.setItem(k, JSON.stringify(parsed));
+            } else if (parsed?.data && typeof parsed.data === "object" && Array.isArray(parsed.data.trades)) {
+              parsed.data.trades = parsed.data.trades.filter((t: any) => !idSet.has(t?.id));
+              sessionStorage.setItem(k, JSON.stringify(parsed));
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Mutate localStorage
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("tradinglekha_trades");
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const filtered = list.filter((t: any) => !idSet.has(t?.id));
+          localStorage.setItem("tradinglekha_trades", JSON.stringify(filtered));
+          localStorage.setItem("tradinglekha_trades_ts", String(now));
+        }
+      }
+    } catch {}
+  }
+
+  // 5. Invalidate etags and mark pending change
+  for (const k of Array.from(etagMap.keys())) {
+    if (k.startsWith("/api/trades")) etagMap.delete(k);
+  }
+  markUserChangePending();
+  invalidateClientCache(["trades", "journal", "discipline", "analytics", "dashboard", "leaderboard"]);
+}
+
+/**
+ * Instant in-cache trade account shift (<1s / 0ms UI latency).
+ * Synchronously shifts trades across accounts in:
+ * 1. Dedicated RAM store (memoryTradesCache)
+ * 2. In-memory general cache Map (memoryCache for /api/trades*)
+ * 3. Browser sessionStorage (tl_cache_/api/trades*)
+ * 4. Browser localStorage (tradinglekha_trades)
+ * 5. Clears matching ETags and marks pending user changes for 2-min sync
+ */
+export function shiftTradesInCache(
+  ids: string[],
+  targetCategory: string,
+  targetAccountName?: string
+): void {
+  if (!Array.isArray(ids) || ids.length === 0 || !targetCategory) return;
+  cleanExpiredTombstones();
+  const idSet = new Set(ids);
+  const now = Date.now();
+
+  // Add to 2-minute shift tracker
+  for (const id of ids) {
+    recentlyShiftedTrades.set(id, { targetCategory, targetAccountName, timestamp: now });
+  }
+
+  const patchTrade = (t: any): any => {
+    if (!t || !idSet.has(t.id)) return t;
+    const accName = targetAccountName || t.accountName || targetCategory;
+    return {
+      ...t,
+      accountCategory: targetCategory,
+      accountCategorySlot: targetCategory,
+      accountId: targetCategory,
+      accountName: accName,
+      account: { id: targetCategory, name: accName },
+      tradeMetadata: {
+        ...(typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+        accountCategory: targetCategory,
+        accountId: targetCategory,
+        accountName: accName,
+      },
+    };
+  };
+
+  // 1. Mutate memoryTradesCache
+  if (Array.isArray(memoryTradesCache)) {
+    memoryTradesCache = memoryTradesCache.map(patchTrade);
+    memoryTradesTimestamp = now;
+  }
+
+  // 2. Mutate memoryCache
+  for (const [key, entry] of memoryCache.entries()) {
+    if (key.startsWith("/api/trades")) {
+      if (Array.isArray(entry.data)) {
+        entry.data = entry.data.map(patchTrade);
+        entry.timestamp = now;
+      } else if (entry.data && typeof entry.data === "object") {
+        if (Array.isArray((entry.data as any).trades)) {
+          (entry.data as any).trades = (entry.data as any).trades.map(patchTrade);
+        }
+      }
+    }
+  }
+
+  // 3. Mutate sessionStorage
+  if (typeof window !== "undefined") {
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith("tl_cache_/api/trades")) {
+          const raw = sessionStorage.getItem(k);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.data)) {
+              parsed.data = parsed.data.map(patchTrade);
+              parsed.timestamp = now;
+              sessionStorage.setItem(k, JSON.stringify(parsed));
+            } else if (parsed?.data && typeof parsed.data === "object" && Array.isArray(parsed.data.trades)) {
+              parsed.data.trades = parsed.data.trades.map(patchTrade);
+              sessionStorage.setItem(k, JSON.stringify(parsed));
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Mutate localStorage
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("tradinglekha_trades");
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const updated = list.map(patchTrade);
+          localStorage.setItem("tradinglekha_trades", JSON.stringify(updated));
+          localStorage.setItem("tradinglekha_trades_ts", String(now));
+        }
+      }
+    } catch {}
+  }
+
+  // 5. Invalidate etags and mark pending change
+  for (const k of Array.from(etagMap.keys())) {
+    if (k.startsWith("/api/trades")) etagMap.delete(k);
+  }
+  markUserChangePending();
+  invalidateClientCache(["trades", "journal", "discipline", "analytics", "dashboard", "leaderboard"]);
+}
+
+/**
+ * Instant in-cache upsert for new or updated trade (<1s / 0ms UI latency).
+ */
+export function upsertTradeInCache(trade: any): void {
+  if (!trade || !trade.id) return;
+  cleanExpiredTombstones();
+  recentlyDeletedTradeIds.delete(trade.id);
+  const now = Date.now();
+
+  // 1. Mutate memoryTradesCache
+  if (Array.isArray(memoryTradesCache)) {
+    const idx = memoryTradesCache.findIndex((t) => t.id === trade.id);
+    if (idx !== -1) {
+      memoryTradesCache[idx] = { ...memoryTradesCache[idx], ...trade };
+    } else {
+      memoryTradesCache = [trade, ...memoryTradesCache];
+    }
+    memoryTradesTimestamp = now;
+  }
+
+  // 2. Mutate memoryCache
+  for (const [key, entry] of memoryCache.entries()) {
+    if (key.startsWith("/api/trades")) {
+      if (Array.isArray(entry.data)) {
+        const idx = entry.data.findIndex((t: any) => t.id === trade.id);
+        if (idx !== -1) {
+          entry.data[idx] = { ...entry.data[idx], ...trade };
+        } else {
+          entry.data = [trade, ...entry.data];
+        }
+        entry.timestamp = now;
+      }
+    }
+  }
+
+  // 3. Mutate sessionStorage
+  if (typeof window !== "undefined") {
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith("tl_cache_/api/trades")) {
+          const raw = sessionStorage.getItem(k);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed?.data)) {
+              const idx = parsed.data.findIndex((t: any) => t.id === trade.id);
+              if (idx !== -1) {
+                parsed.data[idx] = { ...parsed.data[idx], ...trade };
+              } else {
+                parsed.data = [trade, ...parsed.data];
+              }
+              parsed.timestamp = now;
+              sessionStorage.setItem(k, JSON.stringify(parsed));
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Mutate localStorage
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("tradinglekha_trades");
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const idx = list.findIndex((t: any) => t.id === trade.id);
+          if (idx !== -1) {
+            list[idx] = { ...list[idx], ...trade };
+          } else {
+            list.unshift(trade);
+          }
+          localStorage.setItem("tradinglekha_trades", JSON.stringify(list));
+          localStorage.setItem("tradinglekha_trades_ts", String(now));
+        }
+      }
+    } catch {}
+  }
+
+  // 5. Invalidate etags and mark pending change
+  for (const k of Array.from(etagMap.keys())) {
+    if (k.startsWith("/api/trades")) etagMap.delete(k);
+  }
+  markUserChangePending();
+  invalidateClientCache(["trades", "journal", "discipline", "analytics", "dashboard", "leaderboard"]);
 }
 
 export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000, allowStale: boolean = true): T | null {
@@ -167,118 +495,67 @@ export function invalidateClientCache(tags: string[]): void {
 
 // Global window event listeners to keep RAM and local cache synchronously fresh on mutations
 if (typeof window !== "undefined") {
-  // 1. Single trade saved / updated / shifted
+  // 1. Single trade saved / updated / created
   window.addEventListener("tradeSaved", (e: any) => {
     const savedTrade = e?.detail;
     if (savedTrade && savedTrade.id) {
-      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
-        const idx = memoryTradesCache.findIndex((t) => t.id === savedTrade.id);
-        if (idx !== -1) {
-          memoryTradesCache[idx] = { ...memoryTradesCache[idx], ...savedTrade };
-        } else {
-          memoryTradesCache = [savedTrade, ...memoryTradesCache];
-        }
-        memoryTradesTimestamp = Date.now();
-      }
-      try {
-        const raw = localStorage.getItem("tradinglekha_trades");
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const idx = list.findIndex((t: any) => t.id === savedTrade.id);
-            if (idx !== -1) {
-              list[idx] = { ...list[idx], ...savedTrade };
-            } else {
-              list.unshift(savedTrade);
-            }
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(list));
-            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
-          }
-        }
-      } catch {}
+      upsertTradeInCache(savedTrade);
     }
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
   });
 
-  window.addEventListener("globalTradeSaved", () => {
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+  window.addEventListener("globalTradeSaved", (e: any) => {
+    const savedTrade = e?.detail;
+    if (savedTrade && savedTrade.id) {
+      upsertTradeInCache(savedTrade);
+    }
   });
 
-  // 2. Trade deleted
+  // 2. Single trade deleted
   window.addEventListener("tradeDeleted", (e: any) => {
     const deletedId = e?.detail?.id;
     if (deletedId) {
-      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
-        memoryTradesCache = memoryTradesCache.filter((t) => t.id !== deletedId);
-        memoryTradesTimestamp = Date.now();
-      }
-      try {
-        const raw = localStorage.getItem("tradinglekha_trades");
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const nextList = list.filter((t: any) => t.id !== deletedId);
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(nextList));
-            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
-          }
-        }
-      } catch {}
+      removeTradesFromCache([deletedId]);
     }
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
   });
 
-  // 3. Batch trades confirmed (from CSV upload)
+  // 3. Batch trades deleted
+  window.addEventListener("tradesBatchDeleted", (e: any) => {
+    const ids = e?.detail?.ids;
+    if (Array.isArray(ids) && ids.length > 0) {
+      removeTradesFromCache(ids);
+    }
+  });
+
+  // 4. Batch trades shifted / moved across accounts
+  window.addEventListener("tradesBatchMoved", (e: any) => {
+    const { ids, targetCategory, targetAccountName } = e?.detail || {};
+    if (Array.isArray(ids) && ids.length > 0 && targetCategory) {
+      shiftTradesInCache(ids, targetCategory, targetAccountName);
+    }
+  });
+
+  // 5. Batch trades confirmed (from CSV upload)
   window.addEventListener("tradesBatchConfirmed", (e: any) => {
     const { tempIds, confirmedTrades } = e?.detail || {};
-    if (Array.isArray(tempIds)) {
-      const tempSet = new Set(tempIds);
-      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
-        const withoutTemp = memoryTradesCache.filter((t) => !tempSet.has(t.id));
-        const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
-        const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
-        memoryTradesCache = [...(confirmedTrades || []), ...preserved];
-        memoryTradesTimestamp = Date.now();
-      }
-      try {
-        const raw = localStorage.getItem("tradinglekha_trades");
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const withoutTemp = list.filter((t: any) => !tempSet.has(t.id));
-            const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
-            const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
-            const combined = [...(confirmedTrades || []), ...preserved];
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
-            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
-          }
-        }
-      } catch {}
+    if (Array.isArray(tempIds) && tempIds.length > 0) {
+      removeTradesFromCache(tempIds);
     }
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+    if (Array.isArray(confirmedTrades)) {
+      for (const trade of confirmedTrades) {
+        upsertTradeInCache({ ...trade, isOptimistic: false });
+      }
+    }
   });
 
-  // 4. Batch trades failed (rollback optimistic)
+  // 6. Batch trades failed (rollback optimistic)
   window.addEventListener("tradesBatchFailed", (e: any) => {
     const { tempIds } = e?.detail || {};
-    if (Array.isArray(tempIds)) {
-      const tempSet = new Set(tempIds);
-      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
-        memoryTradesCache = memoryTradesCache.filter((t) => !tempSet.has(t.id));
-      }
-      try {
-        const raw = localStorage.getItem("tradinglekha_trades");
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const nextList = list.filter((t: any) => !tempSet.has(t.id));
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(nextList));
-          }
-        }
-      } catch {}
+    if (Array.isArray(tempIds) && tempIds.length > 0) {
+      removeTradesFromCache(tempIds);
     }
   });
 
-  // 5. Trades synced
+  // 7. Trades synced
   window.addEventListener("tradesSynced", (e: any) => {
     if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
       setTradesInMemory(e.detail.trades);
@@ -286,8 +563,8 @@ if (typeof window !== "undefined") {
         localStorage.setItem("tradinglekha_trades", JSON.stringify(e.detail.trades));
         localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
       } catch {}
+      invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
     }
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
   });
 }
 
@@ -318,7 +595,7 @@ function saveEtag(url: string, etag: string | null) {
 }
 
 export interface DedupedFetchOptions extends RequestInit {
-  cacheTtlMs?: number; // Defaults to 300,000ms (5 minutes) for GET requests
+  cacheTtlMs?: number; // Defaults to DB_SYNC_INTERVAL_MS (2 minutes) for GET requests
   tags?: string[];
   forceRefresh?: boolean;
   silent401?: boolean;
@@ -337,7 +614,7 @@ export async function dedupedFetch<T = any>(
 ): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
-  const { cacheTtlMs = 5 * 60 * 1000, tags = ["general"], forceRefresh = false, silent401 = false, ...fetchOptions } = options;
+  const { cacheTtlMs = DB_SYNC_INTERVAL_MS, tags = ["general"], forceRefresh = false, silent401 = false, ...fetchOptions } = options;
 
   // For non-GET mutations, bust cache for provided tags and bypass deduping
   if (!isGet) {
@@ -515,11 +792,48 @@ export function reconcileTrades<T extends { id: string }>(
 
   if (current === incoming) return { items: current, changed: false };
 
+  const now = Date.now();
+  cleanExpiredTombstones();
+
+  // 1. Defensively prevent resurrection of deleted trades and preserve recently shifted accounts
+  const sanitizedIncoming = incoming
+    .filter((newItem) => {
+      if (!newItem || !newItem.id) return false;
+      const deletedAt = recentlyDeletedTradeIds.get(newItem.id);
+      if (deletedAt && now - deletedAt < DB_SYNC_INTERVAL_MS) {
+        return false; // Skip deleted trade resurrected by stale server response
+      }
+      return true;
+    })
+    .map((newItem) => {
+      const shifted = recentlyShiftedTrades.get(newItem.id);
+      if (shifted && now - shifted.timestamp < DB_SYNC_INTERVAL_MS) {
+        const accName = shifted.targetAccountName || (newItem as any).accountName || shifted.targetCategory;
+        return {
+          ...newItem,
+          accountCategory: shifted.targetCategory,
+          accountCategorySlot: shifted.targetCategory,
+          accountId: shifted.targetCategory,
+          accountName: accName,
+          account: { id: shifted.targetCategory, name: accName },
+          tradeMetadata: {
+            ...(typeof (newItem as any).tradeMetadata === "object" && (newItem as any).tradeMetadata !== null
+              ? (newItem as any).tradeMetadata
+              : {}),
+            accountCategory: shifted.targetCategory,
+            accountId: shifted.targetCategory,
+            accountName: accName,
+          },
+        };
+      }
+      return newItem;
+    });
+
   const currentMap = new Map<string, T>(current.map((item) => [item.id, item]));
   let anyChanged = false;
 
   // Incoming trades from DB are guaranteed confirmed: clear isOptimistic
-  const reconciled: T[] = incoming.map((newItem) => {
+  const reconciled: T[] = sanitizedIncoming.map((newItem) => {
     if (newItem && typeof newItem === "object" && (newItem as any).isOptimistic) {
       (newItem as any).isOptimistic = false;
     }
@@ -570,7 +884,6 @@ export function reconcileTrades<T extends { id: string }>(
 
   // Preserve ONLY active in-flight optimistic trades (starting with temp-) that haven't been resolved yet
   const incomingIds = new Set(incoming.map((item) => item.id));
-  const now = Date.now();
 
   const pendingOptimistic = current.filter((item) => {
     if (!item.id?.startsWith("temp-")) return false;

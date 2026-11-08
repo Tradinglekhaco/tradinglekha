@@ -125,7 +125,7 @@ export function filterTradesByAccount(trades: any[], activeAccountId: string): a
   return trades.filter((t) => {
     const cat = getTradeAccountCategory(t);
     if (cat === activeAccountId) return true;
-    if (activeAccountId === 'profile_1' && (cat === 'profile_1' || cat === 'main' || cat === 'primary')) return true;
+    if (activeAccountId === 'profile_1' && (cat === 'profile_1' || cat === 'main' || cat === 'primary' || !cat)) return true;
     if (activeAccountId === 'profile_2' && (cat === 'profile_2' || cat === 'secondary')) return true;
     if (activeAccountId === 'profile_3' && (cat === 'profile_3' || cat === 'additional' || cat === 'other')) return true;
     if (t.accountId === activeAccountId) return true;

@@ -10,11 +10,20 @@ import {
   syncUserProfilesFromApi,
   getAccountName, 
   UserProfileAccount,
-  DEFAULT_USER_PROFILES 
+  DEFAULT_USER_PROFILES,
+  filterTradesByAccount,
 } from "@/lib/trade-accounts";
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
-import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from "@/lib/client-cache";
+import { 
+  dedupedFetch, 
+  reconcileTrades, 
+  getTradesFromMemory, 
+  setTradesInMemory,
+  hasUserChangePending,
+  clearUserChangePending,
+  DB_SYNC_INTERVAL_MS,
+} from "@/lib/client-cache";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
 import { playSound } from "@/lib/sound";
@@ -264,8 +273,17 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Filter trades strictly for the selected active account with deduplication protection
   const filteredTrades = useMemo(() => {
-    const dbTrades = tradeList.filter((t) => !t.id?.startsWith("temp-"));
-    const dedupedList = tradeList.filter((t) => {
+    // 1. Defensively deduplicate trades by unique id
+    const seenIds = new Set<string>();
+    const uniqueTrades = tradeList.filter((t) => {
+      if (!t || !t.id) return false;
+      if (seenIds.has(t.id)) return false;
+      seenIds.add(t.id);
+      return true;
+    });
+
+    const dbTrades = uniqueTrades.filter((t) => !t.id?.startsWith("temp-"));
+    const dedupedList = uniqueTrades.filter((t) => {
       if (!t.id?.startsWith("temp-")) return true;
       // Suppress optimistic temp trade if matching confirmed DB trade is already present
       const hasDbMatch = dbTrades.some((dbT) => {
@@ -287,13 +305,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       return !hasDbMatch;
     });
 
-    return dedupedList.filter((t) => {
-      const cat = getTradeAccountCategory(t);
-      if (activeAccountId === "profile_1") {
-        return cat === "profile_1" || cat === "primary" || cat === "main" || !cat;
-      }
-      return cat === activeAccountId;
-    });
+    return filterTradesByAccount(dedupedList, activeAccountId);
   }, [tradeList, activeAccountId]);
 
   const activeProfileName = useMemo(() => {
@@ -344,7 +356,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   };
 
   const lastFetchedRef = useRef<number>(Date.now());
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
+  const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   // Synchronize client trades with localStorage cache, background dedupedFetch, and live events
   useEffect(() => {
@@ -361,8 +373,12 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     async function syncTrades() {
       lastFetchedRef.current = Date.now();
       try {
-        const data = await dedupedFetch<any[]>('/api/trades', { tags: ["trades"] });
+        const data = await dedupedFetch<any[]>('/api/trades', { 
+          tags: ["trades"],
+          cacheTtlMs: DB_SYNC_INTERVAL_MS,
+        });
         if (Array.isArray(data)) {
+          clearUserChangePending();
           setTradeList((current) => {
             const { items, changed } = reconcileTrades(current, data);
             if (!changed) return current;
@@ -381,14 +397,18 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (timeSince > AUTO_REFRESH_INTERVAL) {
+        if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
           syncTrades();
         }
       }
     };
 
+    // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
-      syncTrades();
+      const timeSince = Date.now() - lastFetchedRef.current;
+      if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+        syncTrades();
+      }
     }, AUTO_REFRESH_INTERVAL);
 
     const onTradeSaved = (e: any) => {
@@ -408,7 +428,58 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     const onTradeDeleted = (e: any) => {
       const delId = e?.detail?.id;
       if (delId) {
-        setTradeList((prev) => prev.filter((t) => t.id !== delId));
+        setTradeList((prev) => {
+          const next = prev.filter((t) => t.id !== delId);
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchDeleted = (e: any) => {
+      const ids = e?.detail?.ids;
+      if (Array.isArray(ids) && ids.length > 0) {
+        const idSet = new Set(ids);
+        setTradeList((prev) => {
+          const next = prev.filter((t) => !idSet.has(t.id));
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchMoved = (e: any) => {
+      const { ids, targetCategory, targetAccountName } = e?.detail || {};
+      if (Array.isArray(ids) && ids.length > 0 && targetCategory) {
+        const idSet = new Set(ids);
+        setTradeList((prev) => {
+          const next = prev.map((t) => {
+            if (!idSet.has(t.id)) return t;
+            const accName = targetAccountName || t.accountName || targetCategory;
+            return {
+              ...t,
+              accountCategory: targetCategory,
+              accountCategorySlot: targetCategory,
+              accountId: targetCategory,
+              accountName: accName,
+              account: { id: targetCategory, name: accName },
+              tradeMetadata: {
+                ...(typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+                accountCategory: targetCategory,
+                accountId: targetCategory,
+                accountName: accName,
+              },
+            };
+          });
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
       }
     };
 
@@ -447,6 +518,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     window.addEventListener('tradeSaved', onTradeSaved);
     window.addEventListener('globalTradeSaved', onTradeSaved);
     window.addEventListener('tradeDeleted', onTradeDeleted);
+    window.addEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+    window.addEventListener('tradesBatchMoved', onTradesBatchMoved);
     window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
     window.addEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     return () => {
@@ -455,6 +528,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       window.removeEventListener('tradeSaved', onTradeSaved);
       window.removeEventListener('globalTradeSaved', onTradeSaved);
       window.removeEventListener('tradeDeleted', onTradeDeleted);
+      window.removeEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+      window.removeEventListener('tradesBatchMoved', onTradesBatchMoved);
       window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
       window.removeEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     };

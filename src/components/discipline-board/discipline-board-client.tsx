@@ -34,7 +34,15 @@ import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
 import { MobileDropdown, MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { getActiveCurrency } from "@/lib/currency";
 import { PlanBadge } from "@/components/plan-identifier";
-import { getClientCache, setClientCache, dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
+import { 
+  getClientCache, 
+  setClientCache, 
+  dedupedFetch, 
+  invalidateClientCache,
+  hasUserChangePending,
+  clearUserChangePending,
+  DB_SYNC_INTERVAL_MS,
+} from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
 import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
@@ -505,7 +513,7 @@ export function DisciplineBoardClient() {
   const [isWeeklyLoading, setIsWeeklyLoading] = useState(false);
   const weeklyReqSeq = useRef<number>(0);
   const lastFetchedRef = useRef<number>(0);
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
+  const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   const fetchDisciplineData = async (weekKeyToFetch?: string, force = false) => {
     lastFetchedRef.current = Date.now();
@@ -528,9 +536,10 @@ export function DisciplineBoardClient() {
     try {
       const json = await dedupedFetch<DisciplineApiResponse>(
         `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${activeAccountId}`,
-        { tags: ["discipline"], forceRefresh: force }
+        { tags: ["discipline"], forceRefresh: force, cacheTtlMs: DB_SYNC_INTERVAL_MS }
       );
       if (json) {
+        clearUserChangePending();
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
         setClientCache(`discipline_data_${timeframe}`, json, ["discipline"]);
@@ -602,21 +611,40 @@ export function DisciplineBoardClient() {
     });
 
     const autoRefreshTimer = setInterval(() => {
-      fetchDisciplineData(selectedWeek, false);
+      const timeSince = Date.now() - lastFetchedRef.current;
+      if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+        fetchDisciplineData(selectedWeek, false);
+      }
     }, AUTO_REFRESH_INTERVAL);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastFetchedRef.current > AUTO_REFRESH_INTERVAL) {
+        const timeSince = Date.now() - lastFetchedRef.current;
+        if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
           fetchDisciplineData(selectedWeek, false);
         }
       }
     };
 
+    const onTradesChanged = () => {
+      fetchDisciplineData(selectedWeek, false);
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("tradeDeleted", onTradesChanged);
+    window.addEventListener("tradesBatchDeleted", onTradesChanged);
+    window.addEventListener("tradesBatchMoved", onTradesChanged);
+    window.addEventListener("tradeSaved", onTradesChanged);
+    window.addEventListener("tradesBatchConfirmed", onTradesChanged);
+
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("tradeDeleted", onTradesChanged);
+      window.removeEventListener("tradesBatchDeleted", onTradesChanged);
+      window.removeEventListener("tradesBatchMoved", onTradesChanged);
+      window.removeEventListener("tradeSaved", onTradesChanged);
+      window.removeEventListener("tradesBatchConfirmed", onTradesChanged);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe]);

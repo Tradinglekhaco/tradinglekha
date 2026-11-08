@@ -48,7 +48,13 @@ import {
   invalidateClientCache,
   getTradesFromMemory,
   setTradesInMemory,
-  clearTradesMemory
+  clearTradesMemory,
+  removeTradesFromCache,
+  shiftTradesInCache,
+  upsertTradeInCache,
+  hasUserChangePending,
+  clearUserChangePending,
+  DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 
 const TradeSkeleton = () => (
@@ -186,7 +192,7 @@ function JournalContent() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastFetchedRef = useRef<number>(Date.now());
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
+  const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   const fetchTradesFromDB = async (force: boolean | "initial" = false) => {
     const isForce = force === true;
@@ -209,9 +215,10 @@ function JournalContent() {
       const data = await dedupedFetch<any[]>('/api/trades', { 
         tags: ["trades"],
         forceRefresh: isForce,
-        cacheTtlMs: 5 * 60 * 1000,
+        cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
       if (Array.isArray(data)) {
+        clearUserChangePending();
         tradesRef.current = data;
         setTradesInMemory(data);
         setTrades((current) => {
@@ -272,16 +279,19 @@ function JournalContent() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
-        if (timeSinceLastFetch > 5 * 1000) {
+        if (hasUserChangePending() || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
           fetchTradesFromDB(false);
         }
       }
     };
 
-    // Fast 30-Second Auto-Refresh: silent background sync without disruptive page reloads or blur
+    // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
-      fetchTradesFromDB(false);
-    }, 30 * 1000);
+      const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
+      if (hasUserChangePending() || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
+        fetchTradesFromDB(false);
+      }
+    }, DB_SYNC_INTERVAL_MS);
     
     // Global optimistic sync listener
     const onGlobalTradeSaved = (e: any) => {
@@ -380,9 +390,64 @@ function JournalContent() {
       }
     };
 
+    const onTradeDeleted = (e: any) => {
+      const delId = e?.detail?.id;
+      if (delId) {
+        setTrades((current) => {
+          const next = current.filter((t) => t.id !== delId);
+          tradesRef.current = next;
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchDeleted = (e: any) => {
+      const ids = e?.detail?.ids;
+      if (Array.isArray(ids) && ids.length > 0) {
+        const idSet = new Set(ids);
+        setTrades((current) => {
+          const next = current.filter((t) => !idSet.has(t.id));
+          tradesRef.current = next;
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchMoved = (e: any) => {
+      const { ids, targetCategory, targetAccountName } = e?.detail || {};
+      if (Array.isArray(ids) && ids.length > 0 && targetCategory) {
+        const idSet = new Set(ids);
+        setTrades((current) => {
+          const next = current.map((t) => {
+            if (!idSet.has(t.id)) return t;
+            const accName = targetAccountName || t.accountName || targetCategory;
+            return {
+              ...t,
+              accountCategory: targetCategory,
+              accountCategorySlot: targetCategory,
+              accountId: targetCategory,
+              accountName: accName,
+              account: { id: targetCategory, name: accName },
+              tradeMetadata: {
+                ...(typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+                accountCategory: targetCategory,
+                accountId: targetCategory,
+                accountName: accName,
+              },
+            };
+          });
+          tradesRef.current = next;
+          return next;
+        });
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
+    window.addEventListener('tradeDeleted', onTradeDeleted);
+    window.addEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+    window.addEventListener('tradesBatchMoved', onTradesBatchMoved);
     window.addEventListener('tradesBatchLogged', onBatchLogged);
     window.addEventListener('tradesBatchConfirmed', onBatchConfirmed);
     window.addEventListener('tradesBatchFailed', onBatchFailed);
@@ -394,6 +459,9 @@ function JournalContent() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
+      window.removeEventListener('tradeDeleted', onTradeDeleted);
+      window.removeEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+      window.removeEventListener('tradesBatchMoved', onTradesBatchMoved);
       window.removeEventListener('tradesBatchLogged', onBatchLogged);
       window.removeEventListener('tradesBatchConfirmed', onBatchConfirmed);
       window.removeEventListener('tradesBatchFailed', onBatchFailed);
@@ -454,6 +522,9 @@ function JournalContent() {
       return next;
     });
 
+    // Synchronously purge from all in-memory, session, and local storage caches (<1s)
+    removeTradesFromCache([id]);
+
     if (expandedId === id) setExpandedId(null);
     setSelectedTradeIds(prev => {
       if (prev.has(id)) {
@@ -508,6 +579,9 @@ function JournalContent() {
     setTrades(remainingTrades);
     tradesRef.current = remainingTrades;
     setTradesInMemory(remainingTrades);
+
+    // Synchronously purge from all in-memory, session, and local storage caches (<1s)
+    removeTradesFromCache(idsToDelete);
 
     if (expandedId && selectedTradeIds.has(expandedId)) {
       setExpandedId(null);
@@ -605,6 +679,9 @@ function JournalContent() {
     setTradesInMemory(updatedTrades);
     setTrades(updatedTrades);
 
+    // Synchronously mutate across all in-memory, session, and local storage caches (<1s)
+    shiftTradesInCache(idsToMove, targetCategory, targetAccountName);
+
     try {
       localStorage.setItem("tradinglekha_trades", JSON.stringify(updatedTrades));
       localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
@@ -663,6 +740,7 @@ function JournalContent() {
   };
 
   const handleTradeSaved = (trade: any) => {
+    upsertTradeInCache(trade);
     setTrades(prev => {
       let newTrades = [...prev];
       const idx = newTrades.findIndex(t => t.id === trade.id);
@@ -726,9 +804,16 @@ function JournalContent() {
     setVisibleCount(BATCH_SIZE);
   }, [activeAccountId, filterType, verificationFilter]);
 
-  // Memoized filter by active portfolio (0ms recalculation on expand/collapse)
+  // Memoized filter by active portfolio (0ms recalculation on expand/collapse) with deduplication protection
   const accountTrades = useMemo(() => {
-    return filterTradesByAccount(trades, activeAccountId);
+    const seenIds = new Set<string>();
+    const uniqueTrades = trades.filter((t) => {
+      if (!t || !t.id) return false;
+      if (seenIds.has(t.id)) return false;
+      seenIds.add(t.id);
+      return true;
+    });
+    return filterTradesByAccount(uniqueTrades, activeAccountId);
   }, [trades, activeAccountId]);
 
   // Memoized filter by criteria (win, loss, time window, verification status)

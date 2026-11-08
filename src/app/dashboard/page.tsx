@@ -52,7 +52,10 @@ import {
   invalidateClientCache,
   getTradesFromMemory,
   setTradesInMemory,
-  clearTradesMemory
+  clearTradesMemory,
+  hasUserChangePending,
+  clearUserChangePending,
+  DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 
 const container: Variants = {
@@ -151,7 +154,7 @@ export default function Home() {
   const [renderStage] = useState<number>(3);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const lastFetchedRef = useRef<number>(Date.now());
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes auto-refresh
+  const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   const { rate: liveUsdToInr } = useExchangeRate();
   const USD_TO_INR = liveUsdToInr || 95.00;
@@ -195,10 +198,11 @@ export default function Home() {
       const tradesData = await dedupedFetch<any[]>(`/api/trades`, { 
         tags: ["trades"],
         forceRefresh: force,
-        cacheTtlMs: 5 * 60 * 1000,
+        cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
 
       if (Array.isArray(tradesData)) {
+        clearUserChangePending();
         setTradesInMemory(tradesData);
         syncDominantCurrency(tradesData);
         const normalized = tradesData.map(normalizeTrade);
@@ -260,16 +264,19 @@ export default function Home() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (timeSince > 5 * 1000) {
+        if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
           fetchDashboardData(false);
         }
       }
     };
 
-    // Fast 30-Second Auto-Refresh: silent background sync without disruptive page reloads or blur
+    // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
-      fetchDashboardData(false);
-    }, 30 * 1000);
+      const timeSince = Date.now() - lastFetchedRef.current;
+      if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
+        fetchDashboardData(false);
+      }
+    }, DB_SYNC_INTERVAL_MS);
 
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
@@ -344,7 +351,58 @@ export default function Home() {
     const onTradeDeleted = (e: any) => {
       const delId = e?.detail?.id;
       if (delId) {
-        setRawTrades((prev: any) => prev.filter((t: any) => t.id !== delId));
+        setRawTrades((prev: any) => {
+          const next = prev.filter((t: any) => t.id !== delId);
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchDeleted = (e: any) => {
+      const ids = e?.detail?.ids;
+      if (Array.isArray(ids) && ids.length > 0) {
+        const idSet = new Set(ids);
+        setRawTrades((prev: any) => {
+          const next = prev.filter((t: any) => !idSet.has(t.id));
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+    };
+
+    const onTradesBatchMoved = (e: any) => {
+      const { ids, targetCategory, targetAccountName } = e?.detail || {};
+      if (Array.isArray(ids) && ids.length > 0 && targetCategory) {
+        const idSet = new Set(ids);
+        setRawTrades((prev: any) => {
+          const next = prev.map((t: any) => {
+            if (!idSet.has(t.id)) return t;
+            const accName = targetAccountName || t.accountName || targetCategory;
+            return {
+              ...t,
+              accountCategory: targetCategory,
+              accountCategorySlot: targetCategory,
+              accountId: targetCategory,
+              accountName: accName,
+              account: { id: targetCategory, name: accName },
+              tradeMetadata: {
+                ...(typeof t.tradeMetadata === 'object' && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+                accountCategory: targetCategory,
+                accountId: targetCategory,
+                accountName: accName,
+              },
+            };
+          });
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
       }
     };
 
@@ -353,6 +411,8 @@ export default function Home() {
     window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradeDeleted', onTradeDeleted);
+    window.addEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+    window.addEventListener('tradesBatchMoved', onTradesBatchMoved);
     window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
     window.addEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
@@ -364,6 +424,8 @@ export default function Home() {
       window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeDeleted', onTradeDeleted);
+      window.removeEventListener('tradesBatchDeleted', onTradesBatchDeleted);
+      window.removeEventListener('tradesBatchMoved', onTradesBatchMoved);
       window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
       window.removeEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
