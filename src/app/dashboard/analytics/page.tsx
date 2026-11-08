@@ -282,6 +282,30 @@ export default function AnalyticsPage() {
       }
     };
 
+    const onTradesBatchConfirmed = (e: any) => {
+      const { tempIds, confirmedTrades } = e?.detail || {};
+      if (Array.isArray(tempIds)) {
+        const tempSet = new Set(tempIds);
+        setTrades((current) => {
+          const withoutTemp = current.filter((t) => !tempSet.has(t.id));
+          const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
+          const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
+          const combined = [...(confirmedTrades || []), ...preserved];
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
+    const onTradeDeleted = (e: any) => {
+      const delId = e?.detail?.id;
+      if (delId) {
+        setTrades((current) => current.filter((t) => t.id !== delId));
+      }
+    };
+
     const onTradeSaved = (e: any) => {
       if (e?.detail) {
         setTrades((current) => {
@@ -299,14 +323,18 @@ export default function AnalyticsPage() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleVisibilityChange);
     window.addEventListener("tradesBatchLogged", onTradesBatchLogged);
+    window.addEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
     window.addEventListener("tradeSaved", onTradeSaved);
+    window.addEventListener("tradeDeleted", onTradeDeleted);
 
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleVisibilityChange);
       window.removeEventListener("tradesBatchLogged", onTradesBatchLogged);
+      window.removeEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
       window.removeEventListener("tradeSaved", onTradeSaved);
+      window.removeEventListener("tradeDeleted", onTradeDeleted);
     };
   }, []);
 

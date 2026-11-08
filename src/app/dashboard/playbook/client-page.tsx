@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   Plus,
   Search,
@@ -646,6 +647,11 @@ export function PlaybookClientPage() {
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [isMissedModalOpen, setIsMissedModalOpen] = useState(false);
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Drawer Form Fields
   const [formName, setFormName] = useState("");
@@ -777,6 +783,9 @@ export function PlaybookClientPage() {
         } catch {}
         console.warn("Local storage quota completely exceeded; kept in session & memory", innerErr);
       }
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("playbookUpdated", { detail: updated }));
     }
   };
 
@@ -1723,26 +1732,27 @@ export function PlaybookClientPage() {
       {/* ========================================================================= */}
       {/* SLIDE-OVER DRAWER: "CREATE NEW SETUP" / "EDIT SETUP" (SCREENSHOT 1 MATCH)  */}
       {/* ========================================================================= */}
-      <AnimatePresence>
-        {isDrawerOpen && (
-          <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsDrawerOpen(false)}
-              className="fixed inset-0 bg-background/80 backdrop-blur-xs transition-opacity"
-            />
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isDrawerOpen && (
+            <div className="fixed inset-0 z-[100] overflow-hidden flex justify-start">
+              {/* Backdrop */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsDrawerOpen(false)}
+                className="fixed inset-0 bg-background/80 backdrop-blur-xs transition-opacity"
+              />
 
-            {/* Slide-over Drawer Panel */}
-            <motion.div
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 300 }}
-              className="relative w-full max-w-lg bg-card border-l border-border h-full shadow-2xl flex flex-col z-10 overflow-hidden"
-            >
+              {/* Slide-over Drawer Panel */}
+              <motion.div
+                initial={{ x: "-100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-100%" }}
+                transition={{ type: "spring", damping: 28, stiffness: 300 }}
+                className="relative w-full max-w-lg bg-card border-r border-border h-full shadow-2xl flex flex-col z-10 overflow-hidden"
+              >
               {/* Drawer Header */}
               <div className="p-6 border-b border-border flex items-center justify-between shrink-0">
                 <div>
@@ -1953,27 +1963,30 @@ export function PlaybookClientPage() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+    )}
 
       {/* ========================================================================= */}
       {/* MODAL: "START FROM TEMPLATE" PICKER                                       */}
       {/* ========================================================================= */}
-      <AnimatePresence>
-        {isTemplateModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsTemplateModalOpen(false)}
-              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-xl bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
-            >
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isTemplateModalOpen && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsTemplateModalOpen(false)}
+                className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="relative w-full max-w-xl bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
+              >
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Playbook Setup Templates</h3>
@@ -2027,27 +2040,30 @@ export function PlaybookClientPage() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+    )}
 
       {/* ========================================================================= */}
       {/* MODAL: "LOG MISSED TRADE" (PSYCHOLOGY & FORFEITED EDGE AUDIT)              */}
       {/* ========================================================================= */}
-      <AnimatePresence>
-        {isMissedModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsMissedModalOpen(false)}
-              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
-            >
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isMissedModalOpen && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsMissedModalOpen(false)}
+                className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="relative w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-4 z-10"
+              >
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
                   <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -2149,27 +2165,30 @@ export function PlaybookClientPage() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+    )}
 
       {/* ========================================================================= */}
       {/* MODAL: "STRATEGY BLUEPRINT & RECIPE" (CHART SCREENSHOT & HUD EXECUTION)    */}
       {/* ========================================================================= */}
-      <AnimatePresence>
-        {isBlueprintModalOpen && currentStrategy && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsBlueprintModalOpen(false)}
-              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-4xl max-h-[90vh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden"
-            >
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {isBlueprintModalOpen && currentStrategy && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsBlueprintModalOpen(false)}
+                className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="relative w-full max-w-4xl max-h-[90vh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden"
+              >
               {/* Modal Header */}
               <div className="p-5 border-b border-border flex items-center justify-between shrink-0 bg-secondary/30">
                 <div className="flex items-center gap-3">
@@ -2330,7 +2349,9 @@ export function PlaybookClientPage() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body
+    )}
     </div>
   );
 }

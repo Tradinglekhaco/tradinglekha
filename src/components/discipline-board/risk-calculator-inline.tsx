@@ -14,35 +14,41 @@ import { playSound } from "@/lib/sound";
 
 interface RiskCalculatorInlineProps {
   currency?: "INR" | "USD";
+  activeCurrency?: "INR" | "USD";
   initialCapital?: number;
+  onCurrencyChange?: (c: "INR" | "USD") => void;
 }
 
 export function RiskCalculatorInline({
   currency = "INR",
+  activeCurrency: propActiveCurrency,
   initialCapital,
+  onCurrencyChange,
 }: RiskCalculatorInlineProps) {
-  const [activeCurrency, setActiveCurrency] = useState<"INR" | "USD">(currency);
+  const effectiveCurrency = propActiveCurrency || currency;
+  const [activeCurrency, setActiveCurrency] = useState<"INR" | "USD">(effectiveCurrency);
   const [accountCapital, setAccountCapital] = useState<number>(
-    initialCapital || (currency === "INR" ? 500000 : 25000)
+    initialCapital || (effectiveCurrency === "INR" ? 500000 : 25000)
   );
   const [riskPercent, setRiskPercent] = useState<number>(1.0);
-  const [entryPrice, setEntryPrice] = useState<number>(currency === "INR" ? 2450 : 185);
-  const [stopLossPrice, setStopLossPrice] = useState<number>(currency === "INR" ? 2420 : 180);
-  const [targetPrice, setTargetPrice] = useState<number>(currency === "INR" ? 2525 : 197.5);
+  const [entryPrice, setEntryPrice] = useState<number>(effectiveCurrency === "INR" ? 2450 : 185);
+  const [stopLossPrice, setStopLossPrice] = useState<number>(effectiveCurrency === "INR" ? 2420 : 180);
+  const [targetPrice, setTargetPrice] = useState<number>(effectiveCurrency === "INR" ? 2525 : 197.5);
   const [lotMultiplier, setLotMultiplier] = useState<number>(1);
   const [copied, setCopied] = useState<boolean>(false);
 
   useEffect(() => {
     queueMicrotask(() => {
-      setActiveCurrency(currency);
+      const nextCurr = propActiveCurrency || currency;
+      setActiveCurrency(nextCurr);
       if (!initialCapital) {
-        setAccountCapital(currency === "INR" ? 500000 : 25000);
-        setEntryPrice(currency === "INR" ? 2450 : 185);
-        setStopLossPrice(currency === "INR" ? 2420 : 180);
-        setTargetPrice(currency === "INR" ? 2525 : 197.5);
+        setAccountCapital(nextCurr === "INR" ? 500000 : 25000);
+        setEntryPrice(nextCurr === "INR" ? 2450 : 185);
+        setStopLossPrice(nextCurr === "INR" ? 2420 : 180);
+        setTargetPrice(nextCurr === "INR" ? 2525 : 197.5);
       }
     });
-  }, [currency, initialCapital]);
+  }, [currency, propActiveCurrency, initialCapital]);
 
   // Math
   const currSym = activeCurrency === "INR" ? "₹" : "$";
@@ -87,25 +93,25 @@ export function RiskCalculatorInline({
   const isSuboptimalRR = rrNumeric < 1.5;
 
   return (
-    <div className="rounded-2xl border border-[#262926] bg-[#191A19] p-5 sm:p-7 space-y-6">
+    <div className="rounded-2xl border border-border bg-card shadow-xs p-5 sm:p-7 space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#262926]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-[#13261a] text-[#4ade80] border border-[#1e3f2b]">
+            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               <Calculator size={18} strokeWidth={1.75} />
             </span>
-            <h3 className="text-xl font-black text-[#F4F4F2] tracking-tight">
+            <h3 className="text-xl font-bold text-foreground tracking-tight">
               Institutional Risk &amp; Position Sizing Workbench
             </h3>
           </div>
-          <p className="text-xs text-[#A1A1AA] mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Strict capital protection: Calculate lot size from stop-loss distance, never from gut feeling.
           </p>
         </div>
 
         {/* Currency Switcher with Magnetic Pill */}
-        <div className="flex items-center gap-1 self-start sm:self-auto bg-[#141514] p-1 rounded-xl border border-[#262926] text-xs relative shrink-0">
+        <div className="flex items-center gap-1 self-start sm:self-auto bg-secondary/60 p-1 rounded-xl border border-border text-xs relative shrink-0">
           {(["USD", "INR"] as const).map((c) => {
             const isActive = activeCurrency === c;
             return (
@@ -115,15 +121,16 @@ export function RiskCalculatorInline({
                 onClick={() => {
                   playSound("click");
                   setActiveCurrency(c);
+                  onCurrencyChange?.(c);
                 }}
                 className={`relative px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer select-none ${
-                  isActive ? "text-[#F4F4F2]" : "text-[#71717A] hover:text-[#A1A1AA]"
+                  isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {isActive && (
                   <motion.div
                     layoutId="risk-calculator-currency-magnetic-pill"
-                    className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
+                    className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -143,57 +150,58 @@ export function RiskCalculatorInline({
           {/* Account Capital */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <label className="font-bold text-[#F4F4F2]">Total Trading Capital</label>
+              <label className="font-bold text-foreground">Total Trading Capital</label>
               <div className="flex items-center gap-1.5">
                 {quickCapitalPresets.map((preset) => (
-                  <button
+                  <motion.button
                     key={preset}
                     type="button"
+                    whileTap={{ scale: 0.96 }}
                     onClick={() => {
                       playSound("click");
                       setAccountCapital(preset);
                     }}
-                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors cursor-pointer select-none ${
                       accountCapital === preset
-                        ? "bg-[#202220] border-[#343834] text-[#F4F4F2] font-bold"
-                        : "bg-[#141514] border border-[#262926] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2]"
+                        ? "bg-secondary text-foreground font-bold border-border shadow-2xs"
+                        : "bg-muted/40 border border-border/60 hover:border-border text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {formatCapitalLabel(preset)}
-                  </button>
+                  </motion.button>
                 ))}
               </div>
             </div>
             <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#71717A] font-mono font-bold text-sm">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground font-mono font-bold text-sm">
                 {currSym}
               </span>
               <input
                 type="number"
                 value={accountCapital}
                 onChange={(e) => setAccountCapital(Math.max(0, Number(e.target.value)))}
-                className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-[#262926] bg-[#141514] font-mono text-sm font-bold text-[#F4F4F2] focus:outline-hidden focus:border-[#343834]"
+                className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-border bg-background font-mono text-sm font-bold text-foreground focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
               />
             </div>
           </div>
 
           {/* Risk Percentage Slider */}
-          <div className="p-4 rounded-xl bg-[#141514] border border-[#262926] space-y-3">
+          <div className="p-4 rounded-xl bg-card border border-border space-y-3 shadow-xs">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5">
-                <ShieldCheck size={14} strokeWidth={1.75} className={isHighRisk ? "text-rose-400" : "text-emerald-400"} />
-                <span className="font-bold text-[#F4F4F2]">Max Risk Per Trade</span>
+                <ShieldCheck size={14} strokeWidth={1.75} className={isHighRisk ? "text-rose-500" : "text-emerald-500"} />
+                <span className="font-bold text-foreground">Max Risk Per Trade</span>
               </div>
               <div className="flex items-center gap-2 font-mono">
-                <span className="text-[#A1A1AA]">
+                <span className="text-muted-foreground">
                   {currSym}
                   {Math.round(riskAmount).toLocaleString()}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-md font-bold text-xs border ${
                     isHighRisk
-                      ? "bg-[#2b1418] text-[#f87171] border-[#4d2027]"
-                      : "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]"
+                      ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                      : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                   }`}
                 >
                   {riskPercent.toFixed(1)}%
@@ -209,27 +217,28 @@ export function RiskCalculatorInline({
               step="0.25"
               value={riskPercent}
               onChange={(e) => setRiskPercent(Number(e.target.value))}
-              className="w-full h-1.5 bg-[#202220] rounded-lg appearance-none cursor-pointer accent-[#22c55e]"
+              className="w-full h-1.5 bg-muted rounded-lg appearance-none cursor-pointer accent-emerald-500"
             />
 
             {/* Quick Presets */}
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#71717A] pt-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground pt-1">
               {[0.5, 1.0, 1.5, 2.0, 3.0].map((p) => (
-                <button
+                <motion.button
                   key={p}
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     playSound("click");
                     setRiskPercent(p);
                   }}
-                  className={`px-2 py-0.5 rounded-md font-mono text-xs transition-colors cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-md font-mono text-xs transition-colors cursor-pointer select-none ${
                     riskPercent === p
-                      ? "bg-[#202220] border border-[#343834] text-[#F4F4F2] font-bold"
-                      : "text-[#71717A] hover:text-[#A1A1AA]"
+                      ? "bg-secondary text-foreground border border-border font-bold shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {p}%
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -237,12 +246,12 @@ export function RiskCalculatorInline({
           {/* Price Triad: Entry, Stop-Loss, Target */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             {/* Entry Price */}
-            <div className="p-3 rounded-xl bg-[#141514] border border-[#262926] space-y-1.5">
-              <label className="text-[11px] font-mono font-bold text-[#A1A1AA] uppercase">
+            <div className="p-3 rounded-xl bg-card border border-border space-y-1.5 shadow-2xs">
+              <label className="text-[11px] font-mono font-bold text-muted-foreground uppercase">
                 Entry Price
               </label>
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A] font-mono text-xs">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-xs">
                   {currSym}
                 </span>
                 <input
@@ -250,23 +259,23 @@ export function RiskCalculatorInline({
                   step="any"
                   value={entryPrice}
                   onChange={(e) => setEntryPrice(Math.max(0, Number(e.target.value)))}
-                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-[#262926] bg-[#191A19] font-mono text-xs font-bold text-[#F4F4F2] focus:outline-hidden focus:border-[#343834]"
+                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-border bg-background font-mono text-xs font-bold text-foreground focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
                 />
               </div>
             </div>
 
             {/* Stop Loss Price */}
-            <div className="p-3 rounded-xl bg-[#141514] border border-[#262926] space-y-1.5">
+            <div className="p-3 rounded-xl bg-card border border-border space-y-1.5 shadow-2xs">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-mono font-bold text-[#f87171] uppercase">
+                <label className="text-[11px] font-mono font-bold text-rose-600 dark:text-rose-400 uppercase">
                   Stop Loss
                 </label>
-                <span className="text-[10px] font-mono text-[#71717A]">
+                <span className="text-[10px] font-mono text-rose-500/80">
                   -{slPercent.toFixed(1)}%
                 </span>
               </div>
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A] font-mono text-xs">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-xs">
                   {currSym}
                 </span>
                 <input
@@ -274,23 +283,23 @@ export function RiskCalculatorInline({
                   step="any"
                   value={stopLossPrice}
                   onChange={(e) => setStopLossPrice(Math.max(0, Number(e.target.value)))}
-                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-[#262926] bg-[#191A19] font-mono text-xs font-bold text-[#f87171] focus:outline-hidden focus:border-[#4d2027]"
+                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-rose-500/30 bg-background font-mono text-xs font-bold text-rose-600 dark:text-rose-400 focus:outline-hidden focus:ring-1 focus:ring-rose-500/40"
                 />
               </div>
             </div>
 
             {/* Target Price */}
-            <div className="p-3 rounded-xl bg-[#141514] border border-[#262926] space-y-1.5">
+            <div className="p-3 rounded-xl bg-card border border-border space-y-1.5 shadow-2xs">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-mono font-bold text-[#4ade80] uppercase">
+                <label className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400 uppercase">
                   Target Price
                 </label>
-                <span className="text-[10px] font-mono text-[#71717A]">
+                <span className="text-[10px] font-mono text-emerald-500/80">
                   +{targetPercent.toFixed(1)}%
                 </span>
               </div>
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A] font-mono text-xs">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-xs">
                   {currSym}
                 </span>
                 <input
@@ -298,32 +307,33 @@ export function RiskCalculatorInline({
                   step="any"
                   value={targetPrice}
                   onChange={(e) => setTargetPrice(Math.max(0, Number(e.target.value)))}
-                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-[#262926] bg-[#191A19] font-mono text-xs font-bold text-[#4ade80] focus:outline-hidden focus:border-[#1e3f2b]"
+                  className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-emerald-500/30 bg-background font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
                 />
               </div>
             </div>
           </div>
 
           {/* Instrument Lot Multiplier */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-[#141514] border border-[#262926] text-xs">
-            <span className="font-bold text-[#F4F4F2]">Lot / Contract Size Multiplier</span>
+          <div className="flex items-center justify-between p-3 rounded-xl bg-card border border-border text-xs shadow-2xs">
+            <span className="font-bold text-foreground">Lot / Contract Size Multiplier</span>
             <div className="flex items-center gap-1.5 font-mono text-xs">
               {[1, 25, 50, 75, 100].map((mult) => (
-                <button
+                <motion.button
                   key={mult}
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     playSound("click");
                     setLotMultiplier(mult);
                   }}
-                  className={`px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer select-none ${
                     lotMultiplier === mult
-                      ? "bg-[#202220] border-[#343834] text-[#F4F4F2] font-bold"
-                      : "bg-[#191A19] border-[#262926] text-[#A1A1AA] hover:text-[#F4F4F2] hover:border-[#343834]"
+                      ? "bg-secondary text-foreground border-border font-bold shadow-2xs"
+                      : "bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:border-border"
                   }`}
                 >
                   {mult === 1 ? "1 (EQ)" : `${mult}`}
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -332,16 +342,16 @@ export function RiskCalculatorInline({
         {/* ========================================================================= */}
         {/* RIGHT COLUMN: SIZING RESULTS & RISK-REWARD ENGINE (5 COLS)                */}
         {/* ========================================================================= */}
-        <div className="lg:col-span-5 p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-5">
-          <div className="flex items-center justify-between border-b border-[#262926] pb-3">
-            <span className="text-xs font-mono uppercase tracking-wider text-[#71717A] font-bold">
+        <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-muted/20 dark:bg-muted/10 space-y-5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-bold">
               Position Sizing Output
             </span>
             <span
               className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
                 isSuboptimalRR
-                  ? "bg-[#291e0f] text-[#fbbf24] border-[#4a3518]"
-                  : "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]"
+                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
               }`}
             >
               R:R 1:{riskRewardRatio}
@@ -349,56 +359,61 @@ export function RiskCalculatorInline({
           </div>
 
           {/* Main Quantity Callout */}
-          <div className="p-4 rounded-xl bg-[#141514] border border-[#262926] text-center space-y-2 relative overflow-hidden">
-            <span className="text-xs text-[#A1A1AA] font-mono block">Recommended Position Size</span>
+          <div className="p-4 rounded-xl bg-card border border-border text-center space-y-2 relative overflow-hidden shadow-xs">
+            <span className="text-xs text-muted-foreground font-mono block">Recommended Position Size</span>
             <div className="flex items-center justify-center gap-2">
-              <span className="text-4xl font-black font-mono tracking-tight text-[#F4F4F2]">
+              <span className="text-4xl font-black font-mono tracking-tight text-foreground">
                 {effectiveQty.toLocaleString()}
               </span>
-              <span className="text-sm font-bold text-[#71717A]">units</span>
+              <span className="text-sm font-bold text-muted-foreground">units</span>
             </div>
 
             {lotMultiplier > 1 && (
-              <span className="text-xs font-mono text-[#4ade80] font-bold block">
+              <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold block">
                 = {lots} {lots === 1 ? "Lot" : "Lots"} ({lotMultiplier} per lot)
               </span>
             )}
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.96 }}
               onClick={handleCopy}
-              className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#202220] hover:bg-[#262926] text-[#F4F4F2] text-xs font-bold transition-colors cursor-pointer border border-[#262926] hover:border-[#343834]"
+              className={`mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border select-none ${
+                copied
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  : "bg-secondary text-foreground hover:bg-secondary/80 border-border shadow-xs"
+              }`}
             >
               {copied ? (
-                <Check size={13} strokeWidth={1.75} className="text-[#4ade80]" />
+                <Check size={13} strokeWidth={2} className="text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy size={13} strokeWidth={1.75} />
               )}
               <span>{copied ? "Copied" : "Copy Quantity"}</span>
-            </button>
+            </motion.button>
           </div>
 
           {/* Breakdown Stats */}
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1.5 border-b border-[#262926]">
-              <span className="text-[#A1A1AA]">Total Capital at Risk:</span>
-              <span className="font-mono font-bold text-[#f87171]">
+            <div className="flex items-center justify-between py-1.5 border-b border-border">
+              <span className="text-muted-foreground">Total Capital at Risk:</span>
+              <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
                 {currSym}
                 {Math.round(actualRisk).toLocaleString()}
               </span>
             </div>
 
-            <div className="flex items-center justify-between py-1.5 border-b border-[#262926]">
-              <span className="text-[#A1A1AA]">Potential Profit Target:</span>
-              <span className="font-mono font-bold text-[#4ade80]">
+            <div className="flex items-center justify-between py-1.5 border-b border-border">
+              <span className="text-muted-foreground">Potential Profit Target:</span>
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 +{currSym}
                 {Math.round(potentialReward).toLocaleString()}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-1.5">
-              <span className="text-[#A1A1AA]">Risk per Share / Point:</span>
-              <span className="font-mono font-semibold text-[#F4F4F2]">
+              <span className="text-muted-foreground">Risk per Share / Point:</span>
+              <span className="font-mono font-semibold text-foreground">
                 {currSym}
                 {slDistance.toFixed(2)}
               </span>
@@ -407,14 +422,14 @@ export function RiskCalculatorInline({
 
           {/* Warning / Health Status Banner */}
           {isHighRisk && (
-            <div className="p-3 rounded-xl bg-[#2b1418] border border-[#4d2027] text-xs text-[#f87171] flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2">
               <AlertTriangle size={15} strokeWidth={1.75} className="shrink-0" />
               <span>Risk &gt; 2% capital triggers an institutional overexposure penalty.</span>
             </div>
           )}
 
           {isSuboptimalRR && !isHighRisk && (
-            <div className="p-3 rounded-xl bg-[#291e0f] border border-[#4a3518] text-xs text-[#fbbf24] flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-2">
               <AlertTriangle size={15} strokeWidth={1.75} className="shrink-0" />
               <span>Risk:Reward is below 1:1.5. Professional playbooks require &gt;= 1:2.0.</span>
             </div>

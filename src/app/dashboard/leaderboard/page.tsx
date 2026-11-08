@@ -896,34 +896,77 @@ export default function LeaderboardPage() {
       {currentUserEntry && (
         <div 
           onClick={() => setSelectedTrader(currentUserEntry)}
-          className="fixed bottom-4 left-4 right-4 md:left-64 md:right-8 z-40 cursor-pointer"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] sm:bottom-4 left-3 right-3 sm:left-4 sm:right-4 md:left-64 md:right-8 z-40 cursor-pointer"
         >
-          <div className="max-w-4xl mx-auto rounded-2xl border-2 border-primary/50 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3.5 sm:p-4 shadow-xl flex items-center justify-between gap-4 hover:border-primary transition-all">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0">
-                {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs sm:text-sm font-bold text-foreground truncate">
-                    {currentUserEntry.name} (Your Position)
+          <div className="max-w-4xl mx-auto rounded-2xl border-2 border-primary/50 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3 sm:p-4 shadow-xl hover:border-primary transition-all active:scale-[0.99]">
+            {/* Mobile View: Crisp, 2-Row Structured Layout */}
+            <div className="sm:hidden flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                    {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
+                  </div>
+                  <span className="text-xs font-bold text-foreground truncate max-w-[120px]">
+                    {currentUserEntry.name}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/15 text-primary uppercase shrink-0 font-mono">
+                    YOU
                   </span>
                   <PlanBadge plan={currentUserEntry.tier} size="xs" />
-                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
-                    {formatReturnPercent(currentUserEntry.returnPercent)} Return
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className="text-[9px] font-mono text-muted-foreground block uppercase leading-none mb-0.5">Your Net P&L</span>
+                  <span className={`text-xs font-bold font-mono leading-none ${getItemProfitColor(currentUserEntry)}`}>
+                    {formatProfit(currentUserEntry)}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground font-mono truncate">
-                  Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Verified Trades • Tap to view profile
-                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/40 text-[10px] font-mono text-muted-foreground">
+                <div className="flex items-center gap-1.5 truncate">
+                  <span>WR: <strong className="text-foreground">{currentUserEntry.winRate}%</strong></span>
+                  <span>•</span>
+                  <span className={`font-semibold px-1 py-0.2 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
+                    {formatReturnPercent(currentUserEntry.returnPercent)}
+                  </span>
+                  <span>•</span>
+                  <span>{currentUserEntry.totalTrades} Trades</span>
+                </div>
+                <span className="text-[10px] text-primary font-sans font-medium shrink-0">
+                  View Profile →
+                </span>
               </div>
             </div>
 
-            <div className="text-right shrink-0">
-              <span className="text-[9px] font-mono text-muted-foreground block uppercase">Your Net P&L</span>
-              <span className={`text-xs sm:text-sm font-bold font-mono ${getItemProfitColor(currentUserEntry)}`}>
-                {formatProfit(currentUserEntry)}
-              </span>
+            {/* Desktop View: Original Horizontal Layout */}
+            <div className="hidden sm:flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-foreground truncate">
+                      {currentUserEntry.name} (Your Position)
+                    </span>
+                    <PlanBadge plan={currentUserEntry.tier} size="xs" />
+                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
+                      {formatReturnPercent(currentUserEntry.returnPercent)} Return
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground font-mono truncate">
+                    Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Verified Trades • Tap to view profile
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-right shrink-0">
+                <span className="text-[9px] font-mono text-muted-foreground block uppercase">Your Net P&L</span>
+                <span className={`text-sm font-bold font-mono ${getItemProfitColor(currentUserEntry)}`}>
+                  {formatProfit(currentUserEntry)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

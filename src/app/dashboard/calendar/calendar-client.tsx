@@ -262,9 +262,32 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     return () => window.removeEventListener("accountChanged", onAccountChanged);
   }, []);
 
-  // Filter trades strictly for the selected active account
+  // Filter trades strictly for the selected active account with deduplication protection
   const filteredTrades = useMemo(() => {
-    return tradeList.filter((t) => {
+    const dbTrades = tradeList.filter((t) => !t.id?.startsWith("temp-"));
+    const dedupedList = tradeList.filter((t) => {
+      if (!t.id?.startsWith("temp-")) return true;
+      // Suppress optimistic temp trade if matching confirmed DB trade is already present
+      const hasDbMatch = dbTrades.some((dbT) => {
+        if (t.brokerTradeId && dbT.brokerTradeId) {
+          const t1 = String(t.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+          const t2 = String(dbT.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+          if (t1.length > 0 && t1 === t2) return true;
+        }
+        const sameSym = (t.symbol || "").toUpperCase().trim() === (dbT.symbol || "").toUpperCase().trim();
+        const sameSide = (t.side || "LONG").toUpperCase() === (dbT.side || "LONG").toUpperCase();
+        if (!sameSym || !sameSide) return false;
+        const tTime = t.openedAt || t.entryTime ? new Date(t.openedAt || t.entryTime).getTime() : 0;
+        const dbTime = dbT.openedAt || dbT.entryTime ? new Date(dbT.openedAt || dbT.entryTime).getTime() : 0;
+        if (tTime > 0 && dbTime > 0 && Math.abs(tTime - dbTime) < 5 * 60 * 1000) return true;
+        const tPrice = Number(t.entryPrice || 0);
+        const dbPrice = Number(dbT.entryPrice || 0);
+        return tPrice > 0 && dbPrice > 0 && Math.abs(tPrice - dbPrice) < Math.max(0.05, tPrice * 0.005);
+      });
+      return !hasDbMatch;
+    });
+
+    return dedupedList.filter((t) => {
       const cat = getTradeAccountCategory(t);
       if (activeAccountId === "profile_1") {
         return cat === "profile_1" || cat === "primary" || cat === "main" || !cat;
@@ -382,6 +405,13 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       }
     };
 
+    const onTradeDeleted = (e: any) => {
+      const delId = e?.detail?.id;
+      if (delId) {
+        setTradeList((prev) => prev.filter((t) => t.id !== delId));
+      }
+    };
+
     const onTradesBatchLogged = (e: any) => {
       if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
         setTradeList((prev) => {
@@ -396,16 +426,37 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       }
     };
 
+    const onTradesBatchConfirmed = (e: any) => {
+      const { tempIds, confirmedTrades } = e?.detail || {};
+      if (Array.isArray(tempIds)) {
+        const tempSet = new Set(tempIds);
+        setTradeList((prev) => {
+          const withoutTemp = prev.filter((t) => !tempSet.has(t.id));
+          const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
+          const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
+          const combined = [...(confirmedTrades || []), ...preserved];
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('tradeSaved', onTradeSaved);
     window.addEventListener('globalTradeSaved', onTradeSaved);
+    window.addEventListener('tradeDeleted', onTradeDeleted);
     window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
+    window.addEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     return () => {
       clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onTradeSaved);
       window.removeEventListener('globalTradeSaved', onTradeSaved);
+      window.removeEventListener('tradeDeleted', onTradeDeleted);
       window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
+      window.removeEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     };
   }, []);
 

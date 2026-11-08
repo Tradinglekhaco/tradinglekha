@@ -937,3 +937,108 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+
+export async function PATCH(req: NextRequest) {
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const body = await req.json();
+    const { tradeIds, targetAccount, targetAccountId } = body;
+    const target = targetAccount || targetAccountId;
+
+    if (!Array.isArray(tradeIds) || tradeIds.length === 0 || !target) {
+      return NextResponse.json({ error: "Trade IDs and target account are required" }, { status: 400 });
+    }
+
+    const validIds = tradeIds
+      .filter((id) => typeof id === "string" && !id.startsWith("temp-"))
+      .slice(0, 1000);
+
+    if (validIds.length === 0) {
+      return NextResponse.json({ success: true, count: 0, updatedIds: [] });
+    }
+
+    const userAccounts = await prisma.account.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+    });
+
+    const rawTarget = String(target).toLowerCase();
+    let targetDbAccountId = userAccounts[0]?.id;
+    let targetCategory = "profile_1";
+    let targetAccountName = userAccounts[0]?.name || "Primary Account";
+
+    const direct = userAccounts.find((a) => a.id === target);
+    if (direct) {
+      targetDbAccountId = direct.id;
+      const idx = userAccounts.findIndex((a) => a.id === direct.id);
+      targetCategory = idx === 1 ? "profile_2" : idx === 2 ? "profile_3" : "profile_1";
+      targetAccountName = direct.name;
+    } else if (rawTarget === "profile_2" || rawTarget === "secondary") {
+      targetDbAccountId = userAccounts[1]?.id || targetDbAccountId;
+      targetCategory = "profile_2";
+      targetAccountName = userAccounts[1]?.name || "Secondary Account";
+    } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
+      targetDbAccountId = userAccounts[2]?.id || targetDbAccountId;
+      targetCategory = "profile_3";
+      targetAccountName = userAccounts[2]?.name || "Additional Account";
+    } else {
+      targetDbAccountId = userAccounts[0]?.id || targetDbAccountId;
+      targetCategory = "profile_1";
+      targetAccountName = userAccounts[0]?.name || "Primary Account";
+    }
+
+    // Verify ownership and fetch existing trades to merge metadata
+    const existingTrades = await prisma.trade.findMany({
+      where: {
+        id: { in: validIds },
+        userId: user.id,
+      },
+      select: { id: true, tradeMetadata: true },
+    });
+
+    const authorizedIds = existingTrades.map((t) => t.id);
+
+    if (authorizedIds.length === 0) {
+      return NextResponse.json({ error: "No matching trades found" }, { status: 404 });
+    }
+
+    // Update accountId and tradeMetadata for authorized trades
+    await prisma.$transaction(
+      existingTrades.map((t) => {
+        const existingMeta = typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? (t.tradeMetadata as any) : {};
+        const updatedMeta = {
+          ...existingMeta,
+          accountCategory: targetCategory,
+          accountId: targetCategory,
+          accountName: targetAccountName,
+        };
+        return prisma.trade.update({
+          where: { id: t.id },
+          data: {
+            accountId: targetDbAccountId,
+            tradeMetadata: updatedMeta,
+          },
+        });
+      })
+    );
+
+    await recomputeUserLeaderboard(user.id);
+    clearLeaderboardApiCache();
+
+    return NextResponse.json({
+      success: true,
+      count: authorizedIds.length,
+      updatedIds: authorizedIds,
+      targetCategory,
+      targetAccountName,
+    });
+  } catch (error: any) {
+    console.error("Batch move account error:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error", details: error.message || String(error) },
+      { status: 500 }
+    );
+  }
+}

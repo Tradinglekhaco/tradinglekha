@@ -28,10 +28,11 @@ import {
   ZoomIn,
   ExternalLink,
   Camera,
+  BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
-import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, UserProfileAccount } from "@/lib/trade-accounts";
+import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, getAccountName, UserProfileAccount } from "@/lib/trade-accounts";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency } from "@/lib/currency";
 import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
@@ -242,12 +243,97 @@ export function LogTradeModal({
   };
   const [mounted, setMounted] = useState(false);
   const [availableSetups, setAvailableSetups] = useState<any[]>([]);
+  const [isSetupDropdownOpen, setIsSetupDropdownOpen] = useState(false);
+  const [setupSearchQuery, setSetupSearchQuery] = useState("");
+  const setupDropdownRef = useRef<HTMLDivElement>(null);
   const [availableRules, setAvailableRules] = useState<any[]>([]);
   const [brokenRuleIds, setBrokenRuleIds] = useState<string[]>([]);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const loadPlaybookSetups = useCallback(() => {
+    const list: any[] = [];
+    const seenNames = new Set<string>();
+
+    const addSetup = (
+      item: { id?: string; name?: string; category?: string; timeframe?: string },
+      source: "playbook" | "api" | "default"
+    ) => {
+      const trimmed = (item?.name || "").trim();
+      if (!trimmed) return;
+      const normalized = trimmed.toLowerCase();
+      if (seenNames.has(normalized)) return;
+      seenNames.add(normalized);
+      list.push({
+        id: item.id || `setup-${normalized.replace(/\s+/g, "-")}`,
+        name: trimmed,
+        category: item.category || "General Strategy",
+        timeframe: item.timeframe || "15m",
+        source,
+      });
+    };
+
+    // 1. Playbook Strategies in LocalStorage (user-created & configured)
+    if (typeof window !== "undefined") {
+      try {
+        const storedV2 = localStorage.getItem("tradinglekha_playbook_strategies_v2");
+        if (storedV2) {
+          const parsed = JSON.parse(storedV2);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((s) => addSetup(s, "playbook"));
+          }
+        }
+      } catch (e) {
+        console.error("Error reading stored playbook strategies:", e);
+      }
+
+      try {
+        const storedLegacy = localStorage.getItem("tradinglekha_playbook_strategies");
+        if (storedLegacy) {
+          const parsed = JSON.parse(storedLegacy);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((s) => addSetup(s, "playbook"));
+          }
+        }
+      } catch {}
+    }
+
+    // 2. Default Playbook Strategies fallback
+    [
+      { id: "mother-candle-breakout", name: "Mother candle breakout", category: "Breakout • Opening Range", timeframe: "15m" },
+      { id: "9-20-scalp", name: "9:20 scalp", category: "Scalp • Morning Momentum", timeframe: "5m" },
+      { id: "breakout-pullback", name: "Breakout & Retest", category: "Trend Continuation", timeframe: "15m" },
+      { id: "mean-reversion", name: "Mean Reversion / FVG", category: "Mean Reversion", timeframe: "5m" },
+      { id: "liquidity-sweep", name: "Liquidity Sweep", category: "Institutional S&R", timeframe: "15m" },
+    ].forEach((s) => addSetup(s, "default"));
+
+    setAvailableSetups([...list]);
+
+    // 3. Also fetch from /api/setups to sync any DB setups
+    fetch("/api/setups")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          data.forEach((s: any) => addSetup(s, "api"));
+          setAvailableSetups([...list]);
+        }
+      })
+      .catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (setupDropdownRef.current && !setupDropdownRef.current.contains(e.target as Node)) {
+        setIsSetupDropdownOpen(false);
+      }
+    };
+    if (isSetupDropdownOpen) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [isSetupDropdownOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -266,20 +352,21 @@ export function LogTradeModal({
 
   useEffect(() => {
     if (isOpen) {
-      fetch("/api/setups")
-        .then((res) => res.json())
-        .then((data) => {
-          if (Array.isArray(data)) setAvailableSetups(data);
-        })
-        .catch(console.error);
+      loadPlaybookSetups();
       fetch("/api/user/rules")
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data)) setAvailableRules(data);
         })
         .catch(console.error);
+
+      const onPlaybookUpdated = () => {
+        loadPlaybookSetups();
+      };
+      window.addEventListener("playbookUpdated", onPlaybookUpdated);
+      return () => window.removeEventListener("playbookUpdated", onPlaybookUpdated);
     }
-  }, [isOpen]);
+  }, [isOpen, loadPlaybookSetups]);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [processStep, setProcessStep] = useState("");
@@ -1241,6 +1328,11 @@ export function LogTradeModal({
           : null
         : null;
 
+      const rawEntryTime = getVal("entryTime");
+      const rawExitTime = getVal("exitTime");
+      const normalizedEntryTime = rawEntryTime ? safeParseDateToIso(rawEntryTime) : "";
+      const normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime, normalizedEntryTime || undefined) : "";
+
       parsedTrades.push({
         id: `csv-trade-${r}-${Date.now()}`,
         rowNumber: r,
@@ -1256,8 +1348,8 @@ export function LogTradeModal({
         income: extractedIncome,
         entryPrice: extractedEntryPrice,
         exitPrice: extractedExitPrice,
-        entryTime: getVal("entryTime"),
-        exitTime: getVal("exitTime"),
+        entryTime: normalizedEntryTime,
+        exitTime: normalizedExitTime,
         fees: extractedFees,
         stopLoss: extractedStopLoss,
         target: extractedTarget,
@@ -1400,6 +1492,36 @@ export function LogTradeModal({
     toast.info("Selected Unique Trades Only", {
       description: `Excluded ${totalDuplicatesCount} duplicates to prevent redundancy.`,
     });
+  };
+
+  const handleSelectSetup = (setupName: string) => {
+    setSetup(setupName);
+    setIsSetupDropdownOpen(false);
+    setSetupSearchQuery("");
+    if (csvTrades.length > 0 && selectedCsvIndex >= 0 && selectedCsvIndex < csvTrades.length) {
+      setCsvTrades((prev) =>
+        prev.map((t, idx) => (idx === selectedCsvIndex ? { ...t, setup: setupName } : t))
+      );
+    }
+  };
+
+  const handleClearSetup = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSetup("");
+    setSetupSearchQuery("");
+    if (csvTrades.length > 0 && selectedCsvIndex >= 0 && selectedCsvIndex < csvTrades.length) {
+      setCsvTrades((prev) =>
+        prev.map((t, idx) => (idx === selectedCsvIndex ? { ...t, setup: undefined } : t))
+      );
+    }
+  };
+
+  const handleApplySetupToAllSelectedCsv = (setupName: string) => {
+    if (!setupName) return;
+    setCsvTrades((prev) =>
+      prev.map((t) => (t.selected ? { ...t, setup: setupName } : t))
+    );
+    toast.success(`Assigned "${setupName}" to ${selectedCsvTradesCount} selected trades`);
   };
 
   const handleClearCsv = () => {
@@ -1702,8 +1824,8 @@ export function LogTradeModal({
               side: t.side,
               entryPrice: t.entryPrice,
               size: t.size,
-              entryTime: t.entryTime,
-              openedAt: t.entryTime,
+              entryTime: safeParseDateToIso(t.entryTime),
+              openedAt: safeParseDateToIso(t.entryTime),
               rowNumber: t.rowNumber,
             })),
           }),
@@ -1981,20 +2103,25 @@ export function LogTradeModal({
       tradePayload.realizedPnl = side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f;
       const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
       const matchedProf = profs.find((p) => p.id === targetAccount);
+      const targetAccName = matchedProf?.name || getAccountName(targetAccount);
       tradePayload.assetClass = matchedProf?.marketType || "Equity";
       tradePayload.accountCategory = targetAccount;
+      tradePayload.accountCategorySlot = targetAccount;
       tradePayload.accountId = targetAccount;
+      tradePayload.accountName = targetAccName;
+      tradePayload.account = { id: targetAccount, name: targetAccName };
       tradePayload.tradeMetadata = {
         ...(tradePayload.tradeMetadata || {}),
         accountCategory: targetAccount,
         accountId: targetAccount,
-        accountName: matchedProf?.name || "Primary Profile",
+        accountName: targetAccName,
       };
     } else {
       const stake = parseFloat(stakeAmount) || 0;
       const payout = parseFloat(payoutPercent) || 0;
       const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
       const matchedProf = profs.find((p) => p.id === targetAccount);
+      const targetAccName = matchedProf?.name || getAccountName(targetAccount);
 
       tradePayload.side = optionType === "Call" || optionType === "High" ? "LONG" : "SHORT";
       tradePayload.assetClass = "Binary";
@@ -2003,7 +2130,10 @@ export function LogTradeModal({
       tradePayload.entryPrice = stake;
       tradePayload.realizedPnl = binaryResult === "Win" || binaryResult === "ITM" ? stake * (payout / 100) : -stake;
       tradePayload.accountCategory = targetAccount;
+      tradePayload.accountCategorySlot = targetAccount;
       tradePayload.accountId = targetAccount;
+      tradePayload.accountName = targetAccName;
+      tradePayload.account = { id: targetAccount, name: targetAccName };
       tradePayload.tradeMetadata = {
         expiryDuration,
         optionType,
@@ -2013,7 +2143,7 @@ export function LogTradeModal({
         tradeMode: "BINARY",
         accountCategory: targetAccount,
         accountId: targetAccount,
-        accountName: matchedProf?.name || "Profile",
+        accountName: targetAccName,
       };
     }
 
@@ -2027,11 +2157,25 @@ export function LogTradeModal({
       };
     }
 
+    const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
+    const matchedProf = profs.find((p) => p.id === targetAccount);
+    const resolvedAccountName = matchedProf?.name || getAccountName(targetAccount);
+
     // Optimistic Update
     const optimisticTrade = {
       ...(existingTrade || {}),
       ...tradePayload,
       accountCategory: targetAccount,
+      accountCategorySlot: targetAccount,
+      accountName: resolvedAccountName,
+      account: { id: targetAccount, name: resolvedAccountName },
+      tradeMetadata: {
+        ...((existingTrade && existingTrade.tradeMetadata) || {}),
+        ...(tradePayload.tradeMetadata || {}),
+        accountCategory: targetAccount,
+        accountId: targetAccount,
+        accountName: resolvedAccountName,
+      },
       id: existingTrade ? existingTrade.id : `temp-${Date.now()}`,
       isOptimistic: true,
       originalPnl: tradePayload.realizedPnl,
@@ -2089,7 +2233,14 @@ export function LogTradeModal({
       ).then(async (res) => {
         if (res.ok) {
           const dbTrade = await res.json();
-          const confirmedTrade = { ...dbTrade, isOptimistic: false };
+          const confirmedTrade = {
+            ...dbTrade,
+            accountCategory: targetAccount,
+            accountCategorySlot: targetAccount,
+            accountName: resolvedAccountName,
+            account: { id: targetAccount, name: resolvedAccountName },
+            isOptimistic: false,
+          };
 
           // Update local cache immediately so it's permanently stored as confirmed
           try {
@@ -3656,21 +3807,172 @@ export function LogTradeModal({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                        Playbook Setup / Strategy
-                      </label>
-                      <input
-                        list="setups-list"
-                        value={setup}
-                        onChange={(e) => setSetup(e.target.value)}
-                        placeholder="e.g. London Breakout, Liquidity Sweep"
-                        className="w-full px-3 py-2.5 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-medium"
-                      />
-                      <datalist id="setups-list">
-                        {availableSetups.map((s) => (
-                          <option key={s.id} value={s.name} />
-                        ))}
-                      </datalist>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                          Playbook Setup / Strategy
+                        </label>
+                        {csvTrades.length > 1 && setup.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => handleApplySetupToAllSelectedCsv(setup.trim())}
+                            className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 hover:underline font-bold cursor-pointer"
+                            title={`Apply "${setup}" to all ${selectedCsvTradesCount} selected CSV trades`}
+                          >
+                            Apply to all {selectedCsvTradesCount} selected
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="relative" ref={setupDropdownRef}>
+                        {setup ? (
+                          <div className="flex items-center justify-between w-full px-3 py-2 bg-secondary/40 border border-primary/30 rounded-xl">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <BookOpen size={14} className="text-primary shrink-0" />
+                              <span className="text-xs font-bold text-foreground truncate">
+                                {setup}
+                              </span>
+                              {(() => {
+                                const matched = availableSetups.find(
+                                  (s) => (s.name || "").toLowerCase() === setup.trim().toLowerCase()
+                                );
+                                if (matched?.category) {
+                                  return (
+                                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-card border border-border text-muted-foreground truncate hidden sm:inline">
+                                      {matched.category}
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={handleClearSetup}
+                                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                                title="Remove setup"
+                              >
+                                <X size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsSetupDropdownOpen((prev) => !prev)}
+                                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                                title="Change setup"
+                              >
+                                <ChevronDown size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => setIsSetupDropdownOpen((prev) => !prev)}
+                            className="flex items-center justify-between w-full px-3 py-2.5 bg-secondary/30 border border-border rounded-xl text-xs text-muted-foreground hover:border-foreground/30 transition-colors cursor-pointer select-none"
+                          >
+                            <span className="truncate">Select or search playbook setup...</span>
+                            <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
+                          </div>
+                        )}
+
+                        {/* Dropdown Menu */}
+                        {isSetupDropdownOpen && (
+                          <div className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-card border border-border rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                            {/* Search box inside dropdown */}
+                            <div className="p-2 border-b border-border bg-secondary/30 flex items-center gap-2">
+                              <Search size={13} className="text-muted-foreground shrink-0" />
+                              <input
+                                type="text"
+                                value={setupSearchQuery}
+                                onChange={(e) => setSetupSearchQuery(e.target.value)}
+                                placeholder="Search setups or type custom name..."
+                                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none font-medium"
+                                autoFocus
+                              />
+                              {setupSearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSetupSearchQuery("")}
+                                  className="text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  <X size={12} />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Setups List */}
+                            <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 custom-scrollbar">
+                              {(() => {
+                                const q = setupSearchQuery.trim().toLowerCase();
+                                const filtered = availableSetups.filter((s) => {
+                                  if (!q) return true;
+                                  return (
+                                    (s.name && s.name.toLowerCase().includes(q)) ||
+                                    (s.category && s.category.toLowerCase().includes(q))
+                                  );
+                                });
+
+                                const exactMatch = availableSetups.some(
+                                  (s) => (s.name || "").toLowerCase() === q
+                                );
+
+                                return (
+                                  <>
+                                    {q && !exactMatch && (
+                                      <div
+                                        onClick={() => handleSelectSetup(setupSearchQuery.trim())}
+                                        className="p-2 rounded-lg bg-primary/10 border border-primary/20 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer flex items-center justify-between"
+                                      >
+                                        <span>Use &ldquo;{setupSearchQuery.trim()}&rdquo; as custom setup</span>
+                                        <Plus size={13} />
+                                      </div>
+                                    )}
+
+                                    {filtered.length === 0 && !q && (
+                                      <div className="p-4 text-center text-xs text-muted-foreground">
+                                        No setups found in Playbook.
+                                      </div>
+                                    )}
+
+                                    {filtered.map((s) => {
+                                      const isCurrent =
+                                        (s.name || "").toLowerCase() === setup.trim().toLowerCase();
+                                      return (
+                                        <div
+                                          key={s.id || s.name}
+                                          onClick={() => handleSelectSetup(s.name)}
+                                          className={`px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                            isCurrent
+                                              ? "bg-secondary font-bold text-foreground"
+                                              : "hover:bg-secondary/60 text-foreground"
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <BookOpen size={13} className="text-muted-foreground shrink-0" />
+                                            <span className="truncate">{s.name}</span>
+                                            {s.category && (
+                                              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary/80 border border-border/80 text-muted-foreground truncate hidden sm:inline">
+                                                {s.category}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex items-center gap-1.5 shrink-0">
+                                            {s.timeframe && (
+                                              <span className="text-[10px] font-mono text-muted-foreground">
+                                                {s.timeframe}
+                                              </span>
+                                            )}
+                                            {isCurrent && <Check size={13} className="text-emerald-500" />}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 

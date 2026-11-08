@@ -54,13 +54,17 @@ const DEFAULT_PRETRADE_CHECKLIST: ChecklistItem[] = [
 
 interface TradingChecklistProps {
   onChecklistComplete?: () => void;
+  onAllChecked?: () => void;
 }
 
 export function TradingChecklist({
   onChecklistComplete,
+  onAllChecked,
 }: TradingChecklistProps) {
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [streak] = useState<number>(5);
+
+  const playSuccess = () => playSound("success_save");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -93,7 +97,8 @@ export function TradingChecklist({
 
     if (updated.length === DEFAULT_PRETRADE_CHECKLIST.length) {
       toast.success("Pre-trade checklist 100% completed! Cleared to trade with institutional discipline.");
-      playSound("success_save");
+      playSuccess();
+      if (onAllChecked) onAllChecked();
       if (onChecklistComplete) onChecklistComplete();
     }
   };
@@ -104,37 +109,37 @@ export function TradingChecklist({
   const getChecklistIcon = (id: string) => {
     switch (id) {
       case "loss_limit":
-        return <ShieldAlert size={14} strokeWidth={1.75} className="text-rose-400" />;
+        return <ShieldAlert size={14} strokeWidth={1.75} className="text-rose-500 dark:text-rose-400" />;
       case "setup_confirmed":
-        return <Target size={14} strokeWidth={1.75} className="text-emerald-400" />;
+        return <Target size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />;
       case "risk_calculated":
-        return <Calculator size={14} strokeWidth={1.75} className="text-cyan-400" />;
+        return <Calculator size={14} strokeWidth={1.75} className="text-cyan-600 dark:text-cyan-400" />;
       case "news_calendar":
-        return <Calendar size={14} strokeWidth={1.75} className="text-amber-400" />;
+        return <Calendar size={14} strokeWidth={1.75} className="text-amber-500 dark:text-amber-400" />;
       case "mindset_check":
-        return <Brain size={14} strokeWidth={1.75} className="text-purple-400" />;
+        return <Brain size={14} strokeWidth={1.75} className="text-purple-600 dark:text-purple-400" />;
       default:
-        return <CheckCircle2 size={14} strokeWidth={1.75} className="text-emerald-400" />;
+        return <CheckCircle2 size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />;
     }
   };
 
   return (
-    <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-5 relative overflow-hidden">
+    <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-5 relative overflow-hidden">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#262926] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-[#13261a] text-[#4ade80] border border-[#1e3f2b]">
+            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               <ShieldCheck size={18} strokeWidth={1.75} />
             </span>
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#71717A]">
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
               Daily Trading Rules Checklist
             </span>
           </div>
-          <h3 className="text-xl font-black text-[#F4F4F2]">
-            Trade Lene Se Pehle Checklist
+          <h3 className="text-xl font-bold tracking-tight text-foreground">
+            Pre-Trade Execution Protocol
           </h3>
-          <p className="text-xs text-[#A1A1AA]">
+          <p className="text-xs text-muted-foreground">
             Complete your pre-flight discipline checklist before executing trades in the market.
           </p>
         </div>
@@ -142,22 +147,22 @@ export function TradingChecklist({
         {/* Unlock Status / Cleared to Trade */}
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <div
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-xs font-bold ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-xs font-bold transition-colors ${
               isAllDone
-                ? "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]"
-                : "bg-[#141514] text-[#71717A] border-[#262926]"
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
             }`}
           >
             {isAllDone ? (
-              <Unlock size={14} strokeWidth={1.75} className="text-[#4ade80]" />
+              <Unlock size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <Lock size={14} strokeWidth={1.75} />
+              <Lock size={14} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />
             )}
             <span>{isAllDone ? "CLEARED TO TRADE" : "LOCKED · FINISH CHECKLIST"}</span>
           </div>
 
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#291e0f] border border-[#4a3518] text-[#fbbf24] font-mono text-xs font-bold">
-            <Flame size={14} strokeWidth={1.75} className="text-[#fbbf24]" />
+          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 font-mono text-xs font-bold">
+            <Flame size={14} strokeWidth={1.75} className="text-amber-500" />
             <span>{streak}d</span>
           </div>
         </div>
@@ -166,17 +171,19 @@ export function TradingChecklist({
       {/* Progress Bar */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-mono">
-          <span className="text-[#A1A1AA] font-semibold">Checklist Readiness</span>
-          <span className="font-bold text-[#F4F4F2]">
+          <span className="text-muted-foreground font-semibold">Checklist Readiness</span>
+          <span className="font-bold text-foreground">
             {checkedIds.length} of {DEFAULT_PRETRADE_CHECKLIST.length} Checked ({progressPct}%)
           </span>
         </div>
-        <div className="h-2 w-full bg-[#141514] rounded-full overflow-hidden p-0.5 border border-[#262926]">
+        <div className="h-2 w-full bg-secondary/60 dark:bg-muted/40 rounded-full overflow-hidden p-0.5 border border-border">
           <motion.div
-            className={`h-full rounded-full transition-all duration-300 ${
-              isAllDone ? "bg-emerald-500" : "bg-cyan-500"
+            className={`h-full rounded-full transition-colors duration-300 ${
+              isAllDone ? "bg-emerald-500" : "bg-emerald-500/80 dark:bg-emerald-400"
             }`}
-            style={{ width: `${progressPct}%` }}
+            initial={{ width: 0 }}
+            animate={{ width: `${progressPct}%` }}
+            transition={{ type: "spring", stiffness: 300, damping: 28 }}
           />
         </div>
       </div>
@@ -186,49 +193,55 @@ export function TradingChecklist({
         {DEFAULT_PRETRADE_CHECKLIST.map((item, idx) => {
           const isChecked = checkedIds.includes(item.id);
           return (
-            <button
+            <motion.button
               key={item.id}
               type="button"
+              whileTap={{ scale: 0.98 }}
               onClick={() => handleToggle(item.id)}
-              className={`w-full flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
+              className={`w-full flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors duration-150 cursor-pointer select-none ${
                 isChecked
-                  ? "bg-[#13261a] border-[#1e3f2b] text-[#F4F4F2]"
-                  : "bg-[#141514] border-[#262926] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2]"
+                  ? "bg-emerald-500/[0.06] border-emerald-500/30 text-foreground"
+                  : "bg-card border-border hover:border-border/80 text-muted-foreground hover:text-foreground"
               }`}
             >
               {/* Checkbox state */}
               <div className="shrink-0">
                 {isChecked ? (
-                  <div className="w-5 h-5 rounded-md bg-[#22c55e] text-[#0c0d0c] flex items-center justify-center font-bold">
-                    <Check size={13} strokeWidth={2.5} className="text-[#0c0d0c]" />
-                  </div>
+                  <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                    className="w-5 h-5 rounded-md bg-emerald-500 text-white dark:text-zinc-950 flex items-center justify-center font-bold"
+                  >
+                    <Check size={13} strokeWidth={2.5} className="text-white dark:text-zinc-950" />
+                  </motion.div>
                 ) : (
-                  <div className="w-5 h-5 rounded-md border border-[#262926] bg-[#191A19] hover:border-[#343834] transition-colors" />
+                  <div className="w-5 h-5 rounded-md border border-border bg-muted/40 hover:border-muted-foreground/40 transition-colors" />
                 )}
               </div>
 
               {/* Icon badge */}
-              <div className="w-7 h-7 rounded-lg bg-[#191A19] border border-[#262926] flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-secondary/60 dark:bg-muted/30 border border-border flex items-center justify-center shrink-0">
                 {getChecklistIcon(item.id)}
               </div>
 
               <div className="space-y-0.5 flex-1 min-w-0">
-                <span className={`text-xs font-bold block ${isChecked ? "text-[#F4F4F2] line-through opacity-80" : "text-[#F4F4F2]"}`}>
+                <span className={`text-xs font-bold block ${isChecked ? "text-foreground line-through opacity-80" : "text-foreground"}`}>
                   {idx + 1}. {item.title}
                 </span>
-                <span className="text-[11px] text-[#A1A1AA] block line-clamp-1">
+                <span className="text-[11px] text-muted-foreground block line-clamp-1">
                   {item.desc}
                 </span>
               </div>
 
               <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border shrink-0 ${
                 isChecked
-                  ? "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]"
-                  : "bg-[#141514] text-[#71717A] border-[#262926]"
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                  : "bg-secondary/60 dark:bg-muted/40 text-muted-foreground border-border"
               }`}>
                 {isChecked ? "COMPLETED" : "REQUIRED"}
               </span>
-            </button>
+            </motion.button>
           );
         })}
       </div>

@@ -1,91 +1,93 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck, ShieldAlert, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, ShieldAlert, AlertTriangle, Clock } from "lucide-react";
 
-interface GuardrailsStatusStripProps {
+export interface GuardrailsStatusStripProps {
   todayTradesCount?: number;
   maxDailyTrades?: number;
   lastTradeMinutesAgo?: number;
   lastTradePnl?: number;
   revengeTradeDetected?: boolean;
   onInspectBreach?: () => void;
+  onOpenRules?: () => void;
 }
 
 export function GuardrailsStatusStrip({
   todayTradesCount = 2,
   maxDailyTrades = 3,
   revengeTradeDetected = false,
+  onOpenRules,
 }: GuardrailsStatusStripProps) {
   const isTradeLimitBreached = todayTradesCount > maxDailyTrades;
   const isAtLimit = todayTradesCount === maxDailyTrades;
   const hasAlert = isTradeLimitBreached || revengeTradeDetected;
 
   const statusCardClasses = hasAlert
-    ? "bg-[#2b1418] border-[#4d2027] text-[#f87171]"
+    ? "border-rose-500/30 bg-card"
     : isAtLimit
-    ? "bg-[#291e0f] border-[#4a3518] text-[#fbbf24]"
-    : "bg-[#141514] border-[#262926] text-[#A1A1AA]";
+    ? "border-amber-500/30 bg-card"
+    : "border-border bg-card";
 
   const iconContainerClasses = hasAlert
-    ? "bg-[#3b1219] text-[#f87171] border-[#4d2027]"
+    ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
     : isAtLimit
-    ? "bg-[#382613] text-[#fbbf24] border-[#4a3518]"
-    : "bg-[#13261a] text-[#4ade80] border-[#1e3f2b]";
+    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
 
   return (
     <div
-      className={`rounded-xl border p-4 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs ${statusCardClasses}`}
+      className={`rounded-2xl border p-4.5 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 text-xs shadow-xs ${statusCardClasses}`}
     >
       {/* Left: Overall Status Pill & Label */}
       <div className="flex items-center gap-3 min-w-0">
         <div
-          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${iconContainerClasses}`}
+          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${iconContainerClasses}`}
         >
           {hasAlert ? (
-            <ShieldAlert size={14} strokeWidth={1.75} />
+            <ShieldAlert size={16} strokeWidth={1.75} />
           ) : isAtLimit ? (
-            <AlertTriangle size={14} strokeWidth={1.75} />
+            <AlertTriangle size={16} strokeWidth={1.75} />
           ) : (
-            <ShieldCheck size={14} strokeWidth={1.75} />
+            <ShieldCheck size={16} strokeWidth={1.75} />
           )}
         </div>
 
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-[#F4F4F2] text-xs">
+            <span className="font-bold text-foreground text-xs sm:text-sm tracking-tight">
               {hasAlert
                 ? "Active Risk Guardrail Alert"
                 : isAtLimit
                 ? "Daily Trade Cap Reached"
                 : "Active Session Guardrails Normal"}
             </span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#191A19] border border-[#262926] text-[#F4F4F2] font-semibold">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground font-semibold">
               Live Protection
             </span>
           </div>
-          <p className="text-[11px] text-[#A1A1AA] truncate mt-0.5">
+          <p className="text-xs text-muted-foreground truncate mt-0.5">
             {hasAlert
               ? "A rule limit was exceeded. Take a 15-minute mental reset before executing again."
               : isAtLimit
               ? "You have used all 3 planned trades for today. Step away to protect realized gains."
-              : "All 3 risk boundaries respected. Zero compulsive overtrading detected today."}
+              : "All risk boundaries respected. Zero compulsive overtrading detected today."}
           </p>
         </div>
       </div>
 
       {/* Right: Key Telemetry Status Pills */}
-      <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+      <div className="flex items-center gap-2 flex-wrap shrink-0 w-full lg:w-auto">
         {/* Trade Cap Pill */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#191A19] border border-[#262926] text-[#F4F4F2] text-xs font-mono">
-          <span className="text-[#A1A1AA]">Trades Today:</span>
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-secondary/60 border border-border text-foreground text-xs font-mono shadow-2xs">
+          <span className="text-muted-foreground text-[11px]">Trades Today:</span>
           <span
             className={`font-bold ${
               isTradeLimitBreached
-                ? "text-[#f87171]"
+                ? "text-rose-600 dark:text-rose-400"
                 : isAtLimit
-                ? "text-[#fbbf24]"
-                : "text-[#F4F4F2]"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-foreground"
             }`}
           >
             {todayTradesCount} / {maxDailyTrades} max
@@ -93,12 +95,12 @@ export function GuardrailsStatusStrip({
         </div>
 
         {/* Revenge Tilt Detector Pill */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#191A19] border border-[#262926] text-[#F4F4F2] text-xs font-mono">
-          <Clock size={12} strokeWidth={1.75} className="text-[#A1A1AA]" />
-          <span className="text-[#A1A1AA]">Revenge Risk:</span>
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-secondary/60 border border-border text-foreground text-xs font-mono shadow-2xs">
+          <Clock size={12} strokeWidth={1.75} className="text-muted-foreground" />
+          <span className="text-muted-foreground text-[11px]">Revenge Risk:</span>
           <span
             className={`font-bold ${
-              revengeTradeDetected ? "text-[#f87171]" : "text-[#4ade80]"
+              revengeTradeDetected ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
             }`}
           >
             {revengeTradeDetected ? "Rapid Re-entry" : "0 detected"}
@@ -106,11 +108,22 @@ export function GuardrailsStatusStrip({
         </div>
 
         {/* Stop-Loss Integrity Pill */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#191A19] border border-[#262926] text-[#F4F4F2] text-xs font-mono">
-          <CheckCircle2 size={12} strokeWidth={1.75} className="text-[#4ade80]" />
-          <span className="text-[#A1A1AA]">Stop Loss:</span>
-          <span className="font-bold text-[#F4F4F2]">100% defined</span>
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-secondary/60 border border-border text-foreground text-xs font-mono shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span className="text-muted-foreground text-[11px]">Stop Loss:</span>
+          <span className="font-bold text-foreground">100% defined</span>
         </div>
+
+        {/* Optional Action Trigger */}
+        {onOpenRules && (
+          <button
+            type="button"
+            onClick={onOpenRules}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-secondary/80 border border-border text-xs font-mono text-muted-foreground hover:text-foreground transition-all cursor-pointer shadow-2xs active:scale-95"
+          >
+            Rules
+          </button>
+        )}
       </div>
     </div>
   );

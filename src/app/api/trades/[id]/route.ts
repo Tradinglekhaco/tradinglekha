@@ -45,24 +45,49 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       rMultiple = pnl / riskAmount;
     }
 
+    const userAccounts = await prisma.account.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+    });
+
     let targetAccountId = trade.accountId;
+    let targetCategory = "profile_1";
+    let targetAccountName = userAccounts[0]?.name || "Primary Account";
+
     if (body.accountId || body.accountCategory) {
       const rawTarget = String(body.accountId || body.accountCategory).toLowerCase();
-      const userAccounts = await prisma.account.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "asc" },
-      });
       const direct = userAccounts.find((a) => a.id === body.accountId);
       if (direct) {
         targetAccountId = direct.id;
+        const idx = userAccounts.findIndex((a) => a.id === direct.id);
+        targetCategory = idx === 1 ? "profile_2" : idx === 2 ? "profile_3" : "profile_1";
+        targetAccountName = direct.name;
       } else if (rawTarget === "profile_2" || rawTarget === "secondary") {
         targetAccountId = userAccounts[1]?.id || targetAccountId;
+        targetCategory = "profile_2";
+        targetAccountName = userAccounts[1]?.name || "Secondary Account";
       } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
         targetAccountId = userAccounts[2]?.id || targetAccountId;
+        targetCategory = "profile_3";
+        targetAccountName = userAccounts[2]?.name || "Additional Account";
       } else if (rawTarget === "profile_1" || rawTarget === "main") {
         targetAccountId = userAccounts[0]?.id || targetAccountId;
+        targetCategory = "profile_1";
+        targetAccountName = userAccounts[0]?.name || "Primary Account";
       }
+    } else if (targetAccountId) {
+      const idx = userAccounts.findIndex((a) => a.id === targetAccountId);
+      targetCategory = idx === 1 ? "profile_2" : idx === 2 ? "profile_3" : "profile_1";
+      targetAccountName = userAccounts[idx]?.name || (idx === 1 ? "Secondary Account" : idx === 2 ? "Additional Account" : "Primary Account");
     }
+
+    const mergedTradeMetadata = {
+      ...(typeof trade.tradeMetadata === "object" && trade.tradeMetadata !== null ? (trade.tradeMetadata as any) : {}),
+      ...(typeof body.tradeMetadata === "object" && body.tradeMetadata !== null ? body.tradeMetadata : {}),
+      accountCategory: targetCategory,
+      accountId: targetCategory,
+      accountName: targetAccountName,
+    };
 
     const updatedTrade = await prisma.trade.update({
       where: { id },
@@ -84,7 +109,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           ? (body.screenshotUrl && String(body.screenshotUrl).trim().length > 0 ? String(body.screenshotUrl).trim() : null)
           : trade.screenshotUrl,
         setupLegacy: body.setup ?? trade.setupLegacy,
-        tradeMetadata: body.tradeMetadata ?? trade.tradeMetadata,
+        tradeMetadata: mergedTradeMetadata,
         entryReason: body.entryReason ?? trade.entryReason,
         exitReason: body.exitReason ?? trade.exitReason,
         lessonLearned: body.lessonLearned ?? trade.lessonLearned,
@@ -102,13 +127,22 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           : trade.holdMinutes,
         realizedPnl: pnl,
         syncedAt: new Date(),
-      }
+      },
+      include: {
+        account: { select: { id: true, name: true } },
+        setup: { select: { id: true, name: true } },
+      },
     });
 
     recomputeUserLeaderboard(user.id).catch(() => {});
     clearLeaderboardApiCache();
 
-    return NextResponse.json(updatedTrade);
+    return NextResponse.json({
+      ...updatedTrade,
+      accountCategory: targetCategory,
+      accountCategorySlot: targetCategory,
+      accountName: targetAccountName,
+    });
   } catch (error: any) {
     console.error(error);
     return NextResponse.json({ error: "Internal Server Error", details: error.message || String(error) }, { status: 500 });

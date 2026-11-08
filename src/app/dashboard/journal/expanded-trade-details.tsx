@@ -173,10 +173,7 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
   }
 
   const accCat = getTradeAccountCategory(trade);
-  const accountLabel =
-    trade.accountName ||
-    (trade.tradeMetadata as any)?.accountName ||
-    getAccountName(accCat);
+  const accountLabel = getAccountName(accCat);
 
   const accountBadgeClass =
     accCat === "profile_2" || accCat === "secondary" || accCat === "binary"
@@ -205,12 +202,6 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
           }`}
         >
           {trade.side === "LONG" ? "Long" : "Short"}
-        </span>
-        <span className="px-2.5 py-1 rounded-md bg-card text-foreground text-xs font-bold border border-border">
-          {trade.status || "CLOSED"}
-        </span>
-        <span className="px-2.5 py-1 rounded-md bg-card text-muted-foreground text-xs font-bold border border-border">
-          {trade.assetClass || "Equity"}
         </span>
         {isBinary && (
           <span className="px-2.5 py-1 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-xs font-bold font-mono">

@@ -2,11 +2,16 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
-import { LogTradeModal } from "@/components/log-trade-modal";
+import dynamic from "next/dynamic";
+
+const LogTradeModal = dynamic(
+  () => import("@/components/log-trade-modal").then((mod) => mod.LogTradeModal),
+  { ssr: false }
+);
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +29,10 @@ import { toast } from "sonner";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
 import { TradeCardItem } from "./trade-card-item";
 import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
-import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
+const TradeScreenshotModal = dynamic(
+  () => import("@/components/trade-screenshot-modal").then((mod) => mod.TradeScreenshotModal),
+  { ssr: false }
+);
 import { 
   AVAILABLE_ACCOUNTS, 
   filterTradesByAccount, 
@@ -80,6 +88,9 @@ function JournalContent() {
   const [isBatchMode, setIsBatchMode] = useState<boolean>(false);
   const [isBatchDeleteModalOpen, setIsBatchDeleteModalOpen] = useState<boolean>(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState<boolean>(false);
+  const [isBatchMoveModalOpen, setIsBatchMoveModalOpen] = useState<boolean>(false);
+  const [isBatchMoving, setIsBatchMoving] = useState<boolean>(false);
+  const [selectedTargetAccountForMove, setSelectedTargetAccountForMove] = useState<string>("profile_1");
 
   const { rate: liveRate } = useExchangeRate();
   const USD_TO_INR = liveRate || 86.5;
@@ -144,7 +155,8 @@ function JournalContent() {
       Boolean(tradeToEdit) ||
       Boolean(tradeToDelete) ||
       Boolean(viewingScreenshotTrade) ||
-      isBatchDeleteModalOpen;
+      isBatchDeleteModalOpen ||
+      isBatchMoveModalOpen;
 
     if (typeof window !== "undefined") {
       window.dispatchEvent(
@@ -562,6 +574,94 @@ function JournalContent() {
     }
   };
 
+  const handleExecuteBatchMoveAccount = async (targetCategory: string) => {
+    if (selectedTradeIds.size === 0 || isBatchMoving) return;
+    setIsBatchMoving(true);
+
+    const idsToMove = Array.from(selectedTradeIds);
+    const previousTrades = [...tradesRef.current];
+    const targetAccountName = getAccountName(targetCategory);
+
+    // 1. Instant Optimistic Update (0ms latency feedback)
+    const updatedTrades = previousTrades.map((t) => {
+      if (!selectedTradeIds.has(t.id)) return t;
+      return {
+        ...t,
+        accountCategory: targetCategory,
+        accountCategorySlot: targetCategory,
+        accountId: targetCategory,
+        accountName: targetAccountName,
+        account: { id: targetCategory, name: targetAccountName },
+        tradeMetadata: {
+          ...(typeof t.tradeMetadata === "object" && t.tradeMetadata !== null ? t.tradeMetadata : {}),
+          accountCategory: targetCategory,
+          accountId: targetCategory,
+          accountName: targetAccountName,
+        },
+      };
+    });
+
+    tradesRef.current = updatedTrades;
+    setTradesInMemory(updatedTrades);
+    setTrades(updatedTrades);
+
+    try {
+      localStorage.setItem("tradinglekha_trades", JSON.stringify(updatedTrades));
+      localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+    } catch (err) {
+      console.error("Local storage batch move sync error:", err);
+    }
+
+    setIsBatchMoveModalOpen(false);
+    setSelectedTradeIds(new Set());
+    setIsBatchMode(false);
+
+    toast.success(`Shifted ${idsToMove.length} trade(s) to ${targetAccountName}`);
+    invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("tradesBatchMoved", {
+          detail: { ids: idsToMove, targetCategory, targetAccountName },
+        })
+      );
+      window.dispatchEvent(new CustomEvent("accountChanged", { detail: { id: targetCategory } }));
+    }
+
+    // 2. Background Database Sync
+    const dbIds = idsToMove.filter((id) => !id.startsWith("temp-"));
+    if (dbIds.length === 0) {
+      setIsBatchMoving(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/trades", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tradeIds: dbIds, targetAccount: targetCategory }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setTrades(previousTrades);
+        tradesRef.current = previousTrades;
+        setTradesInMemory(previousTrades);
+        localStorage.setItem("tradinglekha_trades", JSON.stringify(previousTrades));
+        toast.error(errData.error || "Failed to shift trades. Changes reverted.");
+      }
+    } catch (err: any) {
+      console.error("Batch move account network error:", err);
+      setTrades(previousTrades);
+      tradesRef.current = previousTrades;
+      setTradesInMemory(previousTrades);
+      localStorage.setItem("tradinglekha_trades", JSON.stringify(previousTrades));
+      toast.error("Network error shifting trades. Changes reverted.");
+    } finally {
+      setIsBatchMoving(false);
+    }
+  };
+
   const handleTradeSaved = (trade: any) => {
     setTrades(prev => {
       let newTrades = [...prev];
@@ -969,12 +1069,14 @@ function JournalContent() {
             <span>{isSyncingBroker ? "Syncing..." : "Sync Broker"}</span>
           </button>
 
-          <LogTradeModal 
-            onTradeSaved={handleTradeSaved}
-            customTrigger={
-              <Button className="font-medium bg-primary text-primary-foreground sm:hover:bg-primary/90" iconLeading={<BookOpen size={16} />}>New Entry</Button>
-            } 
-          />
+          <div className="hidden sm:block">
+            <LogTradeModal 
+              onTradeSaved={handleTradeSaved}
+              customTrigger={
+                <Button className="font-medium bg-primary text-primary-foreground sm:hover:bg-primary/90" iconLeading={<BookOpen size={16} />}>New Entry</Button>
+              } 
+            />
+          </div>
         </div>
       </div>
 
@@ -1119,6 +1221,24 @@ function JournalContent() {
                 </button>
               )}
 
+              {/* Shift Account Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeAccountId === "profile_1") setSelectedTargetAccountForMove("profile_2");
+                  else if (activeAccountId === "profile_2") setSelectedTargetAccountForMove("profile_1");
+                  else setSelectedTargetAccountForMove("profile_1");
+                  setIsBatchMoveModalOpen(true);
+                }}
+                aria-label={`Shift ${selectedTradeIds.size} selected trades to another account`}
+                className="inline-flex items-center justify-center gap-1.5 h-7 sm:h-8 px-2.5 sm:px-3 text-xs font-semibold rounded-full sm:rounded-lg bg-secondary hover:bg-secondary/80 text-foreground border border-border shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
+                title={`Shift ${selectedTradeIds.size} trades to another account`}
+              >
+                <ArrowRightLeft size={13} className="shrink-0 text-primary" />
+                <span className="hidden sm:inline">Shift Account</span>
+                <span className="sm:hidden">Shift</span>
+              </button>
+
               {/* Delete Button (Mobile: Trash Icon Only; Desktop: Trash + Text) */}
               <button
                 type="button"
@@ -1170,6 +1290,90 @@ function JournalContent() {
               className="bg-rose-500 text-white sm:hover:bg-rose-600 focus:ring-rose-500 disabled:opacity-50"
             >
               {isBatchDeleting ? "Deleting..." : `Delete ${selectedTradeIds.size} ${selectedTradeIds.size === 1 ? "Trade" : "Trades"}`}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Batch Shift Account Modal */}
+      <AlertDialog open={isBatchMoveModalOpen} onOpenChange={(open) => !isBatchMoving && setIsBatchMoveModalOpen(open)}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-foreground">
+              <ArrowRightLeft size={18} className="text-primary" />
+              <span>Shift {selectedTradeIds.size} {selectedTradeIds.size === 1 ? "Trade" : "Trades"} to Another Account</span>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Select the destination account to recategorize these {selectedTradeIds.size} selected trades. The account tag on each trade will update immediately.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="space-y-2 py-2">
+            {getUserProfiles().map((profile) => {
+              const isSelected = selectedTargetAccountForMove === profile.id;
+              const isCurrentView = activeAccountId === profile.id;
+              return (
+                <div
+                  key={profile.id}
+                  onClick={() => setSelectedTargetAccountForMove(profile.id)}
+                  className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
+                    isSelected
+                      ? "border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30"
+                      : "border-border hover:border-border/80 bg-card hover:bg-secondary/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
+                        isSelected
+                          ? "border-primary bg-primary"
+                          : "border-muted-foreground/40"
+                      }`}
+                    >
+                      {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-primary-foreground" />}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          {profile.name}
+                        </span>
+                        {isCurrentView && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                            Current View
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        {profile.shortName || profile.id} • {profile.currency || "USD"}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border font-mono ${
+                      profile.id === "profile_2"
+                        ? "bg-blue-500/10 text-blue-500 border-blue-500/20"
+                        : profile.id === "profile_3"
+                        ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                        : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                    }`}
+                  >
+                    {profile.id === "profile_2" ? "Account 2" : profile.id === "profile_3" ? "Account 3" : "Account 1"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBatchMoving} onClick={() => setIsBatchMoveModalOpen(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isBatchMoving}
+              onClick={() => handleExecuteBatchMoveAccount(selectedTargetAccountForMove)}
+              className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-primary disabled:opacity-50"
+            >
+              {isBatchMoving ? "Shifting..." : `Shift to ${getAccountName(selectedTargetAccountForMove)}`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

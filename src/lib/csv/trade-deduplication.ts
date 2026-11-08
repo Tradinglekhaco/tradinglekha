@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { safeParseDateToIso } from "@/lib/utils";
+
 /**
  * Trade Deduplication Engine
  * 
@@ -41,7 +44,7 @@ export interface DuplicateStatus {
  * Otherwise, a composite key (symbol + side + minute timestamp + entry price + size) is used.
  */
 export function generateTradeFingerprint(trade: CandidateTrade): string {
-  const ticket = (trade.brokerTradeId || "").trim().toLowerCase();
+  const ticket = (trade.brokerTradeId || "").trim().replace(/^[#\s]+/, "").toLowerCase();
   if (ticket.length > 0) {
     return `TICKET:${ticket}`;
   }
@@ -54,7 +57,8 @@ export function generateTradeFingerprint(trade: CandidateTrade): string {
   const rawTime = trade.entryTime || trade.openedAt;
   let minuteStamp = "0";
   if (rawTime) {
-    const d = new Date(rawTime);
+    const iso = safeParseDateToIso(rawTime);
+    const d = new Date(iso);
     if (!isNaN(d.getTime())) {
       minuteStamp = String(Math.floor(d.getTime() / 60000));
     }
@@ -135,9 +139,10 @@ export async function findExistingDbTrades(
   if (!candidates || candidates.length === 0) return duplicateMap;
 
   // 1. Check by brokerTradeId (Ultra-fast index scan)
+  const cleanTicket = (raw?: string | null) => (raw || "").trim().replace(/^[#\s]+/, "").toLowerCase();
   const ticketsToCandidateIndices = new Map<string, number[]>();
   candidates.forEach((c, idx) => {
-    const t = (c.brokerTradeId || "").trim().toLowerCase();
+    const t = cleanTicket(c.brokerTradeId);
     if (t.length > 0) {
       const arr = ticketsToCandidateIndices.get(t) || [];
       arr.push(idx);
@@ -150,7 +155,10 @@ export async function findExistingDbTrades(
     const existingByTicket = await prismaClient.trade.findMany({
       where: {
         userId,
-        brokerTradeId: { in: ticketKeys, mode: "insensitive" },
+        OR: [
+          { brokerTradeId: { in: ticketKeys, mode: "insensitive" } },
+          { brokerTradeId: { in: ticketKeys.map((k) => `#${k}`), mode: "insensitive" } },
+        ],
       },
       select: {
         id: true,
@@ -161,7 +169,7 @@ export async function findExistingDbTrades(
     });
 
     for (const match of existingByTicket) {
-      const matchTicket = (match.brokerTradeId || "").trim().toLowerCase();
+      const matchTicket = cleanTicket(match.brokerTradeId);
       const indices = ticketsToCandidateIndices.get(matchTicket) || [];
       const formattedDate = match.openedAt ? new Date(match.openedAt).toLocaleDateString() : "";
 
@@ -176,7 +184,7 @@ export async function findExistingDbTrades(
     }
   }
 
-  // 2. For candidates without brokerTradeId, check by symbol + side + openedAt window (+/- 3 mins)
+  // 2. For candidates without brokerTradeId, check by symbol + side + openedAt window (+/- 5 mins)
   const remainingCandidates: { candidate: CandidateTrade; index: number }[] = [];
   candidates.forEach((c, idx) => {
     if (!duplicateMap.has(idx)) {
@@ -187,14 +195,15 @@ export async function findExistingDbTrades(
   if (remainingCandidates.length > 0) {
     const symbols = Array.from(new Set(remainingCandidates.map((r) => r.candidate.symbol.toUpperCase().trim())));
     
-    // Find time boundaries to bound the query
+    // Find time boundaries to bound the query safely using ISO normalization
     let minTime: Date | null = null;
     let maxTime: Date | null = null;
 
     for (const { candidate } of remainingCandidates) {
       const t = candidate.entryTime || candidate.openedAt;
       if (t) {
-        const d = new Date(t);
+        const iso = safeParseDateToIso(t);
+        const d = new Date(iso);
         if (!isNaN(d.getTime())) {
           if (!minTime || d < minTime) minTime = d;
           if (!maxTime || d > maxTime) maxTime = d;
@@ -203,8 +212,8 @@ export async function findExistingDbTrades(
     }
 
     if (minTime && maxTime) {
-      const windowStart = new Date(minTime.getTime() - 5 * 60 * 1000);
-      const windowEnd = new Date(maxTime.getTime() + 5 * 60 * 1000);
+      const windowStart = new Date(minTime.getTime() - 10 * 60 * 1000);
+      const windowEnd = new Date(maxTime.getTime() + 10 * 60 * 1000);
 
       const dbCandidates = await prismaClient.trade.findMany({
         where: {
@@ -226,19 +235,21 @@ export async function findExistingDbTrades(
         const cSym = candidate.symbol.toUpperCase().trim();
         const cSide = (candidate.side || "LONG").toUpperCase() === "SHORT" ? "SHORT" : "LONG";
         const cPrice = Number(candidate.entryPrice || 0);
-        const cTime = candidate.entryTime || candidate.openedAt ? new Date(candidate.entryTime || candidate.openedAt!).getTime() : null;
+        const rawT = candidate.entryTime || candidate.openedAt;
+        const cIso = rawT ? safeParseDateToIso(rawT) : null;
+        const cTime = cIso ? new Date(cIso).getTime() : null;
 
         const match = dbCandidates.find((dbT: any) => {
           if (dbT.symbol.toUpperCase().trim() !== cSym) return false;
           if (dbT.side !== cSide) return false;
           if (cTime && dbT.openedAt) {
             const timeDiff = Math.abs(new Date(dbT.openedAt).getTime() - cTime);
-            if (timeDiff > 3 * 60 * 1000) return false;
+            if (timeDiff > 5 * 60 * 1000) return false;
           }
           if (cPrice > 0 && dbT.entryPrice) {
             const dbPrice = Number(dbT.entryPrice);
             const diff = Math.abs(dbPrice - cPrice);
-            if (diff > Math.max(0.01, cPrice * 0.002)) return false;
+            if (diff > Math.max(0.05, cPrice * 0.005)) return false;
           }
           return true;
         });

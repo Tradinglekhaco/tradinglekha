@@ -72,14 +72,16 @@ const DEFAULT_SAMPLE_VIOLATIONS: RuleViolationRecord[] = [
 ];
 
 interface RuleViolationTrackerProps {
+  activeAccountId?: string;
   currency?: "INR" | "USD";
   onViolationAdded?: () => void;
 }
 
-export function RuleViolationTracker({
-  currency = "INR",
-  onViolationAdded,
-}: RuleViolationTrackerProps) {
+export function RuleViolationTracker(props: RuleViolationTrackerProps) {
+  const {
+    currency = "INR",
+    onViolationAdded,
+  } = props;
   const [violations, setViolations] = useState<RuleViolationRecord[]>(DEFAULT_SAMPLE_VIOLATIONS);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>("ALL");
@@ -167,22 +169,22 @@ export function RuleViolationTracker({
   return (
     <div className="space-y-6">
       {/* Top Banner & Summary Card */}
-      <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262926] pb-5">
+      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-[#2b1418] text-[#f87171] border border-[#4d2027]">
+              <span className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                 <ShieldAlert size={18} strokeWidth={1.75} />
               </span>
-              <span className="text-xs font-mono font-medium uppercase tracking-wider text-[#71717A]">
+              <span className="text-xs font-mono font-medium uppercase tracking-wider text-muted-foreground">
                 Discipline Mistake Tracker
               </span>
             </div>
-            <h3 className="text-xl font-bold text-[#F4F4F2] tracking-tight">
+            <h3 className="text-xl font-bold text-foreground tracking-tight">
               Rule Violation & Mistake Logger
             </h3>
-            <p className="text-xs text-[#A1A1AA]">
-              Ye feature bahut important hai. Jab trader apna koi rule break kare, toh woh violation record kar sake aur dobara wahi galti na kare.
+            <p className="text-xs text-muted-foreground">
+              Document rule breaches, calculate avoidable financial drag, and institutionalize corrective habits to permanently eliminate recurring execution errors.
             </p>
           </div>
 
@@ -192,7 +194,7 @@ export function RuleViolationTracker({
               playSound("click");
               setIsModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2b1418] border border-[#4d2027] hover:bg-[#3b1c21] text-[#f87171] text-xs font-semibold transition-colors cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-500/20 font-bold active:scale-95 text-xs transition-all cursor-pointer self-start sm:self-auto shadow-2xs"
           >
             <Plus size={15} strokeWidth={2} />
             <span>Record Rule Violation</span>
@@ -201,27 +203,27 @@ export function RuleViolationTracker({
 
         {/* Stats Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl bg-[#141514] border border-[#262926]">
-            <span className="text-[11px] font-mono text-[#71717A] block mb-1">Total Violations Logged</span>
+          <div className="p-4 rounded-xl bg-secondary/50 border border-border shadow-2xs">
+            <span className="text-[11px] font-mono text-muted-foreground block mb-1">Total Violations Logged</span>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono text-[#F4F4F2]">{violations.length}</span>
-              <span className="text-xs text-[#71717A]">breaches recorded</span>
+              <span className="text-2xl font-bold font-mono text-foreground">{violations.length}</span>
+              <span className="text-xs text-muted-foreground">breaches recorded</span>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#141514] border border-[#262926]">
-            <span className="text-[11px] font-mono text-[#71717A] block mb-1">Financial Leak (Cost of Mistakes)</span>
+          <div className="p-4 rounded-xl bg-secondary/50 border border-border shadow-2xs">
+            <span className="text-[11px] font-mono text-muted-foreground block mb-1">Financial Leak (Cost of Mistakes)</span>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono text-[#f87171]">
+              <span className="text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
                 {formatNetPnl(totalCost, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               </span>
-              <span className="text-xs text-[#71717A]">avoidable loss</span>
+              <span className="text-xs text-muted-foreground">avoidable loss</span>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#141514] border border-[#262926]">
-            <span className="text-[11px] font-mono text-[#71717A] block mb-1">Top Recurring Violation</span>
-            <div className="text-xs font-semibold text-[#F4F4F2] truncate mt-1">
+          <div className="p-4 rounded-xl bg-secondary/50 border border-border shadow-2xs">
+            <span className="text-[11px] font-mono text-muted-foreground block mb-1">Top Recurring Violation</span>
+            <div className="text-xs font-semibold text-foreground truncate mt-1">
               {violations[0]?.violationType || "None logged yet"}
             </div>
           </div>
@@ -230,7 +232,7 @@ export function RuleViolationTracker({
 
       {/* Filter Tabs with Magnetic Switcher */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#141514] border border-[#262926] text-xs relative shrink-0">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/60 border border-border text-xs relative shrink-0">
           {[
             { id: "ALL", label: "All Violations" },
             { id: "HIGH", label: "High Severity" },
@@ -246,13 +248,13 @@ export function RuleViolationTracker({
                   setFilterType(f.id);
                 }}
                 className={`relative px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer select-none ${
-                  isActive ? "text-[#F4F4F2]" : "text-[#71717A] hover:text-[#A1A1AA]"
+                  isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {isActive && (
                   <motion.div
                     layoutId="discipline-violation-filter-magnetic-pill"
-                    className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
+                    className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -261,7 +263,7 @@ export function RuleViolationTracker({
             );
           })}
         </div>
-        <span className="text-xs font-mono text-[#71717A]">
+        <span className="text-xs font-mono text-muted-foreground">
           Showing {filteredViolations.length} records
         </span>
       </div>
@@ -269,10 +271,10 @@ export function RuleViolationTracker({
       {/* Violation Feed Cards */}
       <div className="space-y-3">
         {filteredViolations.length === 0 ? (
-          <div className="p-12 text-center rounded-xl border border-dashed border-[#262926] bg-[#141514] space-y-2">
-            <CheckCircle2 size={32} strokeWidth={1.75} className="mx-auto text-[#4ade80]" />
-            <h4 className="text-sm font-semibold text-[#F4F4F2]">Zero Violations Found</h4>
-            <p className="text-xs text-[#A1A1AA] max-w-sm mx-auto">
+          <div className="p-12 text-center rounded-xl border border-dashed border-border bg-secondary/20 space-y-2">
+            <CheckCircle2 size={32} strokeWidth={1.75} className="mx-auto text-emerald-500 dark:text-emerald-400" />
+            <h4 className="text-sm font-semibold text-foreground">Zero Violations Found</h4>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
               You haven&apos;t recorded any rule breaches in this category. Keep adhering to your trading plan!
             </p>
           </div>
@@ -291,33 +293,33 @@ export function RuleViolationTracker({
             return (
               <div
                 key={v.id}
-                className="p-5 rounded-xl border border-[#262926] bg-[#191A19] hover:border-[#343834] transition-colors space-y-3 group"
+                className="p-5 rounded-xl border border-border bg-card shadow-xs hover:border-foreground/20 transition-all space-y-3 group"
               >
                 {/* Header Row */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm text-[#F4F4F2]">
+                      <span className="font-semibold text-sm text-foreground">
                         {v.violationType}
                       </span>
                       <span
                         className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
                           v.severity === "HIGH"
-                            ? "bg-[#2b1418] border-[#4d2027] text-[#f87171]"
+                            ? "bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-400"
                             : v.severity === "MEDIUM"
-                            ? "bg-[#291e0f] border-[#4a3518] text-[#fbbf24]"
-                            : "bg-[#141514] border-[#262926] text-[#A1A1AA]"
+                            ? "bg-amber-500/10 border-amber-500/20 text-amber-800 dark:text-amber-300"
+                            : "bg-secondary/70 border-border text-muted-foreground"
                         }`}
                       >
                         {v.severity} SEVERITY
                       </span>
                       {v.relatedTrade && (
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#141514] text-[#A1A1AA] border border-[#262926]">
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-secondary/60 text-muted-foreground border border-border">
                           {v.relatedTrade}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-[#71717A] font-mono">
+                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
                       <span className="flex items-center gap-1">
                         <Calendar size={11} strokeWidth={1.75} /> {dateStr}
                       </span>
@@ -330,14 +332,14 @@ export function RuleViolationTracker({
 
                   <div className="flex items-center gap-3">
                     {v.estimatedCost !== undefined && v.estimatedCost !== 0 && (
-                      <span className="text-sm font-bold font-mono text-[#f87171]">
+                      <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400">
                         {formatNetPnl(v.estimatedCost, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => handleDeleteViolation(v.id)}
-                      className="p-1 text-[#71717A] hover:text-[#f87171] transition-colors cursor-pointer"
+                      className="p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                       title="Delete violation entry"
                     >
                       <Trash2 size={14} strokeWidth={1.75} />
@@ -347,20 +349,20 @@ export function RuleViolationTracker({
 
                 {/* Body: Reason & Lesson */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-                  <div className="p-3 rounded-lg bg-[#141514] border border-[#262926] space-y-1">
-                    <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-[#71717A] block">
+                  <div className="p-3 rounded-lg bg-secondary/50 border border-border/50 text-foreground italic space-y-1">
+                    <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-muted-foreground block not-italic">
                       Why It Happened
                     </span>
-                    <p className="text-[#F4F4F2] leading-relaxed italic">
+                    <p className="text-foreground leading-relaxed italic">
                       &ldquo;{v.reason}&rdquo;
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-[#13261a] border border-[#1e3f2b] space-y-1">
-                    <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-[#4ade80] block flex items-center gap-1">
+                  <div className="p-3 rounded-lg bg-emerald-500/[0.06] dark:bg-emerald-950/20 border border-emerald-500/20 text-emerald-900 dark:text-emerald-300 font-medium space-y-1">
+                    <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block flex items-center gap-1 font-mono">
                       <BookOpen size={11} strokeWidth={1.75} /> Rule / Lesson Learned
                     </span>
-                    <p className="text-[#F4F4F2] leading-relaxed font-medium">
+                    <p className="text-emerald-950 dark:text-emerald-200 leading-relaxed font-medium">
                       {v.lessonLearned}
                     </p>
                   </div>
@@ -374,24 +376,25 @@ export function RuleViolationTracker({
       {/* Modal / Dialog for recording violation */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/80 backdrop-blur-md">
             <motion.div
-              initial={{ opacity: 0, scale: 0.98, y: 8 }}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.98, y: 8 }}
-              className="w-full max-w-lg rounded-2xl border border-[#262926] bg-[#191A19] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ type: "spring", stiffness: 380, damping: 28 }}
+              className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between border-b border-[#262926] pb-3">
+              <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-[#2b1418] text-[#f87171] border border-[#4d2027]">
+                  <span className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                     <ShieldAlert size={18} strokeWidth={1.75} />
                   </span>
-                  <h3 className="text-base font-bold text-[#F4F4F2]">Record Rule Violation</h3>
+                  <h3 className="text-base font-bold text-foreground">Record Rule Violation</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 rounded-lg hover:bg-[#202220] text-[#71717A] hover:text-[#F4F4F2] transition-colors cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 >
                   <X size={18} strokeWidth={1.75} />
                 </button>
@@ -400,18 +403,18 @@ export function RuleViolationTracker({
               <form onSubmit={handleCreateViolation} className="space-y-4 text-xs">
                 {/* Violation Type */}
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-[#F4F4F2]">Violation Type</label>
+                  <label className="font-semibold text-foreground">Violation Type</label>
                   <select
                     value={violationType}
                     onChange={(e) => setViolationType(e.target.value)}
-                    className="w-full rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] focus:outline-hidden focus:border-[#4ade80] transition-colors cursor-pointer"
+                    className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors cursor-pointer"
                   >
                     {PRESET_VIOLATIONS.map((preset) => (
-                      <option key={preset} value={preset} className="bg-[#191A19] text-[#F4F4F2]">
+                      <option key={preset} value={preset} className="bg-card text-foreground">
                         {preset}
                       </option>
                     ))}
-                    <option value="CUSTOM" className="bg-[#191A19] text-[#F4F4F2]">+ Custom Violation...</option>
+                    <option value="CUSTOM" className="bg-card text-foreground">+ Custom Violation...</option>
                   </select>
 
                   {violationType === "CUSTOM" && (
@@ -420,7 +423,7 @@ export function RuleViolationTracker({
                       value={customType}
                       onChange={(e) => setCustomType(e.target.value)}
                       placeholder="Describe the broken rule..."
-                      className="w-full mt-2 rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors"
+                      className="w-full mt-2 rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors"
                     />
                   )}
                 </div>
@@ -428,55 +431,55 @@ export function RuleViolationTracker({
                 {/* Related Trade & Estimated Cost */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="font-semibold text-[#F4F4F2]">Related Trade / Symbol</label>
+                    <label className="font-semibold text-foreground">Related Trade / Symbol</label>
                     <input
                       type="text"
                       value={relatedTrade}
                       onChange={(e) => setRelatedTrade(e.target.value)}
                       placeholder="e.g. NIFTY 23500 CE"
-                      className="w-full rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors"
+                      className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="font-semibold text-[#F4F4F2]">Avoidable Loss Cost ({currency === "INR" ? "₹" : "$"})</label>
+                    <label className="font-semibold text-foreground">Avoidable Loss Cost ({currency === "INR" ? "₹" : "$"})</label>
                     <input
                       type="number"
                       value={estimatedCost}
                       onChange={(e) => setEstimatedCost(e.target.value)}
                       placeholder="e.g. 2500"
-                      className="w-full rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors font-mono"
+                      className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors font-mono"
                     />
                   </div>
                 </div>
 
                 {/* Reason for Violation */}
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-[#F4F4F2]">Reason for Violation</label>
+                  <label className="font-semibold text-foreground">Reason for Violation</label>
                   <textarea
                     rows={2}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Why did you break this rule? (e.g. Felt FOMO seeing big green candle, impatience, trying to recoup morning loss)"
-                    className="w-full rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors resize-none leading-relaxed"
+                    className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors resize-none leading-relaxed"
                   />
                 </div>
 
                 {/* Lesson Learned */}
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-[#F4F4F2]">Lesson Learned & Corrective Action</label>
+                  <label className="font-semibold text-foreground">Lesson Learned & Corrective Action</label>
                   <textarea
                     rows={2}
                     value={lessonLearned}
                     onChange={(e) => setLessonLearned(e.target.value)}
                     placeholder="What specific rule will you follow next time? (e.g. Mandatory 15m timeout after loss, never enter without confirmation candle)"
-                    className="w-full rounded-xl border border-[#262926] bg-[#141514] p-2.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors resize-none leading-relaxed"
+                    className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-colors resize-none leading-relaxed"
                   />
                 </div>
 
                 {/* Severity Level Switcher with Spring Physics */}
                 <div className="space-y-1.5">
-                  <label className="font-semibold text-[#F4F4F2]">Severity Level</label>
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#141514] border border-[#262926] relative">
+                  <label className="font-semibold text-foreground">Severity Level</label>
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/60 border border-border relative">
                     {(["HIGH", "MEDIUM", "LOW"] as const).map((sev) => {
                       const isActive = severity === sev;
                       return (
@@ -487,11 +490,11 @@ export function RuleViolationTracker({
                           className={`relative flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-150 cursor-pointer select-none ${
                             isActive
                               ? sev === "HIGH"
-                                ? "text-[#f87171]"
+                                ? "text-rose-600 dark:text-rose-400 font-bold"
                                 : sev === "MEDIUM"
-                                ? "text-[#fbbf24]"
-                                : "text-[#F4F4F2]"
-                              : "text-[#71717A] hover:text-[#A1A1AA]"
+                                ? "text-amber-700 dark:text-amber-300 font-bold"
+                                : "text-foreground font-bold"
+                              : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           {isActive && (
@@ -499,10 +502,10 @@ export function RuleViolationTracker({
                               layoutId="discipline-violation-modal-severity-pill"
                               className={`absolute inset-0 rounded-lg border ${
                                 sev === "HIGH"
-                                  ? "bg-[#2b1418] border-[#4d2027]"
+                                  ? "bg-rose-500/10 border-rose-500/30"
                                   : sev === "MEDIUM"
-                                  ? "bg-[#291e0f] border-[#4a3518]"
-                                  : "bg-[#191A19] border-[#262926]"
+                                  ? "bg-amber-500/10 border-amber-500/30"
+                                  : "bg-card border-border shadow-2xs"
                               }`}
                               transition={{ type: "spring", stiffness: 450, damping: 32 }}
                             />
@@ -514,17 +517,17 @@ export function RuleViolationTracker({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#262926]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-[#262926] bg-[#141514] hover:bg-[#202220] hover:border-[#343834] text-[#A1A1AA] hover:text-[#F4F4F2] text-xs font-semibold cursor-pointer transition-colors"
+                    className="px-4 py-2 rounded-xl border border-border bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-[#2b1418] border border-[#4d2027] hover:bg-[#3b1c21] text-[#f87171] text-xs font-semibold transition-colors cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-xs active:scale-95 transition-all cursor-pointer"
                   >
                     Save Violation
                   </button>

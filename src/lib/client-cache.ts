@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * High-performance client-side cache for TradingLekha
  * Supports:
@@ -10,6 +11,7 @@ type CacheEntry<T> = {
   data: T;
   timestamp: number;
   tags: string[];
+  isStale?: boolean;
 };
 
 const memoryCache = new Map<string, CacheEntry<any>>();
@@ -37,11 +39,11 @@ export function clearTradesMemory(): void {
   memoryTradesTimestamp = 0;
 }
 
-export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000): T | null {
+export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000, allowStale: boolean = true): T | null {
   // 1. Try memory cache first (instant 0.0ms)
   const mem = memoryCache.get(key);
   if (mem) {
-    if (Date.now() - mem.timestamp < maxAgeMs) {
+    if (allowStale || (!mem.isStale && Date.now() - mem.timestamp < maxAgeMs)) {
       return mem.data as T;
     }
   }
@@ -52,7 +54,7 @@ export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000)
       const raw = sessionStorage.getItem(`tl_cache_${key}`);
       if (raw) {
         const parsed: CacheEntry<T> = JSON.parse(raw);
-        if (Date.now() - parsed.timestamp < maxAgeMs) {
+        if (allowStale || (!parsed.isStale && Date.now() - parsed.timestamp < maxAgeMs)) {
           memoryCache.set(key, parsed);
           return parsed.data;
         }
@@ -74,6 +76,7 @@ export function setClientCache<T>(key: string, data: T, tags: string[] = ["gener
     data,
     timestamp: Date.now(),
     tags,
+    isStale: false,
   };
 
   memoryCache.set(key, entry);
@@ -96,17 +99,16 @@ export function setClientCache<T>(key: string, data: T, tags: string[] = ["gener
 export function invalidateClientCache(tags: string[]): void {
   const tagSet = new Set(tags);
 
-  // Invalidate in memory
+  // Mark in memory as stale (non-destructive SWR) and invalidate etags
   for (const [key, entry] of memoryCache.entries()) {
     if (entry.tags.some((t) => tagSet.has(t))) {
-      memoryCache.delete(key);
+      entry.isStale = true;
       etagMap.delete(key);
     }
   }
 
   // Proactively clear well-known endpoints associated with these tags from etagMap
   if (tagSet.has("trades")) {
-    clearTradesMemory();
     for (const k of Array.from(etagMap.keys())) {
       if (k.startsWith("/api/trades")) etagMap.delete(k);
     }
@@ -137,26 +139,23 @@ export function invalidateClientCache(tags: string[]): void {
     }
   }
 
-  // Invalidate in sessionStorage
+  // Non-destructive SWR invalidation in sessionStorage
   if (typeof window !== "undefined") {
     try {
-      const keysToRemove: string[] = [];
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
         if (k && k.startsWith("tl_cache_")) {
           try {
             const parsed: CacheEntry<any> = JSON.parse(sessionStorage.getItem(k) || "{}");
             if (parsed.tags && parsed.tags.some((t) => tagSet.has(t))) {
-              keysToRemove.push(k);
+              parsed.isStale = true;
+              sessionStorage.setItem(k, JSON.stringify(parsed));
               const urlKey = k.replace("tl_cache_", "");
               etagMap.delete(urlKey);
             }
-          } catch {
-            keysToRemove.push(k);
-          }
+          } catch {}
         }
       }
-      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
 
       // Persist the updated etagMap
       const obj: Record<string, string> = {};
@@ -166,16 +165,130 @@ export function invalidateClientCache(tags: string[]): void {
   }
 }
 
-// Global window event listener to automatically invalidate related caches when trade events occur
+// Global window event listeners to keep RAM and local cache synchronously fresh on mutations
 if (typeof window !== "undefined") {
-  const handleTradeInvalidation = () => {
+  // 1. Single trade saved / updated / shifted
+  window.addEventListener("tradeSaved", (e: any) => {
+    const savedTrade = e?.detail;
+    if (savedTrade && savedTrade.id) {
+      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
+        const idx = memoryTradesCache.findIndex((t) => t.id === savedTrade.id);
+        if (idx !== -1) {
+          memoryTradesCache[idx] = { ...memoryTradesCache[idx], ...savedTrade };
+        } else {
+          memoryTradesCache = [savedTrade, ...memoryTradesCache];
+        }
+        memoryTradesTimestamp = Date.now();
+      }
+      try {
+        const raw = localStorage.getItem("tradinglekha_trades");
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const idx = list.findIndex((t: any) => t.id === savedTrade.id);
+            if (idx !== -1) {
+              list[idx] = { ...list[idx], ...savedTrade };
+            } else {
+              list.unshift(savedTrade);
+            }
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(list));
+            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+          }
+        }
+      } catch {}
+    }
     invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
-  };
+  });
 
-  window.addEventListener("tradeSaved", handleTradeInvalidation);
-  window.addEventListener("globalTradeSaved", handleTradeInvalidation);
-  window.addEventListener("tradeDeleted", handleTradeInvalidation);
-  window.addEventListener("tradesSynced", handleTradeInvalidation);
+  window.addEventListener("globalTradeSaved", () => {
+    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+  });
+
+  // 2. Trade deleted
+  window.addEventListener("tradeDeleted", (e: any) => {
+    const deletedId = e?.detail?.id;
+    if (deletedId) {
+      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
+        memoryTradesCache = memoryTradesCache.filter((t) => t.id !== deletedId);
+        memoryTradesTimestamp = Date.now();
+      }
+      try {
+        const raw = localStorage.getItem("tradinglekha_trades");
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const nextList = list.filter((t: any) => t.id !== deletedId);
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(nextList));
+            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+          }
+        }
+      } catch {}
+    }
+    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+  });
+
+  // 3. Batch trades confirmed (from CSV upload)
+  window.addEventListener("tradesBatchConfirmed", (e: any) => {
+    const { tempIds, confirmedTrades } = e?.detail || {};
+    if (Array.isArray(tempIds)) {
+      const tempSet = new Set(tempIds);
+      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
+        const withoutTemp = memoryTradesCache.filter((t) => !tempSet.has(t.id));
+        const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
+        const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
+        memoryTradesCache = [...(confirmedTrades || []), ...preserved];
+        memoryTradesTimestamp = Date.now();
+      }
+      try {
+        const raw = localStorage.getItem("tradinglekha_trades");
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const withoutTemp = list.filter((t: any) => !tempSet.has(t.id));
+            const confirmedIds = new Set((confirmedTrades || []).map((c: any) => c.id));
+            const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
+            const combined = [...(confirmedTrades || []), ...preserved];
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
+            localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+          }
+        }
+      } catch {}
+    }
+    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+  });
+
+  // 4. Batch trades failed (rollback optimistic)
+  window.addEventListener("tradesBatchFailed", (e: any) => {
+    const { tempIds } = e?.detail || {};
+    if (Array.isArray(tempIds)) {
+      const tempSet = new Set(tempIds);
+      if (memoryTradesCache && Array.isArray(memoryTradesCache)) {
+        memoryTradesCache = memoryTradesCache.filter((t) => !tempSet.has(t.id));
+      }
+      try {
+        const raw = localStorage.getItem("tradinglekha_trades");
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const nextList = list.filter((t: any) => !tempSet.has(t.id));
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(nextList));
+          }
+        }
+      } catch {}
+    }
+  });
+
+  // 5. Trades synced
+  window.addEventListener("tradesSynced", (e: any) => {
+    if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
+      setTradesInMemory(e.detail.trades);
+      try {
+        localStorage.setItem("tradinglekha_trades", JSON.stringify(e.detail.trades));
+        localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+      } catch {}
+    }
+    invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
+  });
 }
 
 // In-flight request deduplication pool
@@ -457,9 +570,51 @@ export function reconcileTrades<T extends { id: string }>(
 
   // Preserve ONLY active in-flight optimistic trades (starting with temp-) that haven't been resolved yet
   const incomingIds = new Set(incoming.map((item) => item.id));
-  const pendingOptimistic = current.filter(
-    (item) => item.id.startsWith("temp-") && !incomingIds.has(item.id)
-  );
+  const now = Date.now();
+
+  const pendingOptimistic = current.filter((item) => {
+    if (!item.id?.startsWith("temp-")) return false;
+    if (incomingIds.has(item.id)) return false;
+
+    // 1. Expire stale optimistic trades after 30 seconds
+    const timeMatch = item.id.match(/temp-(?:csv-\d+-)?(\d+)/);
+    if (timeMatch && timeMatch[1]) {
+      const createdTs = Number(timeMatch[1]);
+      if (!isNaN(createdTs) && now - createdTs > 30000) {
+        return false;
+      }
+    }
+
+    // 2. Drop optimistic trades if an incoming confirmed trade matches
+    const rawItem = item as any;
+    const hasIncomingMatch = incoming.some((rawInc: any) => {
+      if (rawItem.brokerTradeId && rawInc.brokerTradeId) {
+        const t1 = String(rawItem.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+        const t2 = String(rawInc.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+        if (t1.length > 0 && t1 === t2) return true;
+      }
+
+      const sameSym = (rawInc.symbol || "").toUpperCase().trim() === (rawItem.symbol || "").toUpperCase().trim();
+      const sameSide = (rawInc.side || "LONG").toUpperCase() === (rawItem.side || "LONG").toUpperCase();
+      if (!sameSym || !sameSide) return false;
+
+      const incTime = rawInc.openedAt || rawInc.entryTime ? new Date(rawInc.openedAt || rawInc.entryTime).getTime() : 0;
+      const itemTime = rawItem.openedAt || rawItem.entryTime ? new Date(rawItem.openedAt || rawItem.entryTime).getTime() : 0;
+      if (incTime > 0 && itemTime > 0 && Math.abs(incTime - itemTime) < 5 * 60 * 1000) {
+        return true;
+      }
+
+      const incPrice = Number(rawInc.entryPrice || 0);
+      const itemPrice = Number(rawItem.entryPrice || 0);
+      if (incPrice > 0 && itemPrice > 0 && Math.abs(incPrice - itemPrice) < Math.max(0.05, incPrice * 0.005)) {
+        return true;
+      }
+
+      return false;
+    });
+
+    return !hasIncomingMatch;
+  });
 
   const finalItems = pendingOptimistic.length > 0 ? [...pendingOptimistic, ...reconciled] : reconciled;
 

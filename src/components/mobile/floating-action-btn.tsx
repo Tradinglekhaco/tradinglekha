@@ -21,8 +21,10 @@ export function FloatingActionButton({
   const [isExternallyHidden, setIsExternallyHidden] = useState(false);
   const [hasActiveOverlay, setHasActiveOverlay] = useState(false);
 
-  // Active across all pages in mobile version only
-  const isTargetPage = pathname.startsWith("/dashboard") || pathname.startsWith("/pricing");
+  // Active across dashboard pages except the journal page
+  const isTargetPage =
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/pricing")) &&
+    !pathname.startsWith("/dashboard/journal");
 
   // Listen for custom hide requests (e.g. multi-selection active, deletion in progress)
   useEffect(() => {

@@ -28,7 +28,12 @@ import { format } from "date-fns";
 import { EquityChart } from "@/components/equity-chart";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { PremiumFeatureModal } from "@/components/premium-feature-modal";
+import dynamic from "next/dynamic";
+
+const PremiumFeatureModal = dynamic(
+  () => import("@/components/premium-feature-modal").then((m) => m.PremiumFeatureModal),
+  { ssr: false }
+);
 import { SubscriptionStatusBanner } from "@/components/subscription-status-banner";
 import { 
   AVAILABLE_ACCOUNTS, 
@@ -318,11 +323,38 @@ export default function Home() {
       }
     };
 
+    const onTradesBatchConfirmed = (e: any) => {
+      const { tempIds, confirmedTrades } = e?.detail || {};
+      if (Array.isArray(tempIds)) {
+        const tempSet = new Set(tempIds);
+        setRawTrades((prev: any) => {
+          const withoutTemp = prev.filter((t: any) => !tempSet.has(t.id));
+          const normalized = (confirmedTrades || []).map(normalizeTrade);
+          const confirmedIds = new Set(normalized.map((c: any) => c.id));
+          const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
+          const combined = [...normalized, ...preserved];
+          try {
+            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+          } catch {}
+          return combined;
+        });
+      }
+    };
+
+    const onTradeDeleted = (e: any) => {
+      const delId = e?.detail?.id;
+      if (delId) {
+        setRawTrades((prev: any) => prev.filter((t: any) => t.id !== delId));
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
     window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
+    window.addEventListener('tradeDeleted', onTradeDeleted);
     window.addEventListener('tradesBatchLogged', onTradesBatchLogged);
+    window.addEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
     window.addEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     
     return () => {
@@ -331,14 +363,38 @@ export default function Home() {
       window.removeEventListener('focus', handleVisibilityChange);
       window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
+      window.removeEventListener('tradeDeleted', onTradeDeleted);
       window.removeEventListener('tradesBatchLogged', onTradesBatchLogged);
+      window.removeEventListener('tradesBatchConfirmed', onTradesBatchConfirmed);
       window.removeEventListener('tradeConfirmed', onGlobalTradeConfirmed);
     };
   }, []);
 
   // Derive displayTrades strictly based on active account and current currency in memory
   const displayTrades = useMemo(() => {
-    const accountTrades = filterTradesByAccount(rawTrades, activeAccountId);
+    const dbTrades = rawTrades.filter((t: any) => !t.id?.startsWith("temp-"));
+    const dedupedRaw = rawTrades.filter((t: any) => {
+      if (!t.id?.startsWith("temp-")) return true;
+      const hasDbMatch = dbTrades.some((dbT: any) => {
+        if (t.brokerTradeId && dbT.brokerTradeId) {
+          const t1 = String(t.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+          const t2 = String(dbT.brokerTradeId).trim().replace(/^[#\s]+/, "").toLowerCase();
+          if (t1.length > 0 && t1 === t2) return true;
+        }
+        const sameSym = (t.symbol || "").toUpperCase().trim() === (dbT.symbol || "").toUpperCase().trim();
+        const sameSide = (t.side || "LONG").toUpperCase() === (dbT.side || "LONG").toUpperCase();
+        if (!sameSym || !sameSide) return false;
+        const tTime = t.openedAt || t.entryTime ? new Date(t.openedAt || t.entryTime).getTime() : 0;
+        const dbTime = dbT.openedAt || dbT.entryTime ? new Date(dbT.openedAt || dbT.entryTime).getTime() : 0;
+        if (tTime > 0 && dbTime > 0 && Math.abs(tTime - dbTime) < 5 * 60 * 1000) return true;
+        const tPrice = Number(t.entryPrice || 0);
+        const dbPrice = Number(dbT.entryPrice || 0);
+        return tPrice > 0 && dbPrice > 0 && Math.abs(tPrice - dbPrice) < Math.max(0.05, tPrice * 0.005);
+      });
+      return !hasDbMatch;
+    });
+
+    const accountTrades = filterTradesByAccount(dedupedRaw, activeAccountId);
     return accountTrades.map((t: any) => {
       const origCurr = t.originalCurrency || (t.currency === "INR" ? "INR" : "USD");
       const rawPnl = Number(

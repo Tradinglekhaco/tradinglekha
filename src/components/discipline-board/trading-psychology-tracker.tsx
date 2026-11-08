@@ -36,66 +36,66 @@ const EMOTIONS: EmotionOption[] = [
     label: "Focused",
     desc: "Alert, calm, following plan",
     category: "positive",
-    color: "#4ade80",
+    color: "#10b981",
     icon: <Target size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#13261a]",
-    borderActive: "border-[#1e3f2b] text-[#4ade80]",
-    badgeClass: "bg-[#13261a] border-[#1e3f2b] text-[#4ade80]",
+    bgActive: "bg-emerald-500/[0.08]",
+    borderActive: "border-emerald-500/40 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/30",
+    badgeClass: "bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300",
   },
   {
     id: "confident",
     label: "Confident",
     desc: "Clear thesis, accepting risk",
     category: "positive",
-    color: "#4ade80",
+    color: "#06b6d4",
     icon: <Zap size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#13261a]",
-    borderActive: "border-[#1e3f2b] text-[#4ade80]",
-    badgeClass: "bg-[#13261a] border-[#1e3f2b] text-[#4ade80]",
+    bgActive: "bg-cyan-500/[0.08]",
+    borderActive: "border-cyan-500/40 text-cyan-800 dark:text-cyan-300 ring-1 ring-cyan-500/30",
+    badgeClass: "bg-cyan-500/10 border-cyan-500/20 text-cyan-700 dark:text-cyan-300",
   },
   {
     id: "neutral",
     label: "Neutral",
     desc: "Detached, objective observer",
     category: "neutral",
-    color: "#94a3b8",
+    color: "#64748b",
     icon: <Scale size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#161a24]",
-    borderActive: "border-[#263147] text-[#94a3b8]",
-    badgeClass: "bg-[#161a24] border-[#263147] text-[#94a3b8]",
+    bgActive: "bg-slate-500/[0.08]",
+    borderActive: "border-slate-500/40 text-slate-800 dark:text-slate-300 ring-1 ring-slate-500/30",
+    badgeClass: "bg-slate-500/10 border-slate-500/20 text-slate-700 dark:text-slate-300",
   },
   {
     id: "fearful",
     label: "Fearful",
     desc: "Hesitant, afraid of losses",
     category: "negative",
-    color: "#fbbf24",
+    color: "#f59e0b",
     icon: <ShieldAlert size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#291e0f]",
-    borderActive: "border-[#4a3518] text-[#fbbf24]",
-    badgeClass: "bg-[#291e0f] border-[#4a3518] text-[#fbbf24]",
+    bgActive: "bg-amber-500/[0.08]",
+    borderActive: "border-amber-500/40 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/30",
+    badgeClass: "bg-amber-500/10 border-amber-500/20 text-amber-800 dark:text-amber-300",
   },
   {
     id: "greedy",
     label: "Greedy",
     desc: "Oversizing, chasing pumps",
     category: "negative",
-    color: "#f87171",
+    color: "#f43f5e",
     icon: <TrendingUp size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#2b1418]",
-    borderActive: "border-[#4d2027] text-[#f87171]",
-    badgeClass: "bg-[#2b1418] border-[#4d2027] text-[#f87171]",
+    bgActive: "bg-rose-500/[0.08]",
+    borderActive: "border-rose-500/40 text-rose-800 dark:text-rose-300 ring-1 ring-rose-500/30",
+    badgeClass: "bg-rose-500/10 border-rose-500/20 text-rose-800 dark:text-rose-300",
   },
   {
     id: "frustrated",
     label: "Frustrated",
     desc: "Angry at market, revenge tilt",
     category: "negative",
-    color: "#f87171",
+    color: "#e11d48",
     icon: <AlertTriangle size={16} strokeWidth={1.75} />,
-    bgActive: "bg-[#2b1418]",
-    borderActive: "border-[#4d2027] text-[#f87171]",
-    badgeClass: "bg-[#2b1418] border-[#4d2027] text-[#f87171]",
+    bgActive: "bg-rose-500/[0.1]",
+    borderActive: "border-rose-500/50 text-rose-900 dark:text-rose-200 ring-1 ring-rose-500/40",
+    badgeClass: "bg-rose-500/15 border-rose-500/30 text-rose-900 dark:text-rose-200",
   },
 ];
 
@@ -109,14 +109,18 @@ const PRESET_TAGS = [
 ];
 
 interface TradingPsychologyTrackerProps {
+  activeAccountId?: string;
   currency?: "INR" | "USD";
   onMoodSave?: (mood: string, notes: string) => void;
+  onMoodLogged?: (mood: string) => void;
 }
 
-export function TradingPsychologyTracker({
-  currency = "INR",
-  onMoodSave,
-}: TradingPsychologyTrackerProps) {
+export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
+  const {
+    currency = "INR",
+    onMoodSave,
+    onMoodLogged,
+  } = props;
   const [selectedMood, setSelectedMood] = useState<string>("focused");
   const [sessionTiming, setSessionTiming] = useState<"before" | "after">("before");
   const [mindsetNote, setMindsetNote] = useState<string>("Normal trading day");
@@ -160,6 +164,7 @@ export function TradingPsychologyTracker({
     setIsSaved(true);
     toast.success("Mental condition saved! Psychology index synchronized.");
     if (onMoodSave) onMoodSave(selectedMood, mindsetNote);
+    if (onMoodLogged) onMoodLogged(selectedMood);
     setTimeout(() => setIsSaved(false), 2000);
   };
 
@@ -169,76 +174,76 @@ export function TradingPsychologyTracker({
   const emotionStats = [
     {
       mood: "Focused",
-      icon: <Target size={14} strokeWidth={1.75} className="text-[#4ade80]" />,
+      icon: <Target size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />,
       trades: 18,
       winRate: 78,
       pnl: currency === "INR" ? 42500 : 510,
       verdict: "Optimal Edge",
-      verdictClass: "text-[#4ade80] bg-[#13261a] border-[#1e3f2b]",
+      verdictClass: "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20",
     },
     {
       mood: "Confident",
-      icon: <Zap size={14} strokeWidth={1.75} className="text-[#4ade80]" />,
+      icon: <Zap size={14} strokeWidth={1.75} className="text-cyan-600 dark:text-cyan-400" />,
       trades: 12,
       winRate: 75,
       pnl: currency === "INR" ? 28400 : 340,
       verdict: "High Edge",
-      verdictClass: "text-[#4ade80] bg-[#13261a] border-[#1e3f2b]",
+      verdictClass: "text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/20",
     },
     {
       mood: "Neutral",
-      icon: <Scale size={14} strokeWidth={1.75} className="text-[#94a3b8]" />,
+      icon: <Scale size={14} strokeWidth={1.75} className="text-slate-600 dark:text-slate-400" />,
       trades: 10,
       winRate: 60,
       pnl: currency === "INR" ? 8200 : 98,
       verdict: "Acceptable",
-      verdictClass: "text-[#A1A1AA] bg-[#141514] border-[#262926]",
+      verdictClass: "text-muted-foreground bg-secondary/60 border-border",
     },
     {
       mood: "Fearful",
-      icon: <ShieldAlert size={14} strokeWidth={1.75} className="text-[#fbbf24]" />,
+      icon: <ShieldAlert size={14} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />,
       trades: 6,
       winRate: 33,
       pnl: currency === "INR" ? -9800 : -118,
       verdict: "Premature Exits",
-      verdictClass: "text-[#fbbf24] bg-[#291e0f] border-[#4a3518]",
+      verdictClass: "text-amber-800 dark:text-amber-300 bg-amber-500/10 border-amber-500/20",
     },
     {
       mood: "Greedy / Frustrated",
-      icon: <AlertTriangle size={14} strokeWidth={1.75} className="text-[#f87171]" />,
+      icon: <AlertTriangle size={14} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />,
       trades: 8,
       winRate: 25,
       pnl: currency === "INR" ? -34200 : -410,
       verdict: "Tilt Risk Leak",
-      verdictClass: "text-[#f87171] bg-[#2b1418] border-[#4d2027]",
+      verdictClass: "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/20",
     },
   ];
 
   return (
     <div className="space-y-6">
       {/* Main Psychology Input Card */}
-      <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-6 relative overflow-hidden">
+      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-6 relative overflow-hidden">
         {/* Section Header with Magnetic Timing Switcher */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262926] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-[#141514] text-[#A1A1AA] border border-[#262926]">
+              <span className="p-1.5 rounded-lg bg-secondary/60 text-muted-foreground border border-border">
                 <Brain size={18} strokeWidth={1.75} />
               </span>
-              <span className="text-xs font-mono font-medium text-[#71717A] uppercase tracking-wider">
+              <span className="text-xs font-mono font-medium text-muted-foreground uppercase tracking-wider">
                 Trading Psychology Tracker
               </span>
             </div>
-            <h3 className="text-xl font-bold text-[#F4F4F2] tracking-tight">
-              Trader Ko Apni Mental Condition Track Karne Do
+            <h3 className="text-xl font-bold text-foreground tracking-tight">
+              Cognitive State & Mental Conditioning
             </h3>
-            <p className="text-xs text-[#A1A1AA]">
+            <p className="text-xs text-muted-foreground">
               Record emotional state before and after market execution to analyze cognitive biases and tilt patterns.
             </p>
           </div>
 
           {/* Magnetic Timing Switcher (Before Trade vs After Trade) */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#141514] border border-[#262926] text-xs self-start sm:self-auto relative shrink-0">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/60 border border-border text-xs self-start sm:self-auto relative shrink-0">
             {(["before", "after"] as const).map((mode) => {
               const isActive = sessionTiming === mode;
               return (
@@ -247,13 +252,13 @@ export function TradingPsychologyTracker({
                   type="button"
                   onClick={() => handleSelectTiming(mode)}
                   className={`relative px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer select-none ${
-                    isActive ? "text-[#F4F4F2]" : "text-[#71717A] hover:text-[#A1A1AA]"
+                    isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="psychology-session-timing-magnetic-pill"
-                      className="absolute inset-0 bg-[#191A19] rounded-lg border border-[#262926]"
+                      className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
@@ -261,7 +266,7 @@ export function TradingPsychologyTracker({
                     <Clock
                       size={12}
                       strokeWidth={1.75}
-                      className={isActive ? "text-[#F4F4F2]" : "text-[#71717A]"}
+                      className={isActive ? "text-foreground" : "text-muted-foreground"}
                     />
                     <span>{mode === "before" ? "Before Trade" : "After Trade"}</span>
                   </span>
@@ -274,11 +279,11 @@ export function TradingPsychologyTracker({
         {/* Question 1: How are you feeling today? */}
         <div className="space-y-3.5">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-[#F4F4F2] flex items-center gap-2">
+            <label className="text-sm font-semibold text-foreground flex items-center gap-2">
               <span>How are you feeling {sessionTiming === "before" ? "before taking a trade" : "after closing your trades"}?</span>
             </label>
             <div className="flex items-center gap-1.5 text-xs font-mono">
-              <span className="text-[#71717A]">Current:</span>
+              <span className="text-muted-foreground">Current:</span>
               <span
                 className={`px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${currentEmotionObj.badgeClass}`}
               >
@@ -300,7 +305,7 @@ export function TradingPsychologyTracker({
                   className={`flex flex-col items-center justify-between p-4 rounded-xl border text-center transition-all duration-150 cursor-pointer relative select-none ${
                     isActive
                       ? `${emo.bgActive} ${emo.borderActive}`
-                      : "bg-[#141514] border-[#262926] text-[#A1A1AA] hover:text-[#F4F4F2] hover:border-[#343834] hover:bg-[#202220]"
+                      : "bg-secondary/40 border-border text-muted-foreground hover:bg-card hover:border-foreground/20 hover:-translate-y-0.5 active:scale-95"
                   }`}
                 >
                   {/* Active Indicator Dot */}
@@ -314,17 +319,17 @@ export function TradingPsychologyTracker({
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 border transition-colors duration-150 ${
                       isActive
-                        ? "bg-[#191A19] border-current"
-                        : "bg-[#191A19] border-[#262926] text-[#A1A1AA]"
+                        ? "bg-card border-current/30 text-current"
+                        : "bg-card border border-border text-muted-foreground"
                     }`}
                   >
                     {emo.icon}
                   </div>
 
-                  <span className="text-xs font-semibold block text-[#F4F4F2] mb-0.5">
+                  <span className="text-xs font-semibold block text-foreground mb-0.5">
                     {emo.label}
                   </span>
-                  <span className="text-[10px] text-[#A1A1AA] line-clamp-1 leading-tight">
+                  <span className="text-[10px] text-muted-foreground line-clamp-1 leading-tight">
                     {emo.desc}
                   </span>
                 </button>
@@ -336,10 +341,10 @@ export function TradingPsychologyTracker({
         {/* Question 2: What is affecting your mindset? */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-[#F4F4F2]">
+            <label className="text-sm font-semibold text-foreground">
               What is affecting your mindset?
             </label>
-            <span className="text-[11px] font-mono text-[#71717A]">
+            <span className="text-[11px] font-mono text-muted-foreground">
               Self-awareness log
             </span>
           </div>
@@ -354,10 +359,10 @@ export function TradingPsychologyTracker({
                   playSound("click");
                   setMindsetNote(tag);
                 }}
-                className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
                   mindsetNote === tag
-                    ? "bg-[#202220] text-[#F4F4F2] font-semibold border-[#343834]"
-                    : "bg-[#141514] text-[#A1A1AA] border-[#262926] hover:text-[#F4F4F2] hover:border-[#343834] hover:bg-[#202220]"
+                    ? "bg-card text-foreground font-semibold border-border shadow-2xs ring-1 ring-foreground/10"
+                    : "bg-secondary/60 border-border text-muted-foreground hover:bg-card hover:text-foreground"
                 }`}
               >
                 {tag}
@@ -371,14 +376,14 @@ export function TradingPsychologyTracker({
               value={mindsetNote}
               onChange={(e) => setMindsetNote(e.target.value)}
               placeholder="e.g. Normal trading day, calm mindset, waiting for high-probability setups..."
-              className="w-full rounded-xl border border-[#262926] bg-[#141514] p-3.5 text-xs text-[#F4F4F2] placeholder:text-[#71717A] focus:outline-hidden focus:border-[#4ade80] transition-colors resize-none leading-relaxed"
+              className="w-full rounded-xl border border-border bg-background p-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors resize-none leading-relaxed"
             />
           </div>
 
           <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2 text-xs font-mono text-[#71717A]">
+            <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
               <span>Mood:</span>
-              <span className="font-semibold text-[#F4F4F2] flex items-center gap-1.5">
+              <span className="font-semibold text-foreground flex items-center gap-1.5">
                 {currentEmotionObj.icon}
                 <span>{currentEmotionObj.label}</span>
               </span>
@@ -387,7 +392,7 @@ export function TradingPsychologyTracker({
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4F4F2] text-[#0c0d0c] text-xs font-semibold hover:bg-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold shadow-xs active:scale-95 text-xs transition-all cursor-pointer"
             >
               {isSaved ? <Check size={14} strokeWidth={2} /> : <Save size={14} strokeWidth={1.75} />}
               <span>{isSaved ? "Saved" : "Save Mindset"}</span>
@@ -397,17 +402,17 @@ export function TradingPsychologyTracker({
       </div>
 
       {/* Relationship Analysis: Emotions vs Trading Results */}
-      <div className="p-6 rounded-2xl border border-[#262926] bg-[#191A19] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#262926] pb-3.5">
+      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3.5">
           <div className="space-y-0.5">
-            <h4 className="text-base font-semibold text-[#F4F4F2]">
+            <h4 className="text-base font-semibold text-foreground">
               Emotion vs Trading Results Analysis
             </h4>
-            <p className="text-xs text-[#A1A1AA]">
-              Isse trader apni emotions aur trading results ke beech relationship analyse kar sakega.
+            <p className="text-xs text-muted-foreground">
+              Quantify the statistical correlation between logged emotional states and trade expectancy.
             </p>
           </div>
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#141514] text-[#A1A1AA] border border-[#262926] self-start sm:self-auto">
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-secondary/60 text-muted-foreground border border-border self-start sm:self-auto">
             Correlated with 54 Closed Trades
           </span>
         </div>
@@ -416,7 +421,7 @@ export function TradingPsychologyTracker({
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full text-xs text-left">
             <thead>
-              <tr className="border-b border-[#262926] text-[10px] text-[#71717A] font-mono uppercase tracking-wider">
+              <tr className="bg-secondary/70 border-b border-border text-muted-foreground text-[10px] font-mono uppercase tracking-wider">
                 <th className="py-2.5 px-3">Logged Mental State</th>
                 <th className="py-2.5 px-3">Sample Trades</th>
                 <th className="py-2.5 px-3">Win Rate</th>
@@ -424,21 +429,21 @@ export function TradingPsychologyTracker({
                 <th className="py-2.5 px-3">Discipline Verdict</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#262926]">
+            <tbody className="divide-y divide-border/50">
               {emotionStats.map((row) => (
-                <tr key={row.mood} className="hover:bg-[#202220] transition-colors duration-150">
-                  <td className="py-3 px-3 font-semibold text-[#F4F4F2]">
+                <tr key={row.mood} className="border-b border-border/50 hover:bg-secondary/30 dark:hover:bg-white/[0.03] transition-colors duration-150">
+                  <td className="py-3 px-3 font-semibold text-foreground">
                     <div className="flex items-center gap-2">
-                      <span className="p-1 rounded-lg bg-[#141514] border border-[#262926]">
+                      <span className="p-1 rounded-lg bg-secondary/50 border border-border text-muted-foreground">
                         {row.icon}
                       </span>
                       <span>{row.mood}</span>
                     </div>
                   </td>
-                  <td className="py-3 px-3 font-mono text-[#A1A1AA]">{row.trades} trades</td>
-                  <td className="py-3 px-3 font-mono font-semibold text-[#F4F4F2]">{row.winRate}%</td>
+                  <td className="py-3 px-3 font-mono text-muted-foreground">{row.trades} trades</td>
+                  <td className="py-3 px-3 font-mono font-semibold text-foreground">{row.winRate}%</td>
                   <td className="py-3 px-3 font-mono font-semibold">
-                    <span className={row.pnl >= 0 ? "text-[#4ade80]" : "text-[#f87171]"}>
+                    <span className={row.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
                       {formatNetPnl(row.pnl, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                     </span>
                   </td>
