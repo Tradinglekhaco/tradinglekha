@@ -38,6 +38,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
+  Scale,
   Volume2,
   X
 } from "lucide-react";
@@ -789,8 +790,8 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
             transition={{ duration: 0.2 }}
             className="space-y-8"
           >
-            {/* Top Telemetry Row: AI Scans & Historical Retention (Fintech Style) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {/* Top Telemetry Row: AI Scans, Historical Retention & Indian Tax Statement */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               
               {/* Telemetry Block 1: AI Vision Scans */}
               <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
@@ -874,6 +875,37 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
                   >
                     <FileSpreadsheet size={13} />
                     <span>Export CSV Backup</span>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Telemetry Block 3: Indian Tax Reports & CA Audit */}
+              <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div>
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                      TAXATION & AUDIT
+                    </span>
+                    <h3 className="text-base font-bold text-foreground mt-0.5">Indian Tax & CA Report</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">Section 43(5) turnover & ITR-3 summaries</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                    Income Tax 1961
+                  </span>
+                </div>
+
+                <p className="text-xs text-muted-foreground leading-relaxed my-2">
+                  Generate Indian CA-friendly statements with Section 43(5) derivative turnover, speculative intraday segregation, and PDF/CSV downloads.
+                </p>
+
+                <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs mt-2">
+                  <span className="text-[11px] font-mono text-muted-foreground">PDF & CSV Ready</span>
+                  <Link
+                    href="/dashboard/tax-reports"
+                    className="font-bold text-primary hover:underline flex items-center gap-1 text-xs"
+                  >
+                    <span>Open Tax Statement</span>
+                    <ArrowUpRight size={13} />
                   </Link>
                 </div>
               </div>
@@ -1594,10 +1626,18 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
                     Allocate different brokers and API keys to each account slot. Trades remain strictly isolated with zero metric bleed.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
                     {user?.tier === "premium" ? "3 Profiles Unlocked" : user?.isPro ? "2 Profiles Unlocked" : "1 Profile (Basic)"}
                   </span>
+                  <Link
+                    href="/dashboard/tax-reports"
+                    className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shadow-2xs"
+                    title="Generate Indian Income Tax & CA Audit Report"
+                  >
+                    <Scale size={13} />
+                    <span>Indian Tax Report</span>
+                  </Link>
                   <button
                     onClick={() => {
                       setSelectedGuideBroker(SUPPORTED_BROKERS[0]);
