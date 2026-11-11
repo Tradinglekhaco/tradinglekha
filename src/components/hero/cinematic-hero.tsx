@@ -58,8 +58,8 @@ export function CinematicHero({ user }: { user: any }) {
         <PredictiveArc />
       </div>
 
-      {/* Sticky Text Section (Stays fixed while scrolling) */}
-      <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-start pt-[16vh] sm:pt-[20vh] md:pt-[22vh] pointer-events-none z-0">
+      {/* Sticky Text Section on desktop, Natural flow on mobile */}
+      <div className="relative min-h-[82vh] md:sticky md:top-0 md:h-screen w-full flex flex-col items-center justify-start pt-28 sm:pt-36 md:pt-[22vh] pb-12 md:pb-0 pointer-events-auto z-0">
         <motion.section 
           className="w-full max-w-[1200px] px-4 sm:px-6 flex flex-col items-center text-center pointer-events-auto relative"
         >
@@ -116,8 +116,8 @@ export function CinematicHero({ user }: { user: any }) {
         </motion.section>
       </div>
 
-      {/* Dashboard Image (Scrolls normally, overlapping the sticky text) */}
-      <div className="relative z-20 w-full flex flex-col items-center justify-center pointer-events-none mt-[65vh] pb-[10vh]">
+      {/* Dashboard Image (Desktop only: scrolls normally, overlapping sticky text) */}
+      <div className="hidden md:flex relative z-20 w-full flex-col items-center justify-center pointer-events-none mt-[65vh] pb-[10vh]">
         <motion.div 
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}

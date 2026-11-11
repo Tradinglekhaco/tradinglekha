@@ -1,20 +1,38 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { ReactLenis } from "lenis/react";
 
 export function SmoothScroll({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith("/dashboard");
+  const [isTouchOrMobile, setIsTouchOrMobile] = useState(false);
 
-  // Keep Lenis smooth scrolling for marketing & landing pages,
-  // but allow dashboard to use native 120Hz hardware-accelerated scrolling for crispness and zero input lag.
-  if (isDashboard) {
+  useEffect(() => {
+    // Detect mobile touch devices to ensure native 120Hz momentum scrolling matching dashboard
+    const checkTouchMobile = () => {
+      const isMobile =
+        typeof window !== "undefined" &&
+        (window.matchMedia("(pointer: coarse)").matches ||
+          window.matchMedia("(max-width: 768px)").matches ||
+          "ontouchstart" in window ||
+          navigator.maxTouchPoints > 0);
+      setIsTouchOrMobile(Boolean(isMobile));
+    };
+
+    checkTouchMobile();
+    window.addEventListener("resize", checkTouchMobile, { passive: true });
+    return () => window.removeEventListener("resize", checkTouchMobile);
+  }, []);
+
+  // Native hardware-accelerated 120Hz scrolling for dashboard and all mobile devices
+  if (isDashboard || isTouchOrMobile) {
     return <>{children}</>;
   }
 
   return (
-    <ReactLenis root options={{ lerp: 0.08, duration: 1.2, syncTouch: true }}>
+    <ReactLenis root options={{ lerp: 0.1, duration: 1.0, syncTouch: false }}>
       {children}
     </ReactLenis>
   );

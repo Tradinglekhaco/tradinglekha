@@ -111,6 +111,12 @@ export default function AdminOverviewPage() {
 
         <div className="flex items-center gap-2">
           <Link
+            href="/admin/testimonials"
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors"
+          >
+            Testimonials
+          </Link>
+          <Link
             href="/admin/users"
             className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors"
           >

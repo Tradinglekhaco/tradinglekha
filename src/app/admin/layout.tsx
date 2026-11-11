@@ -15,7 +15,8 @@ import {
   ShieldAlert,
   Activity,
   Search,
-  Bell
+  Bell,
+  MessageSquareQuote
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -34,6 +35,7 @@ export default function AdminLayout({
     { href: "/admin/subscriptions", icon: <Receipt size={16} />, label: "Subscriptions & Billing" },
     { href: "/admin/flagged", icon: <Flag size={16} />, label: "Flagged Trades" },
     { href: "/admin/leaderboard", icon: <Trophy size={16} />, label: "Leaderboard & Scoring" },
+    { href: "/admin/testimonials", icon: <MessageSquareQuote size={16} />, label: "Testimonials" },
   ];
 
   return (

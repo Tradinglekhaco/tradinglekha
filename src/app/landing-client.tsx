@@ -27,7 +27,6 @@ const ScreenshotToTradeDemo = dynamic(() => import("@/components/animated-sectio
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { motion } from "framer-motion";
-import { CustomCursor } from "@/components/ui/custom-cursor";
 import { CinematicHero } from "@/components/hero/cinematic-hero";
 import { StickyStackSection } from "@/components/motion/sticky-stack-section";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
@@ -52,7 +51,6 @@ export function LandingClient({ user }: { user: any }) {
 
   return (
     <>
-      <CustomCursor />
       <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
 
