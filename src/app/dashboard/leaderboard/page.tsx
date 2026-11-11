@@ -484,10 +484,10 @@ export default function LeaderboardPage() {
                     <span className="text-3xl sm:text-4xl font-black text-slate-600 dark:text-slate-300 font-mono leading-none">
                       2
                     </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 ${getItemProfitColor(top3[1])}`}>
+                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[1])}`}>
                       {formatProfit(top3[1], true)}
                     </span>
-                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5 whitespace-nowrap truncate max-w-full text-center px-1">
                       {formatReturnPercent(top3[1].returnPercent)} Return
                     </span>
                   </div>
@@ -542,10 +542,10 @@ export default function LeaderboardPage() {
                     <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono leading-none">
                       1
                     </span>
-                    <span className={`text-base sm:text-lg font-black font-mono mt-2 ${getItemProfitColor(top3[0])}`}>
+                    <span className={`text-base sm:text-lg font-black font-mono mt-2 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[0])}`}>
                       {formatProfit(top3[0], true)}
                     </span>
-                    <span className="text-xs text-amber-500 font-bold font-mono mt-1">
+                    <span className="text-xs text-amber-500 font-bold font-mono mt-1 whitespace-nowrap truncate max-w-full text-center px-1">
                       {formatReturnPercent(top3[0].returnPercent)} Return
                     </span>
                   </div>
@@ -596,10 +596,10 @@ export default function LeaderboardPage() {
                     <span className="text-3xl sm:text-4xl font-black text-amber-700 dark:text-amber-500 font-mono leading-none">
                       3
                     </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 ${getItemProfitColor(top3[2])}`}>
+                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[2])}`}>
                       {formatProfit(top3[2], true)}
                     </span>
-                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5 whitespace-nowrap truncate max-w-full text-center px-1">
                       {formatReturnPercent(top3[2].returnPercent)} Return
                     </span>
                   </div>

@@ -98,13 +98,13 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
         </div>
 
         <span
-          className={`text-xs font-bold font-mono ${
+          className={`text-xs font-bold font-mono whitespace-nowrap shrink-0 ${
             isWin
               ? "text-emerald-600 dark:text-emerald-400"
               : "text-rose-600 dark:text-rose-400"
           }`}
         >
-          {pnlFormatted}
+          <span className="inline-block whitespace-nowrap">{pnlFormatted}</span>
         </span>
       </div>
 
@@ -673,13 +673,13 @@ export default function ScreenshotsPage() {
                   <div className="p-3 rounded-lg bg-secondary/50 border border-border">
                     <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
                     <span
-                      className={`text-sm font-bold font-mono ${
+                      className={`text-sm font-bold font-mono whitespace-nowrap ${
                         Number(selectedTrade.realizedPnl ?? 0) >= 0
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
-                      {formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}
+                      <span className="inline-block whitespace-nowrap">{formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}</span>
                     </span>
                   </div>
 

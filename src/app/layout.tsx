@@ -28,7 +28,7 @@ export const metadata: Metadata = {
       { url: "/icon.png", type: "image/png" },
     ],
     shortcut: "/favicon.png",
-    apple: "/favicon.png",
+    apple: "/apple-icon.png",
   },
 };
 
@@ -40,8 +40,6 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="icon" href="/favicon.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/favicon.png" />
         <meta name="google-adsense-account" content="ca-pub-6859595184915432" />
       </head>
       <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased text-zinc-900 bg-white dark:text-zinc-100 dark:bg-[#09090b]`}>

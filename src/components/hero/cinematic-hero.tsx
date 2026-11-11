@@ -18,12 +18,12 @@ const WordReveal = ({ text, delay = 0 }: { text: string; delay?: number }) => {
       {words.map((word, i) => (
         <span key={i} className="inline-block overflow-hidden align-bottom pb-2 -mb-2">
           <motion.span
-            initial={{ y: '100%', opacity: 0 }}
+            initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{
-              duration: 0.8,
+              duration: 0.45,
               ease: [0.16, 1, 0.3, 1],
-              delay: delay + i * 0.04,
+              delay: delay + i * 0.02,
             }}
             className="inline-block mr-[0.25em]"
           >
@@ -54,10 +54,6 @@ export function CinematicHero({ user }: { user: any }) {
   }, [user]);
   return (
     <div className="relative w-full z-10">
-      {/* Background that stays fixed */}
-      <motion.div 
-        className="fixed inset-0 pointer-events-none z-[-1] bg-[url('/grid.svg')] opacity-20"
-      />
       <div className="fixed inset-0 pointer-events-none z-[-2]">
         <PredictiveArc />
       </div>
@@ -68,33 +64,33 @@ export function CinematicHero({ user }: { user: any }) {
           className="w-full max-w-[1200px] px-4 sm:px-6 flex flex-col items-center text-center pointer-events-auto relative"
         >
           <h1 className="text-4xl sm:text-6xl md:text-[80px] lg:text-[90px] font-bold tracking-tighter leading-[1.1] text-zinc-900 dark:text-white max-w-5xl mb-4 sm:mb-8">
-            <WordReveal text="The trading copilot" /> <br className="hidden md:block"/>
+            <WordReveal text="The trading copilot" delay={0.05} /> <br className="hidden md:block"/>
             <span className="relative inline-block mt-1 sm:mt-2">
               <motion.span 
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
-                transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 bg-emerald-500/10 dark:bg-emerald-500/20 rounded-xl -z-10 origin-left"
               />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-400 px-2 sm:px-4">
-                <WordReveal text="that never sleeps." delay={0.4} />
+                <WordReveal text="that never sleeps." delay={0.15} />
               </span>
             </span>
           </h1>
           
           <motion.p 
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.8, ease: 'easeOut' }}
+            transition={{ duration: 0.4, delay: 0.25, ease: 'easeOut' }}
             className="text-sm sm:text-lg md:text-xl text-zinc-500 dark:text-zinc-400 max-w-2xl mb-6 sm:mb-12 leading-relaxed font-medium"
           >
             Log your trades instantly, discover hidden patterns in your data, and let AI tell you exactly when to step away from the charts.
           </motion.p>
           
           <motion.div 
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.9, ease: 'easeOut' }}
+            transition={{ duration: 0.4, delay: 0.3, ease: 'easeOut' }}
             className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
           >
             <MagneticButton>
@@ -123,9 +119,9 @@ export function CinematicHero({ user }: { user: any }) {
       {/* Dashboard Image (Scrolls normally, overlapping the sticky text) */}
       <div className="relative z-20 w-full flex flex-col items-center justify-center pointer-events-none mt-[65vh] pb-[10vh]">
         <motion.div 
-          initial={{ opacity: 0, y: 50 }}
+          initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 1 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
           className="w-full max-w-[1300px] px-6 pointer-events-auto"
         >
           <div className="relative rounded-[2.5rem] border border-black/5 dark:border-white/10 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-2xl p-2 md:p-4 shadow-[0_20px_50px_rgb(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgb(0,0,0,0.3)] aspect-[16/10] mx-auto overflow-hidden">
@@ -147,17 +143,18 @@ export function CinematicHero({ user }: { user: any }) {
               <div className="flex-1 w-full relative">
                 <Image 
                   src="/images/dashboard-light.png" 
-                  alt="Dashboard Light" 
+                  alt="Tradinglekha Analytics Dashboard Preview" 
                   fill 
+                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
                   className="object-cover object-top dark:hidden"
                   priority
                 />
                 <Image 
                   src="/images/dashboard-dark.png" 
-                  alt="Dashboard Dark" 
+                  alt="Tradinglekha Analytics Dashboard Preview Dark" 
                   fill 
+                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
                   className="object-cover object-top hidden dark:block"
-                  priority
                 />
               </div>
             </div>

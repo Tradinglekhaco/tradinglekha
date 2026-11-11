@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import {
   CheckCircle2,
   FileSpreadsheet,
@@ -146,8 +147,8 @@ export function ComparisonSection() {
 
                 <th className="py-6 px-6 align-top w-[30%] bg-[#f0f4ff] rounded-t-2xl relative">
                   <div className="absolute inset-0 bg-[#f0f4ff] rounded-t-3xl -z-10 shadow-[0_-10px_40px_rgba(0,0,0,0.03)] dark:shadow-none" />
-                  <div className="mb-0 ">
-                    <img src={logo.src} alt="Tradinglekha Logo" className="h-16 w-auto" />
+                  <div className="mb-0 flex justify-center">
+                    <Image src={logo} alt="Tradinglekha Logo" width={180} height={50} className="h-12 w-auto object-contain" />
                   </div>
                   <p className="text-sm text-[#5b6be4] text-center font-semibold mt-2">
                     The Automated Discipline Journal.

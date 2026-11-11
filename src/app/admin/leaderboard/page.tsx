@@ -369,7 +369,7 @@ export default function AdminLeaderboardPage() {
                       <div className="font-bold text-foreground">{f.userName}</div>
                       <div className="text-[10px] text-muted-foreground">{f.userEmail}</div>
                     </td>
-                    <td className="py-3 px-4 font-mono font-bold text-emerald-500">
+                    <td className="py-3 px-4 font-mono font-bold text-emerald-500 whitespace-nowrap">
                       {f.returnPercent ? `+${f.returnPercent}%` : "N/A"}
                     </td>
                     <td className="py-3 px-4 text-muted-foreground max-w-xs">{f.reason}</td>

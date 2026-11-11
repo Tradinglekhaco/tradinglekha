@@ -103,6 +103,7 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
   };
 
   const formatPnl = (val: number) => {
+    if (val === 0 || isNaN(val)) return `${currSymbol}0.00`;
     const isNeg = val < 0;
     const absFormatted = Math.abs(val).toLocaleString(numLocale, {
       minimumFractionDigits: 2,
@@ -306,14 +307,14 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
             </div>
             <div className="flex flex-col gap-1 pt-2 border-t border-border/40">
               <span className="text-[11px] font-semibold text-muted-foreground">Gross P&amp;L</span>
-              <span className={`font-bold text-sm ${grossPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                {formatPnl(grossPnl)}
+              <span className={`font-bold text-sm whitespace-nowrap ${grossPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                <span className="inline-block whitespace-nowrap">{formatPnl(grossPnl)}</span>
               </span>
             </div>
             <div className="flex flex-col gap-1 pt-2 border-t border-border/40">
               <span className="text-[11px] font-semibold text-muted-foreground">Net P&amp;L</span>
-              <span className={`font-bold text-sm ${netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                {formatPnl(netPnl)}
+              <span className={`font-bold text-sm whitespace-nowrap ${netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                <span className="inline-block whitespace-nowrap">{formatPnl(netPnl)}</span>
               </span>
             </div>
           </div>

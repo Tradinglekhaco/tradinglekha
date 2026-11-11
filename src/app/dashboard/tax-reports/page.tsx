@@ -214,55 +214,63 @@ export default function TaxReportsPage() {
           </div>
 
           {/* Key Financial Telemetry Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {/* Turnover u/s 43(5) */}
-            <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-xs">
-              <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider">
-                Turnover u/s 43(5)
-              </span>
-              <p className="text-2xl font-bold font-mono text-foreground mt-1">
-                ₹{Number(report.turnover || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Absolute sum of profits & losses
+            <div className="bg-card rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-xs overflow-hidden flex flex-col justify-between">
+              <div>
+                <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider truncate block">
+                  Turnover u/s 43(5)
+                </span>
+                <p className="text-base sm:text-xl lg:text-2xl font-bold font-mono text-foreground mt-1 whitespace-nowrap overflow-hidden text-ellipsis" title={`₹${Number(report.turnover || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+                  ₹{Number(report.turnover || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 truncate">
+                Absolute sum of profits &amp; losses
               </p>
             </div>
 
             {/* Gross Profit */}
-            <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-xs">
-              <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider">
-                Gross Profitable Trades
-              </span>
-              <p className="text-2xl font-bold font-mono text-emerald-500 mt-1">
-                +₹{Number(report.grossProfit || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="bg-card rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-xs overflow-hidden flex flex-col justify-between">
+              <div>
+                <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider truncate block">
+                  Gross Profitable Trades
+                </span>
+                <p className="text-base sm:text-xl lg:text-2xl font-bold font-mono text-emerald-500 mt-1 whitespace-nowrap overflow-hidden text-ellipsis" title={`+₹${Number(report.grossProfit || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+                  <span className="inline-block whitespace-nowrap">+₹{Number(report.grossProfit || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 truncate">
                 Across {report.winningTrades} winning executions
               </p>
             </div>
 
             {/* Gross Loss */}
-            <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-xs">
-              <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider">
-                Gross Loss Incurred
-              </span>
-              <p className="text-2xl font-bold font-mono text-rose-500 mt-1">
-                -₹{Number(report.grossLoss || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="bg-card rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-xs overflow-hidden flex flex-col justify-between">
+              <div>
+                <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider truncate block">
+                  Gross Loss Incurred
+                </span>
+                <p className="text-base sm:text-xl lg:text-2xl font-bold font-mono text-rose-500 mt-1 whitespace-nowrap overflow-hidden text-ellipsis" title={`-₹${Number(report.grossLoss || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+                  <span className="inline-block whitespace-nowrap">-₹{Number(report.grossLoss || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 truncate">
                 Across {report.losingTrades} loss executions
               </p>
             </div>
 
             {/* Net Taxable Business PnL */}
-            <div className="bg-card rounded-2xl border border-border/80 p-5 shadow-xs">
-              <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider">
-                Net Taxable Business P&L
-              </span>
-              <p className={`text-2xl font-bold font-mono mt-1 ${report.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                {report.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(Number(report.netPnl || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="bg-card rounded-2xl border border-border/80 p-3.5 sm:p-5 shadow-xs overflow-hidden flex flex-col justify-between">
+              <div>
+                <span className="text-[11px] font-mono text-muted-foreground uppercase font-bold tracking-wider truncate block">
+                  Net Taxable Business P&L
+                </span>
+                <p className={`text-base sm:text-xl lg:text-2xl font-bold font-mono mt-1 whitespace-nowrap overflow-hidden text-ellipsis ${report.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`} title={`${report.netPnl >= 0 ? "+₹" : "-₹"}${Math.abs(Number(report.netPnl || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+                  <span className="inline-block whitespace-nowrap">{report.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(Number(report.netPnl || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 truncate">
                 After ₹{Number(report.totalFees || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })} deductible charges
               </p>
             </div>
@@ -294,9 +302,9 @@ export default function TaxReportsPage() {
                       <p className="font-bold text-foreground font-mono">₹{Number(report.fnoSummary.turnover).toLocaleString("en-IN")}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-muted-foreground uppercase font-mono">Net Result</p>
-                      <p className={`font-bold font-mono ${report.fnoSummary.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                        {report.fnoSummary.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(report.fnoSummary.netPnl).toLocaleString("en-IN")}
+                      <p className="text-[10px] text-muted-foreground uppercase font-mono truncate">Net Result</p>
+                      <p className={`font-bold font-mono whitespace-nowrap truncate ${report.fnoSummary.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        <span className="inline-block whitespace-nowrap">{report.fnoSummary.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(report.fnoSummary.netPnl).toLocaleString("en-IN")}</span>
                       </p>
                     </div>
                   </div>
@@ -310,17 +318,17 @@ export default function TaxReportsPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                     <div>
-                      <p className="text-[10px] text-muted-foreground uppercase font-mono">Trades</p>
-                      <p className="font-bold text-foreground font-mono">{report.equitySummary.tradeCount}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase font-mono truncate">Trades</p>
+                      <p className="font-bold text-foreground font-mono truncate">{report.equitySummary.tradeCount}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-muted-foreground uppercase font-mono">Turnover</p>
-                      <p className="font-bold text-foreground font-mono">₹{Number(report.equitySummary.turnover).toLocaleString("en-IN")}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase font-mono truncate">Turnover</p>
+                      <p className="font-bold text-foreground font-mono truncate">₹{Number(report.equitySummary.turnover).toLocaleString("en-IN")}</p>
                     </div>
-                    <div>
-                      <p className="text-[10px] text-muted-foreground uppercase font-mono">Net Result</p>
-                      <p className={`font-bold font-mono ${report.equitySummary.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                        {report.equitySummary.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(report.equitySummary.netPnl).toLocaleString("en-IN")}
+                    <div className="min-w-0">
+                      <p className="text-[10px] text-muted-foreground uppercase font-mono truncate">Net Result</p>
+                      <p className={`font-bold font-mono whitespace-nowrap truncate ${report.equitySummary.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        <span className="inline-block whitespace-nowrap">{report.equitySummary.netPnl >= 0 ? "+₹" : "-₹"}{Math.abs(report.equitySummary.netPnl).toLocaleString("en-IN")}</span>
                       </p>
                     </div>
                   </div>

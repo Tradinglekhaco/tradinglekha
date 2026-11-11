@@ -229,11 +229,13 @@ export const TradeCardItem = memo(function TradeCardItem({
           {/* Right: Net P&L and Down Chevron */}
           <div className="flex flex-col items-end shrink-0">
             <span
-              className={`text-base font-bold tabular-nums tracking-tight ${
+              className={`text-base font-bold tabular-nums tracking-tight whitespace-nowrap ${
                 !isLoss ? "text-emerald-500" : "text-rose-500"
               }`}
             >
-              {Math.abs(activePnl) >= 100000 ? compactPnlFormatted : formattedPnlWithSign}
+              <span className="inline-block whitespace-nowrap">
+                {Math.abs(activePnl) >= 100000 ? compactPnlFormatted : formattedPnlWithSign}
+              </span>
             </span>
             <ChevronDown
               size={18}
@@ -536,17 +538,12 @@ export const TradeCardItem = memo(function TradeCardItem({
         </div>
 
         <div className="flex flex-col items-end justify-center shrink-0">
-          <span className={`text-base sm:text-lg font-bold tabular-nums ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
-            {formattedPnlWithSign}
+          <span className={`text-base sm:text-lg font-bold tabular-nums whitespace-nowrap ${!isLoss ? "text-emerald-500" : "text-rose-500"}`}>
+            <span className="inline-block whitespace-nowrap">{formattedPnlWithSign}</span>
           </span>
           {isConverted && (
-            <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
-              Orig: {rawPnl < 0 ? "-" : "+"}
-              {origSymbol}
-              {Math.abs(rawPnl).toLocaleString(origLocale, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+            <span className="text-[10px] text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+              Orig: <span className="inline-block whitespace-nowrap">{rawPnl < 0 ? "-" : "+"}{origSymbol}{Math.abs(rawPnl).toLocaleString(origLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </span>
           )}
           <button

@@ -14,18 +14,17 @@ export function Logo({
       <Image
         src={logo}
         alt="Tradinglekha Logo"
-        width={350}
-        height={80}
+        width={180}
+        height={45}
         className={`object-contain dark:hidden ${className}`}
         priority
       />
       <Image
         src={logo1}
         alt="Tradinglekha Logo"
-        width={300}
-        height={70}
+        width={180}
+        height={45}
         className={`object-contain hidden dark:block ${className}`}
-        priority
       />
     </div>
   );

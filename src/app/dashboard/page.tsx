@@ -988,35 +988,52 @@ export default function Home() {
             chart: null
           }
         ].map((stat: any, i) => (
-          <motion.div key={i} variants={item}>
-            <MagicCard className="p-4 bg-card flex flex-col justify-between h-full border border-border/50 rounded-xl relative group">
+          <motion.div key={i} variants={item} className="min-w-0">
+            <MagicCard className="p-3.5 sm:p-4 bg-card flex flex-col justify-between h-full border border-border/50 rounded-xl relative group overflow-hidden">
               <div className="flex justify-between items-start h-full">
-                <div className="flex flex-col gap-2 h-full">
-                  <div className="flex justify-between items-center w-full">
-                      <span className="text-xs text-muted-foreground font-semibold flex items-center gap-1 whitespace-nowrap">
-                        {stat.label} <Tooltip content={stat.tooltip}><TooltipTrigger asChild><span className="cursor-help inline-flex"><Info size={12} className="opacity-50 hover:opacity-100 transition-opacity" /></span></TooltipTrigger></Tooltip>
+                <div className="flex flex-col gap-2 h-full min-w-0 flex-1">
+                  <div className="flex justify-between items-center w-full gap-1">
+                      <span className="text-[11px] sm:text-xs text-muted-foreground font-semibold flex items-center gap-1 truncate">
+                        {stat.label} <Tooltip content={stat.tooltip}><TooltipTrigger asChild><span className="cursor-help inline-flex shrink-0"><Info size={12} className="opacity-50 hover:opacity-100 transition-opacity" /></span></TooltipTrigger></Tooltip>
                       </span>
                       {stat.detail && (
-                        <span className="text-[10px] bg-secondary px-2 py-0.5 rounded-full text-muted-foreground font-medium whitespace-nowrap ml-2">
+                        <span className="text-[9px] sm:text-[10px] bg-secondary px-1.5 sm:px-2 py-0.5 rounded-full text-muted-foreground font-medium shrink-0 ml-1">
                           {stat.detail}
                         </span>
                       )}
                     </div>
-                  <div className={`text-2xl font-bold tracking-tight mt-auto ${stat.color || 'text-foreground'}`}>
+                  <div className={`text-base sm:text-xl lg:text-2xl font-bold font-mono tracking-tight mt-auto whitespace-nowrap overflow-hidden text-ellipsis ${stat.color || 'text-foreground'}`}>
                     {stat.isEmpty ? (
-                      <span className="text-xl font-bold tracking-normal">{stat.displayText}</span>
+                      <span className="text-base sm:text-xl font-bold tracking-normal">{stat.displayText}</span>
+                    ) : stat.currency ? (
+                      (() => {
+                        const numVal = Number(stat.value) || 0;
+                        const isNeg = numVal < 0;
+                        const sign = numVal > 0 ? "+" : isNeg ? "-" : "";
+                        const sym = currency === "USD" ? "$" : "\u20B9";
+                        return (
+                          <span className="inline-block whitespace-nowrap">
+                            <AnimatedCounter
+                              value={Math.abs(numVal)}
+                              prefix={`${sign}${sym}`}
+                              decimals={stat.decimals || 0}
+                              currency={currency}
+                            />
+                            {stat.suffix}
+                          </span>
+                        );
+                      })()
                     ) : (
-                      <>
-                        {stat.currency && (currency === "USD" ? "$" : "\u20B9")}
-                        <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} currency={stat.currency ? currency : "USD"} />
+                      <span className="inline-block whitespace-nowrap">
+                        <AnimatedCounter value={Number(stat.value)} decimals={stat.decimals || 0} currency={currency} />
                         {stat.suffix}
-                      </>
+                      </span>
                     )}
                   </div>
                 </div>
                 
                 {stat.chartType === "half-donut" && (
-                  <div className="w-[70px] flex flex-col items-center ml-2">
+                  <div className="w-[60px] sm:w-[70px] shrink-0 flex flex-col items-center ml-1 sm:ml-2">
                     <div className="w-full h-[40px] relative">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>

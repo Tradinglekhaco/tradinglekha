@@ -61,15 +61,15 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const AnalyticsSkeleton = () => (
   <div className="space-y-6 animate-pulse">
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
       {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="rounded-2xl border border-border bg-card p-5 space-y-3">
+        <div key={i} className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 space-y-3">
           <div className="flex justify-between items-center">
-            <div className="h-3 w-24 bg-muted rounded" />
-            <div className="h-4 w-12 bg-muted/60 rounded" />
+            <div className="h-3 w-16 sm:w-24 bg-muted rounded" />
+            <div className="h-4 w-10 sm:w-12 bg-muted/60 rounded" />
           </div>
-          <div className="h-7 w-28 bg-muted rounded-md" />
-          <div className="h-3 w-32 bg-muted/50 rounded" />
+          <div className="h-6 sm:h-7 w-20 sm:w-28 bg-muted rounded-md" />
+          <div className="h-3 w-24 sm:w-32 bg-muted/50 rounded" />
         </div>
       ))}
     </div>
@@ -653,6 +653,7 @@ export default function AnalyticsPage() {
 
   // Format Helper with Indian numbering support
   const formatMoney = (val: number) => {
+    if (val === 0 || isNaN(val)) return `${currSym}0.00`;
     const isNeg = val < 0;
     const abs = Math.abs(val);
     const formatted = abs.toLocaleString(numLocale, {
@@ -1218,44 +1219,51 @@ export default function AnalyticsPage() {
       ) : (
         <>
           {/* 2. Core Financial KPI Cards (Strictly for this window) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Net P&L in Indian or USD Numbering System */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Net Realized P&L</span>
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                netPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+        <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-muted-foreground font-semibold mb-1">
+              <span className="truncate">Net Realized P&L</span>
+              <span
+                className={`px-1.5 sm:px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                  netPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"
+                }`}
+              >
+                {netPnl >= 0 ? "PROFIT" : "DRAWDOWN"}
+              </span>
+            </div>
+            <div
+              className={`text-base sm:text-xl lg:text-2xl font-bold font-mono tracking-tight my-1 whitespace-nowrap overflow-hidden text-ellipsis ${
+                netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
               }`}
+              title={formatMoney(netPnl)}
             >
-              {netPnl >= 0 ? "PROFIT" : "DRAWDOWN"}
-            </span>
+              <span className="inline-block whitespace-nowrap">
+                {formatMoney(netPnl)}
+              </span>
+            </div>
           </div>
-          <div
-            className={`text-2xl font-bold font-mono tracking-tight my-1 ${
-              netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
-            }`}
-          >
-            {formatMoney(netPnl)}
-          </div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-2">
-            <span className="text-emerald-500 font-semibold">{winningCount}W</span>
+          <div className="text-[11px] sm:text-xs text-muted-foreground flex items-center gap-1 sm:gap-1.5 mt-2 flex-wrap">
+            <span className="text-emerald-500 font-semibold whitespace-nowrap">{winningCount}W</span>
             <span>•</span>
-            <span className="text-rose-500 font-semibold">{losingCount}L</span>
-            <span className="text-muted-foreground/60">({totalTrades} trades)</span>
+            <span className="text-rose-500 font-semibold whitespace-nowrap">{losingCount}L</span>
+            <span className="text-muted-foreground/60 whitespace-nowrap">({totalTrades} trades)</span>
           </div>
         </div>
 
         {/* Card 2: Win Rate */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Win Rate</span>
-            <span className="text-xs font-mono font-bold text-foreground">
+        <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-muted-foreground font-semibold mb-1">
+              <span className="truncate">Win Rate</span>
+              <span className="text-[11px] sm:text-xs font-mono font-bold text-foreground shrink-0">
+                {winRate.toFixed(1)}%
+              </span>
+            </div>
+            <div className="text-base sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight my-1 whitespace-nowrap">
               {winRate.toFixed(1)}%
-            </span>
-          </div>
-          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
-            {winRate.toFixed(1)}%
+            </div>
           </div>
           <div className="w-full bg-secondary h-2 rounded-full mt-3 overflow-hidden">
             <div
@@ -1266,58 +1274,65 @@ export default function AnalyticsPage() {
         </div>
 
         {/* Card 3: Profit Factor */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Profit Factor</span>
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                totalTrades === 0
-                  ? "bg-muted text-muted-foreground"
-                  : profitFactor >= 2.0 || grossLoss === 0
-                  ? "bg-emerald-500/10 text-emerald-500"
-                  : profitFactor >= 1.3
-                  ? "bg-blue-500/10 text-blue-500"
-                  : profitFactor >= 1.0
-                  ? "bg-amber-500/10 text-amber-500"
-                  : "bg-rose-500/10 text-rose-500"
-              }`}
-            >
-              {totalTrades === 0 ? "NO DATA" : (profitFactor >= 2.0 || grossLoss === 0) ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
-            </span>
+        <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-muted-foreground font-semibold mb-1">
+              <span className="truncate">Profit Factor</span>
+              <span
+                className={`px-1.5 sm:px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-bold shrink-0 ${
+                  totalTrades === 0
+                    ? "bg-muted text-muted-foreground"
+                    : profitFactor >= 2.0 || grossLoss === 0
+                    ? "bg-emerald-500/10 text-emerald-500"
+                    : profitFactor >= 1.3
+                    ? "bg-blue-500/10 text-blue-500"
+                    : profitFactor >= 1.0
+                    ? "bg-amber-500/10 text-amber-500"
+                    : "bg-rose-500/10 text-rose-500"
+                }`}
+              >
+                {totalTrades === 0 ? "NO DATA" : (profitFactor >= 2.0 || grossLoss === 0) ? "ELITE" : profitFactor >= 1.3 ? "SOLID" : profitFactor >= 1.0 ? "EVEN" : "DRAG"}
+              </span>
+            </div>
+            <div className="text-base sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight my-1 whitespace-nowrap">
+              {totalTrades === 0 ? "--" : (grossLoss === 0 && grossProfit > 0) ? "MAX" : profitFactor.toFixed(2)}
+            </div>
           </div>
-          <div className="text-2xl font-bold font-mono text-foreground tracking-tight my-1">
-            {totalTrades === 0 ? "--" : (grossLoss === 0 && grossProfit > 0) ? "MAX" : profitFactor.toFixed(2)}
-          </div>
-          <div className="text-xs text-muted-foreground mt-2 truncate">
-            Gross: <span className="text-emerald-500">+{currSym}{formatCompactNumber(grossProfit, currency)}</span> / <span className="text-rose-500">-{currSym}{formatCompactNumber(grossLoss, currency)}</span>
+          <div className="text-[11px] sm:text-xs text-muted-foreground mt-2 truncate">
+            Gross: <span className="text-emerald-500 whitespace-nowrap">+{currSym}{formatCompactNumber(grossProfit, currency)}</span> / <span className="text-rose-500 whitespace-nowrap">-{currSym}{formatCompactNumber(grossLoss, currency)}</span>
           </div>
         </div>
 
         {/* Card 4: Trade Extremes & Average */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-1">
-            <span>Average Trade P&L</span>
-            <span className="text-[10px] font-mono text-muted-foreground">EXTREMES</span>
+        <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-muted-foreground font-semibold mb-1">
+              <span className="truncate">Average Trade P&L</span>
+              <span className="text-[9px] sm:text-[10px] font-mono text-muted-foreground shrink-0">EXTREMES</span>
+            </div>
+            <div
+              className={`text-base sm:text-xl lg:text-2xl font-bold font-mono tracking-tight my-1 whitespace-nowrap overflow-hidden text-ellipsis ${
+                avgTradePnl >= 0 ? "text-emerald-500" : "text-rose-500"
+              }`}
+              title={formatMoney(avgTradePnl)}
+            >
+              <span className="inline-block whitespace-nowrap">
+                {formatMoney(avgTradePnl)}
+              </span>
+            </div>
           </div>
-          <div
-            className={`text-2xl font-bold font-mono tracking-tight my-1 ${
-              avgTradePnl >= 0 ? "text-emerald-500" : "text-rose-500"
-            }`}
-          >
-            {formatMoney(avgTradePnl)}
-          </div>
-          <div className="text-xs text-muted-foreground mt-2 flex justify-between gap-2">
+          <div className="text-[11px] sm:text-xs text-muted-foreground mt-2 flex flex-col xs:flex-row justify-between gap-1 xs:gap-2">
             {bestTrade !== null ? (
-              <span className="text-emerald-500 font-semibold truncate">Best: +{currSym}{formatCompactNumber(bestTrade, currency)}</span>
+              <span className="text-emerald-500 font-semibold truncate whitespace-nowrap">Best: +{currSym}{formatCompactNumber(bestTrade, currency)}</span>
             ) : (
-              <span className="text-muted-foreground font-semibold truncate">Best: --</span>
+              <span className="text-muted-foreground font-semibold truncate whitespace-nowrap">Best: --</span>
             )}
             {worstTrade !== null ? (
-              <span className="text-rose-500 font-semibold truncate">Worst: -{currSym}{formatCompactNumber(Math.abs(worstTrade), currency)}</span>
+              <span className="text-rose-500 font-semibold truncate whitespace-nowrap">Worst: -{currSym}{formatCompactNumber(Math.abs(worstTrade), currency)}</span>
             ) : winningCount > 0 ? (
-              <span className="text-emerald-500 font-semibold truncate">Worst: Zero Losses</span>
+              <span className="text-emerald-500 font-semibold truncate whitespace-nowrap">Worst: Zero Losses</span>
             ) : (
-              <span className="text-muted-foreground font-semibold truncate">Worst: --</span>
+              <span className="text-muted-foreground font-semibold truncate whitespace-nowrap">Worst: --</span>
             )}
           </div>
         </div>
@@ -1397,13 +1412,13 @@ export default function AnalyticsPage() {
                   {sortedEdges.map(([edgeName, edgeData]) => (
                     <div
                       key={edgeName}
-                      className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-1.5"
+                      className="p-3.5 sm:p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-1.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 truncate">
                           {edgeName}
                         </span>
-                        <span className="text-xs font-mono font-bold text-emerald-500">
+                        <span className="text-xs font-mono font-bold text-emerald-500 shrink-0 whitespace-nowrap">
                           +{currSym}{formatCompactNumber(edgeData.totalGain, currency)}
                         </span>
                       </div>
@@ -1426,13 +1441,13 @@ export default function AnalyticsPage() {
                   {sortedLeaks.map(([leakName, leakData]) => (
                     <div
                       key={leakName}
-                      className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
+                      className="p-3.5 sm:p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-rose-500">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-xs text-rose-500 truncate">
                           {leakName}
                         </span>
-                        <span className="text-xs font-mono font-bold text-rose-500">
+                        <span className="text-xs font-mono font-bold text-rose-500 shrink-0 whitespace-nowrap">
                           -{currSym}{formatCompactNumber(leakData.totalCost, currency)}
                         </span>
                       </div>
@@ -1526,15 +1541,15 @@ export default function AnalyticsPage() {
                                 <span>Date:</span>
                                 <span className="text-foreground">{d.fullTime || d.date}</span>
                               </div>
-                              <div className="flex items-center justify-between text-[11px]">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <span className="text-muted-foreground">Trade P&amp;L:</span>
-                                <span className={`font-semibold ${isTradeProfit ? "text-emerald-500" : "text-rose-500"}`}>
+                                <span className={`font-semibold shrink-0 whitespace-nowrap ${isTradeProfit ? "text-emerald-500" : "text-rose-500"}`}>
                                   {formatMoney(d.tradePnl)}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between pt-1 border-t border-border/40 font-bold">
+                              <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40 font-bold">
                                 <span className="text-muted-foreground">Cumulative:</span>
-                                <span className={isProfit ? "text-emerald-500" : "text-rose-500"}>
+                                <span className={`shrink-0 whitespace-nowrap ${isProfit ? "text-emerald-500" : "text-rose-500"}`}>
                                   {formatMoney(d.equity)}
                                 </span>
                               </div>
@@ -1608,7 +1623,7 @@ export default function AnalyticsPage() {
                         return (
                           <div className="bg-popover/95 backdrop-blur-md border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono">
                             <p className="text-muted-foreground mb-1 font-sans font-medium">{d.displayDate}</p>
-                            <p className={`font-bold text-sm ${d.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            <p className={`font-bold text-sm whitespace-nowrap ${d.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                               {formatMoney(d.pnl)}
                             </p>
                             <p className="text-[10px] text-muted-foreground mt-1 font-sans">
@@ -1664,9 +1679,9 @@ export default function AnalyticsPage() {
                   key={setupName}
                   className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2 hover:border-border/80 transition-all"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-foreground">{setupName}</span>
-                    <span className={`text-xs font-mono font-bold ${s.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs text-foreground truncate">{setupName}</span>
+                    <span className={`text-xs font-mono font-bold shrink-0 whitespace-nowrap ${s.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                       {formatMoney(s.pnl)}
                     </span>
                   </div>

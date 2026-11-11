@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tradinglekha — Master Engineering & Product Specification</title>
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/mermaid.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    @page {
+      size: A4;
+      margin: 18mm 16mm 20mm 16mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.55;
+      color: #1e293b;
+      background: #ffffff;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Document Cover / Header Banner */
+    .executive-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #ffffff;
+      padding: 24pt 24pt 20pt 24pt;
+      border-radius: 8pt;
+      margin-bottom: 22pt;
+      border-left: 6px solid #0ea5e9;
+      page-break-after: avoid;
+    }
+
+    .executive-header .top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12pt;
+    }
+
+    .badge-pill {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3pt 8pt;
+      border-radius: 4pt;
+    }
+
+    .badge-pill.status {
+      background: rgba(14, 165, 233, 0.2);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .badge-pill.version {
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .executive-header h1 {
+      font-size: 20pt;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.025em;
+      margin: 0 0 6pt 0;
+      line-height: 1.25;
+    }
+
+    .executive-header .subtitle {
+      font-size: 11pt;
+      font-weight: 500;
+      color: #94a3b8;
+      margin: 0 0 14pt 0;
+      line-height: 1.4;
+    }
+
+    .header-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10pt;
+      padding-top: 12pt;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 8pt;
+    }
+
+    .header-grid .grid-item .label {
+      color: #64748b;
+      font-size: 7pt;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 2pt;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .header-grid .grid-item .val {
+      color: #f1f5f9;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Headings */
+    h1 {
+      font-size: 17pt;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+      margin: 22pt 0 8pt 0;
+      padding-bottom: 5pt;
+      border-bottom: 2px solid #0ea5e9;
+      page-break-after: avoid;
+    }
+
+    h2 {
+      font-size: 13pt;
+      font-weight: 750;
+      color: #0f172a;
+      border-bottom: 1.2px solid #e2e8f0;
+      padding-bottom: 4pt;
+      margin-top: 18pt;
+      margin-bottom: 8pt;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: #1e293b;
+      margin-top: 14pt;
+      margin-bottom: 5pt;
+      page-break-after: avoid;
+    }
+
+    h4 {
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #334155;
+      margin-top: 10pt;
+      margin-bottom: 4pt;
+      page-break-after: avoid;
+    }
+
+    p {
+      margin: 0 0 7pt 0;
+      color: #334155;
+      line-height: 1.55;
+    }
+
+    em {
+      color: #475569;
+    }
+
+    strong {
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    hr {
+      border: 0;
+      height: 1px;
+      background: #e2e8f0;
+      margin: 18pt 0;
+    }
+
+    ul, ol {
+      margin: 0 0 8pt 0;
+      padding-left: 18pt;
+      color: #334155;
+    }
+
+    li {
+      margin-bottom: 3.5pt;
+      line-height: 1.5;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10pt 0 14pt 0;
+      font-size: 8.5pt;
+      line-height: 1.45;
+    }
+
+    tr {
+      page-break-inside: avoid;
+    }
+
+    th {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      text-align: left;
+      padding: 5.5pt 7pt;
+      border: 1px solid #cbd5e1;
+      font-family: 'Inter', sans-serif;
+    }
+
+    td {
+      padding: 5pt 7pt;
+      border: 1px solid #e2e8f0;
+      color: #334155;
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background-color: #f8fafc;
+    }
+
+    /* Code & Blocks */
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8pt;
+      background: #f1f5f9;
+      color: #0369a1;
+      padding: 1.5pt 3.5pt;
+      border-radius: 3pt;
+      border: 1px solid #e2e8f0;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10pt 12pt;
+      border-radius: 6pt;
+      overflow-x: hidden;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7.8pt;
+      line-height: 1.45;
+      margin: 8pt 0 12pt 0;
+      border: 1px solid #334155;
+      page-break-inside: avoid;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Alerts / Callouts */
+    .alert-box {
+      border-radius: 6pt;
+      padding: 10pt 12pt;
+      margin: 12pt 0;
+      page-break-inside: avoid;
+      font-size: 9pt;
+      line-height: 1.5;
+    }
+
+    .alert-box.alert-important {
+      background: #fef2f2;
+      border: 1.5px solid #f87171;
+      border-left: 5px solid #dc2626;
+      color: #991b1b;
+    }
+
+    .alert-box.alert-important .alert-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 750;
+      font-size: 8pt;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #dc2626;
+      margin-bottom: 4pt;
+    }
+
+    .alert-box.alert-important p {
+      color: #7f1d1d;
+      margin-bottom: 4pt;
+    }
+
+    .alert-box.alert-note {
+      background: #f0f9ff;
+      border: 1.5px solid #7dd3fc;
+      border-left: 5px solid #0284c7;
+      color: #075985;
+    }
+
+    .alert-box.alert-note .alert-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 750;
+      font-size: 8pt;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #0284c7;
+      margin-bottom: 4pt;
+    }
+
+    .alert-box.alert-note p {
+      color: #0c4a6e;
+      margin-bottom: 4pt;
+    }
+
+    /* Mermaid Wrapper */
+    .mermaid-wrapper {
+      margin: 12pt 0 14pt 0;
+      padding: 10pt 10pt;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6pt;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+
+    .mermaid-wrapper svg {
+      max-width: 100% !important;
+      max-height: 400px !important;
+      height: auto !important;
+      margin: 0 auto;
+      display: block;
+    }
+
+    /* Badges in tables */
+    .badge-done,
+    .badge-received {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7pt;
+      font-weight: 750;
+      color: #15803d;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      padding: 2pt 5.5pt;
+      border-radius: 3pt;
+      text-transform: uppercase;
+    }
+
+    .badge-due {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7pt;
+      font-weight: 750;
+      color: #b91c1c;
+      background: #fee2e2;
+      border: 1px solid #fca5a5;
+      padding: 2pt 5.5pt;
+      border-radius: 3pt;
+      text-transform: uppercase;
+    }
+
+    .badge-pending,
+    .badge-roadmap {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 7pt;
+      font-weight: 750;
+      color: #b45309;
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      padding: 2pt 5.5pt;
+      border-radius: 3pt;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <div id="content"></div>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'neutral',
+      securityLevel: 'loose',
+      flowchart: { curve: 'basis', htmlLabels: true, useMaxWidth: true },
+      er: { useMaxWidth: true }
+    });
+
+    window.renderDocument = async function(rawMd) {
+      const renderer = new marked.Renderer();
+
+      // Intercept code blocks
+      const origCode = renderer.code.bind(renderer);
+      renderer.code = function(code, lang, escaped) {
+        if (lang === 'mermaid') {
+          return '<div class="mermaid-wrapper"><pre class="mermaid">' + code + '</pre></div>';
+        }
+        return origCode(code, lang, escaped);
+      };
+
+      // Transform alerts
+      const origBlockquote = renderer.blockquote.bind(renderer);
+      renderer.blockquote = function(quote) {
+        if (quote.includes('[!IMPORTANT]')) {
+          const body = quote
+            .replace(/<p>\s*\[!IMPORTANT\]\s*(<br\s*\/?>)?\s*/i, '<p>')
+            .replace(/\[!IMPORTANT\]/g, '');
+          return '<div class="alert-box alert-important"><div class="alert-title">CRITICAL SCOPE & BILLING BOUNDARY</div>' + body + '</div>';
+        }
+        if (quote.includes('[!NOTE]')) {
+          const body = quote
+            .replace(/<p>\s*\[!NOTE\]\s*(<br\s*\/?>)?\s*/i, '<p>')
+            .replace(/\[!NOTE\]/g, '');
+          return '<div class="alert-box alert-note"><div class="alert-title">FUTURE ROADMAP SPECIFICATION</div>' + body + '</div>';
+        }
+        return '<blockquote>' + quote + '</blockquote>';
+      };
+
+      // Custom table cell styling for badges
+      const origTableCell = renderer.tablecell.bind(renderer);
+      renderer.tablecell = function(content, flags) {
+        if (content.includes('Active / Production') || content.includes('Production Ready') || content.includes('Production Complete')) {
+          content = content.replace(/(Active \/ Production|Production Ready|Production Complete)/g, '<span class="badge-done">$1</span>');
+        } else if (content.includes('Upcoming') || content.includes('Roadmap') || content.includes('Next Update')) {
+          content = content.replace(/(Upcoming Roadmap \(Next Update\)|Upcoming \(Next Update\)|Roadmap Only \(Excluded from Current Billing\))/g, '<span class="badge-roadmap">$1</span>');
+        } else if (content.includes('RECEIVED')) {
+          content = content.replace(/(✅\s*RECEIVED\s*(\([^\)]+\))?|\[RECEIVED\])/g, '<span class="badge-received">$1</span>');
+        } else if (content.includes('PENDING / DUE') || content.includes('DUE NOW')) {
+          content = content.replace(/(⏳\s*PENDING \/ DUE\s*(\([^\)]+\))?|\[DUE NOW\])/g, '<span class="badge-due">$1</span>');
+        } else if (content.includes('PENDING')) {
+          content = content.replace(/(⏳\s*PENDING\s*(\([^\)]+\))?|\[UPON DEPLOY\]|\[POST DEPLOY\])/g, '<span class="badge-pending">$1</span>');
+        }
+        return origTableCell(content, flags);
+      };
+
+      marked.setOptions({
+        renderer: renderer,
+        gfm: true,
+        breaks: false
+      });
+
+      // Parse markdown to HTML
+      const parsedHtml = marked.parse(rawMd);
+      document.getElementById('content').innerHTML = parsedHtml;
+
+      // Run Mermaid on all diagrams
+      try {
+        await mermaid.run();
+        console.log("Mermaid diagrams rendered successfully.");
+      } catch (err) {
+        console.error("Mermaid render error:", err);
+      }
+
+      window.__PDF_READY__ = true;
+      return true;
+    };
+  </script>
+</body>
+</html>

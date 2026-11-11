@@ -144,7 +144,7 @@ export default function AdminFlaggedTradesPage() {
                       <div className="text-[11px] text-muted-foreground font-mono">{f.userEmail}</div>
                     </td>
 
-                    <td className="py-4 px-6 font-mono font-bold text-emerald-500 text-sm">
+                    <td className="py-4 px-6 font-mono font-bold text-emerald-500 text-sm whitespace-nowrap">
                       {f.returnPercent ? `+${f.returnPercent}%` : "—"}
                     </td>
 

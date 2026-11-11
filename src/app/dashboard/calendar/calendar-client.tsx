@@ -920,7 +920,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                                   isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
                                 }`} />
                                 <span className="font-semibold text-foreground truncate max-w-[110px]">{acc.name}:</span>
-                                <span className={acc.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                <span className={`whitespace-nowrap shrink-0 font-bold ${acc.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                                   {money(acc.pnl, calendarCurrency)}
                                 </span>
                                 <span className="text-muted-foreground text-[9px]">({acc.count})</span>
@@ -988,7 +988,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                             </div>
 
                             <div className="flex flex-col items-end shrink-0">
-                              <span className={`pl ${t.pnl >= 0 ? "up" : "down"} font-bold text-sm`}>
+                              <span className={`pl ${t.pnl >= 0 ? "up" : "down"} font-bold text-sm whitespace-nowrap`}>
                                 {money(t.pnl, calendarCurrency)}
                               </span>
                               {t.isConverted && (
@@ -1063,7 +1063,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                                   isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
                                 }`} />
                                 <span className="font-semibold text-foreground truncate max-w-[120px]">{acc.name}:</span>
-                                <span className={acc.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                <span className={`whitespace-nowrap shrink-0 font-bold ${acc.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                                   {money(acc.pnl, calendarCurrency)}
                                 </span>
                                 <span className="text-muted-foreground text-[9px]">({acc.count})</span>
@@ -1143,7 +1143,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                             </div>
 
                             <div className="flex flex-col items-end shrink-0">
-                              <span className={`font-mono font-bold text-sm tabular-nums ${t.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                              <span className={`font-mono font-bold text-sm tabular-nums whitespace-nowrap ${t.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                                 {money(t.pnl, calendarCurrency)}
                               </span>
                               {t.isConverted && (
@@ -1187,7 +1187,7 @@ const css = `
 .tc-stats{display:flex;gap:28px;margin:8px 0 0;flex-wrap:wrap}
 .tc-stats div{display:flex;flex-direction:column;gap:2px}
 .tc-stats dt{font-size:12.5px;color:var(--mute);font-weight:500}
-.tc-stats dd{margin:0;font-size:17px;font-weight:700}
+.tc-stats dd{margin:0;font-size:17px;font-weight:700;white-space:nowrap}
 .tc-stats dd i{font-style:normal;color:var(--mute);font-weight:500;font-size:14px}
 .up{color:var(--up)}.down{color:var(--down)}
 .tc-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -1269,7 +1269,7 @@ const css = `
 .tc-detail{display:flex;flex-direction:column;min-height:0;flex:1;animation:fadeIn .28s ease}
 @keyframes fadeIn{from{opacity:0;transform:translateY(5px)}}
 .tc-when{margin:0;font-size:13.5px;font-weight:600;color:var(--mute);flex-shrink:0}
-.tc-big{margin:6px 0 0;font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1;flex-shrink:0}
+.tc-big{margin:6px 0 0;font-size:clamp(22px,5vw,34px);font-weight:800;letter-spacing:-.03em;line-height:1;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tc-sub{margin:8px 0 0;font-size:14px;color:var(--mute);flex-shrink:0}
 .tc-eq{width:100%;height:56px;margin:14px 0 6px;overflow:visible;flex-shrink:0}
 .tc-eq-line{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s .1s ease forwards}
@@ -1284,10 +1284,10 @@ const css = `
 .sd{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px}.sd.l{background:#dcf5e6;color:#12783f}.sd.s{background:#ffe3e5;color:#b32a35}
 .dark .sd.l{background:rgba(16, 185, 129, 0.22);color:#4ade80;border:1px solid rgba(52, 211, 153, 0.35)}
 .dark .sd.s{background:rgba(244, 63, 94, 0.22);color:#fb7185;border:1px solid rgba(251, 113, 133, 0.35)}
-.pl{font-weight:700;text-align:right}
+.pl{font-weight:700;text-align:right;white-space:nowrap}
 .tc-foot{margin:14px 0 0;font-size:12.5px;color:var(--mute);flex-shrink:0}
 @media (max-width:900px){.tc-body{grid-template-columns:1fr;align-items:stretch}.tc-panel{position:static;min-height:0;max-height:none}.tc-grid{grid-auto-rows:86px}.tc-trades{max-height:280px}}
-@media (max-width:768px){.tc-board{padding:14px;border-radius:20px}.tc-head{gap:12px;margin-bottom:14px}.tc-title{font-size:24px}.tc-stats{gap:16px;margin:4px 0 0}.tc-stats dt{font-size:11px}.tc-stats dd{font-size:15px}.tc-arrow{width:34px;height:34px;border-radius:10px}.tc-today{height:34px;padding:0 12px;font-size:12px;border-radius:10px}}
+@media (max-width:768px){.tc-board{padding:14px;border-radius:20px}.tc-head{gap:12px;margin-bottom:14px}.tc-title{font-size:24px}.tc-stats{gap:16px;margin:4px 0 0}.tc-stats dt{font-size:11px}.tc-stats dd{font-size:15px;white-space:nowrap}.tc-arrow{width:34px;height:34px;border-radius:10px}.tc-today{height:34px;padding:0 12px;font-size:12px;border-radius:10px}}
 @media (max-width:560px){.tc-grid{grid-auto-rows:56px;gap:3px}.tc-cell{min-height:56px;padding:4px 3px;border-radius:10px;min-width:0;overflow:hidden}.tc-meta,.tc-rate,.tc-note{display:none}.tc-dows{gap:3px}.tc-dows span{font-size:11px;padding-right:2px}.tc-pnl{font-size:clamp(9px,2.6vw,11px);font-weight:700;letter-spacing:-.04em;max-width:100%;overflow:hidden}.tc-num{font-size:10.5px}}
 @media (prefers-reduced-motion:reduce){.tc-root *{animation:none!important;transition-duration:.01s!important}}
 `;

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import dynamic from "next/dynamic";
 
-const ComparisonSection = dynamic(() => import("@/components/comparison-section").then(mod => mod.ComparisonSection));
+import { ComparisonSection } from "@/components/comparison-section";
+import { StatementSection } from "@/components/hero/statement-section";
 const BentoFeatures = dynamic(() => import("@/components/bento-features").then(mod => mod.BentoFeatures));
 const UseCasesTabs = dynamic(() => import("@/components/use-cases-tabs").then(mod => mod.UseCasesTabs));
 const AiAnalyzerFlow = dynamic(() => import("@/components/ai-analyzer-flow").then(mod => mod.AiAnalyzerFlow));
@@ -15,7 +16,6 @@ const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => 
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
 const ShapeWaves = dynamic(() => import("@/components/shape-waves").then(mod => mod.ShapeWaves));
 const PremiumFeatureCards = dynamic(() => import("@/components/premium-feature-cards").then(mod => mod.PremiumFeatureCards));
-const StatementSection = dynamic(() => import("@/components/hero/statement-section").then(mod => mod.StatementSection));
 const LiveTradeTicker = dynamic(() => import("@/components/animated-sections/live-trade-ticker").then(mod => mod.LiveTradeTicker));
 const CalendarHeatmapReveal = dynamic(() => import("@/components/animated-sections/calendar-heatmap").then(mod => mod.CalendarHeatmapReveal));
 const EquityCurveDraw = dynamic(() => import("@/components/animated-sections/equity-curve-draw").then(mod => mod.EquityCurveDraw));
@@ -27,7 +27,6 @@ const ScreenshotToTradeDemo = dynamic(() => import("@/components/animated-sectio
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { motion } from "framer-motion";
-import { LenisProvider } from "@/components/motion/lenis-provider";
 import { CustomCursor } from "@/components/ui/custom-cursor";
 import { CinematicHero } from "@/components/hero/cinematic-hero";
 import { StickyStackSection } from "@/components/motion/sticky-stack-section";
@@ -52,7 +51,7 @@ export function LandingClient({ user }: { user: any }) {
   }, [user]);
 
   return (
-    <LenisProvider>
+    <>
       <CustomCursor />
       <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
@@ -95,9 +94,7 @@ export function LandingClient({ user }: { user: any }) {
 
             {/* Feature Sections */}
             <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-40 mb-16 md:mb-40 overflow-x-clip">
-              <LazyViewportSection minHeight="400px">
-                <ComparisonSection />
-              </LazyViewportSection>
+              <ComparisonSection />
 
               <LazyViewportSection minHeight="600px">
                 <BentoFeatures />
@@ -166,6 +163,6 @@ export function LandingClient({ user }: { user: any }) {
           </div>
         </main>
       </div>
-    </LenisProvider>
+    </>
   );
 }

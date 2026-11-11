@@ -1445,11 +1445,11 @@ export function PlaybookClientPage() {
                     {/* Realized PnL Display */}
                     <div className="text-right shrink-0">
                       <span
-                        className={`font-mono font-extrabold text-sm ${
+                        className={`font-mono font-extrabold text-sm whitespace-nowrap ${
                           isProfit ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"
                         }`}
                       >
-                        {formatMoney(strat.realizedPnl)}
+                        <span className="inline-block whitespace-nowrap">{formatMoney(strat.realizedPnl)}</span>
                       </span>
                       <span className="block text-[10px] font-mono text-muted-foreground">
                         {strat.timeframe}
@@ -1487,16 +1487,16 @@ export function PlaybookClientPage() {
                       </span>
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-[10px] text-muted-foreground uppercase font-bold block">
+                    <div className="text-right min-w-0">
+                      <span className="text-[10px] text-muted-foreground uppercase font-bold block truncate">
                         Expectancy
                       </span>
                       <span
-                        className={`font-mono text-sm font-bold mt-0.5 block ${
+                        className={`font-mono text-sm font-bold mt-0.5 block whitespace-nowrap ${
                           strat.expectancy >= 0 ? "text-foreground" : "text-rose-500"
                         }`}
                       >
-                        {formatMoney(strat.expectancy)}
+                        <span className="inline-block whitespace-nowrap">{formatMoney(strat.expectancy)}</span>
                       </span>
                     </div>
                   </div>
@@ -1654,8 +1654,8 @@ export function PlaybookClientPage() {
                       </td>
 
                       {/* Expectancy */}
-                      <td className="py-3.5 px-4 text-center font-mono font-semibold">
-                        <span className={strat.expectancy >= 0 ? "text-foreground" : "text-rose-500"}>
+                      <td className="py-3.5 px-4 text-center font-mono font-semibold whitespace-nowrap">
+                        <span className={`whitespace-nowrap ${strat.expectancy >= 0 ? "text-foreground" : "text-rose-500"}`}>
                           {formatMoney(strat.expectancy)}
                         </span>
                       </td>
@@ -1693,8 +1693,8 @@ export function PlaybookClientPage() {
                       </td>
 
                       {/* Net Realized PnL */}
-                      <td className="py-3.5 px-4 text-right font-mono font-bold">
-                        <span className={isProfit ? "text-emerald-500" : "text-rose-500"}>
+                      <td className="py-3.5 px-4 text-right font-mono font-bold whitespace-nowrap">
+                        <span className={`whitespace-nowrap ${isProfit ? "text-emerald-500" : "text-rose-500"}`}>
                           {formatMoney(strat.realizedPnl)}
                         </span>
                       </td>

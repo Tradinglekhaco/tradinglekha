@@ -74,6 +74,10 @@ export function formatSmartCompactPnl(
   currency = "USD",
   forceCompact = false
 ): string {
+  if (amount === 0 || isNaN(amount)) {
+    const sym = currency === "INR" ? "₹" : "$";
+    return `${sym}0.00`;
+  }
   const isNeg = amount < 0;
   const abs = Math.abs(amount);
   const isINR = currency === "INR";
@@ -83,15 +87,15 @@ export function formatSmartCompactPnl(
   if (isINR) {
     if (abs >= 10000000) {
       const v = abs / 10000000;
-      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} Cr`;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)}\u00A0Cr`;
     }
     if (abs >= 100000) {
       const v = abs / 100000;
-      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} L`;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)}\u00A0L`;
     }
     if (forceCompact && abs >= 1000) {
       const v = abs / 1000;
-      return `${sign}${sym}${v.toFixed(1)} K`;
+      return `${sign}${sym}${v.toFixed(1)}\u00A0K`;
     }
     return `${sign}${sym}${abs.toLocaleString("en-IN", {
       minimumFractionDigits: 2,
@@ -100,15 +104,15 @@ export function formatSmartCompactPnl(
   } else {
     if (abs >= 1000000000) {
       const v = abs / 1000000000;
-      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} B`;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)}\u00A0B`;
     }
     if (abs >= 1000000) {
       const v = abs / 1000000;
-      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)} M`;
+      return `${sign}${sym}${v >= 100 ? v.toFixed(1) : v.toFixed(2)}\u00A0M`;
     }
     if (forceCompact && abs >= 1000) {
       const v = abs / 1000;
-      return `${sign}${sym}${v.toFixed(1)} K`;
+      return `${sign}${sym}${v.toFixed(1)}\u00A0K`;
     }
     return `${sign}${sym}${abs.toLocaleString("en-US", {
       minimumFractionDigits: 2,
