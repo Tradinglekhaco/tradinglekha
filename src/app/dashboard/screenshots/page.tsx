@@ -22,6 +22,7 @@ import {
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel } from '@/components/mobile/mobile-selectors';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
+import { filterTradesByAccount, getAccountName } from '@/lib/trade-accounts';
 
 // Real-world trade examples with TradingView terminal captures
 
@@ -50,7 +51,7 @@ function mapScreenshots(rawList: any[]) {
       closedAt: t.closedAt || t.exitTime,
       holdMinutes: t.holdMinutes || 45,
       timeframe: t.timeframe || "5m",
-      setup: t.setup?.name || t.setupLegacy || "Discretionary Setup",
+      setup: (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || t.setupLegacy || "Discretionary Setup",
       emotion: t.emotion || "Focused",
       followedPlan: t.followedPlan ?? true,
       entryReason: t.entryReason || "Execution recorded from chart screenshot.",
@@ -127,7 +128,7 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
       {/* Clean Bottom Meta */}
       <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
         <span className="font-medium text-foreground truncate max-w-[180px]">
-          {t.setup || "Discretionary"}
+          {(typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || "Discretionary"}
         </span>
         <div className="flex items-center gap-2 font-mono text-[11px]">
           <span>{dateFormatted}</span>
@@ -147,9 +148,25 @@ export default function ScreenshotsPage() {
   const [activeOutcome, setActiveOutcome] = useState<"ALL" | "WIN" | "LOSS" | "LONG" | "SHORT">("ALL");
   const [displayCurrency, setDisplayCurrency] = useState<"NATIVE" | "INR" | "USD">("NATIVE");
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAccountId(stored);
+    }
+    const onAccountChanged = (e: any) => {
+      const newAcc = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAccountId(newAcc);
+      setSelectedIndex(null);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    window.addEventListener("accountProfilesUpdated", onAccountChanged);
+    return () => {
+      window.removeEventListener("accountChanged", onAccountChanged);
+      window.removeEventListener("accountProfilesUpdated", onAccountChanged);
+    };
   }, []);
 
   // Load user trades from API & keep updated with smart delta reconciliation
@@ -209,14 +226,19 @@ export default function ScreenshotsPage() {
     };
   }, []);
 
-  // Filtered dataset
+  // Filtered dataset scoped strictly to the selected active account
+  const accountTrades = useMemo(() => {
+    return filterTradesByAccount(trades, activeAccountId);
+  }, [trades, activeAccountId]);
+
   const filteredTrades = useMemo(() => {
-    return trades.filter((t) => {
+    return accountTrades.filter((t) => {
       // Query filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchSymbol = t.symbol.toLowerCase().includes(q);
-        const matchSetup = (t.setup || "").toLowerCase().includes(q);
+        const sName = (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || "";
+        const matchSetup = typeof sName === "string" && sName.toLowerCase().includes(q);
         const matchNotes = (t.entryReason || "").toLowerCase().includes(q);
         if (!matchSymbol && !matchSetup && !matchNotes) return false;
       }
@@ -233,7 +255,7 @@ export default function ScreenshotsPage() {
 
       return true;
     });
-  }, [trades, searchQuery, activeOutcome, displayCurrency]);
+  }, [accountTrades, searchQuery, activeOutcome, displayCurrency]);
 
   const selectedTrade = selectedIndex !== null ? filteredTrades[selectedIndex] : null;
 
@@ -297,7 +319,13 @@ export default function ScreenshotsPage() {
       {/* Consistent, Clean Bold Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
+            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{getAccountName(activeAccountId)}</span>
+            </span>
+          </div>
           <p className="text-muted-foreground text-sm mt-1">
             Visual trade archive and chart execution gallery.
           </p>
@@ -727,7 +755,7 @@ export default function ScreenshotsPage() {
                     <div className="flex items-center justify-between border-b border-border/50 pb-2">
                       <span className="font-semibold text-foreground">Strategy & Thesis</span>
                       <span className="font-mono text-muted-foreground">
-                        {selectedTrade.setup || "Discretionary"}
+                        {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
                       </span>
                     </div>
                     <p className="text-muted-foreground leading-relaxed">

@@ -54,6 +54,10 @@ import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { toast } from "sonner";
 import { LogTradeModal } from "@/components/log-trade-modal";
+import { getAccountName } from "@/lib/trade-accounts";
+
+const getPlaybookStorageKey = (accId: string) => `tradinglekha_playbook_strategies_v2_${accId || "profile_1"}`;
+const getMissedTradesStorageKey = (accId: string) => `tradinglekha_missed_trades_${accId || "profile_1"}`;
 
 export type SetupColor = "emerald" | "sky" | "purple" | "amber" | "rose" | "indigo";
 
@@ -703,9 +707,10 @@ export function PlaybookClientPage() {
     };
   }, []);
 
-  // Load persisted setups from localStorage
+  // Load persisted setups from localStorage scoped to activeAccountId
   useEffect(() => {
-    const cached = localStorage.getItem("tradinglekha_playbook_strategies_v2");
+    const accountKey = getPlaybookStorageKey(activeAccountId);
+    const cached = localStorage.getItem(accountKey);
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
@@ -718,40 +723,40 @@ export function PlaybookClientPage() {
         console.error("Failed to parse cached strategies", e);
       }
     }
-    // Also check legacy storage
-    const legacy = localStorage.getItem("tradinglekha_playbook_strategies");
-    if (legacy) {
-      try {
-        const parsed = JSON.parse(legacy);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const upgraded: PlaybookStrategy[] = parsed.map((item: any, i: number) => ({
-            ...DEFAULT_STRATEGIES[i % DEFAULT_STRATEGIES.length],
-            ...item,
-            avatarInitial: item.avatarInitial || (item.name ? item.name.charAt(0).toUpperCase() : "S"),
-            avatarColor: item.avatarColor || "emerald",
-            ruleGroups: item.ruleGroups || [
-              { id: "entry", title: "Entry criteria", rules: [item.entryTrigger || "Entry trigger"] },
-              { id: "exit", title: "Exit rules", rules: [item.targetRule || "Exit rule"] },
-              { id: "risk", title: "Risk rules", rules: [item.invalidation || "Risk control"] },
-            ],
-          }));
-          setStrategies(upgraded);
-          setActiveStrategyId(upgraded[0].id);
-          // Free legacy storage immediately to prevent QuotaExceededError
-          localStorage.removeItem("tradinglekha_playbook_strategies");
+
+    // For profile_1 or fallback, also check legacy un-scoped key
+    if (activeAccountId === "profile_1" || !activeAccountId) {
+      const legacyCached = localStorage.getItem("tradinglekha_playbook_strategies_v2");
+      if (legacyCached) {
+        try {
+          const parsed = JSON.parse(legacyCached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setStrategies(parsed);
+            setActiveStrategyId(parsed[0].id);
+            try {
+              localStorage.setItem(accountKey, legacyCached);
+            } catch {}
+            return;
+          }
+        } catch (e) {
+          console.error("Failed to migrate legacy strategies", e);
         }
-      } catch (e) {
-        console.error("Failed to migrate legacy strategies", e);
       }
     }
-  }, []);
+
+    // Default setups for newly initialized account
+    setStrategies(DEFAULT_STRATEGIES);
+    setActiveStrategyId(DEFAULT_STRATEGIES[0].id);
+  }, [activeAccountId]);
 
   const saveStrategies = (updated: PlaybookStrategy[]) => {
     setStrategies(updated);
+    const accountKey = getPlaybookStorageKey(activeAccountId);
     try {
-      // Remove legacy key to ensure maximum quota headroom
-      localStorage.removeItem("tradinglekha_playbook_strategies");
-      localStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(updated));
+      localStorage.setItem(accountKey, JSON.stringify(updated));
+      if (activeAccountId === "profile_1") {
+        localStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(updated));
+      }
     } catch (e: any) {
       console.warn("Storage quota exceeded in saveStrategies, applying safe eviction & sanitization...", e);
       try {
@@ -775,17 +780,17 @@ export function PlaybookClientPage() {
               ? undefined
               : s.screenshotUrl,
         }));
-        localStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(sanitized));
+        localStorage.setItem(accountKey, JSON.stringify(sanitized));
       } catch (innerErr) {
         // 3. Fallback: store in sessionStorage if localStorage is completely full
         try {
-          sessionStorage.setItem("tradinglekha_playbook_strategies_v2", JSON.stringify(updated));
+          sessionStorage.setItem(accountKey, JSON.stringify(updated));
         } catch {}
         console.warn("Local storage quota completely exceeded; kept in session & memory", innerErr);
       }
     }
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("playbookUpdated", { detail: updated }));
+      window.dispatchEvent(new CustomEvent("playbookUpdated", { detail: { accountId: activeAccountId, strategies: updated } }));
     }
   };
 
@@ -1064,9 +1069,10 @@ export function PlaybookClientPage() {
 
     saveStrategies(updated);
 
-    // Save record to local storage log
+    // Save record to local storage log scoped to active account
     try {
-      const existingMissed = JSON.parse(localStorage.getItem("tradinglekha_missed_trades") || "[]");
+      const missedKey = getMissedTradesStorageKey(activeAccountId);
+      const existingMissed = JSON.parse(localStorage.getItem(missedKey) || "[]");
       const newRecord: MissedTradeRecord = {
         id: `missed-${Date.now()}`,
         setupId: missedSetupId,
@@ -1078,7 +1084,10 @@ export function PlaybookClientPage() {
       };
       // Keep only recent 50 missed setups to prevent storage bloat
       const trimmed = [newRecord, ...existingMissed].slice(0, 50);
-      localStorage.setItem("tradinglekha_missed_trades", JSON.stringify(trimmed));
+      localStorage.setItem(missedKey, JSON.stringify(trimmed));
+      if (activeAccountId === "profile_1") {
+        localStorage.setItem("tradinglekha_missed_trades", JSON.stringify(trimmed));
+      }
     } catch (err) {
       console.warn("Could not persist missed trade to storage", err);
     }
@@ -1324,9 +1333,15 @@ export function PlaybookClientPage() {
       {/* ========================================================================= */}
       <div className="space-y-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            Playbook
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Playbook
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{getAccountName(activeAccountId)}</span>
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Create your own setups, name them anything, and see which ones make you money.
           </p>

@@ -179,7 +179,7 @@ export function ExecutionDiagnosticsSection() {
       const q = searchQuery.toLowerCase();
       return (
         t.symbol.toLowerCase().includes(q) ||
-        t.setup.toLowerCase().includes(q) ||
+        (Boolean(t.setup) && String(typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : t.setup).toLowerCase().includes(q)) ||
         t.emotion.toLowerCase().includes(q) ||
         (t.anomaly && t.anomaly.toLowerCase().includes(q)) ||
         (t.verdict && t.verdict.toLowerCase().includes(q))
@@ -690,7 +690,7 @@ export function ExecutionDiagnosticsSection() {
 
                               <td className="py-3 px-3">
                                 <span className="px-2 py-0.5 rounded text-[10px] bg-secondary text-foreground font-medium border border-border">
-                                  {trade.setup || "General"}
+                                  {(typeof trade.setup === "object" && trade.setup !== null ? (trade.setup as any).name : trade.setup) || "General"}
                                 </span>
                               </td>
 

@@ -137,8 +137,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     recomputeUserLeaderboard(user.id).catch(() => {});
     clearLeaderboardApiCache();
 
+    const setupName = typeof updatedTrade.setup === "object" && updatedTrade.setup !== null ? (updatedTrade.setup as any).name : (updatedTrade.setup || updatedTrade.setupLegacy || null);
+
     return NextResponse.json({
       ...updatedTrade,
+      setup: setupName,
+      setupRecord: updatedTrade.setup,
       accountCategory: targetCategory,
       accountCategorySlot: targetCategory,
       accountName: targetAccountName,

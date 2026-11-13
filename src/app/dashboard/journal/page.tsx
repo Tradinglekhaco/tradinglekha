@@ -2,11 +2,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft } from "lucide-react";
+import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft, Download } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
 import dynamic from "next/dynamic";
+import { exportTradesToCsv } from "@/lib/csv-export";
 
 const LogTradeModal = dynamic(
   () => import("@/components/log-trade-modal").then((mod) => mod.LogTradeModal),
@@ -971,6 +972,29 @@ function JournalContent() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedTradeIds.size]);
 
+  // Handle CSV export of trades (exports all trades, or selected trades when in batch selection)
+  const handleExportCsv = useCallback(() => {
+    if (selectedTradeIds.size > 0) {
+      const selectedTrades = trades.filter((t: any) => selectedTradeIds.has(t.id));
+      exportTradesToCsv(selectedTrades, {
+        filenamePrefix: `Tradinglekha_Selected_Trades`,
+      });
+    } else {
+      exportTradesToCsv(trades, {
+        filenamePrefix: `Tradinglekha_All_Trades`,
+      });
+    }
+  }, [selectedTradeIds, trades]);
+
+  // Deep-link auto-export if ?export=csv parameter is provided
+  useEffect(() => {
+    if (searchParams.get('export') === 'csv' && trades.length > 0) {
+      exportTradesToCsv(trades, {
+        filenamePrefix: `Tradinglekha_All_Trades`,
+      });
+    }
+  }, [searchParams, trades]);
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 transition-all">
       
@@ -1143,6 +1167,18 @@ function JournalContent() {
             </button>
           )}
 
+          {/* Export CSV Button */}
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={trades.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades to CSV` : "Export all logged trades to CSV"}
+          >
+            <Download size={14} className="text-emerald-500" />
+            <span>{selectedTradeIds.size > 0 ? `Export CSV (${selectedTradeIds.size})` : "Export CSV"}</span>
+          </button>
+
           <button
             type="button"
             onClick={handleSyncBroker}
@@ -1305,6 +1341,19 @@ function JournalContent() {
                   <span className="hidden sm:inline">Deselect all</span>
                 </button>
               )}
+
+              {/* Export Selected Trades to CSV */}
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                aria-label={`Export ${selectedTradeIds.size} selected trades to CSV`}
+                className="inline-flex items-center justify-center gap-1.5 h-7 sm:h-8 px-2.5 sm:px-3 text-xs font-semibold rounded-full sm:rounded-lg bg-secondary hover:bg-secondary/80 text-foreground border border-border shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
+                title={`Export ${selectedTradeIds.size} selected trades to CSV`}
+              >
+                <Download size={13} className="shrink-0 text-emerald-500" />
+                <span className="hidden sm:inline">Export CSV</span>
+                <span className="sm:hidden">CSV</span>
+              </button>
 
               {/* Shift Account Button */}
               <button

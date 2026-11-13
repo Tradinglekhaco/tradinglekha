@@ -6,16 +6,17 @@ import { SmoothScroll } from "@/components/smooth-scroll";
 import { NavigationProgressBar } from "@/components/navigation-progress-bar";
 import { Suspense } from "react";
 import { Toaster } from "sonner";
-import Script from "next/script";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -41,14 +42,13 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="google-adsense-account" content="ca-pub-6859595184915432" />
-      </head>
-      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased text-zinc-900 bg-white dark:text-zinc-100 dark:bg-[#09090b]`}>
-        <Script
+        <script
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6859595184915432"
           crossOrigin="anonymous"
-          strategy="lazyOnload"
         />
+      </head>
+      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased text-zinc-900 bg-white dark:text-zinc-100 dark:bg-[#09090b]`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

@@ -55,30 +55,57 @@ const DEFAULT_PRETRADE_CHECKLIST: ChecklistItem[] = [
 interface TradingChecklistProps {
   onChecklistComplete?: () => void;
   onAllChecked?: () => void;
+  activeAccountId?: string;
 }
+
+const getChecklistKey = (acc: string, date: string) => `tradinglekha_pretrade_checklist_${acc || "profile_1"}_${date}`;
 
 export function TradingChecklist({
   onChecklistComplete,
   onAllChecked,
+  activeAccountId,
 }: TradingChecklistProps) {
+  const [activeAcc, setActiveAcc] = useState<string>(activeAccountId || "profile_1");
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [streak] = useState<number>(5);
 
   const playSuccess = () => playSound("success_save");
 
   useEffect(() => {
+    if (activeAccountId) setActiveAcc(activeAccountId);
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateAcc = (e: any) => {
+      const id = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAcc(id);
+    };
+    if (!activeAccountId) {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAcc(stored);
+    }
+    window.addEventListener("accountChanged", updateAcc);
+    return () => window.removeEventListener("accountChanged", updateAcc);
+  }, [activeAccountId]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const today = new Date().toISOString().split("T")[0];
-      const saved = localStorage.getItem(`tradinglekha_pretrade_checklist_${today}`);
+      const scopedKey = getChecklistKey(activeAcc, today);
+      let saved = localStorage.getItem(scopedKey);
+      if (!saved && activeAcc === "profile_1") {
+        saved = localStorage.getItem(`tradinglekha_pretrade_checklist_${today}`);
+      }
       if (saved) {
         const parsed = JSON.parse(saved);
-        queueMicrotask(() => {
-          setCheckedIds(parsed);
-        });
+        setCheckedIds(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCheckedIds([]);
       }
     } catch {}
-  }, []);
+  }, [activeAcc]);
 
   const handleToggle = (id: string) => {
     playSound("toggle");
@@ -92,7 +119,11 @@ export function TradingChecklist({
 
     if (typeof window !== "undefined") {
       const today = new Date().toISOString().split("T")[0];
-      localStorage.setItem(`tradinglekha_pretrade_checklist_${today}`, JSON.stringify(updated));
+      const scopedKey = getChecklistKey(activeAcc, today);
+      localStorage.setItem(scopedKey, JSON.stringify(updated));
+      if (activeAcc === "profile_1") {
+        localStorage.setItem(`tradinglekha_pretrade_checklist_${today}`, JSON.stringify(updated));
+      }
     }
 
     if (updated.length === DEFAULT_PRETRADE_CHECKLIST.length) {

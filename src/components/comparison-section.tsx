@@ -48,7 +48,7 @@ export function ComparisonSection() {
   ];
 
   return (
-    <section className="force-light w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 md:py-24 font-sans overflow-hidden">
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 md:py-24 font-sans overflow-hidden">
       <div className="mb-8 md:mb-12">
         <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold dark:text-white tracking-tight text-foreground mb-1 sm:mb-2">
           Your next trade.
@@ -63,7 +63,7 @@ export function ComparisonSection() {
         {comparisonData.map((row) => (
           <div
             key={row.id}
-            className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-4 sm:p-5 shadow-sm space-y-3"
+            className="rounded-2xl border border-border bg-card dark:bg-zinc-900/80 p-4 sm:p-5 shadow-sm space-y-3"
           >
             <div className="flex items-center justify-between border-b border-border/50 pb-2">
               <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase">
@@ -89,7 +89,7 @@ export function ComparisonSection() {
 
             {/* Spreadsheets vs Standard Journals */}
             <div className="grid grid-cols-2 gap-2 pt-0.5 text-xs">
-              <div className="p-2.5 rounded-xl bg-secondary/50 border border-border/60">
+              <div className="p-2.5 rounded-xl bg-secondary/60 dark:bg-zinc-800/60 border border-border/60">
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
                   Spreadsheet
                 </span>
@@ -97,7 +97,7 @@ export function ComparisonSection() {
                   {row.col1}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xl bg-secondary/50 border border-border/60">
+              <div className="p-2.5 rounded-xl bg-secondary/60 dark:bg-zinc-800/60 border border-border/60">
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
                   Standard Journal
                 </span>
@@ -110,9 +110,9 @@ export function ComparisonSection() {
         ))}
       </div>
 
-      {/* Desktop Table View (Preserved untouched for md+) */}
+      {/* Desktop Table View */}
       <div className="hidden md:block w-full overflow-x-auto pb-8">
-        <div className="min-w-[900px] bg-white border border-zinc-200 rounded-3xl p-6 shadow-sm relative">
+        <div className="min-w-[900px] bg-card border border-border rounded-3xl p-6 shadow-sm relative dark:bg-zinc-950/40 dark:border-white/10">
           <table className="w-full text-left border-collapse relative z-10">
             <thead>
               <tr className="border-b border-border/50">
@@ -145,12 +145,11 @@ export function ComparisonSection() {
                   </p>
                 </th>
 
-                <th className="py-6 px-6 align-top w-[30%] bg-[#f0f4ff] rounded-t-2xl relative">
-                  <div className="absolute inset-0 bg-[#f0f4ff] rounded-t-3xl -z-10 shadow-[0_-10px_40px_rgba(0,0,0,0.03)] dark:shadow-none" />
+                <th className="py-6 px-6 align-top w-[30%] bg-emerald-500/[0.04] dark:bg-emerald-500/[0.08] border-x border-t border-emerald-500/15 dark:border-emerald-500/25 rounded-t-2xl relative">
                   <div className="mb-0 flex justify-center">
-                    <Image src={logo} alt="Tradinglekha Logo" width={180} height={50} className="h-12 w-auto object-contain" />
+                    <Image src={logo} alt="Tradinglekha Logo" width={180} height={50} className="h-12 w-auto object-contain dark:brightness-110" />
                   </div>
-                  <p className="text-sm text-[#5b6be4] text-center font-semibold mt-2">
+                  <p className="text-sm text-emerald-600 dark:text-emerald-400 text-center font-semibold mt-2">
                     The Automated Discipline Journal.
                   </p>
                 </th>
@@ -185,13 +184,8 @@ export function ComparisonSection() {
                   </td>
 
                   <td
-                    className={`py-8 px-6 align-top relative bg-[#f0f4ff] ${index === comparisonData.length - 1 ? "rounded-b-2xl" : ""}`}
+                    className={`py-8 px-6 align-top relative bg-emerald-500/[0.04] dark:bg-emerald-500/[0.08] border-x border-emerald-500/15 dark:border-emerald-500/25 ${index === comparisonData.length - 1 ? "rounded-b-2xl border-b" : ""}`}
                   >
-                    {/* Background extension for the column */}
-                    <div
-                      className={`absolute inset-0 bg-[#f0f4ff] -z-10 ${index === comparisonData.length - 1 ? "rounded-b-3xl shadow-[0_10px_40px_rgba(0,0,0,0.03)] dark:shadow-none" : ""}`}
-                    />
-
                     <div className="flex gap-3 relative z-10">
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
                       <p className="text-sm font-semibold text-foreground leading-relaxed">

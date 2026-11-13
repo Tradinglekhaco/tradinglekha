@@ -48,6 +48,7 @@ import { BrokerLogo } from "@/components/broker-logos";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
 import { dedupedFetch } from "@/lib/client-cache";
+import { exportTradesToCsv } from "@/lib/csv-export";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -219,6 +220,31 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
 
   // Selected pricing tier on the Subscription tab (0: Basic, 1: Pro, 2: Premium)
   const [selectedPlanTab, setSelectedPlanTab] = useState<number>(user?.tier === "premium" ? 2 : user?.isPro ? 1 : 0);
+
+  // Feature toggles: Client requested to pause/hide AI OCR and hide Tax Reports
+  const ENABLE_AI_OCR = false;
+  const ENABLE_TAX_REPORTS = false;
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+
+  const handleExportCsvBackup = async () => {
+    setIsExportingCsv(true);
+    try {
+      const data = await dedupedFetch<any[]>('/api/trades', { 
+        tags: ["trades"],
+        cacheTtlMs: 60000,
+      });
+      if (Array.isArray(data) && data.length > 0) {
+        exportTradesToCsv(data, { filenamePrefix: "Tradinglekha_Historical_Backup" });
+      } else {
+        toast.error("No trade records available to export.");
+      }
+    } catch (err: any) {
+      console.error("Failed to load trades for backup export", err);
+      toast.error("Failed to export backup: " + (err?.message || "Unknown error"));
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
 
   // Live telemetry metrics
   const [aiQuota, setAiQuota] = useState<{ used: number; totalLimit: number; remaining: number; resetDate: string } | null>(null);
@@ -790,52 +816,54 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
             transition={{ duration: 0.2 }}
             className="space-y-8"
           >
-            {/* Top Telemetry Row: AI Scans, Historical Retention & Indian Tax Statement */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Top Telemetry Row: Historical Retention (AI Scans & Tax Reports hidden per client request) */}
+            <div className={`grid grid-cols-1 ${ENABLE_AI_OCR || ENABLE_TAX_REPORTS ? "md:grid-cols-3" : "w-full"} gap-5`}>
               
               {/* Telemetry Block 1: AI Vision Scans */}
-              <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-3 mb-4">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground block">
-                      QUOTA METRICS
-                    </span>
-                    <h3 className="text-base font-bold text-foreground mt-0.5">Chart OCR & Slip Processing</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Automated trade extraction from broker screenshots</p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-secondary border border-border text-foreground shrink-0">
-                    {remainingScans.toLocaleString()} Left
-                  </span>
-                </div>
-
-                <div className="space-y-2 my-2">
-                  <div className="flex justify-between items-baseline text-xs font-mono">
-                    <span className="text-muted-foreground font-medium">Monthly Allocation</span>
-                    <span className="font-bold text-foreground">
-                      {usedScans.toLocaleString()} <span className="text-muted-foreground font-normal">/ {totalLimit.toLocaleString()} scans ({usagePercent}%)</span>
+              {ENABLE_AI_OCR && (
+                <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground block">
+                        QUOTA METRICS
+                      </span>
+                      <h3 className="text-base font-bold text-foreground mt-0.5">Chart OCR & Slip Processing</h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">Automated trade extraction from broker screenshots</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-secondary border border-border text-foreground shrink-0">
+                      {remainingScans.toLocaleString()} Left
                     </span>
                   </div>
-                  <div className="w-full bg-secondary rounded-full h-2 overflow-hidden border border-border/60">
-                    <div 
-                      className={`h-full transition-all duration-500 rounded-full ${
-                        usagePercent > 80 ? "bg-rose-500" : usagePercent > 50 ? "bg-amber-500" : "bg-emerald-500"
-                      }`}
-                      style={{ width: `${Math.max(usagePercent, 2)}%` }}
-                    />
+
+                  <div className="space-y-2 my-2">
+                    <div className="flex justify-between items-baseline text-xs font-mono">
+                      <span className="text-muted-foreground font-medium">Monthly Allocation</span>
+                      <span className="font-bold text-foreground">
+                        {usedScans.toLocaleString()} <span className="text-muted-foreground font-normal">/ {totalLimit.toLocaleString()} scans ({usagePercent}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full bg-secondary rounded-full h-2 overflow-hidden border border-border/60">
+                      <div 
+                        className={`h-full transition-all duration-500 rounded-full ${
+                          usagePercent > 80 ? "bg-rose-500" : usagePercent > 50 ? "bg-amber-500" : "bg-emerald-500"
+                        }`}
+                        style={{ width: `${Math.max(usagePercent, 2)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground mt-2">
+                    <span className="text-[11px] font-mono">Reset: {aiQuota?.resetDate || "1st of next month"}</span>
+                    <Link 
+                      href="/pricing" 
+                      className="font-semibold text-primary hover:underline flex items-center gap-1 text-xs"
+                    >
+                      <span>Expand quota</span>
+                      <ArrowUpRight size={13} />
+                    </Link>
                   </div>
                 </div>
-
-                <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground mt-2">
-                  <span className="text-[11px] font-mono">Reset: {aiQuota?.resetDate || "1st of next month"}</span>
-                  <Link 
-                    href="/pricing" 
-                    className="font-semibold text-primary hover:underline flex items-center gap-1 text-xs"
-                  >
-                    <span>Expand quota</span>
-                    <ArrowUpRight size={13} />
-                  </Link>
-                </div>
-              </div>
+              )}
 
               {/* Telemetry Block 2: Data Retention Window */}
               <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
@@ -869,46 +897,50 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
                   >
                     Pruning policy details
                   </Link>
-                  <Link
-                    href="/dashboard/journal"
-                    className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 text-xs"
+                  <button
+                    type="button"
+                    onClick={handleExportCsvBackup}
+                    disabled={isExportingCsv}
+                    className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5 text-xs cursor-pointer bg-transparent border-0 p-0 disabled:opacity-50"
                   >
                     <FileSpreadsheet size={13} />
-                    <span>Export CSV Backup</span>
-                  </Link>
+                    <span>{isExportingCsv ? "Exporting CSV..." : "Export CSV Backup"}</span>
+                  </button>
                 </div>
               </div>
 
               {/* Telemetry Block 3: Indian Tax Reports & CA Audit */}
-              <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-3 mb-4">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
-                      TAXATION & AUDIT
+              {ENABLE_TAX_REPORTS && (
+                <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                        TAXATION & AUDIT
+                      </span>
+                      <h3 className="text-base font-bold text-foreground mt-0.5">Indian Tax & CA Report</h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">Section 43(5) turnover & ITR-3 summaries</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                      Income Tax 1961
                     </span>
-                    <h3 className="text-base font-bold text-foreground mt-0.5">Indian Tax & CA Report</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Section 43(5) turnover & ITR-3 summaries</p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                    Income Tax 1961
-                  </span>
-                </div>
 
-                <p className="text-xs text-muted-foreground leading-relaxed my-2">
-                  Generate Indian CA-friendly statements with Section 43(5) derivative turnover, speculative intraday segregation, and PDF/CSV downloads.
-                </p>
+                  <p className="text-xs text-muted-foreground leading-relaxed my-2">
+                    Generate Indian CA-friendly statements with Section 43(5) derivative turnover, speculative intraday segregation, and PDF/CSV downloads.
+                  </p>
 
-                <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs mt-2">
-                  <span className="text-[11px] font-mono text-muted-foreground">PDF & CSV Ready</span>
-                  <Link
-                    href="/dashboard/tax-reports"
-                    className="font-bold text-primary hover:underline flex items-center gap-1 text-xs"
-                  >
-                    <span>Open Tax Statement</span>
-                    <ArrowUpRight size={13} />
-                  </Link>
+                  <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs mt-2">
+                    <span className="text-[11px] font-mono text-muted-foreground">PDF & CSV Ready</span>
+                    <Link
+                      href="/dashboard/tax-reports"
+                      className="font-bold text-primary hover:underline flex items-center gap-1 text-xs"
+                    >
+                      <span>Open Tax Statement</span>
+                      <ArrowUpRight size={13} />
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              )}
 
             </div>
 
@@ -1630,14 +1662,16 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
                   <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
                     {user?.tier === "premium" ? "3 Profiles Unlocked" : user?.isPro ? "2 Profiles Unlocked" : "1 Profile (Basic)"}
                   </span>
-                  <Link
-                    href="/dashboard/tax-reports"
-                    className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shadow-2xs"
-                    title="Generate Indian Income Tax & CA Audit Report"
-                  >
-                    <Scale size={13} />
-                    <span>Indian Tax Report</span>
-                  </Link>
+                  {ENABLE_TAX_REPORTS && (
+                    <Link
+                      href="/dashboard/tax-reports"
+                      className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shadow-2xs"
+                      title="Generate Indian Income Tax & CA Audit Report"
+                    >
+                      <Scale size={13} />
+                      <span>Indian Tax Report</span>
+                    </Link>
+                  )}
                   <button
                     onClick={() => {
                       setSelectedGuideBroker(SUPPORTED_BROKERS[0]);

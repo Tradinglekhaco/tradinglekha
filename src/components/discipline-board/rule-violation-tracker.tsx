@@ -77,14 +77,36 @@ interface RuleViolationTrackerProps {
   onViolationAdded?: () => void;
 }
 
+const getViolationsKey = (acc: string) => `tradinglekha_rule_violations_${acc || "profile_1"}`;
+
 export function RuleViolationTracker(props: RuleViolationTrackerProps) {
   const {
+    activeAccountId,
     currency = "INR",
     onViolationAdded,
   } = props;
+  const [activeAcc, setActiveAcc] = useState<string>(activeAccountId || "profile_1");
   const [violations, setViolations] = useState<RuleViolationRecord[]>(DEFAULT_SAMPLE_VIOLATIONS);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>("ALL");
+
+  useEffect(() => {
+    if (activeAccountId) setActiveAcc(activeAccountId);
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateAcc = (e: any) => {
+      const id = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAcc(id);
+    };
+    if (!activeAccountId) {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAcc(stored);
+    }
+    window.addEventListener("accountChanged", updateAcc);
+    return () => window.removeEventListener("accountChanged", updateAcc);
+  }, [activeAccountId]);
 
   // Form State
   const [violationType, setViolationType] = useState<string>(PRESET_VIOLATIONS[0]);
@@ -95,26 +117,34 @@ export function RuleViolationTracker(props: RuleViolationTrackerProps) {
   const [estimatedCost, setEstimatedCost] = useState<string>("2500");
   const [severity, setSeverity] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
 
-  // Load from localStorage on client
+  // Load from localStorage on client scoped to active account
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const saved = localStorage.getItem("tradinglekha_rule_violations");
+      const scopedKey = getViolationsKey(activeAcc);
+      let saved = localStorage.getItem(scopedKey);
+      if (!saved && activeAcc === "profile_1") {
+        saved = localStorage.getItem("tradinglekha_rule_violations");
+      }
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          queueMicrotask(() => {
-            setViolations(parsed);
-          });
+          setViolations(parsed);
+          return;
         }
       }
+      setViolations(DEFAULT_SAMPLE_VIOLATIONS);
     } catch {}
-  }, []);
+  }, [activeAcc]);
 
   const saveViolations = (list: RuleViolationRecord[]) => {
     setViolations(list);
     if (typeof window !== "undefined") {
-      localStorage.setItem("tradinglekha_rule_violations", JSON.stringify(list));
+      const scopedKey = getViolationsKey(activeAcc);
+      localStorage.setItem(scopedKey, JSON.stringify(list));
+      if (activeAcc === "profile_1") {
+        localStorage.setItem("tradinglekha_rule_violations", JSON.stringify(list));
+      }
     }
   };
 

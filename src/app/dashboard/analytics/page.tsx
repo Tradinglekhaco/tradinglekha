@@ -87,6 +87,7 @@ const AnalyticsSkeleton = () => (
 );
 
 export default function AnalyticsPage() {
+  const [mounted, setMounted] = useState(false);
   const [trades, setTrades] = useState<any[]>([]);
   const tradesRef = useRef<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -99,6 +100,7 @@ export default function AnalyticsPage() {
   const [isDark, setIsDark] = useState<boolean>(true);
 
   useEffect(() => {
+    setMounted(true);
     const updateTheme = () => {
       const isDarkMode =
         document.documentElement.classList.contains("dark") ||
@@ -663,6 +665,33 @@ export default function AnalyticsPage() {
     return `${isNeg ? "-" : "+"}${currSym}${formatted}`;
   };
 
+  // Lifetime P&L for the active account
+  const totalAccountPnl = useMemo(() => {
+    return accountTrades.reduce((acc, t) => {
+      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+      const fees = Number(t.fees ?? 0);
+      const origPnl = rawPnl - fees;
+      const origCurr = detectTradeCurrency(t);
+      return acc + convertPnl(origPnl, origCurr, currency, rate);
+    }, 0);
+  }, [accountTrades, currency, rate]);
+
+  // Current calendar month P&L for the active account
+  const currentMonthPnl = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    return accountTrades.reduce((acc, t) => {
+      const d = getTradeDate(t);
+      if (!d || d.getFullYear() !== currentYear || d.getMonth() !== currentMonth) return acc;
+      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+      const fees = Number(t.fees ?? 0);
+      const origPnl = rawPnl - fees;
+      const origCurr = detectTradeCurrency(t);
+      return acc + convertPnl(origPnl, origCurr, currency, rate);
+    }, 0);
+  }, [accountTrades, currency, rate]);
+
   // Behavioral Habit & Discipline Calculations for this window
   const { leakCounts, edgeCounts } = useMemo(() => {
     const leaks: Record<string, { count: number; totalCost: number }> = {};
@@ -839,7 +868,7 @@ export default function AnalyticsPage() {
     const map: Record<string, { count: number; wins: number; losses: number; pnl: number }> = {};
 
     convertedTrades.forEach((t) => {
-      const name = t.setup || t.setupLegacy || "Discretionary";
+      const name = (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || t.setupLegacy || "Discretionary";
       const pnl = t.netPnl;
 
       if (!map[name]) {
@@ -928,59 +957,57 @@ export default function AnalyticsPage() {
       
       {/* 1. Header & Time Window Selection Bar with Currency Toggle */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card/60 p-4 sm:p-5 rounded-2xl border border-border shadow-xs backdrop-blur-xs">
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
-                {windowLabel}
-              </span>
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-secondary text-foreground border border-border">
-                {activeProfileName}
-              </span>
-            </div>
-
-            {/* Mobile Currency Switcher placed alongside the Analytics title */}
-            <div className="flex md:hidden bg-secondary p-1 rounded-xl border border-border shadow-2xs">
-              {orderedCurrencies.map((curr) => (
-                <button
-                  key={curr}
-                  onClick={() => handleCurrencyChange(curr)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    currency === curr
-                      ? "bg-card text-foreground shadow-xs font-bold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {curr === "USD" ? "USD ($)" : "INR (₹)"}
-                </button>
-              ))}
+        <div className="space-y-2">
+          {/* Row 1: Analytics Title + Currency Switcher */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Analytics</h1>
+              
+              {/* Currency Switcher directly beside Analytics Title */}
+              <div className="flex items-center gap-0.5 bg-secondary p-0.5 sm:p-1 rounded-xl border border-border shadow-2xs">
+                {orderedCurrencies.map((curr) => (
+                  <button
+                    key={curr}
+                    onClick={() => handleCurrencyChange(curr)}
+                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                      currency === curr
+                        ? "bg-card text-foreground shadow-xs font-bold"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {curr}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Clear, real-time performance breakdown, equity curves, and behavioral discipline metrics.
-          </p>
+
+          {/* Row 2: Account Badge, Timeframe Badge, Month P&L & Account P&L placed below title */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{activeProfileName}</span>
+            </span>
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
+              {windowLabel}
+            </span>
+            <div className="flex items-center gap-1.5 bg-secondary/60 px-2 py-0.5 rounded-md border border-border/60">
+              <span className="text-[11px] text-muted-foreground font-medium">Month P&L:</span>
+              <span className={`text-[11px] font-bold ${currentMonthPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                {formatMoney(currentMonthPnl)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 bg-secondary/60 px-2 py-0.5 rounded-md border border-border/60">
+              <span className="text-[11px] text-muted-foreground font-medium">Account P&L:</span>
+              <span className={`text-[11px] font-bold ${totalAccountPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                {formatMoney(totalAccountPnl)}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Currency Switcher & Time Window Controls */}
+        {/* Time Window Controls */}
         <div className="flex flex-wrap items-center gap-3">
-          
-          {/* Desktop Currency Toggle (Preserved for md+) */}
-          <div className="hidden md:flex bg-secondary p-1 rounded-xl border border-border shadow-2xs">
-            {orderedCurrencies.map((curr) => (
-              <button
-                key={curr}
-                onClick={() => handleCurrencyChange(curr)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  currency === curr
-                    ? "bg-card text-foreground shadow-xs font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {curr === "USD" ? "USD ($)" : "INR (₹)"}
-              </button>
-            ))}
-          </div>
 
           {/* Mobile Timeframe Dropdown + Month/Week Arrow Stepper + Dates + Refresh */}
           <div className="flex md:hidden items-center gap-1.5 w-full">
@@ -1479,9 +1506,9 @@ export default function AnalyticsPage() {
             <Activity className="text-primary" size={16} />
           </div>
 
-          <div className="h-64 w-full">
-            {equityChartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
+          <div className="h-64 w-full min-w-0">
+            {mounted && equityChartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <AreaChart data={equityChartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
                   <defs>
                     <linearGradient id="equityGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1594,9 +1621,9 @@ export default function AnalyticsPage() {
             <BarChart3 className="text-primary" size={16} />
           </div>
 
-          <div className="h-64 w-full">
-            {dailyPnlData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
+          <div className="h-64 w-full min-w-0">
+            {mounted && dailyPnlData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <BarChart data={dailyPnlData} margin={{ top: 15, right: 15, left: -10, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis

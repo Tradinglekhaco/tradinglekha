@@ -212,11 +212,15 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         <span className="px-2.5 py-1 rounded-md bg-card text-primary font-mono text-xs font-bold border border-border">
           {isINR ? "INR (₹)" : "USD ($)"}
         </span>
-        {trade.setup && (
-          <span className="px-2.5 py-1 rounded-md bg-card text-indigo-500 text-xs font-bold border border-border">
-            {trade.setup}
-          </span>
-        )}
+        {(() => {
+          const setupDisplay = typeof trade.setup === "object" && trade.setup !== null ? trade.setup.name : (trade.setup || trade.setupLegacy);
+          if (!setupDisplay) return null;
+          return (
+            <span className="px-2.5 py-1 rounded-md bg-card text-indigo-500 text-xs font-bold border border-border">
+              {setupDisplay}
+            </span>
+          );
+        })()}
         {(() => {
           const meta = (trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {}) as any;
           const isCsv =

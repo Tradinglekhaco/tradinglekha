@@ -379,11 +379,22 @@ export async function POST(req: Request) {
           quota: quotaResult,
         });
       } catch (aiErr: any) {
-        console.warn("OpenAI Vision call failed, falling back to intelligent heuristic parser:", aiErr?.message);
+        console.warn("OpenAI Vision call failed:", aiErr?.message);
       }
     }
 
-    // Fallback: Intelligent Deterministic Heuristic Engine
+    // If an image was uploaded but no trade data could be extracted by AI models, NEVER use fake mock trades
+    if (!preset) {
+      return NextResponse.json(
+        {
+          error: "The uploaded image does not contain any recognizable trade order details. Please upload a clear broker order execution slip or enter trade details manually.",
+          noTradeData: true,
+        },
+        { status: 422 }
+      );
+    }
+
+    // Only for explicit test presets (e.g. preset: "groww" / "mt5" / "quotex")
     const now = new Date();
     const todayStr = now.toISOString().slice(0, 10);
     const entryTimestamp = `${todayStr}T09:20`;

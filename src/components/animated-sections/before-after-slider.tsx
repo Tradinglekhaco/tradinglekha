@@ -314,7 +314,7 @@ export function BeforeAfterSlider() {
                             />
                             <span className="font-bold text-foreground">{t.sym}</span>
                             <span className="text-[9px] text-muted-foreground bg-black/5 dark:bg-white/5 px-1 py-0.2 rounded hidden sm:inline">
-                              {t.setup}
+                              {typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : t.setup}
                             </span>
                           </div>
 

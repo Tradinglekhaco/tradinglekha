@@ -138,8 +138,12 @@ export async function GET(req: NextRequest) {
       cat = "profile_1";
     }
 
+    const setupName = typeof t.setup === "object" && t.setup !== null ? t.setup.name : (t.setup || t.setupLegacy || null);
+
     return {
       ...t,
+      setup: setupName,
+      setupRecord: t.setup,
       accountCategory: cat,
       accountCategorySlot: cat,
       accountName: t.account?.name || (cat === "profile_2" ? "Secondary Account" : cat === "profile_3" ? "Additional Account" : "Primary Account"),
@@ -490,8 +494,11 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     }
   });
 
+  const setupName = data.setup || trade.setupLegacy || null;
+
   return {
     ...trade,
+    setup: setupName,
     accountCategory: targetCategory,
     accountName: targetAccountName,
   };

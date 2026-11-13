@@ -44,6 +44,7 @@ import {
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
+import { getAccountName } from "@/lib/trade-accounts";
 import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
 import { GuardrailsStatusStrip } from "./guardrails-status-strip";
@@ -386,6 +387,8 @@ function getDisciplineTier(score: number) {
   };
 }
 
+const getPledgeKey = (acc: string, date: string) => `tradinglekha_pledge_${acc || "profile_1"}_${date}`;
+
 export function DisciplineBoardClient() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<DisciplineTab>("overview");
@@ -465,15 +468,19 @@ export function DisciplineBoardClient() {
     if (typeof window === "undefined") return;
     try {
       const todayKey = new Date().toISOString().split("T")[0];
-      const saved = localStorage.getItem(`tradinglekha_pledge_${todayKey}`);
+      const scopedKey = getPledgeKey(activeAccountId, todayKey);
+      let saved = localStorage.getItem(scopedKey);
+      if (!saved && activeAccountId === "profile_1") {
+        saved = localStorage.getItem(`tradinglekha_pledge_${todayKey}`);
+      }
       if (saved) {
         const parsed = JSON.parse(saved);
-        queueMicrotask(() => {
-          setPledgeChecked(parsed);
-        });
+        setPledgeChecked(Array.isArray(parsed) ? parsed : new Array(DEFAULT_PLEDGE.length).fill(false));
+      } else {
+        setPledgeChecked(new Array(DEFAULT_PLEDGE.length).fill(false));
       }
     } catch {}
-  }, []);
+  }, [activeAccountId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -483,8 +490,12 @@ export function DisciplineBoardClient() {
       for (let i = 0; i < 30; i++) {
         const d = new Date(today);
         d.setDate(d.getDate() - i);
-        const key = `tradinglekha_pledge_${d.toISOString().split("T")[0]}`;
-        const item = localStorage.getItem(key);
+        const dayStr = d.toISOString().split("T")[0];
+        const key = getPledgeKey(activeAccountId, dayStr);
+        let item = localStorage.getItem(key);
+        if (!item && activeAccountId === "profile_1") {
+          item = localStorage.getItem(`tradinglekha_pledge_${dayStr}`);
+        }
         if (item) {
           const arr = JSON.parse(item);
           if (Array.isArray(arr) && arr.filter(Boolean).length >= DEFAULT_PLEDGE.length) {
@@ -496,11 +507,9 @@ export function DisciplineBoardClient() {
           break;
         }
       }
-      queueMicrotask(() => {
-        setPledgeStreak(Math.max(streak, 1));
-      });
+      setPledgeStreak(Math.max(streak, 1));
     } catch {}
-  }, [pledgeChecked]);
+  }, [pledgeChecked, activeAccountId]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -699,7 +708,11 @@ export function DisciplineBoardClient() {
     setPledgeChecked(updated);
     if (typeof window !== "undefined") {
       const today = new Date().toISOString().split("T")[0];
-      localStorage.setItem(`tradinglekha_pledge_${today}`, JSON.stringify(updated));
+      const scopedKey = getPledgeKey(activeAccountId, today);
+      localStorage.setItem(scopedKey, JSON.stringify(updated));
+      if (activeAccountId === "profile_1") {
+        localStorage.setItem(`tradinglekha_pledge_${today}`, JSON.stringify(updated));
+      }
     }
   };
 
@@ -873,13 +886,17 @@ export function DisciplineBoardClient() {
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <div className="flex items-center gap-3 mb-1">
+          <div className="flex items-center gap-3 mb-1 flex-wrap">
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
               Discipline Board
             </h1>
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-secondary/60 border border-border shadow-2xs">
               <PlanBadge plan="pro" size="xs" />
             </div>
+            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{getAccountName(activeAccountId)}</span>
+            </span>
           </div>
           <p className="text-sm text-muted-foreground">
             How closely your trades follow your own rules, read from the notes and tags you log with every trade.
@@ -2022,14 +2039,14 @@ export function DisciplineBoardClient() {
       {/* TAB 2: TRADING PSYCHOLOGY TRACKER (MENTAL STATE & RESULTS CORRELATION)     */}
       {/* ========================================================================= */}
       {activeTab === "psychology" && (
-        <TradingPsychologyTracker currency={currency} />
+        <TradingPsychologyTracker currency={currency} activeAccountId={activeAccountId} />
       )}
 
       {/* ========================================================================= */}
       {/* TAB 3: RULE VIOLATION TRACKER (MISTAKE LOGGER & CAPITAL LEAK AUDIT)        */}
       {/* ========================================================================= */}
       {activeTab === "violations" && (
-        <RuleViolationTracker currency={currency} />
+        <RuleViolationTracker currency={currency} activeAccountId={activeAccountId} />
       )}
 
       {/* ========================================================================= */}
@@ -2495,7 +2512,7 @@ export function DisciplineBoardClient() {
       {activeTab === "checklist" && (
         <div className="space-y-6">
           {/* Pre-Trade Execution Checklist */}
-          <TradingChecklist />
+          <TradingChecklist activeAccountId={activeAccountId} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           {/* Pre-Session Discipline Pledge */}

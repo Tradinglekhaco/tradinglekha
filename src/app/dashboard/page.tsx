@@ -100,12 +100,14 @@ function normalizeTrade(t: any) {
 }
 
 export default function Home() {
+  const [mounted, setMounted] = useState(false);
   const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [greeting, setGreeting] = useState<string>("Welcome");
   const [userName, setUserName] = useState<string>("Trader");
 
   useEffect(() => {
+    setMounted(true);
     const hour = new Date().getHours();
     if (hour < 12) setGreeting("Good morning");
     else if (hour < 17) setGreeting("Good afternoon");
@@ -637,141 +639,40 @@ export default function Home() {
 
   // Memoized Behavioral Note & Habit Analysis across the last 10 trades
   const behavioralInsight = useMemo(() => {
-    const recentTradesForAnalysis = displayTrades.slice(0, 10);
-    const leakCounts: Record<string, { count: number; totalCost: number }> = {};
-    const edgeCounts: Record<string, { count: number; totalGain: number }> = {};
-
-    recentTradesForAnalysis.forEach((t: any) => {
-      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
-      const noteText = String(t.entryReason || t.notes || "").toLowerCase();
-      const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
-      const sentiment = t.psychology?.noteSentiment || (t.emotion === "Angry/Revenge" || t.followedPlan === false || pnl < 0 ? "NEGATIVE" : "POSITIVE");
-
-      const checkLeak = (key: string, name: string) => {
-        if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
-          if (!leakCounts[name]) leakCounts[name] = { count: 0, totalCost: 0 };
-          leakCounts[name].count += 1;
-          if (pnl < 0) leakCounts[name].totalCost += Math.abs(pnl);
-        }
+    if (displayTrades.length === 0) {
+      return {
+        type: "neutral" as const,
+        badge: "Getting Started",
+        description: "Log your first trades to track execution discipline and behavioral patterns.",
       };
-
-      const checkEdge = (key: string, name: string) => {
-        if (noteText.includes(key) || (tag && String(tag).toLowerCase().includes(key))) {
-          if (!edgeCounts[name]) edgeCounts[name] = { count: 0, totalGain: 0 };
-          edgeCounts[name].count += 1;
-          if (pnl > 0) edgeCounts[name].totalGain += pnl;
-        }
-      };
-
-      checkLeak("revenge", "Revenge trade");
-      checkLeak("fomo", "FOMO entry");
-      checkLeak("moved stop", "Moved stop loss");
-      checkLeak("overtrad", "Overtrading");
-      checkLeak("early exit", "Early exit");
-      checkLeak("oversize", "Oversized position");
-      checkLeak("checklist", "Ignored checklist");
-
-      checkEdge("followed plan", "Followed plan strictly");
-      checkEdge("patient", "Patient entry");
-      checkEdge("let winner", "Let winner run");
-      checkEdge("a+ setup", "A+ setup execution");
-      checkEdge("honored stop", "Honored stop loss");
-      checkEdge("disciplin", "Disciplined sizing");
-
-      if (sentiment === "NEGATIVE" && t.followedPlan === false) {
-        if (!leakCounts["Rule breach / Deviated from plan"]) {
-          leakCounts["Rule breach / Deviated from plan"] = { count: 0, totalCost: 0 };
-        }
-        leakCounts["Rule breach / Deviated from plan"].count += 1;
-        if (pnl < 0) leakCounts["Rule breach / Deviated from plan"].totalCost += Math.abs(pnl);
-      }
-    });
-
-    const sortedLeaks = Object.entries(leakCounts).sort((a, b) => b[1].count - a[1].count);
-    const sortedEdges = Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
-
-    const currSym = currency === "USD" ? "$" : "₹";
-
-    if (feedbackPreference === "negative") {
-      // Priority: Anomaly detection and behavioral leakage (strictly requires sufficient sample size)
-      if (winningTrades.length >= 2 && losingTrades.length >= 2 && avgWinHold > 0 && avgLossHold > avgWinHold * 1.5 && avgLossHold > 15) {
-        return {
-          type: "leak" as const,
-          badge: "Hold Anomaly",
-          title: "Asymmetric Loss Holding",
-          description: `Holding losing trades ${holdDisparityRatio}x longer than winners (${avgLossHold}m vs ${avgWinHold}m). Cutting losses faster protects capital.`,
-        };
-      } else if (tiltTrades.length >= 2) {
-        return {
-          type: "leak" as const,
-          badge: "Tilt Anomaly",
-          title: "Revenge / FOMO Cluster",
-          description: `${tiltTrades.length} trades executed under '${tiltTrades[0].emotion}' state (${tiltWinRate}% win rate). Step away from terminal to reset composure.`,
-        };
-      } else if (brokeTrades.length >= 1) {
-        const devLoss = brokeTrades.reduce((acc: number, t: any) => acc + (Number(t.realizedPnl) < 0 ? Math.abs(Number(t.realizedPnl)) : 0), 0);
-        const costStr = devLoss > 0 ? ` (Cost: -${currSym}${formatCompactNumber(devLoss, currency)})` : "";
-        return {
-          type: "leak" as const,
-          badge: "Plan Deviation",
-          title: "Checklist Breach",
-          description: `${brokeTrades.length} trade(s) bypassed execution checklist${costStr}. Process adherence is your primary curve driver.`,
-        };
-      } else if (sortedLeaks.length > 0) {
-        const [leakName, leakData] = sortedLeaks[0];
-        const costText = leakData.totalCost > 0 ? `Cost: -${currSym}${formatCompactNumber(leakData.totalCost, currency)}` : "";
-        return {
-          type: "leak" as const,
-          badge: "Behavioral Leak",
-          title: `Recurring "${leakName}"`,
-          description: `Detected in ${leakData.count} of your recent trades${costText ? ` (${costText})` : ""}. Verify entry confirmation before executing.`,
-        };
-      } else {
-        return {
-          type: "neutral" as const,
-          badge: "Clean Execution",
-          title: "Zero Active Leaks",
-          description: "No systemic behavioral anomalies or plan deviations detected across recent trades. Maintain strict risk parameters.",
-        };
-      }
-    } else {
-      // Priority: Positive reinforcement and edge consistency
-      const followedTrades = displayTrades.filter((t: any) => t.followedPlan !== false);
-      const planAdherencePct = displayTrades.length > 0 ? Math.round((followedTrades.length / displayTrades.length) * 100) : 100;
-
-      if (sortedEdges.length > 0) {
-        const [edgeName, edgeData] = sortedEdges[0];
-        const gainText = edgeData.totalGain > 0 ? `(+${currSym}${formatCompactNumber(edgeData.totalGain, currency)})` : "";
-        return {
-          type: "edge" as const,
-          badge: "Behavioral Edge",
-          title: `Proven Edge: "${edgeName}"`,
-          description: `"${edgeName}" maintained across ${edgeData.count} recent trades ${gainText}. This consistency is generating your edge.`,
-        };
-      } else if (planAdherencePct >= 80 && followedTrades.length >= 3) {
-        return {
-          type: "edge" as const,
-          badge: "Discipline Edge",
-          title: "Strict Rule Adherence",
-          description: `${planAdherencePct}% rule adherence maintained across recent trades. Strict execution is building consistent expectancy.`,
-        };
-      } else if (winningTrades.length >= 3 && activeWinRate >= 55) {
-        return {
-          type: "edge" as const,
-          badge: "Winning Momentum",
-          title: "Consistent Execution",
-          description: `${activeWinRate.toFixed(0)}% win rate across ${displayTrades.length} trades in this portfolio. Maintain patient sizing.`,
-        };
-      } else {
-        return {
-          type: "edge" as const,
-          badge: "Positive Reinforcement",
-          title: "Reinforce Good Habits",
-          description: "Focus on verifying 100% of your checklist criteria prior to entry to compound positive execution edges.",
-        };
-      }
     }
-  }, [displayTrades, feedbackPreference, currency, avgLossHold, avgWinHold, holdDisparityRatio, tiltTrades, tiltWinRate, brokeTrades, activeWinRate, winningTrades.length]);
+
+    // Check strictly the last 10 trades for behavioral momentum
+    const last10 = displayTrades.slice(0, 10);
+    const winCount = last10.filter((t: any) => {
+      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
+      return pnl > 0;
+    }).length;
+    const lossCount = last10.filter((t: any) => {
+      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
+      return pnl < 0;
+    }).length;
+    const isPositive = winCount >= lossCount;
+
+    if (isPositive) {
+      return {
+        type: "edge" as const,
+        badge: "Positive Momentum",
+        description: `Winning momentum active with ${winCount} of your last ${last10.length} trades green: keep letting winners run and protect capital by strictly honoring stop losses.`,
+      };
+    } else {
+      return {
+        type: "leak" as const,
+        badge: "Risk Caution",
+        description: `Drawdown cluster detected with ${lossCount} of your last ${last10.length} trades red: reduce position sizing and wait for high-probability A+ setup confirmation.`,
+      };
+    }
+  }, [displayTrades]);
 
   const recentTradeItems = useMemo(() => {
     return displayTrades.slice(0, 10).map((t: any) => ({ ...t, id: t.id }));
@@ -808,10 +709,10 @@ export default function Home() {
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
       <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">
-        {/* Row 1: Header & Portfolio & Currency Switcher */}
+        {/* Row 1: Header + Refresh + Currency Switcher directly beside Dashboard title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-1.5 sm:gap-2">
               Dashboard
             </h1>
             <button 
@@ -822,44 +723,47 @@ export default function Home() {
             >
               <RefreshCw size={16} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
+
+            {/* Currency Switcher placed alongside Dashboard Title */}
+            <div className="flex items-center gap-0.5 bg-secondary p-0.5 sm:p-1 rounded-xl border border-border shadow-2xs">
+              {orderedCurrencies.map((curr) => (
+                <button
+                  key={curr}
+                  onClick={() => handleCurrencyChange(curr)}
+                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                    currency === curr
+                      ? "bg-card text-foreground shadow-xs font-bold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {curr}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 sm:gap-3 items-center">
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
+
+          {/* Desktop Portfolio Info */}
+          <div className="hidden md:flex items-center gap-2">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span className="text-foreground" suppressHydrationWarning>
                 {getAccountName(activeAccountId)}
               </span>
               <span className="text-muted-foreground" suppressHydrationWarning>• {displayTrades.length} trades</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div 
-                className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
-                suppressHydrationWarning
-              >
-                1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
-              </div>
-              <div className="flex items-center gap-1 bg-secondary p-1 rounded-lg border border-border relative">
-                {orderedCurrencies.map((curr) => (
-                  <button
-                    key={curr}
-                    onClick={() => handleCurrencyChange(curr)}
-                    className={`relative px-3 py-1 text-xs font-bold rounded transition-colors ${currency === curr ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                  >
-                    {currency === curr && (
-                      <motion.div layoutId="dashboard-currency" className="absolute inset-0 bg-card rounded shadow-sm border border-border/50" transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />
-                    )}
-                    <span className="relative z-10">{curr}</span>
-                  </button>
-                ))}
-              </div>
+            <div 
+              className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
+              suppressHydrationWarning
+            >
+              1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
             </div>
           </div>
         </div>
 
-        {/* Row 2: Behavioral Analysis Pill in the Same Bar with Positive/Negative Preference */}
+        {/* Row 2: Behavioral Analysis Tile (Clean single sentence, full width, no dual toggles) */}
         {behavioralInsight && (
           <div
-            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl border text-xs transition-all ${
+            className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs transition-all ${
               behavioralInsight.type === "leak"
                 ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/20"
                 : behavioralInsight.type === "edge"
@@ -880,47 +784,17 @@ export default function Home() {
               <span className="font-bold tracking-tight shrink-0">
                 {behavioralInsight.badge}:
               </span>
-              <span className="text-foreground/90 font-medium truncate">
+              <span className="text-foreground/90 font-medium truncate sm:whitespace-normal">
                 {behavioralInsight.description}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-              {/* Positive / Negative Feedback Preference Toggle */}
-              <div className="flex items-center gap-1 bg-background/50 p-0.5 rounded-lg border border-border/50 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => handleFeedbackPrefChange("negative")}
-                  className={`px-2 py-0.5 rounded font-semibold transition-all ${
-                    feedbackPreference === "negative"
-                      ? "bg-rose-500/20 text-rose-500 font-bold border border-rose-500/30"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  title="Highlight anomalies & behavioral leaks"
-                >
-                  ⚠️ Leaks & Anomalies
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleFeedbackPrefChange("positive")}
-                  className={`px-2 py-0.5 rounded font-semibold transition-all ${
-                    feedbackPreference === "positive"
-                      ? "bg-emerald-500/20 text-emerald-500 font-bold border border-emerald-500/30"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  title="Highlight positive strengths & execution edges"
-                >
-                  ✨ Strengths & Edges
-                </button>
-              </div>
-
-              <Link
-                href="/dashboard/analytics"
-                className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors"
-              >
-                Analytics →
-              </Link>
-            </div>
+            <Link
+              href="/dashboard/analytics"
+              className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors shrink-0 whitespace-nowrap ml-2"
+            >
+              Analytics →
+            </Link>
           </div>
         )}
       </div>
@@ -948,17 +822,7 @@ export default function Home() {
             detail: `${displayTrades.length} in account`, 
             value: Number(activeWinRate.toFixed(1)), 
             suffix: "%",
-            chartType: "half-donut",
-            chartData: [
-              { value: Number(activeWinRate.toFixed(1)), color: "#10b981" },
-              { value: Number((displayTrades.length > 0 ? (breakEvenTrades.length / displayTrades.length) * 100 : 0).toFixed(1)), color: "#3b82f6" }, 
-              { value: Math.max(0, 100 - Number(activeWinRate.toFixed(1)) - Number((displayTrades.length > 0 ? (breakEvenTrades.length / displayTrades.length) * 100 : 0).toFixed(1))), color: "#f43f5e" }
-            ],
-            legend: [
-              { label: winningTrades.length, color: "text-emerald-500" },
-              { label: breakEvenTrades.length, color: "text-blue-500" },
-              { label: losingTrades.length, color: "text-rose-500" }
-            ]
+            chart: null
           },
           
           { 
@@ -993,16 +857,16 @@ export default function Home() {
               <div className="flex justify-between items-start h-full">
                 <div className="flex flex-col gap-2 h-full min-w-0 flex-1">
                   <div className="flex justify-between items-center w-full gap-1">
-                      <span className="text-[11px] sm:text-xs text-muted-foreground font-semibold flex items-center gap-1 truncate">
+                      <span className="text-[11px] sm:text-xs text-muted-foreground font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
                         {stat.label} <Tooltip content={stat.tooltip}><TooltipTrigger asChild><span className="cursor-help inline-flex shrink-0"><Info size={12} className="opacity-50 hover:opacity-100 transition-opacity" /></span></TooltipTrigger></Tooltip>
                       </span>
                       {stat.detail && (
-                        <span className="text-[9px] sm:text-[10px] bg-secondary px-1.5 sm:px-2 py-0.5 rounded-full text-muted-foreground font-medium shrink-0 ml-1">
+                        <span className="text-[9px] sm:text-[10px] bg-secondary px-1.5 sm:px-2 py-0.5 rounded-full text-muted-foreground font-medium shrink-0 ml-auto text-right">
                           {stat.detail}
                         </span>
                       )}
                     </div>
-                  <div className={`text-base sm:text-xl lg:text-2xl font-bold font-mono tracking-tight mt-auto whitespace-nowrap overflow-hidden text-ellipsis ${stat.color || 'text-foreground'}`}>
+                  <div className={`text-base sm:text-xl lg:text-2xl font-bold tracking-tight mt-auto whitespace-nowrap overflow-hidden text-ellipsis ${stat.color || 'text-foreground'}`}>
                     {stat.isEmpty ? (
                       <span className="text-base sm:text-xl font-bold tracking-normal">{stat.displayText}</span>
                     ) : stat.currency ? (
@@ -1034,27 +898,31 @@ export default function Home() {
                 
                 {stat.chartType === "half-donut" && (
                   <div className="w-[60px] sm:w-[70px] shrink-0 flex flex-col items-center ml-1 sm:ml-2">
-                    <div className="w-full h-[40px] relative">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={stat.chartData}
-                            cx="50%"
-                            cy="100%"
-                            startAngle={180}
-                            endAngle={0}
-                            innerRadius="75%"
-                            outerRadius="100%"
-                            dataKey="value"
-                            stroke="none"
-                            isAnimationActive={false}
-                          >
-                            {stat.chartData?.map((entry: any, index: number) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                      </ResponsiveContainer>
+                    <div className="w-full h-[40px] min-w-0 min-h-0 relative">
+                      {mounted ? (
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                          <PieChart>
+                            <Pie
+                              data={stat.chartData}
+                              cx="50%"
+                              cy="100%"
+                              startAngle={180}
+                              endAngle={0}
+                              innerRadius="75%"
+                              outerRadius="100%"
+                              dataKey="value"
+                              stroke="none"
+                              isAnimationActive={false}
+                            >
+                              {stat.chartData?.map((entry: any, index: number) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} />
+                              ))}
+                            </Pie>
+                          </PieChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <div className="w-full h-full" />
+                      )}
                     </div>
                     {stat.legend && (
                       <div className="flex justify-between w-full mt-1 px-1">
@@ -1067,25 +935,29 @@ export default function Home() {
                 )}
                 
                 {stat.chartType === "full-donut" && (
-                  <div className="w-[50px] h-[50px] ml-2">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={stat.chartData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius="75%"
-                          outerRadius="100%"
-                          dataKey="value"
-                          stroke="none"
-                          isAnimationActive={false}
-                        >
-                          {stat.chartData?.map((entry: any, index: number) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ResponsiveContainer>
+                  <div className="w-[50px] h-[50px] min-w-0 min-h-0 ml-2 relative">
+                    {mounted ? (
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                        <PieChart>
+                          <Pie
+                            data={stat.chartData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius="75%"
+                            outerRadius="100%"
+                            dataKey="value"
+                            stroke="none"
+                            isAnimationActive={false}
+                          >
+                            {stat.chartData?.map((entry: any, index: number) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="w-full h-full" />
+                    )}
                   </div>
                 )}
               </div>
@@ -1221,7 +1093,7 @@ export default function Home() {
                 ))}
               </div>
             </div>
-            <div className="h-72 w-full mt-4 relative z-10">
+            <div className="h-[320px] w-full mt-4 relative z-10">
               <EquityChart timeframe={timeframe} trades={displayTrades} currency={currency} />
             </div>
           </MagicCard>
@@ -1299,24 +1171,30 @@ export default function Home() {
               <div className="text-right">Net Profit / Loss</div>
             </div>
             
-                          <div className="flex-1 min-h-0 overflow-y-auto pr-2 custom-scrollbar">
-                {recentDailyPnl.length === 0 ? <div className="text-center text-sm text-muted-foreground py-12">No recent daily P&L data</div> :               <BlurGlideHover
-                  className="flex flex-col gap-1"
-                  itemClassName="relative rounded-lg"
-                  items={recentDailyPnlItems}
-                  renderItem={(day: any) => (
-                    <Link href={`/dashboard/calendar?date=${day.date}`} className="block w-full h-full">
-                      <div className="flex justify-between items-center p-3 rounded-lg border border-transparent transition-all duration-300 group sm:hover:bg-black/5 dark:sm:hover:bg-white/5">
-                        <span className="text-sm text-muted-foreground sm:group-hover:text-foreground font-medium transition-colors">{day.date}</span>
-                        <span className={`text-sm font-bold ${day.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                          {day.pnl >= 0 ? "+" : ""}{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(Math.abs(day.pnl), currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                    </Link>
-                  )}
-                />}
+                          <ScrollArea className="w-full h-[220px]">
+              <div className="pr-3 flex flex-col">
+                {recentDailyPnl.length === 0 ? (
+                  <div className="text-center text-sm text-muted-foreground py-12">No recent daily P&L data</div>
+                ) : (
+                  <BlurGlideHover
+                    className="flex flex-col gap-1"
+                    itemClassName="relative rounded-lg"
+                    items={recentDailyPnlItems}
+                    renderItem={(day: any) => (
+                      <Link href={`/dashboard/calendar?date=${day.date}`} className="block w-full h-full">
+                        <div className="flex justify-between items-center p-3 rounded-lg border border-transparent transition-all duration-300 group sm:hover:bg-black/5 dark:sm:hover:bg-white/5">
+                          <span className="text-sm text-muted-foreground sm:group-hover:text-foreground font-medium transition-colors">{day.date}</span>
+                          <span className={`text-sm font-bold ${day.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            {day.pnl >= 0 ? "+" : ""}{currency === "USD" ? "$" : "₹"}{formatNumberSystem(Math.abs(day.pnl), currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </Link>
+                    )}
+                  />
+                )}
               </div>
-            </MagicCard>
+            </ScrollArea>
+          </MagicCard>
         </motion.div>
       </div>
 
@@ -1327,7 +1205,6 @@ export default function Home() {
             <div className="p-6 pb-4 border-b border-border/50 flex items-center justify-between z-20 bg-card">
               <div className="flex gap-4">
                 <h3 className="text-sm font-semibold text-foreground border-b-2 border-emerald-500 pb-2">Recent trades</h3>
-                <h3 className="text-sm font-semibold text-muted-foreground pb-2 hover:text-foreground cursor-pointer transition-colors">Open positions</h3>
               </div>
             </div>
             <div className="relative flex-1">
@@ -1367,7 +1244,11 @@ export default function Home() {
                               <div>
                                 <div className="text-sm font-bold text-foreground flex items-center gap-2">
                                   {trade.symbol}
-                                  {trade.setup && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">{trade.setup}</span>}
+                                  {(() => {
+                                    const sName = typeof trade.setup === "object" && trade.setup !== null ? trade.setup.name : (trade.setup || trade.setupLegacy);
+                                    if (!sName) return null;
+                                    return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">{sName}</span>;
+                                  })()}
                                 </div>
                                 <div className="mt-1 flex items-center gap-1.5">
                                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -1377,13 +1258,13 @@ export default function Home() {
                                   }`}>
                                     {trade.side === 'LONG' ? 'Long' : 'Short'}
                                   </span>
-                                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border/50">
+                                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border/50">
                                     {trade.originalCurrency === 'INR' ? 'INR (₹)' : 'USD ($)'}
                                   </span>
                                   {(() => {
                                     const accCat = getTradeAccountCategory(trade);
                                     return (
-                                      <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border font-mono ${
+                                      <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
                                         accCat === 'profile_2' || accCat === 'binary' ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20' : accCat === 'profile_3' || accCat === 'additional' || accCat === 'other' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                                       }`}>
                                         {trade.accountName || getAccountName(accCat)}
@@ -1403,7 +1284,7 @@ export default function Home() {
                                 {formatCompactNumber(Math.abs(Number(trade.originalPnl ?? trade.realizedPnl) || 0), trade.originalCurrency || "USD")}
                               </div>
                               {trade.originalCurrency && trade.originalCurrency !== currency && (
-                                <div className="text-[10px] text-muted-foreground font-normal font-mono">
+                                <div className="text-[10px] text-muted-foreground font-normal">
                                   ≈ {Number(trade.realizedPnl) >= 0 ? "+" : "-"}{currency === "USD" ? "$" : "₹"}{formatCompactNumber(Math.abs(Number(trade.realizedPnl) || 0), currency)}
                                 </div>
                               )}
@@ -1425,14 +1306,17 @@ export default function Home() {
                                     {trade.side === 'LONG' ? 'Long' : 'Short'}
                                   </span>
                                 </div>
-                                <span className="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
+                                <span className="text-[11px] text-muted-foreground mt-0.5 truncate">
                                   {new Date(trade.closedAt || trade.openedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                                  {trade.setup && ` • ${trade.setup}`}
+                                  {(() => {
+                                    const sName = typeof trade.setup === "object" && trade.setup !== null ? trade.setup.name : (trade.setup || trade.setupLegacy);
+                                    return sName ? ` • ${sName}` : "";
+                                  })()}
                                 </span>
                               </div>
                             </div>
                             <div className="flex flex-col items-end shrink-0 pl-2">
-                              <span className={`text-sm font-bold font-mono tabular-nums ${Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                              <span className={`text-sm font-bold tabular-nums ${Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                                 {Number(trade.originalPnl ?? trade.realizedPnl) >= 0 ? "+" : "-"}
                                 {trade.originalCurrency === "INR" ? "₹" : "$"}
                                 {formatCompactNumber(Math.abs(Number(trade.originalPnl ?? trade.realizedPnl) || 0), trade.originalCurrency || "USD")}

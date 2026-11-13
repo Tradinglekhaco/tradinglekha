@@ -374,7 +374,10 @@ export function LogTradeModal({
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [mobileActiveTab, setMobileActiveTab] = useState<"manual" | "csv" | "ai">("manual");
   const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
-  const [ingestionTab, setIngestionTab] = useState<"OCR" | "CSV">("OCR");
+
+  // Feature toggle: Set to false to pause & hide AI OCR without removing code
+  const ENABLE_AI_OCR = false;
+  const [ingestionTab, setIngestionTab] = useState<"OCR" | "CSV">(ENABLE_AI_OCR ? "OCR" : "CSV");
 
   // Helper to normalize dates for datetime-local input (YYYY-MM-DDTHH:mm) in user's local timezone
   const formatForDateTimeInput = (dateInput?: string | Date | null): string => {
@@ -505,7 +508,11 @@ export function LogTradeModal({
   // Shared Fields
   const [symbol, setSymbol] = useState(existingTrade?.symbol || "");
   const [timeframe, setTimeframe] = useState(existingTrade?.timeframe || "");
-  const [setup, setSetup] = useState(existingTrade?.setup || existingTrade?.setupLegacy || "");
+  const [setup, setSetup] = useState(
+    typeof existingTrade?.setup === "object" && existingTrade.setup !== null
+      ? existingTrade.setup.name || ""
+      : (existingTrade?.setup || existingTrade?.setupLegacy || "")
+  );
   const [notes, setNotes] = useState(existingTrade?.entryReason || "");
   
   // Independent Positive & Negative Trade Notes
@@ -620,6 +627,9 @@ export function LogTradeModal({
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachFileInputRef = useRef<HTMLInputElement | null>(null);
+  const targetCsvIndexRef = useRef<number | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   // Multi-Trade CSV Parsing & Batch Logging State
@@ -672,7 +682,12 @@ export function LogTradeModal({
     return (
       t.symbol.toLowerCase().includes(q) ||
       t.side.toLowerCase().includes(q) ||
-      (t.setup && t.setup.toLowerCase().includes(q))
+      Boolean(
+        (() => {
+          const s = typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : t.setup;
+          return typeof s === "string" && s.toLowerCase().includes(q);
+        })()
+      )
     );
   });
 
@@ -769,7 +784,11 @@ export function LogTradeModal({
 
         setSymbol(existingTrade.symbol || "");
         setTimeframe(existingTrade.timeframe || "");
-        setSetup(existingTrade.setup || existingTrade.setupLegacy || "");
+        setSetup(
+          typeof existingTrade.setup === "object" && existingTrade.setup !== null
+            ? existingTrade.setup.name || ""
+            : (existingTrade.setup || existingTrade.setupLegacy || "")
+        );
         setNotes(existingTrade.entryReason || "");
         
         const posNote =
@@ -926,95 +945,68 @@ export function LogTradeModal({
     }
   };
 
-  // 1. Handle Screenshot Upload & OCR
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 1. Handle Direct Screenshot Attachment (No AI OCR, No Field Overwrite, Free & Unlimited)
+  const handleAttachOnlyFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const isEditing = Boolean(existingTrade);
+    const targetCsvIdx = targetCsvIndexRef.current !== null ? targetCsvIndexRef.current : (csvTrades.length > 0 && ingestionTab === "CSV" ? selectedCsvIndex : null);
+    targetCsvIndexRef.current = null;
 
-    // Case A: Editing an existing trade — NEVER scan with AI OCR, NEVER consume monthly quota, NEVER overwrite fields
-    if (isEditing) {
-      setIsProcessing(true);
-      setProcessStep("Compressing & saving screenshot...");
+    setIsProcessing(true);
+    setProcessStep(targetCsvIdx !== null && targetCsvIdx >= 0 ? `Attaching screenshot to Trade #${targetCsvIdx + 1}...` : "Attaching screenshot...");
+
+    try {
+      const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
+      const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
+      let finalUrl = compressedBase64;
+
       try {
-        const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
-        const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
-        setScreenshotUrl(compressedBase64);
-
-        let finalUrl = compressedBase64;
-        try {
-          const res = await fetch("/api/uploads/screenshot", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
-          });
-          if (res.ok) {
-            const json = await res.json();
-            if (json.url) finalUrl = json.url;
-          }
-        } catch (uploadErr) {
-          console.warn("Upload service fallback to base64:", uploadErr);
+        const res = await fetch("/api/uploads/screenshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.url) finalUrl = json.url;
         }
+      } catch (uploadErr) {
+        console.warn("Screenshot upload service fallback to base64:", uploadErr);
+      }
 
+      if (targetCsvIdx !== null && targetCsvIdx >= 0) {
+        setCsvTrades((prev) =>
+          prev.map((t, i) => (i === targetCsvIdx ? { ...t, screenshotUrl: finalUrl } : t))
+        );
+        if (selectedCsvIndex === targetCsvIdx) {
+          setScreenshotUrl(finalUrl);
+        }
+        toast.success(`Screenshot attached to Trade #${targetCsvIdx + 1}!`, {
+          description: "Chart image saved directly with this trade.",
+        });
+      } else {
         setScreenshotUrl(finalUrl);
         toast.success("Screenshot attached!", {
-          description: "Screenshot saved with this trade. No AI quota was used.",
+          description: "Image attached to this trade without AI analysis.",
         });
-      } catch (err: any) {
-        console.error("Screenshot attachment failed:", err);
-        toast.error("Upload failed", { description: err.message || "Failed to attach screenshot." });
-      } finally {
-        setIsProcessing(false);
-        setProcessStep("");
-        if (fileInputRef.current) fileInputRef.current.value = "";
       }
-      return;
+    } catch (err: any) {
+      console.error("Screenshot attachment failed:", err);
+      toast.error("Upload failed", { description: err.message || "Failed to attach screenshot." });
+    } finally {
+      setIsProcessing(false);
+      setProcessStep("");
+      if (attachFileInputRef.current) attachFileInputRef.current.value = "";
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
 
-    // Case B: CSV trade selected / active — attach screenshot to this specific CSV trade without AI OCR
-    if (csvTrades.length > 0 || ingestionTab === "CSV") {
-      setIsProcessing(true);
-      setProcessStep(`Attaching screenshot to Trade #${selectedCsvIndex + 1}...`);
-      try {
-        const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
-        const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
-        let finalUrl = compressedBase64;
+  // 2. Handle AI OCR Vision Analysis (Triggered strictly from the OCR / AI Vision Tab)
+  const handleOcrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-        try {
-          const res = await fetch("/api/uploads/screenshot", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
-          });
-          if (res.ok) {
-            const json = await res.json();
-            if (json.url) finalUrl = json.url;
-          }
-        } catch (uploadErr) {
-          console.warn("Upload service fallback to base64:", uploadErr);
-        }
-
-        setScreenshotUrl(finalUrl);
-        setCsvTrades((prev) =>
-          prev.map((t, i) => (i === selectedCsvIndex ? { ...t, screenshotUrl: finalUrl } : t))
-        );
-
-        toast.success(`Screenshot attached to Trade #${selectedCsvIndex + 1}!`, {
-          description: `${currentCsvTrade?.symbol || "Trade"} now has this chart screenshot attached.`,
-        });
-      } catch (err: any) {
-        console.error("CSV trade screenshot attachment failed:", err);
-        toast.error("Attachment failed", { description: err.message || "Could not attach screenshot." });
-      } finally {
-        setIsProcessing(false);
-        setProcessStep("");
-        if (fileInputRef.current) fileInputRef.current.value = "";
-      }
-      return;
-    }
-
-    // Case C: New Trade Screenshot OCR (first time logging via vision)
     const quota = checkMonthlyScanQuota();
     if (!quota.allowed) {
       const desc = quota.tier === "premium"
@@ -1026,7 +1018,7 @@ export function LogTradeModal({
       toast.error("Monthly AI Vision Limit Reached", {
         description: desc,
       });
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (ocrFileInputRef.current) ocrFileInputRef.current.value = "";
       return;
     }
 
@@ -1036,7 +1028,6 @@ export function LogTradeModal({
     try {
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
       const compressedBase64 = await compressImageForVision(file, 850, 0.72);
-      // Immediately set preview so user sees their chart
       setScreenshotUrl(compressedBase64);
 
       setProcessStep("Uploading & Analyzing with AI Vision...");
@@ -1065,9 +1056,11 @@ export function LogTradeModal({
     } finally {
       setIsProcessing(false);
       setProcessStep("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (ocrFileInputRef.current) ocrFileInputRef.current.value = "";
     }
   };
+
+  const handleFileChange = handleOcrFileChange;
 
   // 2. Intelligent Multi-Row CSV Parser with Semantic Header Intelligence & Deduplication
   const parseCSVText = (
@@ -1419,7 +1412,9 @@ export function LogTradeModal({
     if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
     if (trade.timeframe) setTimeframe(trade.timeframe);
     if (trade.currency) setTradeCurrency(trade.currency);
-    if (trade.setup) setSetup(trade.setup);
+    if (trade.setup) {
+      setSetup(typeof trade.setup === "object" && trade.setup !== null ? (trade.setup as any).name || "" : trade.setup);
+    }
     if (trade.notes) setNotes(trade.notes);
     if (trade.emotion) setEmotion(trade.emotion);
     setScreenshotUrl(trade.screenshotUrl || "");
@@ -1453,8 +1448,11 @@ export function LogTradeModal({
   }, []);
 
   const handleAttachChartToCsvTrade = useCallback((idx: number) => {
+    targetCsvIndexRef.current = idx;
     setSelectedCsvIndex(idx);
-    setTimeout(() => fileInputRef.current?.click(), 50);
+    setTimeout(() => {
+      attachFileInputRef.current?.click();
+    }, 10);
   }, []);
 
   const handleToggleTradeCurrencyInRow = useCallback((idx: number) => {
@@ -1606,7 +1604,7 @@ export function LogTradeModal({
             ? (entry - exit) * s - f
             : 0,
         timeframe: t.timeframe || "5m",
-        setup: isCurrentTrade && setup.trim() ? setup.trim() : (t.setup || null),
+        setup: isCurrentTrade && setup.trim() ? setup.trim() : (typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : (t.setup || null)),
         entryReason: isCurrentTrade && (notes.trim() || selectedBehavioralTag) ? (notes.trim() || selectedBehavioralTag) : (t.notes || null),
         emotion: isCurrentTrade && emotion ? emotion : (t.emotion || "Disciplined"),
         followedPlan: isCurrentTrade ? followedPlan : true,
@@ -2483,11 +2481,11 @@ export function LogTradeModal({
               {/* Mobile Mode Tabs: Manual | CSV | AI Screenshot (Only shown when logging fresh trades, NEVER when editing) */}
               {!existingTrade && (
                 <div className="flex sm:hidden items-center justify-between border-b border-border bg-card px-3 py-2 shrink-0">
-                  <div className="grid grid-cols-3 w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative">
+                  <div className={`grid ${ENABLE_AI_OCR ? "grid-cols-3" : "grid-cols-2"} w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative`}>
                     {[
                       { id: "manual", label: "Manual", icon: <FileText size={13} /> },
                       { id: "csv", label: "CSV Import", icon: <FileSpreadsheet size={13} /> },
-                      { id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> },
+                      ...(ENABLE_AI_OCR ? [{ id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> }] : []),
                     ].map((tab) => {
                       const isSelected = mobileActiveTab === tab.id;
                       return (
@@ -2528,11 +2526,11 @@ export function LogTradeModal({
                 data-lenis-prevent="true"
                 style={{ overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
               >
-                {/* Always-accessible hidden file input for screenshot attachment */}
+                {/* Always-accessible hidden file input for screenshot attachment without AI OCR */}
                 <input
                   type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileChange}
+                  ref={attachFileInputRef}
+                  onChange={handleAttachOnlyFileChange}
                   accept="image/png,image/jpeg,image/webp,image/jpg"
                   className="hidden"
                 />
@@ -2581,7 +2579,7 @@ export function LogTradeModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => fileInputRef.current?.click()}
+                          onClick={() => attachFileInputRef.current?.click()}
                           className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                         >
                           <UploadCloud size={13} />
@@ -2591,7 +2589,7 @@ export function LogTradeModal({
                           type="button"
                           onClick={() => {
                             setScreenshotUrl("");
-                            if (fileInputRef.current) fileInputRef.current.value = "";
+                            if (attachFileInputRef.current) attachFileInputRef.current.value = "";
                             toast.info("Screenshot removed from trade");
                           }}
                           className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
@@ -2609,45 +2607,56 @@ export function LogTradeModal({
                 <div className={`${mobileActiveTab === "manual" ? "hidden sm:block" : "block"} bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3`}>
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <div className="flex items-center gap-2">
-                      <UploadCloud size={14} className="text-foreground" />
+                      {ENABLE_AI_OCR ? (
+                        <UploadCloud size={14} className="text-foreground" />
+                      ) : (
+                        <FileSpreadsheet size={14} className="text-foreground" />
+                      )}
                       <span className="text-xs font-bold text-foreground uppercase tracking-wide">
-                        Auto-Fill Trade Slip
+                        {ENABLE_AI_OCR ? "Auto-Fill Trade Slip" : "Import Trades from CSV"}
                       </span>
                     </div>
 
-                    <div className="flex gap-1 bg-secondary/80 p-0.5 rounded-lg border border-border/60 relative">
-                      {(["OCR", "CSV"] as const).map((tab) => (
-                        <button
-                          key={tab}
-                          type="button"
-                          onClick={() => setIngestionTab(tab)}
-                          className={`relative px-2.5 py-1 text-[11px] font-bold rounded-md transition-all flex items-center gap-1.5 ${
-                            ingestionTab === tab ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {ingestionTab === tab && (
-                            <motion.div
-                              layoutId="trade-modal-ingestion-pill"
-                              className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
-                              transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center gap-1.5">
-                            {tab === "OCR" ? <UploadCloud size={13} /> : <FileSpreadsheet size={13} />}
-                            {tab === "OCR" ? "Screenshot OCR" : "CSV File Import"}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    {ENABLE_AI_OCR ? (
+                      <div className="flex gap-1 bg-secondary/80 p-0.5 rounded-lg border border-border/60 relative">
+                        {(["OCR", "CSV"] as const).map((tab) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => setIngestionTab(tab)}
+                            className={`relative px-2.5 py-1 text-[11px] font-bold rounded-md transition-all flex items-center gap-1.5 ${
+                              ingestionTab === tab ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {ingestionTab === tab && (
+                              <motion.div
+                                layoutId="trade-modal-ingestion-pill"
+                                className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
+                                transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+                              />
+                            )}
+                            <span className="relative z-10 flex items-center gap-1.5">
+                              {tab === "OCR" ? <UploadCloud size={13} /> : <FileSpreadsheet size={13} />}
+                              {tab === "OCR" ? "Screenshot OCR" : "CSV File Import"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-md bg-secondary/80 border border-border/60 text-foreground">
+                        <FileSpreadsheet size={13} />
+                        <span>CSV File Import</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* OCR Tab */}
-                  {ingestionTab === "OCR" && (
+                  {ENABLE_AI_OCR && ingestionTab === "OCR" && (
                     <div>
                       <input
                         type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
+                        ref={ocrFileInputRef}
+                        onChange={handleOcrFileChange}
                         accept="image/png,image/jpeg,image/webp,image/jpg"
                         className="hidden"
                       />
@@ -2696,7 +2705,7 @@ export function LogTradeModal({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => fileInputRef.current?.click()}
+                                onClick={() => ocrFileInputRef.current?.click()}
                                 className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                               >
                                 <UploadCloud size={13} />
@@ -2706,7 +2715,7 @@ export function LogTradeModal({
                                 type="button"
                                 onClick={() => {
                                   setScreenshotUrl("");
-                                  if (fileInputRef.current) fileInputRef.current.value = "";
+                                  if (ocrFileInputRef.current) ocrFileInputRef.current.value = "";
                                   toast.info("Screenshot removed from trade");
                                 }}
                                 className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
@@ -2719,7 +2728,7 @@ export function LogTradeModal({
                         </div>
                       ) : (
                         <div
-                          onClick={!isProcessing ? () => fileInputRef.current?.click() : undefined}
+                          onClick={!isProcessing ? () => ocrFileInputRef.current?.click() : undefined}
                           className="border-2 border-dashed border-border hover:border-foreground/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-primary/5 hover:border-primary/50 transition-all cursor-pointer group"
                         >
                           {isProcessing ? (
@@ -2775,7 +2784,7 @@ export function LogTradeModal({
                   )}
 
                   {/* CSV Tab */}
-                  {ingestionTab === "CSV" && (
+                  {(!ENABLE_AI_OCR || ingestionTab === "CSV") && (
                     <div className="space-y-3.5">
                       <input
                         type="file"
@@ -2913,7 +2922,10 @@ export function LogTradeModal({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => fileInputRef.current?.click()}
+                            onClick={() => {
+                              targetCsvIndexRef.current = selectedCsvIndex;
+                              attachFileInputRef.current?.click();
+                            }}
                             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                               screenshotUrl
                                 ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/20"
@@ -2938,7 +2950,10 @@ export function LogTradeModal({
                                 type="button"
                                 onClick={() => {
                                   setScreenshotUrl("");
-                                  if (fileInputRef.current) fileInputRef.current.value = "";
+                                  if (attachFileInputRef.current) attachFileInputRef.current.value = "";
+                                  setCsvTrades((prev) =>
+                                    prev.map((t, i) => (i === selectedCsvIndex ? { ...t, screenshotUrl: undefined } : t))
+                                  );
                                   toast.info("Screenshot removed");
                                 }}
                                 className="p-1 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 text-xs border border-transparent transition-colors cursor-pointer"
@@ -3248,13 +3263,16 @@ export function LogTradeModal({
                         {/* Attach Screenshot Trigger for Manual Trades */}
                         <button
                           type="button"
-                          onClick={() => fileInputRef.current?.click()}
+                          onClick={() => {
+                            targetCsvIndexRef.current = null;
+                            attachFileInputRef.current?.click();
+                          }}
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
                             screenshotUrl
                               ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
                               : "bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border"
                           }`}
-                          title="Attach execution or chart screenshot"
+                          title="Attach execution or chart screenshot (No AI analysis)"
                         >
                           <Camera size={12} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
                           <span>{screenshotUrl ? "Chart Attached" : "+ Chart"}</span>
@@ -3811,12 +3829,12 @@ export function LogTradeModal({
                         <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                           Playbook Setup / Strategy
                         </label>
-                        {csvTrades.length > 1 && setup.trim() && (
+                        {csvTrades.length > 1 && (typeof setup === "string" ? setup.trim() : (setup as any)?.name) && (
                           <button
                             type="button"
-                            onClick={() => handleApplySetupToAllSelectedCsv(setup.trim())}
+                            onClick={() => handleApplySetupToAllSelectedCsv(typeof setup === "string" ? setup.trim() : ((setup as any)?.name || ""))}
                             className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 hover:underline font-bold cursor-pointer"
-                            title={`Apply "${setup}" to all ${selectedCsvTradesCount} selected CSV trades`}
+                            title={`Apply "${typeof setup === "string" ? setup : (setup as any)?.name}" to all ${selectedCsvTradesCount} selected CSV trades`}
                           >
                             Apply to all {selectedCsvTradesCount} selected
                           </button>
@@ -3829,11 +3847,12 @@ export function LogTradeModal({
                             <div className="flex items-center gap-2 min-w-0">
                               <BookOpen size={14} className="text-primary shrink-0" />
                               <span className="text-xs font-bold text-foreground truncate">
-                                {setup}
+                                {typeof setup === "object" && setup !== null ? (setup as any).name : setup}
                               </span>
                               {(() => {
+                                const setupStr = typeof setup === "object" && setup !== null ? (setup as any).name : setup;
                                 const matched = availableSetups.find(
-                                  (s) => (s.name || "").toLowerCase() === setup.trim().toLowerCase()
+                                  (s) => (s.name || "").toLowerCase() === (setupStr || "").trim().toLowerCase()
                                 );
                                 if (matched?.category) {
                                   return (
@@ -4280,7 +4299,10 @@ export function LogTradeModal({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => fileInputRef.current?.click()}
+                            onClick={() => {
+                              targetCsvIndexRef.current = selectedCsvIndex;
+                              attachFileInputRef.current?.click();
+                            }}
                             className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Camera size={13} />
@@ -4340,7 +4362,10 @@ export function LogTradeModal({
                         </div>
                       ) : (
                         <div
-                          onClick={() => fileInputRef.current?.click()}
+                          onClick={() => {
+                            targetCsvIndexRef.current = selectedCsvIndex;
+                            attachFileInputRef.current?.click();
+                          }}
                           className="border border-dashed border-border/80 hover:border-foreground/30 rounded-xl p-3 text-center hover:bg-secondary/30 transition-all cursor-pointer flex items-center justify-center gap-2 text-xs text-muted-foreground"
                         >
                           <Camera size={14} className="text-muted-foreground" />

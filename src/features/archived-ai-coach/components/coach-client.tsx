@@ -354,7 +354,7 @@ export function CoachClient() {
                               {t.side}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-muted-foreground">{t.setup}</td>
+                          <td className="py-3 px-4 text-muted-foreground">{typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : t.setup}</td>
                           <td className="py-3 px-4 text-muted-foreground">{t.emotion}</td>
                           <td className="py-3 px-4">
                             <span

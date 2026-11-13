@@ -115,32 +115,59 @@ interface TradingPsychologyTrackerProps {
   onMoodLogged?: (mood: string) => void;
 }
 
+const getPsychKey = (acc: string, date: string, timing: string) => `tradinglekha_psych_${acc || "profile_1"}_${date}_${timing}`;
+
 export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const {
+    activeAccountId,
     currency = "INR",
     onMoodSave,
     onMoodLogged,
   } = props;
+  const [activeAcc, setActiveAcc] = useState<string>(activeAccountId || "profile_1");
   const [selectedMood, setSelectedMood] = useState<string>("focused");
   const [sessionTiming, setSessionTiming] = useState<"before" | "after">("before");
   const [mindsetNote, setMindsetNote] = useState<string>("Normal trading day");
   const [isSaved, setIsSaved] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (activeAccountId) setActiveAcc(activeAccountId);
+  }, [activeAccountId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateAcc = (e: any) => {
+      const id = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      setActiveAcc(id);
+    };
+    if (!activeAccountId) {
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored) setActiveAcc(stored);
+    }
+    window.addEventListener("accountChanged", updateAcc);
+    return () => window.removeEventListener("accountChanged", updateAcc);
+  }, [activeAccountId]);
 
   // Sync state with localStorage for persistence
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const today = new Date().toISOString().split("T")[0];
-      const saved = localStorage.getItem(`tradinglekha_psych_${today}_${sessionTiming}`);
+      const scopedKey = getPsychKey(activeAcc, today, sessionTiming);
+      let saved = localStorage.getItem(scopedKey);
+      if (!saved && activeAcc === "profile_1") {
+        saved = localStorage.getItem(`tradinglekha_psych_${today}_${sessionTiming}`);
+      }
       if (saved) {
         const parsed = JSON.parse(saved);
-        queueMicrotask(() => {
-          if (parsed.mood) setSelectedMood(parsed.mood);
-          if (parsed.note) setMindsetNote(parsed.note);
-        });
+        if (parsed.mood) setSelectedMood(parsed.mood);
+        if (parsed.note) setMindsetNote(parsed.note);
+      } else {
+        setSelectedMood("focused");
+        setMindsetNote("Normal trading day");
       }
     } catch {}
-  }, [sessionTiming]);
+  }, [activeAcc, sessionTiming]);
 
   const handleSelectMood = (moodId: string) => {
     playSound("click");
@@ -155,10 +182,12 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const handleSave = () => {
     if (typeof window !== "undefined") {
       const today = new Date().toISOString().split("T")[0];
-      localStorage.setItem(
-        `tradinglekha_psych_${today}_${sessionTiming}`,
-        JSON.stringify({ mood: selectedMood, note: mindsetNote, timestamp: new Date().toISOString() })
-      );
+      const scopedKey = getPsychKey(activeAcc, today, sessionTiming);
+      const data = JSON.stringify({ mood: selectedMood, note: mindsetNote, timestamp: new Date().toISOString() });
+      localStorage.setItem(scopedKey, data);
+      if (activeAcc === "profile_1") {
+        localStorage.setItem(`tradinglekha_psych_${today}_${sessionTiming}`, data);
+      }
     }
     playSound("success_save");
     setIsSaved(true);

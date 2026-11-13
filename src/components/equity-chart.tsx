@@ -1,10 +1,15 @@
 "use client";
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 
 export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }: { timeframe?: '90D' | '30D' | '7D', trades?: any[], currency?: string }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const chartData = useMemo(() => {
     if (!trades || trades.length === 0) return [];
 
@@ -45,6 +50,10 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
     return result;
   }, [timeframe, trades]);
 
+  if (!mounted) {
+    return <div className="w-full h-full min-h-[200px]" />;
+  }
+
   if (chartData.length === 0) {
     return <div className="flex items-center justify-center h-full min-h-[200px] w-full text-sm text-muted-foreground font-medium border border-dashed border-border rounded-xl">Not enough trade data to display chart</div>;
   }
@@ -60,11 +69,11 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
   const gradientId = "equityGradient";
 
   return (
-    <div className="w-full h-full">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="w-full h-full min-w-0">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
         <AreaChart
           data={chartData}
-          margin={{ top: 8, right: 12, left: 8, bottom: 0 }}
+          margin={{ top: 8, right: 12, left: 8, bottom: 20 }}
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -79,6 +88,7 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
+            height={24}
           />
           <YAxis 
             tick={{ fontSize: 11, fill: '#888888' }}
