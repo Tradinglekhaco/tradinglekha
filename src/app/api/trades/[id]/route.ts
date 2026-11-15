@@ -30,13 +30,36 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const qty = body.size !== undefined ? parseNum(body.size) : (trade.size !== null ? Number(trade.size) : 1);
     const mult = body.multiplier !== undefined ? parseNum(body.multiplier) : (trade.multiplier !== null ? Number(trade.multiplier) : 1);
 
+    const isBinaryTrade =
+      trade.assetClass === "Binary" ||
+      body.assetClass === "Binary" ||
+      body.tradeMode === "BINARY" ||
+      (trade.tradeMetadata as any)?.tradeMode === "BINARY" ||
+      Boolean((trade.tradeMetadata as any)?.payoutPercent);
+
     let riskAmount = body.riskAmount !== undefined ? parseNum(body.riskAmount) : (trade.riskAmount !== null ? Number(trade.riskAmount) : null);
-    if (sl !== null && entry !== null && riskAmount === null) {
+    if (isBinaryTrade) {
+      const bStake =
+        parseNum(body.tradeMetadata?.stake) ||
+        parseNum(body.tradeMetadata?.amount) ||
+        parseNum(body.stake) ||
+        (riskAmount && riskAmount > 1 ? riskAmount : null) ||
+        parseNum((trade.tradeMetadata as any)?.stake) ||
+        parseNum((trade.tradeMetadata as any)?.amount);
+      if (bStake !== null) {
+        riskAmount = bStake;
+      }
+    } else if (sl !== null && entry !== null && riskAmount === null) {
       riskAmount = Math.abs(entry - sl) * (qty || 1) * (mult || 1);
     }
 
     let plannedRr = trade.plannedRr !== null ? Number(trade.plannedRr) : null;
-    if (tp !== null && sl !== null && entry !== null && entry !== sl) {
+    if (isBinaryTrade) {
+      const pct = parseNum(body.tradeMetadata?.payoutPercent) || parseNum((trade.tradeMetadata as any)?.payoutPercent);
+      if (pct && pct > 0) {
+        plannedRr = pct / 100;
+      }
+    } else if (tp !== null && sl !== null && entry !== null && entry !== sl) {
       plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
     }
 

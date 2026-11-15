@@ -290,12 +290,15 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     }
   }
   
-  // If Binary Options, override PnL
+  let riskAmount = data.riskAmount ?? null;
+
+  // If Binary Options, override PnL and riskAmount
   if (data.assetClass === 'Binary' || json.tradeMode === 'BINARY') {
+    const metaStake = parseNum(data.tradeMetadata?.stake) || parseNum(data.tradeMetadata?.amount) || parseNum(json.stake) || parseNum(json.riskAmount);
     if (json.realizedPnl !== undefined && json.realizedPnl !== null) {
       pnl = parseNum(json.realizedPnl);
     } else {
-      const stake = data.size || 0;
+      const stake = metaStake || data.size || 0;
       const payout = parseNum(data.tradeMetadata?.payoutPercent) || 0;
       const result = data.tradeMetadata?.result;
       if (result === 'Win' || result === 'ITM') {
@@ -306,10 +309,10 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
         pnl = -stake;
       }
     }
-  }
-
-  let riskAmount = data.riskAmount ?? null;
-  if (sl !== null && riskAmount === null) {
+    if (metaStake) {
+      riskAmount = metaStake;
+    }
+  } else if (sl !== null && riskAmount === null) {
     riskAmount = Math.abs(entry - sl) * qty * mult;
   }
   
@@ -622,7 +625,7 @@ async function processBatchTrades(user: any, items: any[]) {
     let pnl = parseNum(item.realizedPnl ?? item.pnl);
     if (pnl === null && exit !== null) {
       if (isBinaryItem) {
-        const stake = qty;
+        const stake = parseNum(item.tradeMetadata?.stake) || parseNum(item.tradeMetadata?.amount) || parseNum(item.stake) || parseNum(item.riskAmount) || qty;
         const payout = parseNum(item.payoutPercent || item.tradeMetadata?.payoutPercent) || 0;
         const result = item.binaryResult || item.tradeMetadata?.binaryResult;
         if (result === "Win" || result === "ITM") {
@@ -639,7 +642,10 @@ async function processBatchTrades(user: any, items: any[]) {
 
     let riskAmount = parseNum(item.riskAmount);
     if (isBinaryItem) {
-      riskAmount = qty;
+      const bStake = parseNum(item.tradeMetadata?.stake) || parseNum(item.tradeMetadata?.amount) || parseNum(item.stake) || (riskAmount && riskAmount > 1 ? riskAmount : null);
+      if (bStake !== null) {
+        riskAmount = bStake;
+      }
     } else if (sl !== null && riskAmount === null) {
       riskAmount = Math.abs(entry - sl) * qty * mult;
     }

@@ -49,7 +49,7 @@ import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAcc
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
 import { dedupedFetch } from "@/lib/client-cache";
 import { exportTradesToCsv } from "@/lib/csv-export";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { MobileCarousel } from "@/components/mobile/mobile-selectors";
@@ -122,8 +122,22 @@ export const AVATAR_BG_PALETTES = [
   { id: "18181b", label: "Obsidian Dark", hex: "#18181b", bgClass: "bg-[#18181b]", borderClass: "border-zinc-700" },
 ];
 
-export function SettingsClientPage({ user: initialUser }: { user: any }) {
+const normalizeSettingsTab = (tabStr?: string | null): string => {
+  if (!tabStr) return "profile";
+  const lower = tabStr.toLowerCase().trim();
+  if (lower === "subscription" || lower === "retention" || lower === "membership" || lower === "plan" || lower === "plans") {
+    return "subscription";
+  }
+  if (lower === "profile" || lower === "avatar" || lower === "avatars") return "profile";
+  if (lower === "accounts" || lower === "connected-accounts" || lower === "brokers") return "accounts";
+  if (lower === "notifications" || lower === "alerts") return "notifications";
+  if (lower === "support" || lower === "help") return "support";
+  return "profile";
+};
+
+export function SettingsClientPage({ user: initialUser, initialTab }: { user: any; initialTab?: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<any>(() => {
     if (initialUser) return initialUser;
@@ -159,10 +173,34 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
   const [avatarShape, setAvatarShape] = useState<"rounded-2xl" | "circle">("rounded-2xl");
   const [customSeedInput, setCustomSeedInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('profile');
+  const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(searchParams.get("tab") || initialTab));
   const [isSaved, setIsSaved] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { soundEnabled, toggleSound } = useSound();
+
+  // Synchronize activeTab when query string changes (e.g. from profile dropdown "Membership & Plan")
+  useEffect(() => {
+    const param = searchParams.get("tab");
+    if (param) {
+      const norm = normalizeSettingsTab(param);
+      setActiveTab(norm);
+      if (param.toLowerCase() === "retention") {
+        setTimeout(() => {
+          const el = document.getElementById("retention-matrix");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 150);
+      }
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (newTab: string) => {
+    setActiveTab(newTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", newTab);
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  };
 
   // Privacy & Sharing Settings state
   const [privacySettings, setPrivacySettings] = useState<{
@@ -752,13 +790,13 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
         <MobileCarousel
           items={[
             { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
-            { id: 'subscription', label: 'Subscription', icon: <TrendingUp size={14} /> },
+            { id: 'subscription', label: 'Subscription & Retention', icon: <TrendingUp size={14} /> },
             { id: 'accounts', label: 'Connected Accounts', icon: <Layers size={14} /> },
             { id: 'notifications', label: 'Risk & Alerts', icon: <Bell size={14} /> },
             { id: 'support', label: 'Help Center', icon: <HelpCircle size={14} /> },
           ]}
           activeId={activeTab}
-          onChange={(newTab) => setActiveTab(newTab)}
+          onChange={(newTab) => handleTabChange(newTab)}
           layoutId="settings-tab-indicator-mobile"
           showArrows={false}
           className="w-full"
@@ -778,7 +816,7 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
           return (
             <button 
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`relative flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap rounded-xl transition-colors cursor-pointer ${
                 isActive ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -1588,7 +1626,7 @@ export function SettingsClientPage({ user: initialUser }: { user: any }) {
             </div>
 
             {/* Retention Matrix Table */}
-            <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
+            <div id="retention-matrix" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
               <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
                 <Database size={16} className="text-primary" />
                 <span>Data Retention & Grace Period Matrix</span>

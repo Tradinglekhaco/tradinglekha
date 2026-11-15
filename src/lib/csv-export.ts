@@ -128,10 +128,10 @@ export function exportTradesToCsv(trades: any[], options?: CsvExportOptions): bo
         t.tradeMetadata?.tradeMode ||
         (t.assetClass === "Binary Options" || t.assetClass === "Binary" ? "BINARY" : "REGULAR");
 
-      const riskAmount =
-        t.riskAmount !== undefined && t.riskAmount !== null
-          ? t.riskAmount
-          : (t.tradeMetadata?.stake ?? "");
+      const isBinaryTrade = tradeMode === "BINARY" || t.assetClass === "Binary";
+      const riskAmount = isBinaryTrade
+        ? (t.tradeMetadata?.stake ?? t.tradeMetadata?.amount ?? (Number(t.riskAmount) > 1 ? t.riskAmount : null) ?? t.riskAmount ?? "")
+        : (t.riskAmount !== undefined && t.riskAmount !== null ? t.riskAmount : (t.tradeMetadata?.stake ?? ""));
 
       const rowData = [
         t.id || "",

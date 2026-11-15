@@ -420,13 +420,85 @@ export function LogTradeModal({
     return raw ? formatForDateTimeInput(raw) : "";
   };
 
+  const getInitialStake = (trade?: any): string => {
+    if (!trade) return "";
+    const meta = trade.tradeMetadata || {};
+    if (meta.stake !== undefined && meta.stake !== null && Number(meta.stake) > 0) return String(meta.stake);
+    if (meta.amount !== undefined && meta.amount !== null && Number(meta.amount) > 0) return String(meta.amount);
+    if (trade.stake !== undefined && trade.stake !== null && Number(trade.stake) > 0) return String(trade.stake);
+    if (trade.riskAmount !== undefined && trade.riskAmount !== null && Number(trade.riskAmount) > 1) return String(trade.riskAmount);
+    const pnl = Number(trade.realizedPnl ?? trade.pnl);
+    const payout = Number(meta.payoutPercent ?? meta.payoutPercentage);
+    if (!isNaN(pnl) && pnl > 0 && !isNaN(payout) && payout > 0) {
+      const calc = Math.round((pnl / (payout / 100)) * 100) / 100;
+      if (calc > 0) return String(calc);
+    }
+    if (!isNaN(pnl) && pnl < 0) return String(Math.abs(pnl));
+    if (trade.riskAmount !== undefined && trade.riskAmount !== null && Number(trade.riskAmount) > 1) return String(trade.riskAmount);
+    if (trade.size !== undefined && trade.size !== null && Number(trade.size) > 1) return String(trade.size);
+    return "";
+  };
+
+  const getInitialPayoutPercent = (trade?: any): string => {
+    if (!trade) return "";
+    const meta = trade.tradeMetadata || {};
+    if (meta.payoutPercent !== undefined && meta.payoutPercent !== null && Number(meta.payoutPercent) > 0) {
+      return String(meta.payoutPercent);
+    }
+    if (meta.payoutPercentage !== undefined && meta.payoutPercentage !== null && Number(meta.payoutPercentage) > 0) {
+      return String(meta.payoutPercentage);
+    }
+    if (meta.profit && String(meta.profit).includes("%")) {
+      const clean = parseFloat(String(meta.profit).replace(/[^0-9.]/g, ""));
+      if (!isNaN(clean) && clean > 0) return String(clean);
+    }
+    const pnl = Number(trade.realizedPnl ?? trade.pnl);
+    const stake = Number(meta.stake ?? meta.amount ?? trade.stake ?? (Number(trade.riskAmount) > 1 ? trade.riskAmount : null));
+    if (!isNaN(pnl) && pnl > 0 && !isNaN(stake) && stake > 0) {
+      const calcPct = Math.round((pnl / stake) * 100);
+      if (calcPct > 0) return String(calcPct);
+    }
+    return "";
+  };
+
+  const getInitialOptionType = (trade?: any): string => {
+    if (!trade) return "Call";
+    const meta = trade.tradeMetadata || {};
+    if (meta.optionType) {
+      const ot = String(meta.optionType).toLowerCase();
+      if (ot.includes("put") || ot.includes("down") || ot.includes("fall") || ot.includes("low")) return "Put";
+      return "Call";
+    }
+    const side = String(trade.side || "").toUpperCase();
+    if (side === "SHORT" || side === "SELL" || side === "PUT" || side === "DOWN") return "Put";
+    return "Call";
+  };
+
+  const getInitialBinaryResult = (trade?: any): string => {
+    if (!trade) return "Win";
+    const meta = trade.tradeMetadata || {};
+    const res = meta.result || meta.binaryResult;
+    if (res === "Loss" || res === "OTM") return "Loss";
+    if (res === "Win" || res === "ITM") return "Win";
+    const pnl = Number(trade.realizedPnl ?? trade.pnl);
+    if (!isNaN(pnl)) {
+      return pnl < 0 ? "Loss" : "Win";
+    }
+    return "Win";
+  };
+
   // Target Portfolio Account & Profiles
   const [targetAccount, setTargetAccount] = useState<string>("profile_1");
   const [availableProfiles, setAvailableProfiles] = useState<UserProfileAccount[]>([]);
 
   // Trade Mode & Currency
   const [tradeMode, setTradeMode] = useState<"NORMAL" | "BINARY">(
-    existingTrade?.assetClass === "Binary" ? "BINARY" : "NORMAL"
+    existingTrade?.assetClass === "Binary" ||
+    existingTrade?.tradeMode === "BINARY" ||
+    existingTrade?.tradeMetadata?.tradeMode === "BINARY" ||
+    Boolean(existingTrade?.tradeMetadata?.payoutPercent)
+      ? "BINARY"
+      : "NORMAL"
   );
   const [tradeCurrency, setTradeCurrency] = useState<"USD" | "INR">(
     existingTrade?.currency === "INR" || existingTrade?.currency === "USD"
@@ -605,19 +677,17 @@ export function LogTradeModal({
   );
 
   // Binary Options Fields
-  const [optionType, setOptionType] = useState(
-    existingTrade?.tradeMetadata?.optionType || (existingTrade?.side === "SHORT" ? "Put" : "Call")
+  const [optionType, setOptionType] = useState<string>(
+    getInitialOptionType(existingTrade)
   );
-  const [stakeAmount, setStakeAmount] = useState(
-    existingTrade?.size !== undefined && existingTrade?.size !== null ? String(existingTrade.size) : ""
+  const [stakeAmount, setStakeAmount] = useState<string>(
+    getInitialStake(existingTrade)
   );
-  const [payoutPercent, setPayoutPercent] = useState(
-    existingTrade?.tradeMetadata?.payoutPercent
-      ? String(existingTrade.tradeMetadata.payoutPercent)
-      : "85"
+  const [payoutPercent, setPayoutPercent] = useState<string>(
+    getInitialPayoutPercent(existingTrade)
   );
-  const [binaryResult, setBinaryResult] = useState(
-    existingTrade?.tradeMetadata?.result || "Win"
+  const [binaryResult, setBinaryResult] = useState<string>(
+    getInitialBinaryResult(existingTrade)
   );
 
   // Trade Screenshot & Lightbox View State
@@ -778,7 +848,13 @@ export function LogTradeModal({
       if (existingTrade) {
         const cat = getTradeAccountCategory(existingTrade);
         setTargetAccount(cat);
-        const mode = existingTrade.assetClass === "Binary" || cat === "binary" ? "BINARY" : "NORMAL";
+        const isBin =
+          existingTrade.assetClass === "Binary" ||
+          existingTrade.tradeMode === "BINARY" ||
+          existingTrade.tradeMetadata?.tradeMode === "BINARY" ||
+          Boolean(existingTrade.tradeMetadata?.payoutPercent) ||
+          cat === "binary";
+        const mode = isBin ? "BINARY" : "NORMAL";
         setTradeMode(mode);
         setTradeCurrency(existingTrade.currency === "INR" ? "INR" : "USD");
 
@@ -845,14 +921,10 @@ export function LogTradeModal({
         setRiskReward(existingTrade.riskReward !== undefined && existingTrade.riskReward !== null ? String(existingTrade.riskReward) : "");
 
         // Binary fields
-        setOptionType(existingTrade.tradeMetadata?.optionType || (existingTrade.side === "SHORT" ? "Put" : "Call"));
-        setStakeAmount(existingTrade.size !== undefined && existingTrade.size !== null ? String(existingTrade.size) : "");
-        setPayoutPercent(
-          existingTrade.tradeMetadata?.payoutPercent
-            ? String(existingTrade.tradeMetadata.payoutPercent)
-            : "85"
-        );
-        setBinaryResult(existingTrade.tradeMetadata?.result || "Win");
+        setOptionType(getInitialOptionType(existingTrade));
+        setStakeAmount(getInitialStake(existingTrade));
+        setPayoutPercent(getInitialPayoutPercent(existingTrade));
+        setBinaryResult(getInitialBinaryResult(existingTrade));
         setScreenshotUrl(existingTrade.screenshotUrl || "");
       } else {
         const userProfs = getUserProfiles();
@@ -1301,13 +1373,6 @@ export function LogTradeModal({
         extractedRisk = finalStake;
       }
 
-      let extractedRr: number | null = null;
-      if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
-        const rad = Math.abs(extractedEntryPrice - extractedStopLoss);
-        const rew = Math.abs(extractedTarget - extractedEntryPrice);
-        if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
-      }
-
       const tradeId = getVal("brokerTradeId") || null;
       const payoutPct = isBinaryMode && rawProfit ? cleanNum(rawProfit) : null;
       const optionType = isBinaryMode ? (detectedSide === "SHORT" ? "Put" : "Call") : null;
@@ -1320,6 +1385,15 @@ export function LogTradeModal({
             : "Tie"
           : null
         : null;
+
+      let extractedRr: number | null = null;
+      if (isBinaryMode && payoutPct !== null && payoutPct > 0) {
+        extractedRr = Number((payoutPct / 100).toFixed(2));
+      } else if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
+        const rad = Math.abs(extractedEntryPrice - extractedStopLoss);
+        const rew = Math.abs(extractedTarget - extractedEntryPrice);
+        if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
+      }
 
       const rawEntryTime = getVal("entryTime");
       const rawExitTime = getVal("exitTime");
@@ -1404,8 +1478,21 @@ export function LogTradeModal({
       setStopLoss((isShort ? ep * 1.015 : ep * 0.985).toFixed(2));
     }
     if (trade.target !== null) setTarget(String(trade.target));
-    if (isBinary && (trade.stake || trade.riskAmount)) {
-      setRiskAmount(String(trade.stake || trade.riskAmount));
+    if (isBinary) {
+      const bStake = trade.stake || trade.riskAmount;
+      if (bStake !== undefined && bStake !== null) {
+        setStakeAmount(String(bStake));
+        setRiskAmount(String(bStake));
+      }
+      if (trade.payoutPercent !== undefined && trade.payoutPercent !== null) {
+        setPayoutPercent(String(trade.payoutPercent));
+      }
+      if (trade.optionType) {
+        setOptionType(trade.optionType);
+      }
+      if (trade.binaryResult) {
+        setBinaryResult(trade.binaryResult);
+      }
     } else if (trade.riskAmount !== null) {
       setRiskAmount(String(trade.riskAmount));
     }
@@ -1796,6 +1883,8 @@ export function LogTradeModal({
         setCsvTrades(parsed.trades);
         setCsvFileName(file.name);
         setSelectedCsvIndex(0);
+        setMobileActiveTab("csv");
+        setIngestionTab("CSV");
         loadCsvTradeIntoForm(parsed.trades[0]);
         recordScanUsage();
         playSound("success_extract");
@@ -2124,20 +2213,44 @@ export function LogTradeModal({
       tradePayload.side = optionType === "Call" || optionType === "High" ? "LONG" : "SHORT";
       tradePayload.assetClass = "Binary";
       tradePayload.tradeMode = "BINARY";
-      tradePayload.size = stake;
-      tradePayload.entryPrice = stake;
-      tradePayload.realizedPnl = binaryResult === "Win" || binaryResult === "ITM" ? stake * (payout / 100) : -stake;
+      tradePayload.size = 1;
+      tradePayload.riskAmount = stake;
+      tradePayload.entryPrice = existingTrade?.entryPrice !== undefined && existingTrade?.entryPrice !== null ? existingTrade.entryPrice : stake;
+      tradePayload.exitPrice = existingTrade?.exitPrice !== undefined && existingTrade?.exitPrice !== null ? existingTrade.exitPrice : null;
+      if (binaryResult === "Win" || binaryResult === "ITM") {
+        tradePayload.realizedPnl = Number((stake * (payout / 100)).toFixed(2));
+      } else if (binaryResult === "Tie") {
+        tradePayload.realizedPnl = 0;
+      } else {
+        tradePayload.realizedPnl = -stake;
+      }
+      tradePayload.pnl = tradePayload.realizedPnl;
+      tradePayload.rMultiple = stake > 0 ? Number((tradePayload.realizedPnl / stake).toFixed(2)) : 0;
+      tradePayload.plannedRr = payout > 0 ? Number((payout / 100).toFixed(2)) : null;
+      tradePayload.riskReward = tradePayload.plannedRr;
       tradePayload.accountCategory = targetAccount;
       tradePayload.accountCategorySlot = targetAccount;
       tradePayload.accountId = targetAccount;
       tradePayload.accountName = targetAccName;
       tradePayload.account = { id: targetAccount, name: targetAccName };
+
+      const computedIncome =
+        binaryResult === "Win" || binaryResult === "ITM"
+          ? Number((stake + stake * (payout / 100)).toFixed(2))
+          : binaryResult === "Tie"
+          ? stake
+          : 0;
+
       tradePayload.tradeMetadata = {
+        ...(existingTrade?.tradeMetadata || {}),
         expiryDuration,
         optionType,
         payoutPercent: payout,
         result: binaryResult,
         binaryResult,
+        stake: stake,
+        amount: stake,
+        income: computedIncome,
         tradeMode: "BINARY",
         accountCategory: targetAccount,
         accountId: targetAccount,
@@ -2478,44 +2591,54 @@ export function LogTradeModal({
                 )}
               </div>
 
-              {/* Mobile Mode Tabs: Manual | CSV | AI Screenshot (Only shown when logging fresh trades, NEVER when editing) */}
+              {/* Mode Tabs: Manual Entry | CSV Import | (AI Scan) (Shown for fresh trades) */}
               {!existingTrade && (
-                <div className="flex sm:hidden items-center justify-between border-b border-border bg-card px-3 py-2 shrink-0">
-                  <div className={`grid ${ENABLE_AI_OCR ? "grid-cols-3" : "grid-cols-2"} w-full bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative`}>
-                    {[
-                      { id: "manual", label: "Manual", icon: <FileText size={13} /> },
-                      { id: "csv", label: "CSV Import", icon: <FileSpreadsheet size={13} /> },
-                      ...(ENABLE_AI_OCR ? [{ id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> }] : []),
-                    ].map((tab) => {
-                      const isSelected = mobileActiveTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => {
-                            playSound("toggle");
-                            setMobileActiveTab(tab.id as any);
-                            if (tab.id === "csv") setIngestionTab("CSV");
-                            if (tab.id === "ai") setIngestionTab("OCR");
-                          }}
-                          className={`relative py-1.5 px-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
-                            isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {isSelected && (
-                            <motion.div
-                              layoutId="mobile-log-trade-tab-pill"
-                              className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border/80"
-                              transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center gap-1.5">
-                            {tab.icon}
-                            <span>{tab.label}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
+                <div className="flex items-center justify-between border-b border-border bg-card px-3 sm:px-4 py-2 shrink-0">
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:inline">
+                      Entry Mode:
+                    </span>
+                    <div className={`grid ${ENABLE_AI_OCR ? "grid-cols-3" : "grid-cols-2"} sm:flex w-full sm:w-auto bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative`}>
+                      {[
+                        { id: "manual", label: "Manual Entry", icon: <FileText size={13} /> },
+                        { id: "csv", label: "CSV File Import", icon: <FileSpreadsheet size={13} />, count: csvTrades.length },
+                        ...(ENABLE_AI_OCR ? [{ id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> }] : []),
+                      ].map((tab) => {
+                        const isSelected = mobileActiveTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              playSound("toggle");
+                              setMobileActiveTab(tab.id as any);
+                              if (tab.id === "csv") setIngestionTab("CSV");
+                              if (tab.id === "ai") setIngestionTab("OCR");
+                            }}
+                            className={`relative py-1.5 px-3 sm:px-3.5 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
+                              isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {isSelected && (
+                              <motion.div
+                                layoutId="log-trade-tab-pill"
+                                className="absolute inset-0 bg-card rounded-lg shadow-2xs border border-border/80"
+                                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                              />
+                            )}
+                            <span className="relative z-10 flex items-center gap-1.5">
+                              {tab.icon}
+                              <span>{tab.label}</span>
+                              {Boolean(tab.count) && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-primary/10 text-primary font-bold">
+                                  {tab.count}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
@@ -2535,76 +2658,122 @@ export function LogTradeModal({
                   className="hidden"
                 />
 
-                {/* Edit Mode Interactive Screenshot Card (When editing an existing trade) */}
-                {existingTrade && screenshotUrl && (
-                  <div className="rounded-xl border border-border bg-card p-3 space-y-2.5 animate-in fade-in duration-200">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          onClick={() => setIsLightboxOpen(true)}
-                          className="relative aspect-video w-28 sm:w-36 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-sm hover:ring-2 hover:ring-primary transition-all"
-                          title="Click to enlarge trade screenshot"
-                        >
-                          <img
-                            src={screenshotUrl}
-                            alt="Trade Screenshot Preview"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                            <span className="flex items-center gap-1 text-[11px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                              <ZoomIn size={12} /> Enlarge
-                            </span>
+                {/* Direct Screenshot Attachment Card (Simple Image Upload - No AI) */}
+                {(mobileActiveTab === "manual" || existingTrade) && (
+                  <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <ImageIcon size={14} className="text-primary" />
+                        <span className="text-xs font-bold text-foreground">
+                          {existingTrade ? "Trade Chart Screenshot" : "Attach Chart / Execution Screenshot"}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          (Simple Image Upload)
+                        </span>
+                      </div>
+                      {screenshotUrl && (
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md flex items-center gap-1">
+                          <CheckCircle2 size={11} /> Attached
+                        </span>
+                      )}
+                    </div>
+
+                    {screenshotUrl ? (
+                      <div className="rounded-xl border border-border bg-secondary/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="relative aspect-video w-24 sm:w-32 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-2xs hover:ring-2 hover:ring-primary transition-all"
+                            title="Click to enlarge trade screenshot"
+                          >
+                            <img
+                              src={screenshotUrl}
+                              alt="Trade Screenshot Preview"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <span className="flex items-center gap-1 text-[10px] font-bold text-white bg-black/60 px-1.5 py-0.5 rounded backdrop-blur-xs">
+                                <ZoomIn size={11} /> Enlarge
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-foreground">Screenshot attached to trade</p>
+                            <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed line-clamp-2">
+                              Stored directly with this trade record. Viewable anytime from your journal.
+                            </p>
                           </div>
                         </div>
 
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 mb-1">
-                            <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                            <span className="text-xs font-bold text-foreground">Trade Screenshot Attached</span>
-                          </div>
-                          <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                            Saved with this trade. You can inspect, replace, or remove it anytime.
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                          <button
+                            type="button"
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                          >
+                            <ZoomIn size={12} />
+                            <span>Inspect</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => attachFileInputRef.current?.click()}
+                            className="px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                          >
+                            <UploadCloud size={12} />
+                            <span>Replace</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setScreenshotUrl("");
+                              if (attachFileInputRef.current) attachFileInputRef.current.value = "";
+                              toast.info("Screenshot removed from trade");
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                            title="Remove screenshot"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        onClick={() => attachFileInputRef.current?.click()}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const file = e.dataTransfer.files?.[0];
+                          if (file && file.type.startsWith("image/")) {
+                            const fakeEvent = { target: { files: [file] } } as any;
+                            handleAttachOnlyFileChange(fakeEvent);
+                          }
+                        }}
+                        className="border-2 border-dashed border-border/80 hover:border-primary/50 rounded-xl p-4 sm:p-5 text-center hover:bg-secondary/30 transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-primary group-hover:scale-105 transition-all">
+                          <UploadCloud size={20} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-foreground">
+                            Click to upload or drag &amp; drop chart screenshot
+                          </p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            PNG, JPG, or WebP • Simple image attachment (No AI quota consumed)
                           </p>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => setIsLightboxOpen(true)}
-                          className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                        >
-                          <ZoomIn size={13} />
-                          <span>Inspect</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => attachFileInputRef.current?.click()}
-                          className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                        >
-                          <UploadCloud size={13} />
-                          <span>Replace</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setScreenshotUrl("");
-                            if (attachFileInputRef.current) attachFileInputRef.current.value = "";
-                            toast.info("Screenshot removed from trade");
-                          }}
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
-                          title="Remove screenshot"
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
                 {/* DUAL INGESTION ZONE: SCREENSHOT OCR & CSV UPLOAD (Only shown when logging fresh trades, NEVER when editing) */}
-                {!existingTrade && (
-                <div className={`${mobileActiveTab === "manual" ? "hidden sm:block" : "block"} bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3`}>
+                {!existingTrade && mobileActiveTab !== "manual" && (
+                <div className="bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <div className="flex items-center gap-2">
                       {ENABLE_AI_OCR ? (

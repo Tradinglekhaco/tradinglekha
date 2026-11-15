@@ -621,10 +621,10 @@ export function MobileDrawer({
                   </div>
                   <div>
                     <Link
-                      href="/pricing"
-                      onClick={() => handleNavClick("/pricing")}
+                      href="/dashboard/settings?tab=subscription"
+                      onClick={() => handleNavClick("/dashboard/settings?tab=subscription")}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                        pathname === "/pricing"
+                        pathname === "/dashboard/settings"
                           ? "bg-secondary text-foreground font-bold"
                           : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
                       }`}

@@ -134,14 +134,41 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
   const size = Number(trade.size) || 1;
   const mult = Number(trade.multiplier) || 1;
 
+  // Binary Stake resolution
+  const binaryStake = useMemo(() => {
+    if (!isBinary) return null;
+    const directStake = Number(binaryMeta.stake || binaryMeta.amount || trade.stake);
+    if (!isNaN(directStake) && directStake > 0) return directStake;
+    const rAmt = Number(trade.riskAmount);
+    if (!isNaN(rAmt) && rAmt > 1) return rAmt;
+    const pct = Number(binaryMeta.payoutPercent ?? binaryMeta.payoutPercentage);
+    if (!isNaN(netPnl) && netPnl > 0 && !isNaN(pct) && pct > 0) {
+      return Math.round((netPnl / (pct / 100)) * 100) / 100;
+    }
+    if (!isNaN(netPnl) && netPnl < 0) {
+      return Math.abs(netPnl);
+    }
+    if (!isNaN(rAmt) && rAmt > 0) return rAmt;
+    const sz = Number(trade.size);
+    if (!isNaN(sz) && sz > 0) return sz;
+    return 0;
+  }, [isBinary, binaryMeta, trade.stake, trade.riskAmount, netPnl, trade.size]);
+
   let displayRiskAmount = trade.riskAmount;
-  if (!displayRiskAmount && sl && entry && entry !== sl) {
+  if (isBinary && binaryStake && binaryStake > 0) {
+    displayRiskAmount = binaryStake;
+  } else if (!displayRiskAmount && sl && entry && entry !== sl) {
     displayRiskAmount = Math.abs(entry - sl) * size * mult;
   }
 
   // Planned R:R (Target distance / Risk distance)
   let plannedRrVal: number | null = null;
-  if (trade.plannedRr && Number(trade.plannedRr) > 0) {
+  if (isBinary) {
+    const pct = Number(binaryMeta.payoutPercent ?? binaryMeta.payoutPercentage) || (binaryStake && netPnl > 0 ? (netPnl / binaryStake) * 100 : null);
+    if (pct && pct > 0) {
+      plannedRrVal = pct / 100;
+    }
+  } else if (trade.plannedRr && Number(trade.plannedRr) > 0) {
     plannedRrVal = Number(trade.plannedRr);
   } else if (trade.riskReward && Number(trade.riskReward) > 0) {
     plannedRrVal = Number(trade.riskReward);
@@ -155,7 +182,9 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
 
   // Realized R-Multiple
   let realizedRVal: number | null = null;
-  if (trade.rMultiple !== null && trade.rMultiple !== undefined) {
+  if (isBinary && binaryStake && binaryStake > 0 && netPnl !== null) {
+    realizedRVal = netPnl / binaryStake;
+  } else if (trade.rMultiple !== null && trade.rMultiple !== undefined && (!isBinary || Number(trade.rMultiple) <= 20)) {
     realizedRVal = Number(trade.rMultiple);
   } else if (trade.riskReward && Number(trade.riskReward) < 0) {
     realizedRVal = Number(trade.riskReward);
@@ -366,13 +395,16 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Invested Stake</span>
                 <span className="font-semibold text-sm text-foreground">
-                  {formatPrice(trade.riskAmount || binaryMeta.stake || binaryMeta.amount || 0)}
+                  {formatPrice(binaryStake || trade.riskAmount || 0)}
                 </span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Payout %</span>
                 <span className="font-medium text-sm text-foreground">
-                  {binaryMeta.payoutPercent ? `${binaryMeta.payoutPercent}%` : (binaryMeta.payoutPercentage ? `${binaryMeta.payoutPercentage}%` : "-")}
+                  {(() => {
+                    const pct = binaryMeta.payoutPercent ?? binaryMeta.payoutPercentage ?? (binaryStake && netPnl > 0 ? Math.round((netPnl / binaryStake) * 100) : null);
+                    return pct ? `${pct}%` : "-";
+                  })()}
                 </span>
               </div>
               <div className="flex flex-col gap-1">
@@ -390,7 +422,14 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-muted-foreground">Gross Payout</span>
                 <span className="font-medium text-sm text-foreground">
-                  {formatPrice((Number(trade.riskAmount) || Number(binaryMeta.stake) || Number(binaryMeta.amount) || 0) + netPnl)}
+                  {(() => {
+                    if (binaryMeta.income !== undefined && binaryMeta.income !== null && Number(binaryMeta.income) >= 0) {
+                      return formatPrice(binaryMeta.income);
+                    }
+                    const stakeVal = binaryStake || Number(trade.riskAmount) || 0;
+                    const payoutVal = netPnl > 0 ? stakeVal + netPnl : netPnl === 0 ? stakeVal : 0;
+                    return formatPrice(payoutVal);
+                  })()}
                 </span>
               </div>
               <div className="flex flex-col gap-1">

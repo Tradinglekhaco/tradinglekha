@@ -416,7 +416,7 @@ export function DashboardClientLayout({
                         href="/dashboard/settings"
                         label="Profile Settings"
                       />
-                      <Dropdown.Item href="/pricing" label="Membership & Plan" />
+                      <Dropdown.Item href="/dashboard/settings?tab=subscription" label="Membership & Plan" />
                       <Dropdown.Item href="/dashboard/support" label="Help & Support" />
                       <Dropdown.Separator />
                       <Dropdown.Item
