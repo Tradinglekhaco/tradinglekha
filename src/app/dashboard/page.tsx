@@ -1066,8 +1066,8 @@ export default function Home() {
       {/* Main Charts Row (Stage 2: Smooth progressive reveal) */}
       <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 ease-out ${renderStage >= 2 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         <motion.div variants={item} className="lg:col-span-2">
-          <MagicCard className="p-6 h-[400px] flex flex-col bg-card border border-border/50 rounded-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-3 z-20">
+          <MagicCard className="p-4 sm:p-6 min-h-[420px] sm:min-h-[430px] h-[450px] sm:h-[420px] flex flex-col bg-card border border-border/50 rounded-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4 gap-3 z-20 shrink-0">
               <div>
                 <h2 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
                   Cumulative Equity ({currency})
@@ -1078,7 +1078,7 @@ export default function Home() {
               </div>
 
               {/* Segmented Magnetic Timeframe Switcher */}
-              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto">
+              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto shrink-0">
                 {["7D", "30D", "90D"].map((tf) => (
                   <button
                     key={tf}
@@ -1093,48 +1093,50 @@ export default function Home() {
                 ))}
               </div>
             </div>
-            <div className="h-[320px] w-full mt-4 relative z-10">
+            <div className="flex-1 w-full min-h-[260px] relative z-10">
               <EquityChart timeframe={timeframe} trades={displayTrades} currency={currency} />
             </div>
           </MagicCard>
         </motion.div>
         
-                  <motion.div variants={item} className="lg:col-span-1">
-            <MagicCard className="bg-card border border-border/50 rounded-xl h-[400px]">
-              <div className="flex flex-col h-full p-6">
+        <motion.div variants={item} className="lg:col-span-1">
+          <MagicCard className="bg-card border border-border/50 rounded-xl min-h-[420px] sm:min-h-[430px] h-[450px] sm:h-[420px] flex flex-col">
+            <div className="flex flex-col h-full p-4 sm:p-6 justify-between flex-1">
+              <div>
                 <h3 className="text-sm font-semibold mb-2 text-foreground flex items-center gap-2">Profit Factor <Tooltip content="The ratio of your gross profit to your gross loss. A value > 1.0 means you are profitable."><TooltipTrigger asChild><span className="cursor-help inline-flex"><Info size={14} className="text-muted-foreground hover:text-foreground transition-colors" /></span></TooltipTrigger></Tooltip></h3>
-                <p className="text-xs text-muted-foreground mb-6">Gross Profit vs Gross Loss</p>
-                
-                <div className="flex-1 w-full flex flex-col justify-center items-center py-2 h-full relative z-10 overflow-hidden">
-  <div className="w-[85%] relative flex items-center justify-center -mt-8 -mb-12">
-    <Gauge 
-  value={(activeGrossProfit / (activeGrossProfit + Math.max(1, activeGrossLoss))) * 100} 
-  centerValue={pfValue}
-  defaultLabel="FACTOR"
-  useGradient={false}
-  activeFill="#10b981"
-  inactiveFill="#f43f5e"
-  inactiveFillOpacity={1}
-  formatOptions={{ maximumFractionDigits: 2 }}
-  totalNotches={100}
-  spacing={0}
-/>
-  </div>
-</div>
-                
-                <div className="flex justify-between w-full mt-6">
-                   <div className="flex flex-col items-start">
-                     <span className="text-[10px] text-muted-foreground font-semibold">Gross Profit</span>
-                     <span className="text-base font-bold text-emerald-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossProfit, currency)}</span>
-                   </div>
-                   <div className="flex flex-col items-end">
-                     <span className="text-[10px] text-muted-foreground font-semibold">Gross Loss</span>
-                     <span className="text-base font-bold text-rose-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossLoss, currency)}</span>
-                   </div>
+                <p className="text-xs text-muted-foreground mb-4 sm:mb-6">Gross Profit vs Gross Loss</p>
+              </div>
+              
+              <div className="flex-1 w-full flex flex-col justify-center items-center py-2 relative z-10 overflow-hidden">
+                <div className="w-[85%] relative flex items-center justify-center -mt-6 -mb-10">
+                  <Gauge 
+                    value={(activeGrossProfit / (activeGrossProfit + Math.max(1, activeGrossLoss))) * 100} 
+                    centerValue={pfValue}
+                    defaultLabel="FACTOR"
+                    useGradient={false}
+                    activeFill="#10b981"
+                    inactiveFill="#f43f5e"
+                    inactiveFillOpacity={1}
+                    formatOptions={{ maximumFractionDigits: 2 }}
+                    totalNotches={100}
+                    spacing={0}
+                  />
                 </div>
               </div>
-            </MagicCard>
-          </motion.div>
+              
+              <div className="flex justify-between w-full mt-4 sm:mt-6 shrink-0">
+                 <div className="flex flex-col items-start">
+                   <span className="text-[10px] text-muted-foreground font-semibold">Gross Profit</span>
+                   <span className="text-base font-bold text-emerald-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossProfit, currency)}</span>
+                 </div>
+                 <div className="flex flex-col items-end">
+                   <span className="text-[10px] text-muted-foreground font-semibold">Gross Loss</span>
+                   <span className="text-base font-bold text-rose-500">{currency === "USD" ? "$" : "\u20B9"}{formatNumberSystem(activeGrossLoss, currency)}</span>
+                 </div>
+              </div>
+            </div>
+          </MagicCard>
+        </motion.div>
       </div>
 
       {/* Secondary Charts Row (Stage 3: Smooth progressive reveal) */}

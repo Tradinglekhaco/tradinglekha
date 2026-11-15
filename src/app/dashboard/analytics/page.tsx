@@ -1509,7 +1509,7 @@ export default function AnalyticsPage() {
           <div className="h-64 w-full min-w-0">
             {mounted && equityChartData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                <AreaChart data={equityChartData} margin={{ top: 10, right: 12, left: -10, bottom: 26 }}>
+                <AreaChart data={equityChartData} margin={{ top: 10, right: 12, left: 2, bottom: 26 }}>
                   <defs>
                     <linearGradient id="equityGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor={netPnl >= 0 ? "#10b981" : "#f43f5e"} stopOpacity={0.25} />
@@ -1531,6 +1531,7 @@ export default function AnalyticsPage() {
                   <YAxis
                     tickLine={false}
                     axisLine={false}
+                    width={54}
                     tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                     tickFormatter={(val: number) => {
                       if (val === 0) return `${currSym}0`;
@@ -1630,7 +1631,7 @@ export default function AnalyticsPage() {
                 <BarChart
                   data={dailyPnlData}
                   maxBarSize={38}
-                  margin={{ top: 15, right: 15, left: -10, bottom: 26 }}
+                  margin={{ top: 15, right: 15, left: 2, bottom: 26 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis
@@ -1646,6 +1647,7 @@ export default function AnalyticsPage() {
                   <YAxis
                     tickLine={false}
                     axisLine={false}
+                    width={54}
                     tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
                     tickFormatter={(val: number) => {
                       if (val === 0) return `${currSym}0`;

@@ -142,7 +142,7 @@ export function EquityCurveDraw() {
             <div className="w-full h-[280px] md:h-[340px] min-w-0 relative">
               {mounted ? (
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                  <AreaChart data={activeData} margin={{ top: 12, right: 12, left: -5, bottom: 24 }}>
+                  <AreaChart data={activeData} margin={{ top: 12, right: 12, left: 2, bottom: 24 }}>
                     <defs>
                       <linearGradient id="equityGradientLanding" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
@@ -165,7 +165,7 @@ export function EquityCurveDraw() {
                       tickLine={false}
                       axisLine={false}
                       tickFormatter={(val) => `₹${Math.round(val / 1000)}k`}
-                      width={48}
+                      width={54}
                     />
                     <Tooltip
                       contentStyle={{
