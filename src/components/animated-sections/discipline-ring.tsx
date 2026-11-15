@@ -55,7 +55,7 @@ export function DisciplineScoreRing() {
     });
   };
 
-  const radius = 76;
+  const radius = 82;
   const circumference = 2 * Math.PI * radius;
   const scorePercent = 92;
 
@@ -95,19 +95,19 @@ export function DisciplineScoreRing() {
                   Today's Discipline Score
                 </span>
 
-                <div className="relative w-48 h-48 flex items-center justify-center">
-                  <svg className="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_15px_rgba(16,185,129,0.25)]">
+                <div className="relative w-48 h-48 sm:w-52 sm:h-52 flex items-center justify-center">
+                  <svg viewBox="0 0 192 192" className="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_15px_rgba(16,185,129,0.25)]">
                     <circle
                       cx="96" cy="96" r={radius}
                       stroke="currentColor"
-                      strokeWidth="10"
+                      strokeWidth="9"
                       className="text-black/5 dark:text-white/10"
                       fill="none"
                     />
                     <motion.circle
                       cx="96" cy="96" r={radius}
                       stroke="url(#discRingGrad)"
-                      strokeWidth="10"
+                      strokeWidth="9"
                       fill="none"
                       strokeDasharray={circumference}
                       initial={{ strokeDashoffset: circumference }}
@@ -123,11 +123,11 @@ export function DisciplineScoreRing() {
                     </defs>
                   </svg>
 
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-5xl font-black text-foreground tracking-tighter">
-                      {scorePercent}<span className="text-2xl text-emerald-500">%</span>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none select-none">
+                    <span className="text-4xl sm:text-5xl font-black text-foreground tracking-tighter leading-none">
+                      {scorePercent}<span className="text-xl sm:text-2xl text-emerald-500 font-bold">%</span>
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mt-1">
+                    <span className="text-[9px] sm:text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mt-1.5 whitespace-nowrap">
                       Grade A • Consistent
                     </span>
                   </div>
