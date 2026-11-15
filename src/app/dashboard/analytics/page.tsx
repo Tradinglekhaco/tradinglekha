@@ -815,11 +815,11 @@ export default function AnalyticsPage() {
   const xAxisTicks = useMemo(() => {
     const n = equityChartData.length;
     if (n === 0) return [];
-    if (n <= 6) return equityChartData.map((d) => d.tradeIndex);
+    if (n <= 5) return equityChartData.map((d) => d.tradeIndex);
 
     const minIdx = equityChartData[0]?.tradeIndex ?? 1;
     const maxIdx = equityChartData[n - 1]?.tradeIndex ?? n;
-    const count = 5;
+    const count = 4;
     const step = (maxIdx - minIdx) / (count - 1);
     const ticks: number[] = [];
     for (let i = 0; i < count; i++) {
@@ -836,7 +836,7 @@ export default function AnalyticsPage() {
     const firstDate = equityChartData.find((d) => !d.isBaseline)?.date;
     const allSameDate = equityChartData.every((d) => d.isBaseline || d.date === firstDate);
     if (allSameDate) {
-      return val === 1 ? `${item.date} (#1)` : `#${val}`;
+      return val === 1 ? item.date : `#${val}`;
     }
     return item.date;
   };
@@ -1509,7 +1509,7 @@ export default function AnalyticsPage() {
           <div className="h-64 w-full min-w-0">
             {mounted && equityChartData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                <AreaChart data={equityChartData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <AreaChart data={equityChartData} margin={{ top: 10, right: 12, left: -10, bottom: 26 }}>
                   <defs>
                     <linearGradient id="equityGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor={netPnl >= 0 ? "#10b981" : "#f43f5e"} stopOpacity={0.25} />
@@ -1524,6 +1524,9 @@ export default function AnalyticsPage() {
                     tickLine={false}
                     axisLine={{ stroke: axisLineColor }}
                     tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
+                    height={26}
+                    dy={5}
+                    interval="preserveStartEnd"
                   />
                   <YAxis
                     tickLine={false}
@@ -1624,13 +1627,21 @@ export default function AnalyticsPage() {
           <div className="h-64 w-full min-w-0">
             {mounted && dailyPnlData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                <BarChart data={dailyPnlData} margin={{ top: 15, right: 15, left: -10, bottom: 5 }}>
+                <BarChart
+                  data={dailyPnlData}
+                  maxBarSize={38}
+                  margin={{ top: 15, right: 15, left: -10, bottom: 26 }}
+                >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} opacity={0.6} />
                   <XAxis
                     dataKey="displayDate"
                     tickLine={false}
                     axisLine={{ stroke: axisLineColor }}
                     tick={{ fontSize: 10, fill: scaleColor, fontWeight: 500 }}
+                    height={26}
+                    dy={5}
+                    interval="preserveStartEnd"
+                    minTickGap={12}
                   />
                   <YAxis
                     tickLine={false}
@@ -1664,8 +1675,9 @@ export default function AnalyticsPage() {
                   />
                   <Bar
                     dataKey="pnl"
+                    maxBarSize={38}
                     minPointSize={6}
-                    radius={[3, 3, 0, 0]}
+                    radius={[4, 4, 0, 0]}
                   >
                     {dailyPnlData.map((entry, index) => (
                       <Cell

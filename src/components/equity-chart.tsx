@@ -73,7 +73,7 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
         <AreaChart
           data={chartData}
-          margin={{ top: 8, right: 12, left: 8, bottom: 20 }}
+          margin={{ top: 8, right: 10, left: -10, bottom: 26 }}
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -84,18 +84,20 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
           <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.06} />
           <XAxis 
             dataKey="date" 
-            tick={{ fontSize: 11, fill: '#888888' }}
+            tick={{ fontSize: 10, fill: '#888888' }}
             tickLine={false}
             axisLine={false}
             interval="preserveStartEnd"
-            height={24}
+            minTickGap={16}
+            height={26}
+            dy={5}
           />
           <YAxis 
-            tick={{ fontSize: 11, fill: '#888888' }}
+            tick={{ fontSize: 10, fill: '#888888' }}
             tickLine={false}
             axisLine={false}
             tickFormatter={formatDollar}
-            width={55}
+            width={48}
           />
           <Tooltip
             contentStyle={{

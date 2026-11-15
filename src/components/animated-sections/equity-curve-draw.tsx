@@ -142,7 +142,7 @@ export function EquityCurveDraw() {
             <div className="w-full h-[280px] md:h-[340px] min-w-0 relative">
               {mounted ? (
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                  <AreaChart data={activeData} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+                  <AreaChart data={activeData} margin={{ top: 12, right: 12, left: -5, bottom: 24 }}>
                     <defs>
                       <linearGradient id="equityGradientLanding" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
@@ -152,9 +152,13 @@ export function EquityCurveDraw() {
                     <CartesianGrid strokeDasharray="3 3" stroke="currentColor" opacity={0.06} />
                     <XAxis
                       dataKey="date"
-                      tick={{ fontSize: 11, fill: '#888888' }}
+                      tick={{ fontSize: 10, fill: '#888888' }}
                       tickLine={false}
                       axisLine={false}
+                      interval="preserveStartEnd"
+                      minTickGap={16}
+                      height={24}
+                      dy={4}
                     />
                     <YAxis
                       tick={{ fontSize: 11, fill: '#888888' }}
