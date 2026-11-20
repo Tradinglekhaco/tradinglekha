@@ -7,21 +7,16 @@ import dynamic from "next/dynamic";
 
 import { ComparisonSection } from "@/components/comparison-section";
 import { StatementSection } from "@/components/hero/statement-section";
+const RealFeatureShowcase = dynamic(() => import("@/components/real-feature-showcase").then(mod => mod.RealFeatureShowcase));
+const CsvUploadFeature = dynamic(() => import("@/components/csv-upload-feature").then(mod => mod.CsvUploadFeature));
 const BentoFeatures = dynamic(() => import("@/components/bento-features").then(mod => mod.BentoFeatures));
-const UseCasesTabs = dynamic(() => import("@/components/use-cases-tabs").then(mod => mod.UseCasesTabs));
-const AiAnalyzerFlow = dynamic(() => import("@/components/ai-analyzer-flow").then(mod => mod.AiAnalyzerFlow));
+const PremiumFeatureCards = dynamic(() => import("@/components/premium-feature-cards").then(mod => mod.PremiumFeatureCards));
 const PricingSection = dynamic(() => import("@/components/pricing-section").then(mod => mod.PricingSection));
 const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => mod.FaqSection));
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
 const ShapeWaves = dynamic(() => import("@/components/shape-waves").then(mod => mod.ShapeWaves));
-const PremiumFeatureCards = dynamic(() => import("@/components/premium-feature-cards").then(mod => mod.PremiumFeatureCards));
 const LiveTradeTicker = dynamic(() => import("@/components/animated-sections/live-trade-ticker").then(mod => mod.LiveTradeTicker));
-const CalendarHeatmapReveal = dynamic(() => import("@/components/animated-sections/calendar-heatmap").then(mod => mod.CalendarHeatmapReveal));
-const EquityCurveDraw = dynamic(() => import("@/components/animated-sections/equity-curve-draw").then(mod => mod.EquityCurveDraw));
-const DisciplineScoreRing = dynamic(() => import("@/components/animated-sections/discipline-ring").then(mod => mod.DisciplineScoreRing));
 const BrokerMarquee = dynamic(() => import("@/components/animated-sections/broker-marquee").then(mod => mod.BrokerMarquee));
-const BeforeAfterSlider = dynamic(() => import("@/components/animated-sections/before-after-slider").then(mod => mod.BeforeAfterSlider));
-const ScreenshotToTradeDemo = dynamic(() => import("@/components/animated-sections/screenshot-to-trade-demo").then(mod => mod.ScreenshotToTradeDemo));
 
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -98,8 +93,18 @@ export function LandingClient({ user }: { user: any }) {
             <StatementSection />
 
             {/* Feature Sections */}
-            <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-40 mb-16 md:mb-40 overflow-x-clip">
+            <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-36 mb-16 md:mb-36 overflow-x-clip">
               <ComparisonSection />
+
+              {/* Real Feature Showcase: Genuine Screenshots of Discipline Board, Trade Logs, Analytics, Calendar & Playbook */}
+              <LazyViewportSection minHeight="700px">
+                <RealFeatureShowcase />
+              </LazyViewportSection>
+
+              {/* Automated Broker CSV Ingestion Engine */}
+              <LazyViewportSection minHeight="600px">
+                <CsvUploadFeature />
+              </LazyViewportSection>
 
               <LazyViewportSection minHeight="600px">
                 <BentoFeatures />
@@ -109,40 +114,12 @@ export function LandingClient({ user }: { user: any }) {
                 <PremiumFeatureCards />
               </LazyViewportSection>
 
-              <LazyViewportSection minHeight="500px">
-                <UseCasesTabs />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="500px">
-                <AiAnalyzerFlow />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="200px">
-                <LiveTradeTicker />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="400px">
-                <CalendarHeatmapReveal />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="400px">
-                <EquityCurveDraw />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="400px">
-                <DisciplineScoreRing />
-              </LazyViewportSection>
-
               <LazyViewportSection minHeight="180px">
                 <BrokerMarquee />
               </LazyViewportSection>
 
-              <LazyViewportSection minHeight="450px">
-                <BeforeAfterSlider />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="500px">
-                <ScreenshotToTradeDemo />
+              <LazyViewportSection minHeight="200px">
+                <LiveTradeTicker />
               </LazyViewportSection>
             </div>
 
