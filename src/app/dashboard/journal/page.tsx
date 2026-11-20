@@ -43,6 +43,7 @@ import {
 } from "@/lib/trade-accounts";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { addNotification } from "@/lib/notifications";
 import { 
   dedupedFetch, 
   reconcileTrades, 
@@ -55,6 +56,7 @@ import {
   upsertTradeInCache,
   hasUserChangePending,
   clearUserChangePending,
+  isBrowserReload,
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 
@@ -79,10 +81,12 @@ function JournalContent() {
   
   const [mounted, setMounted] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(tradeParam);
+  const [targetedTradeId, setTargetedTradeId] = useState<string | null>(tradeParam);
   const [tradeToEdit, setTradeToEdit] = useState<any | null>(null);
   const [tradeToDelete, setTradeToDelete] = useState<string | null>(null);
   const [trades, setTrades] = useState<any[]>([]);
   const tradesRef = useRef<any[]>([]);
+  const hasScrolledRef = useRef<string | null>(null);
   const [viewingScreenshotTrade, setViewingScreenshotTrade] = useState<any | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
@@ -102,8 +106,20 @@ function JournalContent() {
   const { rate: liveRate } = useExchangeRate();
   const USD_TO_INR = liveRate || 86.5;
 
-  // When trade param changes or trades are loaded, ensure the trade is visible, account is switched, and trade is expanded
+  // When trade param changes or trades are loaded, ensure the trade is visible, account is switched, and trade is precisely centered/anchored
   useEffect(() => {
+    if (!tradeParam) {
+      hasScrolledRef.current = null;
+      return;
+    }
+
+    // 1. Reset filters so the targeted trade is guaranteed to be in filteredTrades
+    setFilterType("all");
+    setVerificationFilter("all");
+    setExpandedId(tradeParam);
+    setTargetedTradeId(tradeParam);
+
+    // 2. Synchronize account if targetAccount passed in query or found in trades list
     const targetAccount = searchParams.get('account');
     if (targetAccount && (targetAccount === 'profile_1' || targetAccount === 'profile_2' || targetAccount === 'profile_3')) {
       setActiveAccountId(targetAccount);
@@ -111,47 +127,87 @@ function JournalContent() {
         localStorage.setItem('tradinglekha_active_account', targetAccount);
         window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAccount } }));
       }
-    }
-
-    if (tradeParam) {
-      setExpandedId(tradeParam);
-      // Ensure the trade is visible in the list regardless of previous filter
-      setFilterType("all");
-      
-      // If the trade belongs to another account, automatically switch to that particular account
-      if (trades.length > 0) {
-        const found = trades.find((t: any) => t.id === tradeParam);
-        if (found) {
-          const cat = getTradeAccountCategory(found);
-          if (cat && (cat === 'profile_1' || cat === 'profile_2' || cat === 'profile_3')) {
-            setActiveAccountId(cat);
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('tradinglekha_active_account', cat);
-              window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: cat } }));
-            }
-          } else if (cat) {
-            setActiveAccountId(cat);
-          } else {
-            setActiveAccountId("all");
+    } else if (trades.length > 0) {
+      const found = trades.find((t: any) => t.id === tradeParam);
+      if (found) {
+        const cat = getTradeAccountCategory(found);
+        if (cat && (cat === 'profile_1' || cat === 'profile_2' || cat === 'profile_3')) {
+          setActiveAccountId(cat);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('tradinglekha_active_account', cat);
+            window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: cat } }));
           }
+        } else if (cat) {
+          setActiveAccountId(cat);
+        } else {
+          setActiveAccountId("all");
         }
       }
+    }
 
-      // Check viewport: On mobile (<768px), DO NOT run the smooth scroll animation down the list.
-      // The trade details bottom sheet opens immediately on mount without scrolling the background.
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-
-      if (!isMobile) {
-        // Desktop only: Smoothly scroll to the trade element in the table once rendered
-        const timer = setTimeout(() => {
-          const el = document.getElementById(`trade-${tradeParam}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        }, 350);
-        return () => clearTimeout(timer);
+    // 3. Ensure visibleCount is expanded to include the target trade so it renders naturally without layout shift pop-in
+    if (trades.length > 0) {
+      const targetIdx = trades.findIndex((t: any) => t.id === tradeParam);
+      if (targetIdx >= 0) {
+        setVisibleCount((prev) => Math.max(prev, targetIdx + 30));
       }
     }
+
+    // Check viewport: On mobile (<768px), DO NOT run the smooth scroll animation down the list.
+    // The trade details bottom sheet opens immediately on mount without scrolling the background.
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (isMobile) return;
+
+    // Guard: only execute precision scroll once per trade target to avoid jumping when trades state re-renders
+    if (hasScrolledRef.current === tradeParam) return;
+
+    // 4. Desktop Precision Smooth Scroll & Dynamic Expansion Centering
+    let isCancelled = false;
+    let pollInterval: NodeJS.Timeout | null = null;
+    let settleTimer: NodeJS.Timeout | null = null;
+
+    let attempts = 0;
+    const maxAttempts = 35; // 35 * 40ms = 1400ms max polling for initial DOM mount
+
+    pollInterval = setInterval(() => {
+      if (isCancelled) {
+        if (pollInterval) clearInterval(pollInterval);
+        return;
+      }
+      attempts++;
+      const el = document.getElementById(`trade-${tradeParam}`);
+      if (el) {
+        if (pollInterval) clearInterval(pollInterval);
+        hasScrolledRef.current = tradeParam;
+
+        // Center card smoothly in viewport so it is prominent and never lost beneath headers
+        el.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+
+        // Gentle follow-up check after Framer Motion card expansion settles (280ms)
+        settleTimer = setTimeout(() => {
+          if (!isCancelled) {
+            const freshEl = document.getElementById(`trade-${tradeParam}`);
+            if (freshEl) {
+              freshEl.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }
+          }
+        }, 280);
+      } else if (attempts >= maxAttempts) {
+        if (pollInterval) clearInterval(pollInterval);
+      }
+    }, 40);
+
+    return () => {
+      isCancelled = true;
+      if (pollInterval) clearInterval(pollInterval);
+      if (settleTimer) clearTimeout(settleTimer);
+    };
   }, [tradeParam, searchParams, trades]);
 
   // Hide mobile floating action button whenever items are selected or any trade sheet/modal is active
@@ -220,10 +276,10 @@ function JournalContent() {
       });
       if (Array.isArray(data)) {
         clearUserChangePending();
-        tradesRef.current = data;
-        setTradesInMemory(data);
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, data);
+          tradesRef.current = items;
+          setTradesInMemory(items);
           if (!changed && !isForce) return current;
           try {
             localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
@@ -265,12 +321,19 @@ function JournalContent() {
       }
     } catch {}
 
-    if (initialTrades.length > 0) {
+    const isReload = isBrowserReload();
+    if (isReload) {
+      // Browser reload (F5 / mobile pull-to-refresh) -> force re-fetch latest data from database
+      setLoading(true);
+      fetchTradesFromDB(true);
+    } else if (initialTrades.length > 0) {
       tradesRef.current = initialTrades;
       setTrades(initialTrades);
       setLoading(false); // Instantly render cached trades at 0.0ms!
-      // Silent SWR background revalidation without setting loading: true
-      fetchTradesFromDB(false);
+      // Only silent revalidate if user mutations occurred or cache expired
+      if (hasUserChangePending()) {
+        fetchTradesFromDB(false);
+      }
     } else {
       setLoading(true);
       fetchTradesFromDB(true);
@@ -515,16 +578,18 @@ function JournalContent() {
   };
 
   const handleDeleteTrade = async (id: string) => {
-    // 1. Instant Optimistic Removal (0ms UI latency)
+    const tradeToRemove = tradesRef.current.find(t => t.id === id);
+
+    // 1. Immediately register tombstone to prevent resurrection from in-flight calls
+    removeTradesFromCache([id]);
+
+    // 2. Instant Optimistic Removal (0ms UI latency)
     setTrades(prev => {
       const next = prev.filter(t => t.id !== id);
       tradesRef.current = next;
       setTradesInMemory(next);
       return next;
     });
-
-    // Synchronously purge from all in-memory, session, and local storage caches (<1s)
-    removeTradesFromCache([id]);
 
     if (expandedId === id) setExpandedId(null);
     setSelectedTradeIds(prev => {
@@ -553,17 +618,24 @@ function JournalContent() {
       window.dispatchEvent(new CustomEvent("tradesBatchDeleted", { detail: { ids: [id] } }));
     }
 
+    // 3. Instant Real Notification & Toast
+    const sym = tradeToRemove?.symbol ? `${tradeToRemove.symbol}` : "Trade";
+    addNotification({
+      type: "trade_deleted",
+      title: "Trade Deleted",
+      message: `${sym} ${tradeToRemove?.side ? `(${tradeToRemove.side})` : ""} was removed from journal.`,
+      meta: { tradeId: id },
+    });
+
     toast.success("Trade deleted successfully");
 
-    // 2. Background Database Sync
+    // 4. Background Database Sync (fire-and-forget, non-blocking)
     if (!id.startsWith("temp-")) {
-      try {
-        await fetch(`/api/trades/${id}`, {
-          method: 'DELETE',
-        });
-      } catch (e) {
+      fetch(`/api/trades/${id}`, {
+        method: 'DELETE',
+      }).catch((e) => {
         console.error("Error deleting trade from backend:", e);
-      }
+      });
     }
   };
 
@@ -576,13 +648,13 @@ function JournalContent() {
     const previousTrades = [...trades];
     const remainingTrades = trades.filter((t) => !selectedTradeIds.has(t.id));
 
-    // 1. Optimistic removal (instant 0ms feedback for user)
+    // 1. Immediately register tombstones to prevent resurrection
+    removeTradesFromCache(idsToDelete);
+
+    // 2. Optimistic removal (instant 0ms feedback for user)
     setTrades(remainingTrades);
     tradesRef.current = remainingTrades;
     setTradesInMemory(remainingTrades);
-
-    // Synchronously purge from all in-memory, session, and local storage caches (<1s)
-    removeTradesFromCache(idsToDelete);
 
     if (expandedId && selectedTradeIds.has(expandedId)) {
       setExpandedId(null);
@@ -607,6 +679,14 @@ function JournalContent() {
     // Filter out temporary optimistic IDs (not stored on DB)
     const dbIds = idsToDelete.filter((id) => !id.startsWith("temp-"));
 
+    // Real Notification & Feedback
+    addNotification({
+      type: "trade_deleted",
+      title: "Trades Deleted",
+      message: `Successfully removed ${idsToDelete.length} trade(s) from journal.`,
+      meta: { count: idsToDelete.length },
+    });
+
     if (dbIds.length === 0) {
       toast.success(`Removed ${idsToDelete.length} pending trade(s)`);
       setIsBatchDeleting(false);
@@ -620,7 +700,7 @@ function JournalContent() {
         body: JSON.stringify({ tradeIds: dbIds }),
       });
 
-      if (res.ok) {
+      if (res.ok || res.status === 404) {
         const data = await res.json().catch(() => ({}));
         toast.success(`Successfully deleted ${data.count || idsToDelete.length} trades`);
         invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
@@ -694,6 +774,13 @@ function JournalContent() {
     setSelectedTradeIds(new Set());
     setIsBatchMode(false);
 
+    addNotification({
+      type: "trade_shifted",
+      title: "Trades Shifted",
+      message: `Shifted ${idsToMove.length} trade(s) to ${targetAccountName}.`,
+      meta: { count: idsToMove.length, targetAccountName },
+    });
+
     toast.success(`Shifted ${idsToMove.length} trade(s) to ${targetAccountName}`);
     invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
 
@@ -758,8 +845,14 @@ function JournalContent() {
   };
 
   const toggle = useCallback((id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id));
-  }, []);
+    setExpandedId((prev) => {
+      const next = prev === id ? null : id;
+      if (next !== targetedTradeId) {
+        setTargetedTradeId(null);
+      }
+      return next;
+    });
+  }, [targetedTradeId]);
 
   // Synchronize URL search params safely in an effect when the expanded trade collapses or changes
   useEffect(() => {
@@ -1037,7 +1130,7 @@ function JournalContent() {
             <button 
               onClick={() => fetchTradesFromDB(true)} 
               disabled={isRefreshing || loading}
-              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
+              className="hidden sm:inline-flex p-1.5 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
               title="Refresh Data"
             >
               <RefreshCw size={18} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
@@ -1266,6 +1359,7 @@ function JournalContent() {
                         key={trade.id}
                         trade={trade}
                         isExpanded={expandedId === trade.id}
+                        isTargeted={targetedTradeId === trade.id}
                         onToggle={toggle}
                         onEdit={handleEditTrade}
                         onDelete={handleRequestDelete}
@@ -1443,7 +1537,15 @@ function JournalContent() {
           </AlertDialogHeader>
 
           <div className="space-y-2 py-2">
-            {getUserProfiles().map((profile) => {
+            {(() => {
+              let maxAllowed = 1;
+              if (typeof window !== 'undefined') {
+                const storedTier = localStorage.getItem('tradinglekha_tier');
+                if (storedTier === 'premium' || document.cookie.includes('mock_tier=premium')) maxAllowed = 3;
+                else if (storedTier === 'pro' || document.cookie.includes('mock_pro=true') || document.cookie.includes('mock_tier=pro')) maxAllowed = 2;
+              }
+              return getUserProfiles().slice(0, maxAllowed);
+            })().map((profile) => {
               const isSelected = selectedTargetAccountForMove === profile.id;
               const isCurrentView = activeAccountId === profile.id;
               return (

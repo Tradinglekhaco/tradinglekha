@@ -232,6 +232,26 @@ const FAQS: FAQItem[] = [
       </div>
     ),
   },
+  {
+    id: "billing-no-refund-policy",
+    category: "billing",
+    question: "What is Tradinglekha's cancellation and refund policy?",
+    shortSummary: "Strict No-Refund Policy: No refunds after payment. You can cancel anytime to prevent renewals; paid benefits continue until period end.",
+    tags: ["refund", "cancellation", "billing", "policy", "no refunds", "non-refundable"],
+    answer: (
+      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
+        <p>
+          <strong className="text-foreground">Strict No-Refund Policy:</strong> All subscription payments for Tradinglekha (Pro Monthly at ₹199/month and Premium Annual at ₹1,499/year) are final and strictly non-refundable upon payment. We do not provide prorated refunds or cash returns for active billing terms.
+        </p>
+        <p>
+          <strong className="text-foreground">Cancellation &amp; Benefit Retention:</strong> You can cancel your subscription at any time directly in your account Settings to prevent future auto-renewal. When you cancel, your paid benefits remain fully active until the end of your paid billing month (for Pro) or paid billing year (for Premium). Basic user accounts revert immediately upon cancellation.
+        </p>
+        <p>
+          Because Tradinglekha offers a perpetual Free tier and live feature previews, all digital service purchases are considered consumed upon activation and are non-refundable after successful payment.
+        </p>
+      </div>
+    ),
+  },
 ];
 
 export default function SupportPage() {
@@ -379,6 +399,7 @@ export default function SupportPage() {
           <MobileCarousel
             items={[
               { id: "all", label: "All Topics" },
+              { id: "billing", label: "Billing & Policy" },
               { id: "retention", label: "Data Retention" },
               { id: "ai", label: "AI Scans & OCR" },
               { id: "accounts", label: "Broker Sync" },
@@ -396,6 +417,7 @@ export default function SupportPage() {
         <div className="hidden sm:flex flex-wrap items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80">
           {[
             { id: "all", label: "All Topics" },
+            { id: "billing", label: "Billing & Cancellation" },
             { id: "retention", label: "Data Retention & Grace" },
             { id: "ai", label: "AI Scans & OCR" },
             { id: "accounts", label: "Broker Sync" },

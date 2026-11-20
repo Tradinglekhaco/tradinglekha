@@ -27,6 +27,7 @@ import {
   Sparkles,
   HelpCircle,
   Image as ImageIcon,
+  FileText,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -43,6 +44,7 @@ import { MobileTopBar } from "@/components/mobile/mobile-top-bar";
 import { MobileDrawer } from "@/components/mobile/mobile-drawer";
 import { FloatingActionButton } from "@/components/mobile/floating-action-btn";
 import { playSound } from "@/lib/sound";
+import { useNotifications, formatRelativeTime } from "@/lib/notifications";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -60,6 +62,7 @@ export function DashboardClientLayout({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
+  const { notifications, unreadCount, markAllAsRead } = useNotifications();
 
   useEffect(() => {
     setOptimisticPath(null);
@@ -143,6 +146,12 @@ export function DashboardClientLayout({
           label: "Playbook",
           active: activeRoute === "/dashboard/playbook",
           isProFeature: true,
+        },
+        {
+          href: "/dashboard/notes",
+          icon: <FileText size={16} />,
+          label: "Notes",
+          active: activeRoute === "/dashboard/notes",
         },
         {
           href: "/dashboard/screenshots",
@@ -342,43 +351,76 @@ export function DashboardClientLayout({
 
                 <ThemeToggle />
 
-                {/* Notifications */}
+                {/* Real Action-Driven Notifications */}
                 <Dropdown.Root>
                   <Button className="relative p-1 text-muted-foreground hover:text-foreground transition-colors outline-none cursor-pointer bg-transparent border-none">
                     <Bell size={18} />
-                    <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-rose-500 rounded-full border border-card"></span>
+                    {unreadCount > 0 && (
+                      <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+                    )}
                   </Button>
-                  <Dropdown.Popover className="w-80 p-0 bg-card rounded-xl shadow-lg border border-border">
+                  <Dropdown.Popover className="w-80 p-0 bg-card rounded-xl shadow-lg border border-border z-50">
                     <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-xl">
-                      <span className="font-bold text-sm text-foreground">
-                        Notifications
-                      </span>
-                      <span className="text-xs text-indigo-500 cursor-pointer hover:underline">
-                        Mark all read
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-foreground">
+                          Notifications
+                        </span>
+                        {unreadCount > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 bg-primary/10 text-primary rounded-full">
+                            {unreadCount} new
+                          </span>
+                        )}
+                      </div>
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => markAllAsRead()}
+                          className="text-xs text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
+                        >
+                          Mark all read
+                        </button>
+                      )}
                     </div>
                     <div
-                      className="p-2 bg-card rounded-b-xl max-h-64 overflow-y-auto custom-scrollbar"
+                      className="p-2 bg-card rounded-b-xl max-h-72 overflow-y-auto custom-scrollbar space-y-1"
                       data-lenis-prevent="true"
                     >
-                      <Dropdown.Menu className="p-0 outline-none">
-                        <Dropdown.Item className="p-2 mb-1 rounded-lg" unstyled>
-                          <p className="text-sm font-semibold text-foreground">
-                            EA Sync Successful
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            3 new trades imported from MT5
-                          </p>
-                        </Dropdown.Item>
-                        <Dropdown.Item className="p-2 rounded-lg" unstyled>
-                          <p className="text-sm font-semibold text-foreground">
-                            Risk Alert
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            You've hit your daily loss limit.
-                          </p>
-                        </Dropdown.Item>
-                      </Dropdown.Menu>
+                      {notifications.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-muted-foreground">
+                          No notifications yet
+                        </div>
+                      ) : (
+                        notifications.slice(0, 15).map((n) => (
+                          <div
+                            key={n.id}
+                            className={`p-2.5 rounded-lg border transition-colors ${
+                              n.read
+                                ? "bg-transparent border-transparent hover:bg-secondary/40"
+                                : "bg-primary/[0.04] border-primary/20 hover:bg-primary/[0.08]"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-semibold text-foreground leading-tight">
+                                {n.title}
+                              </p>
+                              <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0 font-mono">
+                                {formatRelativeTime(n.timestamp)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                              {n.message}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                      <div className="pt-2 border-t border-border/60 text-center">
+                        <Link
+                          href="/dashboard/notifications"
+                          className="text-xs text-primary hover:underline font-medium inline-block py-1"
+                        >
+                          View all notifications →
+                        </Link>
+                      </div>
                     </div>
                   </Dropdown.Popover>
                 </Dropdown.Root>
@@ -439,11 +481,13 @@ export function DashboardClientLayout({
             <div className="max-w-[1400px] mx-auto">{children}</div>
           </main>
 
-          {/* Mobile Floating Action Button ("+" Log Trade) */}
-          <FloatingActionButton
-            onClick={() => setIsLogTradeModalOpen(true)}
-            isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen}
-          />
+          {/* Mobile Floating Action Button ("+" Log Trade) - Hidden on Leaderboard so content is never obstructed */}
+          {activeRoute !== "/dashboard/leaderboard" && (
+            <FloatingActionButton
+              onClick={() => setIsLogTradeModalOpen(true)}
+              isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen}
+            />
+          )}
 
           {/* Controlled Log Trade Bottom Sheet for Mobile & Header Actions */}
           <LogTradeModal

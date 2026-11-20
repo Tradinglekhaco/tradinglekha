@@ -11,12 +11,12 @@ export function PricingComparison() {
     { name: "Consolidated Cross-Profile Dashboard", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
     { name: "AI Vision Screenshot Scans", basic: "10 / month", pro: "150 / month", premium: "1,000 / month" },
     { name: "Trade History Retention", basic: "90 Days (Rolling)", pro: "2 Years (+14d Grace)", premium: "Lifetime (Permanent Archive)" },
-    { name: "Trade Replay & Bar-by-Bar Backtesting", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "Coming Soon", premium: <Check className="w-4 h-4 text-emerald-500 mx-auto" /> },
+    { name: "Trade Replay & Backtesting", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "Coming Soon", premium: "Coming Soon" },
     { name: "Discipline Board Rules", basic: "Basic Rules", pro: "Unlimited Custom Rules", premium: "Unlimited Custom Rules" },
     { name: "Export Capability", basic: <Minus className="w-4 h-4 text-muted-foreground mx-auto" />, pro: "Clean CSV Export", premium: "CSV + PDF & CA Tax Reports" },
     { name: "Leaderboard & Badges", basic: "Basic View", pro: "Verified Trader Badges", premium: "Priority Verified Badges" },
     { name: "Multi-Currency Tracking (INR / USD)", basic: "Single Profile Currency", pro: "Dual Profile Currencies", premium: "Full Multi-Currency Engine" },
-    { name: "Support Level", basic: "Community", pro: "Direct Chat", premium: "24/7 Dedicated Support" },
+    { name: "Support Level", basic: "Community", pro: "Email Support", premium: "Priority Support" },
   ];
 
   return (

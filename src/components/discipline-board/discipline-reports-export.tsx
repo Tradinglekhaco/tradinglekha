@@ -53,17 +53,31 @@ export function DisciplineReportsExport({
         "Execution Verdict",
       ];
 
-      const sampleRows = [
-        ["2026-11-05", "86", "22", "24", "15", "12", "7", "6", "Focused", "0", "OPTIMAL"],
-        ["2026-11-04", "88", "23", "25", "15", "13", "6", "6", "Confident", "0", "OPTIMAL"],
-        ["2026-11-03", "72", "18", "19", "15", "8", "6", "6", "Neutral", "1", "ATTENTION"],
-        ["2026-11-02", "91", "24", "25", "15", "14", "7", "6", "Focused", "0", "ELITE"],
-        ["2026-10-31", "68", "16", "18", "10", "10", "8", "6", "Frustrated", "2", "TILT_PENALTY"],
-      ];
+      // Real user audit records (zero fake/mock rows)
+      const m = metrics as Record<string, unknown> | undefined;
+      const recentAudit = (m?.recentAuditTrades || m?.recentVerdicts || []) as Record<string, unknown>[];
+      const auditRows: string[][] = [];
+
+      if (Array.isArray(recentAudit) && recentAudit.length > 0) {
+        recentAudit.forEach((t) => {
+          const dStr = t.openedAt ? new Date(String(t.openedAt)).toISOString().split("T")[0] : (String(t.date || new Date().toISOString().split("T")[0]));
+          const discScore = t.isDisciplined ? "100" : (t.followedPlan ? "80" : "50");
+          const strat = t.followedPlan !== false ? "25" : "0";
+          const risk = t.hasStop ? "25" : "15";
+          const sl = t.hasStop ? "15" : "0";
+          const noOver = "15";
+          const psych = t.emotion && ["FEAR", "GREED", "ANGER"].includes(String(t.emotion).toUpperCase()) ? "0" : "10";
+          const journal = "10";
+          const emotion = String(t.emotion || "Neutral");
+          const breaches = Array.isArray(t.breaches) ? String(t.breaches.length) : "0";
+          const verdict = String(t.isDisciplined ? "OPTIMAL" : (t.followedPlan === false ? "BREACH" : "ATTENTION"));
+          auditRows.push([dStr, discScore, strat, risk, sl, noOver, psych, journal, emotion, breaches, verdict]);
+        });
+      }
 
       const csvContent =
         "data:text/csv;charset=utf-8," +
-        [headers.join(","), ...sampleRows.map((e) => e.join(","))].join("\n");
+        [headers.join(","), ...auditRows.map((e) => e.join(","))].join("\n");
 
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement("a");

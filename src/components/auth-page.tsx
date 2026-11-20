@@ -11,6 +11,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
 import { playSound } from "@/lib/sound";
+import { LegalDrawer } from "@/components/legal-drawer";
 
 export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'signup' }) {
   const router = useRouter();
@@ -20,6 +21,9 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
   
   // OTP state via Supabase
   const [isOtpMode, setIsOtpMode] = useState(false);
@@ -76,6 +80,11 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
 
     if (mode === 'signup') {
+      if (!agreeTerms) {
+        setError('You must agree to the Terms of Service and Privacy Policy to create an account.');
+        setIsLoading(false);
+        return;
+      }
       const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
       if (!passwordRegex.test(password)) {
         setError('Password must be at least 8 characters with 1 uppercase, 1 lowercase, 1 number, and 1 special character.');
@@ -213,6 +222,13 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
 
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-gradient-to-b from-sky-100 to-sky-50 dark:from-[#081428] dark:to-[#040914]">
+      {/* In-Place Slide-Out Legal Panel */}
+      <LegalDrawer 
+        isOpen={legalOpen} 
+        onClose={() => setLegalOpen(false)} 
+        initialTab={legalTab} 
+        onAccept={() => setAgreeTerms(true)} 
+      />
       
       {/* Background Decor */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
@@ -355,39 +371,76 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
               )}
             </div>
 
-            {/* Magnetic Type "Remember Me" Toggle & OTP switcher */}
+            {/* Login: Remember Me & OTP Switcher | Signup: Terms & Privacy Agreement */}
             <div className="w-full flex items-center justify-between px-1 py-1 mt-1">
-              <div
-                className="flex items-center gap-2.5 cursor-pointer select-none group"
-                onClick={() => setRememberMe(!rememberMe)}
-              >
-                {/* Magnetic Snap Toggle */}
-                <div
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
-                    rememberMe ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
-                  }`}
-                >
-                  <motion.div
-                    layout
-                    transition={{ type: "spring", stiffness: 600, damping: 30 }}
-                    className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
-                      rememberMe ? 'ml-auto' : 'mr-auto'
-                    }`}
-                  />
-                </div>
-                <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                  Remember me
-                </span>
-              </div>
+              {mode === 'login' ? (
+                <>
+                  <div
+                    className="flex items-center gap-2.5 cursor-pointer select-none group"
+                    onClick={() => setRememberMe(!rememberMe)}
+                  >
+                    <div
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
+                        rememberMe ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
+                      }`}
+                    >
+                      <motion.div
+                        layout
+                        transition={{ type: "spring", stiffness: 600, damping: 30 }}
+                        className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
+                          rememberMe ? 'ml-auto' : 'mr-auto'
+                        }`}
+                      />
+                    </div>
+                    <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
+                      Remember me
+                    </span>
+                  </div>
 
-              {mode === 'login' && (
-                <button
-                  type="button"
-                  onClick={() => setIsOtpMode(true)}
-                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Sign in with OTP
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsOtpMode(true)}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Sign in with OTP
+                  </button>
+                </>
+              ) : (
+                <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer select-none py-1">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={agreeTerms}
+                    onChange={(e) => setAgreeTerms(e.target.checked)}
+                    className="rounded border-border text-emerald-500 focus:ring-emerald-500 w-4 h-4 cursor-pointer accent-emerald-500"
+                  />
+                  <span>
+                    I agree to the{" "}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalTab("terms");
+                        setLegalOpen(true);
+                      }}
+                      className="text-foreground underline font-medium hover:text-emerald-500 transition-colors cursor-pointer"
+                    >
+                      Terms of Service
+                    </button>
+                    {" "}and{" "}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalTab("refund");
+                        setLegalOpen(true);
+                      }}
+                      className="text-foreground underline font-medium hover:text-emerald-500 transition-colors cursor-pointer"
+                    >
+                      Cancellation &amp; No-Refund Policy
+                    </button>
+                  </span>
+                </label>
               )}
             </div>
 
@@ -568,6 +621,17 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             <span>{isGoogleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
           </button>
         </motion.div>
+
+        {/* Legal links footer */}
+        <div className="mt-8 pt-4 border-t border-border/40 w-full text-center text-xs text-muted-foreground flex flex-wrap items-center justify-center gap-3">
+          <Link href="/terms" className="hover:text-foreground underline">Terms</Link>
+          <span>•</span>
+          <Link href="/privacy" className="hover:text-foreground underline">Privacy</Link>
+          <span>•</span>
+          <Link href="/refund" className="hover:text-foreground underline">Cancellation &amp; No-Refunds</Link>
+          <span>•</span>
+          <Link href="/contact" className="hover:text-foreground underline">Contact</Link>
+        </div>
 
         {/* Global style overrides for the tab text color */}
         <style jsx>{`

@@ -16,22 +16,22 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
   const totalTrades = trades.length;
   if (totalTrades === 0) {
     return {
-      disciplineScore: 86,
-      strategyPoints: 22,
-      strategyScore: 88,
-      riskPoints: 24,
-      riskScore: 96,
-      stopLossPoints: 15,
-      stopLossScore: 100,
-      noOvertradingPoints: 12,
-      noOvertradingScore: 80,
-      psychologyPoints: 7,
-      psychologyScore: 70,
-      journalPoints: 6,
-      journalScore: 60,
-      rulesScore: 88,
-      consistencyScore: 80,
-      improvementScore: 85,
+      disciplineScore: 0,
+      strategyPoints: 0,
+      strategyScore: 0,
+      riskPoints: 0,
+      riskScore: 0,
+      stopLossPoints: 0,
+      stopLossScore: 0,
+      noOvertradingPoints: 0,
+      noOvertradingScore: 0,
+      psychologyPoints: 0,
+      psychologyScore: 0,
+      journalPoints: 0,
+      journalScore: 0,
+      rulesScore: 0,
+      consistencyScore: 0,
+      improvementScore: 0,
       uniqueDays: 0,
       isEligible: false,
     };
@@ -240,18 +240,22 @@ export async function GET(req: Request) {
     const accountIdParam = searchParams.get("accountId") || undefined;
     const weekBounds = getWeekRange(weekParam);
 
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
+
     // 1. Fetch current user trades & rules
-    const [userTrades, userRules] = await Promise.all([
-      prisma.trade.findMany({
-        where: { userId: user.id, status: "CLOSED" },
-        include: { account: true },
-        orderBy: { openedAt: "desc" },
-      }),
-      prisma.disciplineRule.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "asc" },
-      }),
-    ]);
+    const [userTrades, userRules] = isUuid
+      ? await Promise.all([
+          prisma.trade.findMany({
+            where: { userId: user.id, status: "CLOSED" },
+            include: { account: true },
+            orderBy: { openedAt: "desc" },
+          }),
+          prisma.disciplineRule.findMany({
+            where: { userId: user.id },
+            orderBy: { createdAt: "asc" },
+          }),
+        ])
+      : [[], []];
 
     // Filter trades strictly for the requested account if specified
     const relevantUserTrades = accountIdParam
@@ -269,7 +273,7 @@ export async function GET(req: Request) {
     const userEngine = calculateDisciplineEngine(relevantUserTrades, userRules);
 
     // Persist discipline score back to User model if changed
-    if (user.disciplineScore !== userEngine.disciplineScore) {
+    if (user.disciplineScore !== userEngine.disciplineScore && isUuid) {
       await prisma.user.update({
         where: { id: user.id },
         data: { disciplineScore: userEngine.disciplineScore },
@@ -473,10 +477,21 @@ export async function GET(req: Request) {
       const brokenRuleCount = Array.isArray(t.brokenRuleIds) ? t.brokenRuleIds.length : 0;
 
       const breaches: string[] = [];
-      if (!followed) breaches.push("Plan Deviation");
-      if (!hasStop) breaches.push("Missing Stop Loss");
-      if (isNegEmotion && em) breaches.push(`${em} Emotion`);
-      if (brokenRuleCount > 0) breaches.push(`${brokenRuleCount} Rule(s) Broken`);
+      const pnl = Number(t.realizedPnl || 0);
+      if (t.followedPlan === false) {
+        breaches.push("Plan Not Followed");
+      }
+      if (brokenRuleCount > 0) {
+        breaches.push(`${brokenRuleCount} Rule(s) Broken`);
+      }
+      if (Array.isArray(t.mistakes) && t.mistakes.length > 0) {
+        t.mistakes.forEach((m: string) => {
+          if (m && !breaches.includes(m)) breaches.push(m);
+        });
+      }
+      if (pnl < 0 && isNegEmotion && em) {
+        breaches.push(`${em} on Losing Trade`);
+      }
 
       return {
         id: t.id,
@@ -824,7 +839,7 @@ export async function GET(req: Request) {
 
     const computeRowScores = (sessKey: string, sessLabel: string) => {
       return sessionMatrix[sessKey].map((cell, dayIdx) => {
-        if (cell.total === 0) return 70; // baseline
+        if (cell.total === 0) return 0;
         const sc = Math.round((cell.disciplined / cell.total) * 100);
         if (sc < weakestScore) {
           weakestScore = sc;
@@ -868,11 +883,7 @@ export async function GET(req: Request) {
     // This Week's Commitments - REAL EVALUATION
     const rulesToTrack = userRules.length > 0 
       ? userRules.slice(0, 3).map(r => r.text)
-      : [
-          "No new entry within 20 minutes of a loss",
-          "A stop only ever moves in my favour",
-          "Hold size to my rule after 1:30 PM"
-        ];
+      : [];
 
     const todayDate = new Date();
     const todayDayOfWeek = todayDate.getDay();
@@ -961,27 +972,10 @@ export async function GET(req: Request) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
-    if (whenFollowed.length === 0) {
-      whenFollowed.push(
-        { tag: "Waited for setup", count: userTrades.filter(t => t.followedPlan).length || 1 },
-        { tag: "Stuck to stop", count: userTrades.filter(t => t.hasStop || t.stopLoss).length || 1 },
-        { tag: "Sized to rule", count: Math.max(1, Math.round(userTrades.length * 0.6)) }
-      );
-    }
-
     const whenBrokeRule = Object.entries(brokenWordCount)
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
-
-    if (whenBrokeRule.length === 0) {
-      const breaches = userTrades.filter(t => t.followedPlan === false).length;
-      whenBrokeRule.push(
-        { tag: "FOMO entry", count: Math.max(0, Math.round(breaches * 0.5)) },
-        { tag: "Exited early", count: Math.max(0, Math.round(breaches * 0.3)) },
-        { tag: "Moved stop", count: Math.max(0, userTrades.filter(t => !t.hasStop && !t.stopLoss).length) }
-      );
-    }
 
     const noteTags = {
       whenFollowed,
@@ -1051,6 +1045,14 @@ export async function GET(req: Request) {
     const overallWinRate = userTrades.length > 0 ? Math.round((overallWins / userTrades.length) * 100) : 0;
 
     return NextResponse.json({
+      disciplineScore: userEngine.disciplineScore,
+      totalTrades: userTrades.length,
+      strategyScore: userEngine.strategyScore,
+      riskScore: userEngine.riskScore,
+      stopLossScore: userEngine.stopLossScore,
+      noOvertradingScore: userEngine.noOvertradingScore,
+      psychologyScore: userEngine.psychologyScore,
+      journalScore: userEngine.journalScore,
       userDiscipline: {
         score: userEngine.disciplineScore,
         winRate: overallWinRate,
@@ -1067,7 +1069,7 @@ export async function GET(req: Request) {
         cleanEmotionRate,
         percentile,
         tapeStats: {
-          tradesLogged: userTrades.length > 0 ? userTrades.length : 46,
+          tradesLogged: userTrades.length,
           followedPlanPct: tapeFollowedPct,
           ruleBreaches: tapeBreachesCount,
           currentStreak,
@@ -1244,6 +1246,11 @@ export async function PUT(req: Request) {
 
     if (!["PUBLIC", "ANONYMOUS", "PRIVATE"].includes(visibility)) {
       return NextResponse.json({ error: "Invalid visibility option" }, { status: 400 });
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
+    if (!isUuid) {
+      return NextResponse.json({ success: true, visibility });
     }
 
     const updated = await prisma.user.update({

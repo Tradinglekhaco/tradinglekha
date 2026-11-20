@@ -10,11 +10,11 @@ import { MagneticButton } from '@/components/motion/magnetic-button';
 import { PredictiveArc } from '../ui/predictive-arc';
 
 
-// Helper for word-by-word reveal
+// Helper for word-by-word reveal with real whitespace for accessibility and SEO
 const WordReveal = ({ text, delay = 0 }: { text: string; delay?: number }) => {
   const words = text.split(' ');
   return (
-    <span className="inline-block">
+    <span className="inline" aria-label={text}>
       {words.map((word, i) => (
         <span key={i} className="inline-block overflow-hidden align-bottom pb-2 -mb-2">
           <motion.span
@@ -25,10 +25,11 @@ const WordReveal = ({ text, delay = 0 }: { text: string; delay?: number }) => {
               ease: [0.16, 1, 0.3, 1],
               delay: delay + i * 0.02,
             }}
-            className="inline-block mr-[0.25em]"
+            className="inline-block"
           >
             {word}
           </motion.span>
+          {i < words.length - 1 && <span className="inline-block w-[0.25em]">&nbsp;</span>}
         </span>
       ))}
     </span>
@@ -135,7 +136,7 @@ export function CinematicHero({ user }: { user: any }) {
                   <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
                 </div>
                 <div className="mx-auto flex items-center justify-center bg-background dark:bg-zinc-950 rounded-md px-4 md:px-32 py-1 border border-border/50 dark:border-white/5">
-                  <span className="text-[10px] md:text-[11px] text-muted-foreground font-mono">app.tradinglekha.com</span>
+                  <span className="text-[10px] md:text-[11px] text-muted-foreground font-mono">tradinglekha.com/dashboard</span>
                 </div>
               </div>
               

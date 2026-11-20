@@ -10,6 +10,12 @@ import {
   Clock, 
   Mail 
 } from "lucide-react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Terms of Service | Tradinglekha",
+  description: "Terms of service, platform rules, and disclaimers for using the Tradinglekha trade journal software.",
+};
 
 export default function TermsPage() {
   const keyDisclaimers = [
@@ -45,9 +51,9 @@ export default function TermsPage() {
         </Link>
         <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
           <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
-          <Link href="/#wall-of-love" className="hover:text-foreground transition-colors">Wall of Love</Link>
           <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
           <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
+          <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
         </nav>
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />

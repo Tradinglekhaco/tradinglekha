@@ -40,6 +40,7 @@ import {
   Sparkles,
   Scale,
   Volume2,
+  RotateCcw,
   X
 } from "lucide-react";
 import { useSound } from "@/hooks/use-sound";
@@ -130,7 +131,7 @@ const normalizeSettingsTab = (tabStr?: string | null): string => {
   }
   if (lower === "profile" || lower === "avatar" || lower === "avatars") return "profile";
   if (lower === "accounts" || lower === "connected-accounts" || lower === "brokers") return "accounts";
-  if (lower === "notifications" || lower === "alerts") return "notifications";
+  if (lower === "notifications" || lower === "alerts") return "profile";
   if (lower === "support" || lower === "help") return "support";
   return "profile";
 };
@@ -308,6 +309,49 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [otpSent, setOtpSent] = useState(false);
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
+
+  // Subscription & 1-Click Cancellation State
+  const [subscriptionInfo, setSubscriptionInfo] = useState<any>(null);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
+
+  const loadSubscriptionStatus = async () => {
+    try {
+      const res = await fetch("/api/subscription");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          setSubscriptionInfo(data);
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch subscription status:", e);
+    }
+  };
+
+  useEffect(() => {
+    loadSubscriptionStatus();
+  }, []);
+
+  const handleConfirmCancel = async () => {
+    try {
+      setIsSubmittingCancel(true);
+      const res = await fetch("/api/payments/subscription/cancel", {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to cancel subscription");
+      }
+      toast.success("Subscription auto-renewal cancelled. You will retain full access until the end of your billing period.");
+      setIsCancelModalOpen(false);
+      await loadSubscriptionStatus();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to cancel subscription");
+    } finally {
+      setIsSubmittingCancel(false);
+    }
+  };
 
   // OTP cooldown countdown timer
   useEffect(() => {
@@ -748,10 +792,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         "1,000 AI Vision Scans / month",
         "Lifetime Trade History Retention (Permanent Archive, Never Pruned)",
         "CSV + PDF & CA Tax Reports Export",
-        "Trade Replay & Bar-by-Bar Backtesting Engine",
+        "Trade Replay & Backtesting (Coming Soon)",
         "Consolidated Cross-Profile Portfolio Dashboard",
         "Multi-Market Isolation + Cross-Profile Analytics",
-        "Priority 24/7 Dedicated Support",
+        "Priority Support",
       ],
       ctaText: "Get Premium Yearly",
       ctaHref: "/pricing/checkout?plan=premium",
@@ -792,7 +836,6 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
             { id: 'subscription', label: 'Subscription & Retention', icon: <TrendingUp size={14} /> },
             { id: 'accounts', label: 'Connected Accounts', icon: <Layers size={14} /> },
-            { id: 'notifications', label: 'Risk & Alerts', icon: <Bell size={14} /> },
             { id: 'support', label: 'Help Center', icon: <HelpCircle size={14} /> },
           ]}
           activeId={activeTab}
@@ -809,7 +852,6 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
           { id: 'subscription', label: 'Subscription & Retention', icon: <TrendingUp size={14} /> },
           { id: 'accounts', label: 'Connected Accounts', icon: <Layers size={14} /> },
-          { id: 'notifications', label: 'Risk & Alerts', icon: <Bell size={14} /> },
           { id: 'support', label: 'Help & Knowledge Base', icon: <HelpCircle size={14} /> },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
@@ -1465,32 +1507,64 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             transition={{ duration: 0.2 }}
             className="space-y-8"
           >
-            {/* Active Membership Hero Banner */}
-            <div className="bg-card rounded-2xl border border-border/80 p-6 sm:p-8 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">Current Subscription</span>
-                  <PlanBadge plan={user?.tier} size="sm" />
+            {/* Active Membership Hero Banner with Razorpay Status & 1-Click Cancel */}
+            <div className="bg-card rounded-2xl border border-border/80 p-6 sm:p-8 shadow-xs space-y-6">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div className="space-y-1.5 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">Current Subscription</span>
+                    <PlanBadge plan={user?.tier} size="sm" />
+                    {subscriptionInfo?.subscription?.cancelAtPeriodEnd ? (
+                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                        Cancels at Period End
+                      </span>
+                    ) : user?.isPro ? (
+                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                        Active Auto-Renew
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
+                    {user?.tier === "premium" ? 'Premium Annual Plan' : user?.isPro ? 'Pro Monthly Plan' : 'Basic Free Tier'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                    {user?.tier === "premium"
+                      ? 'Your account includes Permanent Lifetime Data Storage, 1,000 AI vision scans every month, Trade Replay Engine, and 3 Isolated Portfolios.'
+                      : user?.isPro 
+                      ? 'Your account includes 2-Year historical data storage, 150 AI vision scans every month, Clean CSV exports, and 2 Dual Trading Profiles.'
+                      : 'Your account is on the Basic 90-day rolling retention plan with 10 AI scans/month. Upgrade to Pro or Premium to protect your historical edge.'}
+                  </p>
+                  {subscriptionInfo?.subscription?.expiresAt && user?.isPro && (
+                    <div className="text-xs font-mono text-muted-foreground flex items-center gap-2 pt-1">
+                      <Clock size={13} className="text-emerald-500" />
+                      <span>
+                        {subscriptionInfo.subscription.cancelAtPeriodEnd
+                          ? `Access remains active until: ${new Date(subscriptionInfo.subscription.expiresAt).toLocaleDateString()}`
+                          : `Next billing date: ${new Date(subscriptionInfo.subscription.expiresAt).toLocaleDateString()}`}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
-                  {user?.tier === "premium" ? 'Premium Annual Plan' : user?.isPro ? 'Pro Monthly Plan' : 'Basic Free Tier'}
-                </h2>
-                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  {user?.tier === "premium"
-                    ? 'Your account includes Permanent Lifetime Data Storage, 1,000 AI vision scans every month, Trade Replay Engine, and 3 Isolated Portfolios.'
-                    : user?.isPro 
-                    ? 'Your account includes 2-Year historical data storage, 150 AI vision scans every month, Clean CSV exports, and 2 Dual Trading Profiles.'
-                    : 'Your account is on the Basic 90-day rolling retention plan with 10 AI scans/month. Upgrade to Pro or Premium to protect your historical edge.'}
-                </p>
-              </div>
-              <div className="shrink-0 w-full md:w-auto">
-                <Link 
-                  href="/pricing"
-                  className="inline-flex items-center justify-center gap-2 w-full md:w-auto px-6 py-3 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-sm font-bold shadow-md transition-all active:scale-95 cursor-pointer"
-                >
-                  <ShieldCheck size={16} />
-                  <span>{user?.isPro ? 'Manage / Renew Plan' : 'Upgrade Membership'}</span>
-                </Link>
+
+                <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
+                  <Link 
+                    href="/pricing"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer text-center"
+                  >
+                    <ShieldCheck size={15} />
+                    <span>{user?.isPro ? 'Change Plan' : 'Upgrade Membership'}</span>
+                  </Link>
+
+                  {user?.isPro && !subscriptionInfo?.subscription?.cancelAtPeriodEnd && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCancelModalOpen(true)}
+                      className="px-4 py-2.5 rounded-xl border border-border hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer text-center"
+                    >
+                      Cancel Subscription
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1602,26 +1676,6 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     </div>
                   );
                 })}
-              </div>
-
-              {/* Full Pricing & Feature Comparison Link */}
-              <div className="p-4 sm:p-5 rounded-2xl border border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 font-mono">Detailed Feature Matrix</span>
-                    <span className="text-[10px] font-mono font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 px-2 py-0.5 rounded-full border border-sky-500/20">All Tiers Breakdown</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Compare every granular feature including CA Tax Reports, Bar-by-Bar Trade Replay, and multi-market isolation side-by-side on our main pricing page.
-                  </p>
-                </div>
-                <Link
-                  href="/pricing"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0 transition-all shadow-sm active:scale-95"
-                >
-                  <span>Compare All Plans on Pricing Page</span>
-                  <ArrowRight size={14} />
-                </Link>
               </div>
             </div>
 
@@ -2550,195 +2604,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           </motion.div>
         )}
 
-        {/* ============================================================ */}
-        {/* TAB 4: NOTIFICATIONS & RISK GUARDRAILS */}
-        {/* ============================================================ */}
-        {activeTab === 'notifications' && (
-          <motion.div
-            key="notifications"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
-            {/* Risk Guardrails & Circuit Breakers */}
-            <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                    <AlertTriangle size={16} className="text-amber-500" />
-                    <span>Discipline Guardrails & Risk Circuit Breakers</span>
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Receive instant terminal alerts when your psychological rules are in jeopardy.
-                  </p>
-                </div>
-              </div>
 
-              <div className="space-y-3">
-                {[
-                  {
-                    key: "drawdownAlert",
-                    title: "Daily Max Drawdown Warning",
-                    desc: "Notify when your intraday loss reaches 80% of your max daily risk limit.",
-                    val: notificationSettings.drawdownAlert,
-                  },
-                  {
-                    key: "overtradingAlert",
-                    title: "Overtrading Speed Trap",
-                    desc: "Alert when more than 4 positions are executed within a 30-minute window.",
-                    val: notificationSettings.overtradingAlert,
-                  },
-                  {
-                    key: "revengeAlert",
-                    title: "Revenge Trade Detection",
-                    desc: "Flash circuit breaker warning when opening a new order within 2 minutes of a stopped-out trade.",
-                    val: notificationSettings.revengeAlert,
-                  },
-                  {
-                    key: "journalReminder",
-                    title: "Market Close Journal Reminder",
-                    desc: "Prompt a reminder at 3:45 PM IST to log emotions and tag rule compliance.",
-                    val: notificationSettings.journalReminder,
-                  },
-                ].map((item) => (
-                  <div key={item.key} className="p-4 rounded-xl border border-border/70 bg-card flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-foreground block">{item.title}</span>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">{item.desc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={item.val}
-                      onClick={() => {
-                        const nextVal = !(notificationSettings as any)[item.key];
-                        setNotificationSettings(prev => {
-                          const updated = { ...prev, [item.key]: nextVal };
-                          if (typeof window !== "undefined") {
-                            localStorage.setItem("tradinglekha_risk_alerts", JSON.stringify(updated));
-                          }
-                          return updated;
-                        });
-                        toast.success(`${item.title} ${nextVal ? "enabled" : "disabled"}.`);
-                      }}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        item.val ? "bg-primary" : "bg-secondary border-border"
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                          item.val ? "translate-x-4" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Notification Delivery Channels */}
-            <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                    <Bell size={16} className="text-primary" />
-                    <span>Delivery Channels</span>
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">Choose where you want to receive alerts and daily summaries.</p>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { key: "inAppToast", title: "In-App Audio Chimes", desc: "Terminal popups while trading", val: notificationSettings.inAppToast, isComingSoon: false },
-                  { key: "emailDigest", title: "Daily EOD Email", desc: "Automated end-of-day digest to registered email", val: false, isComingSoon: true },
-                  { key: "webhookAlerts", title: "Telegram Dispatch", desc: "Real-time circuit breaker bot notifications", val: false, isComingSoon: true },
-                ].map((ch) => (
-                  <div key={ch.key} className="p-4 rounded-xl border border-border/70 bg-card flex flex-col justify-between gap-3 relative">
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-foreground block">{ch.title}</span>
-                        {ch.isComingSoon && (
-                          <span className="text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                            Coming Soon
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-muted-foreground block mt-1 leading-snug">{ch.desc}</span>
-                    </div>
-
-                    {ch.isComingSoon ? (
-                      <div className="flex items-center gap-2 pt-1 text-[11px] text-muted-foreground font-mono">
-                        <span className="w-2 h-2 rounded-full bg-amber-500/60 animate-pulse" />
-                        <span>Under integration</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={ch.val}
-                        onClick={() => {
-                          const nextVal = !notificationSettings.inAppToast;
-                          setNotificationSettings(prev => {
-                            const updated = { ...prev, inAppToast: nextVal };
-                            if (typeof window !== "undefined") {
-                              localStorage.setItem("tradinglekha_risk_alerts", JSON.stringify(updated));
-                            }
-                            return updated;
-                          });
-                          toast.success(`${ch.title} ${nextVal ? "enabled" : "disabled"}.`);
-                        }}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none self-start ${
-                          ch.val ? "bg-primary" : "bg-secondary border-border"
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                            ch.val ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Sound Effects & Audio Preferences */}
-            <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-5 sm:p-6 space-y-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-                    <Volume2 size={20} />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-foreground">Sound Effects & Haptics</h4>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                      Instant audio feedback for trade logging, AI extraction, saves, navigation, and celebrations.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={soundEnabled}
-                  onClick={() => toggleSound()}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    soundEnabled ? "bg-primary" : "bg-muted"
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                      soundEnabled ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
 
         {/* ============================================================ */}
         {/* TAB 5: HELP & KNOWLEDGE BASE */}
@@ -2800,6 +2668,76 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
       </AnimatePresence>
       )}
+
+      {/* ============================================================ */}
+      {/* 1-CLICK CANCEL SUBSCRIPTION CONFIRMATION MODAL */}
+      {/* ============================================================ */}
+      <AnimatePresence>
+        {isCancelModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-xs animate-in fade-in duration-200">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="relative w-full max-w-md bg-card border border-border rounded-2xl shadow-2xl p-6 space-y-5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20">
+                    <AlertTriangle size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-foreground">Cancel Auto-Renewal</h3>
+                    <p className="text-xs text-muted-foreground">Keep access until end of billing cycle</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsCancelModalOpen(false)}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="text-xs text-muted-foreground space-y-3 leading-relaxed">
+                <p>
+                  Are you sure you want to cancel your Tradinglekha subscription?
+                </p>
+                <div className="p-3.5 rounded-xl bg-secondary/50 border border-border/80 space-y-1.5 text-foreground">
+                  <div className="font-semibold text-xs flex items-center gap-1.5">
+                    <CheckCircle2 size={13} className="text-emerald-500" />
+                    <span>No Instant Loss of Access</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Your Pro/Premium features, multi-profile isolation, and AI scans will remain fully accessible until the conclusion of your billing period ({subscriptionInfo?.subscription?.expiresAt ? new Date(subscriptionInfo.subscription.expiresAt).toLocaleDateString() : "the end of the term"}).
+                  </p>
+                </div>
+                <p className="text-[11px]">
+                  After expiry, your secondary profiles enter a 14-day grace window, and your account will smoothly revert to the Basic plan.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-border/60">
+                <button
+                  type="button"
+                  onClick={() => setIsCancelModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-border text-xs font-semibold text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  Keep Subscription
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmCancel}
+                  disabled={isSubmittingCancel}
+                  className="px-4 py-2.5 rounded-xl bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingCancel ? "Cancelling..." : "Confirm Cancellation"}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

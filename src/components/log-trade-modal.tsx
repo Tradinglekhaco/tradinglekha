@@ -38,6 +38,7 @@ import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
+import { addNotification } from "@/lib/notifications";
 import { playSound } from "@/lib/sound";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 
@@ -253,17 +254,56 @@ export function LogTradeModal({
     setMounted(true);
   }, []);
 
+  // Listen for trade deletion events to close modal or sync state if active trade was deleted
+  useEffect(() => {
+    const handleTradeDeleted = (e: any) => {
+      if (existingTrade && (e.detail?.id === existingTrade.id || (Array.isArray(e.detail?.ids) && e.detail.ids.includes(existingTrade.id)))) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener("tradeDeleted", handleTradeDeleted);
+    window.addEventListener("tradesBatchDeleted", handleTradeDeleted);
+    return () => {
+      window.removeEventListener("tradeDeleted", handleTradeDeleted);
+      window.removeEventListener("tradesBatchDeleted", handleTradeDeleted);
+    };
+  }, [existingTrade]);
+
   const loadPlaybookSetups = useCallback(() => {
     const list: any[] = [];
     const seenNames = new Set<string>();
 
+    const DEMO_SETUP_NAMES = new Set([
+      "mother candle breakout",
+      "breakout & retest",
+      "9:20 scalp",
+      "9-20 scalp",
+      "vwap pullback",
+      "opening range gap fill",
+      "ict liquidity sweep",
+      "expiry day zero-hero fade",
+    ]);
+    const DEMO_SETUP_IDS = new Set([
+      "mother-candle-breakout",
+      "breakout-pullback",
+      "9-20-scalp",
+      "gap-fill",
+      "vwap-pullback",
+      "expiry-day-fade",
+      "ict-liquidity-sweep",
+    ]);
+
     const addSetup = (
       item: { id?: string; name?: string; category?: string; timeframe?: string },
-      source: "playbook" | "api" | "default"
+      source: "playbook" | "api"
     ) => {
       const trimmed = (item?.name || "").trim();
       if (!trimmed) return;
       const normalized = trimmed.toLowerCase();
+      // Exclude demo/mock setups so only genuine user setups are listed
+      if (DEMO_SETUP_NAMES.has(normalized) || (item.id && DEMO_SETUP_IDS.has(item.id))) {
+        return;
+      }
       if (seenNames.has(normalized)) return;
       seenNames.add(normalized);
       list.push({
@@ -275,7 +315,7 @@ export function LogTradeModal({
       });
     };
 
-    // 1. Playbook Strategies in LocalStorage (user-created & configured)
+    // 1. Playbook Strategies in LocalStorage (user-created & configured, excluding demo mockups)
     if (typeof window !== "undefined") {
       try {
         const storedV2 = localStorage.getItem("tradinglekha_playbook_strategies_v2");
@@ -300,18 +340,9 @@ export function LogTradeModal({
       } catch {}
     }
 
-    // 2. Default Playbook Strategies fallback
-    [
-      { id: "mother-candle-breakout", name: "Mother candle breakout", category: "Breakout • Opening Range", timeframe: "15m" },
-      { id: "9-20-scalp", name: "9:20 scalp", category: "Scalp • Morning Momentum", timeframe: "5m" },
-      { id: "breakout-pullback", name: "Breakout & Retest", category: "Trend Continuation", timeframe: "15m" },
-      { id: "mean-reversion", name: "Mean Reversion / FVG", category: "Mean Reversion", timeframe: "5m" },
-      { id: "liquidity-sweep", name: "Liquidity Sweep", category: "Institutional S&R", timeframe: "15m" },
-    ].forEach((s) => addSetup(s, "default"));
-
     setAvailableSetups([...list]);
 
-    // 3. Also fetch from /api/setups to sync any DB setups
+    // 2. Fetch user's genuine setups from /api/setups (database source of truth)
     fetch("/api/setups")
       .then((res) => res.json())
       .then((data) => {
@@ -363,8 +394,20 @@ export function LogTradeModal({
       const onPlaybookUpdated = () => {
         loadPlaybookSetups();
       };
+      const onRulesUpdated = () => {
+        fetch("/api/user/rules")
+          .then((res) => res.json())
+          .then((data) => {
+            if (Array.isArray(data)) setAvailableRules(data);
+          })
+          .catch(console.error);
+      };
       window.addEventListener("playbookUpdated", onPlaybookUpdated);
-      return () => window.removeEventListener("playbookUpdated", onPlaybookUpdated);
+      window.addEventListener("rulesUpdated", onRulesUpdated);
+      return () => {
+        window.removeEventListener("playbookUpdated", onPlaybookUpdated);
+        window.removeEventListener("rulesUpdated", onRulesUpdated);
+      };
     }
   }, [isOpen, loadPlaybookSetups]);
 
@@ -490,6 +533,17 @@ export function LogTradeModal({
   // Target Portfolio Account & Profiles
   const [targetAccount, setTargetAccount] = useState<string>("profile_1");
   const [availableProfiles, setAvailableProfiles] = useState<UserProfileAccount[]>([]);
+
+  const permittedProfiles = useMemo(() => {
+    const base = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
+    let maxAllowed = 1;
+    if (typeof window !== 'undefined') {
+      const storedTier = localStorage.getItem('tradinglekha_tier');
+      if (storedTier === 'premium' || (typeof document !== 'undefined' && document.cookie.includes('mock_tier=premium'))) maxAllowed = 3;
+      else if (storedTier === 'pro' || (typeof document !== 'undefined' && (document.cookie.includes('mock_pro=true') || document.cookie.includes('mock_tier=pro')))) maxAllowed = 2;
+    }
+    return base.slice(0, maxAllowed);
+  }, [availableProfiles]);
 
   // Trade Mode & Currency
   const [tradeMode, setTradeMode] = useState<"NORMAL" | "BINARY">(
@@ -1768,6 +1822,13 @@ export function LogTradeModal({
     setCsvFileName("");
     setIsBatchSaving(false);
 
+    addNotification({
+      type: "trade_added",
+      title: "Trades Logged",
+      message: `${optimisticTrades.length} trades imported from ${csvFileName || "CSV file"}.`,
+      meta: { count: optimisticTrades.length, fileName: csvFileName },
+    });
+
     toast.success(
       optimisticTrades.length === 1
         ? "1 trade logged successfully!"
@@ -1850,33 +1911,7 @@ export function LogTradeModal({
       try {
         const text = evt.target?.result as string;
 
-        // Security & Anti-Cheat Validation for Leaderboard Integrity
-        setProcessStep("Validating broker statement security...");
-        try {
-          const valRes = await fetch("/api/trades/csv-validate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fileContent: text, fileName: file.name }),
-          });
-          const valData = await valRes.json();
-          if (!valRes.ok || valData.rejected) {
-            toast.error("CSV Rejected", {
-              description: valData.error || "File rejected due to simulation / demo account indicators.",
-            });
-            setIsProcessing(false);
-            setProcessStep("");
-            if (csvInputRef.current) csvInputRef.current.value = "";
-            return;
-          }
-          if (valData.flagged) {
-            toast.info("Flagged for Fair Review", {
-              description: "File imported as Unverified. Anomalies flagged for leaderboard admin audit.",
-            });
-          }
-        } catch (valErr) {
-          console.warn("CSV validation offline check:", valErr);
-        }
-
+        // 1. Instant local extraction (0ms lag)
         setProcessStep("Extracting trades...");
         const parsed = parseCSVText(text, file.name, tradeCurrency);
 
@@ -1888,6 +1923,8 @@ export function LogTradeModal({
         loadCsvTradeIntoForm(parsed.trades[0]);
         recordScanUsage();
         playSound("success_extract");
+        setIsProcessing(false);
+        setProcessStep("");
 
         toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
           description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
@@ -1899,6 +1936,24 @@ export function LogTradeModal({
             description: `${intraDupCount} duplicate trades were found repeated inside this file and automatically unselected.`,
           });
         }
+
+        // 2. Background Security & Anti-Cheat Validation
+        fetch("/api/trades/csv-validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileContent: text, fileName: file.name }),
+        })
+          .then((res) => res.json())
+          .then((valData) => {
+            if (valData && valData.flagged) {
+              toast.info("Flagged for Fair Review", {
+                description: "File imported as Unverified. Anomalies flagged for leaderboard admin audit.",
+              });
+            }
+          })
+          .catch((valErr) => {
+            console.warn("CSV validation offline check:", valErr);
+          });
 
         // Asynchronous Database Duplicate Check
         fetch("/api/trades/check-duplicates", {
@@ -2326,6 +2381,22 @@ export function LogTradeModal({
       setSaveButtonState("idle");
     }, 450);
 
+    if (existingTrade) {
+      addNotification({
+        type: "trade_updated",
+        title: "Trade Updated",
+        message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) updated.`,
+        meta: { tradeId: existingTrade.id, symbol },
+      });
+    } else {
+      addNotification({
+        type: "trade_added",
+        title: "Trade Logged",
+        message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) logged to ${resolvedAccountName}.`,
+        meta: { symbol, pnl: tradePayload.realizedPnl },
+      });
+    }
+
     toast.success(existingTrade ? "Trade updated!" : "Trade logged successfully!", {
       description: `${symbol} • ${tradeCurrency === "USD" ? "$" : "₹"}${Math.abs(tradePayload.realizedPnl).toFixed(2)} (${tradeMode === "NORMAL" ? side : optionType})`,
       position: "bottom-right",
@@ -2396,8 +2467,18 @@ export function LogTradeModal({
     }
   };
 
+  // Check if form has unsaved changes before closing
+  const isDirty = Boolean(symbol || entryPrice || exitPrice || size || notes);
+  const handleSafeClose = () => {
+    if (isDirty && typeof window !== "undefined" && !existingTrade) {
+      const confirmDiscard = window.confirm("You have unsaved changes. Discard them?");
+      if (!confirmDiscard) return;
+    }
+    setIsOpen(false);
+  };
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) setIsOpen(false);
+    if (e.target === e.currentTarget) handleSafeClose();
   };
 
   const triggerElement = customTrigger ? (
@@ -2457,7 +2538,7 @@ export function LogTradeModal({
                   </p>
                 </div>
                 <button
-                  onClick={() => setIsOpen(false)}
+                  onClick={handleSafeClose}
                   className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
                 >
                   <X size={18} />
@@ -2468,7 +2549,7 @@ export function LogTradeModal({
               <div className="flex sm:hidden items-center justify-between border-b border-border bg-secondary/30 px-3 py-2 gap-2 shrink-0">
                 <MobileDropdown
                   label={
-                    (availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).find(
+                    permittedProfiles.find(
                       (p) => p.id === targetAccount
                     )?.name || "Target Account"
                   }
@@ -2485,7 +2566,7 @@ export function LogTradeModal({
                   }
                   headerTitle="Target Account"
                   headerSubtitle="Choose account for this trade"
-                  items={(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc) => ({
+                  items={permittedProfiles.map((acc) => ({
                     id: acc.id,
                     label: acc.name,
                     badge: targetAccount === acc.id ? tradeCurrency : (acc.currency || tradeCurrency),
@@ -2518,7 +2599,7 @@ export function LogTradeModal({
                     Account:
                   </span>
                   <div className="flex bg-secondary/80 p-1 rounded-lg border border-border/80 relative overflow-x-auto max-w-full items-center">
-                    {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).map((acc, idx) => {
+                    {permittedProfiles.map((acc, idx) => {
                       const isSelected = targetAccount === acc.id;
                       const accCurrency = isSelected ? tradeCurrency : (acc.currency || tradeCurrency);
                       const dotColor =
@@ -2932,8 +3013,6 @@ export function LogTradeModal({
                             {[
                               { key: "zerodha", label: "Zerodha Kite", color: "bg-orange-500" },
                               { key: "groww", label: "Groww", color: "bg-emerald-500" },
-                              { key: "mt5", label: "MetaTrader 5", color: "bg-sky-500" },
-                              { key: "quotex", label: "Quotex Binary", color: "bg-pink-500" },
                             ].map((p) => (
                               <button
                                 key={p.key}
@@ -4345,16 +4424,7 @@ export function LogTradeModal({
                                       key={tag}
                                       type="button"
                                       onClick={() => {
-                                        if (isSelected) {
-                                          setSelectedPositiveTag("");
-                                        } else {
-                                          setSelectedPositiveTag(tag);
-                                          if (!positiveNotes.trim()) {
-                                            setPositiveNotes(tag);
-                                          } else if (!positiveNotes.toLowerCase().includes(tag.toLowerCase())) {
-                                            setPositiveNotes(`${positiveNotes.trim()} • ${tag}`);
-                                          }
-                                        }
+                                        setSelectedPositiveTag(isSelected ? "" : tag);
                                       }}
                                       className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                                         isSelected
@@ -4373,7 +4443,7 @@ export function LogTradeModal({
                               <textarea
                                 value={positiveNotes}
                                 onChange={(e) => setPositiveNotes(e.target.value)}
-                                placeholder="Describe what worked: e.g. Patient entry on key support retest, honored stop loss, let winner run to target..."
+                                placeholder="Describe what worked (your custom notes): e.g. Patient entry on key support retest, honored stop loss, let winner run to target..."
                                 className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-emerald-500 text-foreground resize-y font-normal"
                               />
                             </div>
@@ -4395,16 +4465,7 @@ export function LogTradeModal({
                                       key={tag}
                                       type="button"
                                       onClick={() => {
-                                        if (isSelected) {
-                                          setSelectedNegativeTag("");
-                                        } else {
-                                          setSelectedNegativeTag(tag);
-                                          if (!negativeNotes.trim()) {
-                                            setNegativeNotes(tag);
-                                          } else if (!negativeNotes.toLowerCase().includes(tag.toLowerCase())) {
-                                            setNegativeNotes(`${negativeNotes.trim()} • ${tag}`);
-                                          }
-                                        }
+                                        setSelectedNegativeTag(isSelected ? "" : tag);
                                       }}
                                       className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                                         isSelected
@@ -4423,7 +4484,7 @@ export function LogTradeModal({
                               <textarea
                                 value={negativeNotes}
                                 onChange={(e) => setNegativeNotes(e.target.value)}
-                                placeholder="Describe the issue: e.g. Chased entry due to FOMO, revenge trade after morning loss, moved stop loss..."
+                                placeholder="Describe the issue (your custom notes): e.g. Chased entry due to FOMO, revenge trade after morning loss, moved stop loss..."
                                 className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-rose-500 text-foreground resize-y font-normal"
                               />
                             </div>
@@ -4577,7 +4638,7 @@ export function LogTradeModal({
                 <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setIsOpen(false)}
+                    onClick={handleSafeClose}
                     className="px-3 sm:px-3.5 py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary/60 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 text-center"
                   >
                     Cancel

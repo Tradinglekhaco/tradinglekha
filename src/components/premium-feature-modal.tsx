@@ -184,19 +184,11 @@ export function PremiumFeatureModal({
                 </div>
               </div>
 
-              {/* Footer Links */}
-              <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2">
+              {/* Footer Note */}
+              <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
                 <span className="text-[11px] text-muted-foreground">
                   Instant activation • Real-time DB sync • Cancel anytime
                 </span>
-                <Link
-                  href="/pricing"
-                  onClick={() => setIsOpen(false)}
-                  className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
-                >
-                  <span>Compare All Plans</span>
-                  <ArrowRight size={12} />
-                </Link>
               </div>
             </div>
           </motion.div>

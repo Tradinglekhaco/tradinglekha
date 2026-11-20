@@ -11,6 +11,7 @@ import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
 import { performLogout } from "@/lib/auth-client";
+import { useNotifications, formatRelativeTime } from "@/lib/notifications";
 
 interface MobileTopBarProps {
   isDrawerOpen: boolean;
@@ -26,6 +27,8 @@ export function MobileTopBar({
   user,
   currentAvatar,
 }: MobileTopBarProps) {
+  const { notifications, unreadCount, markAllAsRead } = useNotifications();
+
   return (
     <header className="sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-colors duration-200">
       <div className="h-14 px-3 flex items-center justify-between gap-2">
@@ -71,26 +74,63 @@ export function MobileTopBar({
               aria-label="Notifications"
             >
               <Bell size={18} />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+              )}
             </Button>
             <Dropdown.Popover className="w-72 p-0 bg-card rounded-2xl shadow-xl border border-border z-50">
               <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-2xl">
-                <span className="font-bold text-sm text-foreground">Notifications</span>
-                <span className="text-[11px] text-primary cursor-pointer hover:underline">
-                  Mark all read
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-sm text-foreground">Notifications</span>
+                  {unreadCount > 0 && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 bg-primary/10 text-primary rounded-full">
+                      {unreadCount} new
+                    </span>
+                  )}
+                </div>
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => markAllAsRead()}
+                    className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
+                  >
+                    Mark all read
+                  </button>
+                )}
               </div>
-              <div className="p-2 bg-card rounded-b-2xl max-h-60 overflow-y-auto custom-scrollbar">
-                <Dropdown.Menu className="p-0 outline-none space-y-1">
-                  <Dropdown.Item className="p-2.5 rounded-xl hover:bg-secondary/70 transition-colors cursor-pointer" unstyled>
-                    <p className="text-xs font-semibold text-foreground">Broker Sync Verified</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">Live trades connected &amp; integrity audited</p>
-                  </Dropdown.Item>
-                  <Dropdown.Item className="p-2.5 rounded-xl hover:bg-secondary/70 transition-colors cursor-pointer" unstyled>
-                    <p className="text-xs font-semibold text-foreground">Risk Guardrail</p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">Daily discipline streak active • Stay on plan</p>
-                  </Dropdown.Item>
-                </Dropdown.Menu>
+              <div className="p-2 bg-card rounded-b-2xl max-h-60 overflow-y-auto custom-scrollbar space-y-1">
+                {notifications.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground">
+                    No notifications yet
+                  </div>
+                ) : (
+                  notifications.slice(0, 10).map((n) => (
+                    <div
+                      key={n.id}
+                      className={`p-2.5 rounded-xl transition-colors ${
+                        n.read
+                          ? "bg-transparent hover:bg-secondary/60"
+                          : "bg-primary/[0.04] border border-primary/20 hover:bg-primary/[0.08]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-semibold text-foreground">{n.title}</p>
+                        <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                          {formatRelativeTime(n.timestamp)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{n.message}</p>
+                    </div>
+                  ))
+                )}
+                <div className="pt-2 border-t border-border/60 text-center">
+                  <Link
+                    href="/dashboard/notifications"
+                    className="text-xs text-primary hover:underline font-medium inline-block py-0.5"
+                  >
+                    View all notifications →
+                  </Link>
+                </div>
               </div>
             </Dropdown.Popover>
           </Dropdown.Root>

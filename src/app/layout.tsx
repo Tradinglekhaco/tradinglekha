@@ -40,14 +40,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <meta name="google-adsense-account" content="ca-pub-6859595184915432" />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6859595184915432"
-          crossOrigin="anonymous"
-        />
-      </head>
       <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased text-zinc-900 bg-white dark:text-zinc-100 dark:bg-[#09090b]`}>
         <ThemeProvider
           attribute="class"

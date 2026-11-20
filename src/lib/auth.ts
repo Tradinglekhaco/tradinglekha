@@ -65,7 +65,23 @@ export async function getSession() {
   return await verifyToken(session);
 }
 
+const globalForAuth = globalThis as unknown as {
+  testUser?: any;
+};
+
+export function setTestUser(user: any) {
+  globalForAuth.testUser = user;
+}
+
+export function clearTestUser() {
+  globalForAuth.testUser = undefined;
+}
+
 export const getUser = cache(async () => {
+  if (process.env.NODE_ENV !== "production" && globalForAuth.testUser !== undefined) {
+    return globalForAuth.testUser;
+  }
+
   const session = await getSession();
   if (!session || !session.userId) return null;
 

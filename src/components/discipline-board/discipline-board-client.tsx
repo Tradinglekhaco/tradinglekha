@@ -255,6 +255,7 @@ interface UserDisciplineData {
   commitments?: Commitment[];
   noteTags?: NoteTags;
   recentVerdicts?: RecentVerdict[];
+  recentAuditTrades?: RecentAuditTrade[];
 }
 
 interface RecentAuditTrade {
@@ -459,10 +460,10 @@ export function DisciplineBoardClient() {
   }, []);
 
   // Pre-session pledge state
-  const [pledgeChecked, setPledgeChecked] = useState<boolean[]>([true, true, false, false, false]);
+  const [pledgeChecked, setPledgeChecked] = useState<boolean[]>(() => new Array(DEFAULT_PLEDGE.length).fill(false));
 
   // Calculate pledge streak (consecutive days completed)
-  const [pledgeStreak, setPledgeStreak] = useState<number>(3);
+  const [pledgeStreak, setPledgeStreak] = useState<number>(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -473,12 +474,14 @@ export function DisciplineBoardClient() {
       if (!saved && activeAccountId === "profile_1") {
         saved = localStorage.getItem(`tradinglekha_pledge_${todayKey}`);
       }
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setPledgeChecked(Array.isArray(parsed) ? parsed : new Array(DEFAULT_PLEDGE.length).fill(false));
-      } else {
-        setPledgeChecked(new Array(DEFAULT_PLEDGE.length).fill(false));
-      }
+      queueMicrotask(() => {
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          setPledgeChecked(Array.isArray(parsed) ? parsed : new Array(DEFAULT_PLEDGE.length).fill(false));
+        } else {
+          setPledgeChecked(new Array(DEFAULT_PLEDGE.length).fill(false));
+        }
+      });
     } catch {}
   }, [activeAccountId]);
 
@@ -507,7 +510,9 @@ export function DisciplineBoardClient() {
           break;
         }
       }
-      setPledgeStreak(Math.max(streak, 1));
+      queueMicrotask(() => {
+        setPledgeStreak(streak);
+      });
     } catch {}
   }, [pledgeChecked, activeAccountId]);
 
@@ -768,7 +773,7 @@ export function DisciplineBoardClient() {
   const pledgeCompletedCount = useMemo(() => pledgeChecked.filter(Boolean).length, [pledgeChecked]);
   const isPledgeReady = pledgeCompletedCount === DEFAULT_PLEDGE.length;
 
-  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 86;
+  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0;
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
   // Transformed 6 institutional fitness rings matching client weights:
@@ -790,14 +795,14 @@ export function DisciplineBoardClient() {
       }));
     }
 
-    // Default sample matching Image 2 verbatim (Score = 86/100)
+    // Unrated / zero state when no real trade data exists
     return [
       {
         key: "strategy",
         label: "Strategy Adherence",
         weight: 25,
-        earned: 22,
-        score: 88,
+        earned: 0,
+        score: 0,
         desc: "Setups matched your configured playbook rules & entry confirmations.",
         color: "#10b981",
         ringRadius: 112,
@@ -806,8 +811,8 @@ export function DisciplineBoardClient() {
         key: "risk",
         label: "Risk Management",
         weight: 25,
-        earned: 24,
-        score: 96,
+        earned: 0,
+        score: 0,
         desc: "Losses kept strictly within planned dollar risk & position sizing.",
         color: "#06b6d4",
         ringRadius: 96,
@@ -816,8 +821,8 @@ export function DisciplineBoardClient() {
         key: "stopLoss",
         label: "Stop-Loss Discipline",
         weight: 15,
-        earned: 15,
-        score: 100,
+        earned: 0,
+        score: 0,
         desc: "Hard stop-loss defined prior to market entry on every trade.",
         color: "#f59e0b",
         ringRadius: 80,
@@ -826,8 +831,8 @@ export function DisciplineBoardClient() {
         key: "noOvertrading",
         label: "No Overtrading",
         weight: 15,
-        earned: 12,
-        score: 80,
+        earned: 0,
+        score: 0,
         desc: "Daily trade limits respected without compulsive churn (<= 3/day).",
         color: "#8b5cf6",
         ringRadius: 64,
@@ -836,8 +841,8 @@ export function DisciplineBoardClient() {
         key: "psychology",
         label: "Psychology Management",
         weight: 10,
-        earned: 7,
-        score: 70,
+        earned: 0,
+        score: 0,
         desc: "Mindset free of FOMO, anger, panic, greed, and revenge tilt.",
         color: "#f43f5e",
         ringRadius: 48,
@@ -846,8 +851,8 @@ export function DisciplineBoardClient() {
         key: "journaling",
         label: "Trade Journaling",
         weight: 10,
-        earned: 6,
-        score: 60,
+        earned: 0,
+        score: 0,
         desc: "Context, entry reasons, exit logic, and lessons documented.",
         color: "#84cc16",
         ringRadius: 32,
@@ -1027,7 +1032,7 @@ export function DisciplineBoardClient() {
           <button
             onClick={() => fetchDisciplineData(selectedWeek, true)}
             disabled={isRefreshing || loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary/60 hover:bg-secondary dark:hover:bg-[#191A19] hover:border-foreground/20 text-muted-foreground hover:text-foreground transition-all text-xs font-medium cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary/60 hover:bg-secondary dark:hover:bg-[#191A19] hover:border-foreground/20 text-muted-foreground hover:text-foreground transition-all text-xs font-medium cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs"
             title="Refresh discipline stats"
           >
             <RefreshCw size={13} strokeWidth={1.75} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
@@ -1176,8 +1181,8 @@ export function DisciplineBoardClient() {
         )}
       </div>
 
-      {/* High-Fidelity Skeleton Loading State (Shown only until database data is received) */}
-      {loading && !data ? (
+      {/* High-Fidelity Skeleton Loading State (Shown only until database data is received for Overview) */}
+      {loading && !data && activeTab === "overview" ? (
         <div className="space-y-6 animate-pulse">
           {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -1256,7 +1261,7 @@ export function DisciplineBoardClient() {
                 score={score}
                 tier={tier}
                 timeframe={timeframe}
-                streakDays={userDisc?.tapeStats?.currentStreak || 7}
+                streakDays={userDisc?.tapeStats?.currentStreak || 0}
                 userRank={userDisc?.userRank}
                 pillars={fitnessRings}
                 onSelectTab={(t) => setActiveTab(t as DisciplineTab)}
@@ -1266,10 +1271,10 @@ export function DisciplineBoardClient() {
 
               {/* 2. Slim Guardrails Status Strip (Live trade cap & revenge-trading monitor) */}
               <GuardrailsStatusStrip
-                todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 2}
+                todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 0}
                 maxDailyTrades={3}
-                lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl || -2400}
-                lastTradeMinutesAgo={25}
+                lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl ?? 0}
+                lastTradeMinutesAgo={userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 ? 25 : 0}
               />
 
               {/* 3. Full-Width Interactive Discipline Tape & Metrics Card */}
@@ -1279,7 +1284,7 @@ export function DisciplineBoardClient() {
                     <div>
                       <h3 className="text-sm font-bold text-foreground">Discipline tape</h3>
                       <p className="text-xs text-muted-foreground">
-                        Last {userDisc?.disciplineTape?.length || 0} trades: {userDisc?.tapeStats?.followedPlanPct || 100}% followed the plan, {userDisc?.tapeStats?.ruleBreaches || 0} broke a rule. Click any bar to inspect trade.
+                        Last {userDisc?.disciplineTape?.length || 0} trades: {(userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount) ? (userDisc?.tapeStats?.followedPlanPct ?? 100) : 0}% followed the plan, {userDisc?.tapeStats?.ruleBreaches || 0} broke a rule. Click any bar to inspect trade.
                       </p>
                     </div>
                     {userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 && (
@@ -1540,7 +1545,7 @@ export function DisciplineBoardClient() {
                 </div>
                 <div>
                   <span className="text-2xl font-bold font-mono text-foreground block">
-                    {userDisc?.tapeStats?.followedPlanPct || 100}%
+                    {(userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount) ? (userDisc?.tapeStats?.followedPlanPct ?? 100) : 0}%
                   </span>
                   <span className="text-xs text-muted-foreground">Followed the plan</span>
                 </div>
@@ -2039,7 +2044,7 @@ export function DisciplineBoardClient() {
       {/* TAB 2: TRADING PSYCHOLOGY TRACKER (MENTAL STATE & RESULTS CORRELATION)     */}
       {/* ========================================================================= */}
       {activeTab === "psychology" && (
-        <TradingPsychologyTracker currency={currency} activeAccountId={activeAccountId} />
+        <TradingPsychologyTracker currency={currency} activeAccountId={activeAccountId} trades={userDisc?.recentAuditTrades} />
       )}
 
       {/* ========================================================================= */}
@@ -2056,7 +2061,8 @@ export function DisciplineBoardClient() {
         <DisciplineReportsExport
           score={score}
           currency={currency}
-          tradesCount={userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount || 46}
+          tradesCount={userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount || 0}
+          metrics={userDisc}
         />
       )}
 
@@ -2123,7 +2129,7 @@ export function DisciplineBoardClient() {
                         · {userWeekly ? userWeekly.tradesCount : (userDisc?.tradeCount || 0)} trades logged
                       </span>
                       <span className="text-xs text-muted-foreground font-mono">
-                        · {userWeekly ? `${userWeekly.winRate}% win rate` : `${userDisc?.tapeStats?.followedPlanPct || 100}% followed plan`}
+                        · {userWeekly ? `${userWeekly.winRate}% win rate` : `${(userDisc?.tradeCount || 0) > 0 ? (userDisc?.tapeStats?.followedPlanPct ?? 0) : 0}% followed plan`}
                       </span>
                     </>
                   )}
@@ -2172,7 +2178,7 @@ export function DisciplineBoardClient() {
                     <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
                     <div className="flex items-baseline gap-1.5 justify-start sm:justify-end">
                       <span className="text-3xl font-black font-mono text-foreground">
-                        {userWeekly?.score ?? userDisc?.score ?? 74}
+                        {userWeekly?.score ?? userDisc?.score ?? 0}
                       </span>
                       <span className="text-xs text-muted-foreground font-mono">/ 100</span>
                     </div>
@@ -2180,7 +2186,7 @@ export function DisciplineBoardClient() {
                   <div className="text-left sm:text-right pl-4 border-l border-border">
                     <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
                     <span className="text-3xl font-black font-mono text-foreground">
-                      {userWeekly ? userWeekly.winRate : (userDisc?.winRate ?? 68)}%
+                      {userWeekly ? userWeekly.winRate : (userDisc?.winRate ?? 0)}%
                     </span>
                   </div>
                   <div className="text-left sm:text-right pl-4 border-l border-border">
@@ -2511,179 +2517,9 @@ export function DisciplineBoardClient() {
       {/* ========================================================================= */}
       {activeTab === "checklist" && (
         <div className="space-y-6">
-          {/* Pre-Trade Execution Checklist */}
+          {/* Pre-Trade Execution Checklist (Directly integrated with Trade Log) */}
           <TradingChecklist activeAccountId={activeAccountId} />
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          {/* Pre-Session Discipline Pledge */}
-          <div className="p-6 rounded-2xl border border-border bg-card space-y-4 shadow-xs">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <CheckCircle2 size={16} strokeWidth={1.75} className="text-emerald-700 dark:text-[#4ade80]" />
-                  Pre-Market Execution Routine
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Complete these 5 non-negotiable checks before placing order #1 today.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-amber-500 flex items-center gap-1">
-                  <Flame size={13} strokeWidth={1.75} className="text-amber-500" /> {pledgeStreak}d
-                </span>
-                <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
-                  isPledgeReady
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-[#4ade80] border-emerald-500/20"
-                    : "bg-secondary text-muted-foreground border-border"
-                }`}>
-                  {pledgeCompletedCount} / {DEFAULT_PLEDGE.length} Done
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {DEFAULT_PLEDGE.map((item, idx) => {
-                const checked = pledgeChecked[idx] || false;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleTogglePledge(idx)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                      checked
-                        ? "bg-secondary/60 border-border text-foreground"
-                        : "bg-card border-border/80 text-muted-foreground hover:text-foreground hover:border-foreground/20"
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                      checked ? "bg-foreground border-foreground text-background" : "border-border bg-secondary/60"
-                    }`}>
-                      {checked && <Check size={12} strokeWidth={1.75} />}
-                    </div>
-                    <span className="text-xs font-medium leading-relaxed">{item}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
-              isPledgeReady
-                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-800 dark:text-[#4ade80] font-medium"
-                : "bg-secondary/60 border-border text-muted-foreground"
-            }`}>
-              {isPledgeReady ? (
-                <span className="flex items-center gap-1.5">
-                  <Check size={13} strokeWidth={1.75} className="text-emerald-700 dark:text-[#4ade80] shrink-0" />
-                  Pre-session protocol verified. You are cleared for disciplined order execution.
-                </span>
-              ) : (
-                <span>Complete all 5 checkpoints prior to opening your trading terminal to preserve psychological composure.</span>
-              )}
-            </div>
-          </div>
-
-          {/* Configured Discipline Rules Manager */}
-          <div className="p-6 rounded-2xl border border-border bg-card space-y-4 shadow-xs">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Target size={16} strokeWidth={1.75} className="text-sky-500" />
-                Active Trading Rules Playbook
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Your personal trading commandments audited in Pillar 2 (Rule Adherence).
-              </p>
-            </div>
-
-            {/* Quick-Add Chips */}
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-mono text-muted-foreground uppercase font-bold">Quick-Add Standard Rules</span>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_RULE_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleAddRule(preset)}
-                    disabled={submittingRule}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-secondary/60 hover:bg-secondary dark:hover:bg-[#202220] hover:border-foreground/20 text-muted-foreground hover:text-foreground border border-border transition-all cursor-pointer flex items-center gap-1 active:scale-95 shadow-2xs"
-                  >
-                    <Plus size={10} strokeWidth={1.75} />
-                    <span>{preset}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Custom Rule Input Form */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAddRule();
-              }}
-              className="flex items-center gap-2 pt-1"
-            >
-              <input
-                type="text"
-                placeholder="Write custom non-negotiable rule..."
-                value={newRuleText}
-                onChange={(e) => setNewRuleText(e.target.value)}
-                disabled={submittingRule}
-                className="flex-1 bg-background border border-border rounded-xl px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-hidden focus:border-foreground/30 transition-colors"
-              />
-              <button
-                type="submit"
-                disabled={submittingRule || !newRuleText.trim()}
-                className="bg-foreground text-background px-3.5 py-2 rounded-xl text-xs font-semibold hover:bg-foreground/90 disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95 shadow-xs"
-              >
-                <Plus size={13} strokeWidth={1.75} />
-                <span>Add Rule</span>
-              </button>
-            </form>
-
-            {/* Active Rules List */}
-            <div className="space-y-2 pt-2">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Configured Rules ({data?.userRules?.length || 0})</span>
-                <span className="text-[11px] font-mono">Adherence Score: {userDisc?.fiveAreas?.find(p => p.key === "entry")?.score || 82}%</span>
-              </div>
-
-              {data?.userRules && data.userRules.length > 0 ? (
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                  {data.userRules.map((rule) => (
-                    <div
-                      key={rule.id}
-                      className="p-3 rounded-xl border border-border bg-secondary/40 flex items-center justify-between gap-3 text-xs group hover:border-foreground/20 transition-all"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                        <span className="font-medium text-foreground truncate">{rule.text}</span>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-card border border-border">
-                          Active
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRule(rule.id)}
-                          className="text-muted-foreground hover:text-rose-600 dark:hover:text-[#f87171] p-1 rounded transition-colors cursor-pointer"
-                          title="Remove rule"
-                        >
-                          <Trash2 size={13} strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8 text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                  No custom rules set yet. Use the presets above or write your own to track adherence.
-                </div>
-              )}
-            </div>
-          </div>
         </div>
-      </div>
       )}
         </>
       )}

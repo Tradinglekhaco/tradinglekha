@@ -17,7 +17,10 @@ import {
   ArrowUpRight,
   CheckCircle2,
   AlertCircle,
-  Camera
+  Camera,
+  Calendar,
+  TrendingUp,
+  TrendingDown,
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel } from '@/components/mobile/mobile-selectors';
@@ -145,6 +148,8 @@ export default function ScreenshotsPage() {
   const [trades, setTrades] = useState<any[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [quickDateRange, setQuickDateRange] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
   const [activeOutcome, setActiveOutcome] = useState<"ALL" | "WIN" | "LOSS" | "LONG" | "SHORT">("ALL");
   const [displayCurrency, setDisplayCurrency] = useState<"NATIVE" | "INR" | "USD">("NATIVE");
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -231,8 +236,50 @@ export default function ScreenshotsPage() {
     return filterTradesByAccount(trades, activeAccountId);
   }, [trades, activeAccountId]);
 
+  const counts = useMemo(() => {
+    let win = 0;
+    let loss = 0;
+    let long = 0;
+    let short = 0;
+    for (const t of accountTrades) {
+      const pnl = Number(t.realizedPnl ?? 0);
+      if (pnl > 0) win++;
+      else if (pnl < 0) loss++;
+      if (t.side === "LONG") long++;
+      else if (t.side === "SHORT") short++;
+    }
+    return {
+      all: accountTrades.length,
+      win,
+      loss,
+      long,
+      short,
+    };
+  }, [accountTrades]);
+
   const filteredTrades = useMemo(() => {
     return accountTrades.filter((t) => {
+      // Date filter
+      const tradeDateStr = t.openedAt ? new Date(t.openedAt).toISOString().split("T")[0] : "";
+      if (selectedDate) {
+        if (tradeDateStr !== selectedDate) return false;
+      } else if (quickDateRange !== "all") {
+        const todayStr = new Date().toISOString().split("T")[0];
+        if (quickDateRange === "today" && tradeDateStr !== todayStr) return false;
+        if (quickDateRange === "yesterday") {
+          const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+          if (tradeDateStr !== yesterdayStr) return false;
+        }
+        if (quickDateRange === "week") {
+          const weekAgoStr = new Date(Date.now() - 7 * 86400000).toISOString().split("T")[0];
+          if (tradeDateStr < weekAgoStr) return false;
+        }
+        if (quickDateRange === "month") {
+          const monthAgoStr = new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
+          if (tradeDateStr < monthAgoStr) return false;
+        }
+      }
+
       // Query filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -255,7 +302,7 @@ export default function ScreenshotsPage() {
 
       return true;
     });
-  }, [accountTrades, searchQuery, activeOutcome, displayCurrency]);
+  }, [accountTrades, searchQuery, selectedDate, quickDateRange, activeOutcome, displayCurrency]);
 
   const selectedTrade = selectedIndex !== null ? filteredTrades[selectedIndex] : null;
 
@@ -360,38 +407,138 @@ export default function ScreenshotsPage() {
       </div>
 
       {/* Unified Filter & Search Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Search */}
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
-          <input
-            type="text"
-            placeholder="Search by symbol, setup, or notes..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-8 py-2 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X size={13} />
-            </button>
-          )}
+      <div className="space-y-3 bg-card p-4 sm:p-5 rounded-2xl border border-border shadow-xs">
+        {/* Top Controls Row: Search + Calendar Exact Date Picker + Currency + Trade Count */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          {/* Search */}
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
+            <input
+              type="text"
+              placeholder="Search by symbol, setup, or notes..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-secondary/50 border border-border rounded-xl pl-9 pr-8 py-2 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Calendar Exact Date Picker & Currency & Count */}
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {/* Calendar Date Picker */}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-secondary/40 text-xs text-muted-foreground">
+              <Calendar size={14} className="text-primary shrink-0" />
+              <span className="font-semibold text-foreground">Date:</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setQuickDateRange("all");
+                }}
+                className="bg-transparent text-xs font-mono font-semibold text-foreground outline-none cursor-pointer"
+              />
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate("")}
+                  className="p-0.5 rounded text-muted-foreground hover:text-foreground ml-1 cursor-pointer"
+                  title="Clear date filter"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Currency Switcher */}
+            <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+              {(
+                [
+                  { id: "NATIVE", label: "Native" },
+                  { id: "INR", label: "INR (₹)" },
+                  { id: "USD", label: "USD ($)" },
+                ] as const
+              ).map((curr) => {
+                const isActive = displayCurrency === curr.id;
+                return (
+                  <button
+                    key={curr.id}
+                    type="button"
+                    onClick={() => setDisplayCurrency(curr.id)}
+                    className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="screenshot-currency-pill"
+                        className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/50"
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                      />
+                    )}
+                    <span className="relative z-10">{curr.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-secondary border border-border text-foreground font-mono">
+              {filteredTrades.length} {filteredTrades.length === 1 ? "trade" : "trades"}
+            </div>
+          </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Outcome Filter - Mobile Carousel with Arrow Buttons (<sm) */}
+        {/* Bottom Controls Row: Quick Date Chips + Positive/Negative Outcomes */}
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 pt-2 border-t border-border/60">
+          {/* Quick Date Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full lg:w-auto pb-1 lg:pb-0">
+            {(
+              [
+                { id: "all", label: "All dates" },
+                { id: "today", label: "Today" },
+                { id: "yesterday", label: "Yesterday" },
+                { id: "week", label: "Past 7 days" },
+                { id: "month", label: "Past 30 days" },
+              ] as const
+            ).map((range) => {
+              const isActive = quickDateRange === range.id && !selectedDate;
+              return (
+                <button
+                  key={range.id}
+                  type="button"
+                  onClick={() => {
+                    setQuickDateRange(range.id);
+                    setSelectedDate("");
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+                    isActive
+                      ? "bg-foreground text-background shadow-xs font-bold"
+                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {range.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Outcome Filter - Mobile Carousel (<sm) */}
           <div className="flex sm:hidden w-full">
             <MobileCarousel
               items={[
-                { id: "ALL", label: "All" },
-                { id: "WIN", label: "Winners" },
-                { id: "LOSS", label: "Losers" },
-                { id: "LONG", label: "Long" },
-                { id: "SHORT", label: "Short" },
+                { id: "ALL", label: `All (${counts.all})` },
+                { id: "WIN", label: `Positive (${counts.win})` },
+                { id: "LOSS", label: `Negative (${counts.loss})` },
+                { id: "LONG", label: `Long (${counts.long})` },
+                { id: "SHORT", label: `Short (${counts.short})` },
               ]}
               activeId={activeOutcome}
               onChange={(newOutcome) => setActiveOutcome(newOutcome as any)}
@@ -401,24 +548,25 @@ export default function ScreenshotsPage() {
             />
           </div>
 
-          {/* Outcome Magnetic Pill Filter (sm+) */}
-          <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+          {/* Outcome Filter (sm+) */}
+          <div className="hidden sm:flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative flex-wrap">
             {(
               [
-                { id: "ALL", label: "All" },
-                { id: "WIN", label: "Winners" },
-                { id: "LOSS", label: "Losers" },
-                { id: "LONG", label: "Long" },
-                { id: "SHORT", label: "Short" },
+                { id: "ALL", label: `All (${counts.all})` },
+                { id: "WIN", label: `Positive (${counts.win})`, icon: TrendingUp },
+                { id: "LOSS", label: `Negative (${counts.loss})`, icon: TrendingDown },
+                { id: "LONG", label: `Long (${counts.long})` },
+                { id: "SHORT", label: `Short (${counts.short})` },
               ] as const
             ).map((tab) => {
               const isActive = activeOutcome === tab.id;
+              const Icon = "icon" in tab ? tab.icon : null;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveOutcome(tab.id)}
-                  className={`relative px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  onClick={() => setActiveOutcome(tab.id as any)}
+                  className={`inline-flex items-center gap-1.5 relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                     isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -429,46 +577,22 @@ export default function ScreenshotsPage() {
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
+                  {Icon && (
+                    <Icon
+                      size={12}
+                      className={`relative z-10 ${
+                        tab.id === "WIN"
+                          ? "text-emerald-500"
+                          : tab.id === "LOSS"
+                          ? "text-rose-500"
+                          : ""
+                      }`}
+                    />
+                  )}
                   <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
-          </div>
-
-          {/* Currency Switcher */}
-          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
-            {(
-              [
-                { id: "NATIVE", label: "Native" },
-                { id: "INR", label: "INR (₹)" },
-                { id: "USD", label: "USD ($)" },
-              ] as const
-            ).map((curr) => {
-              const isActive = displayCurrency === curr.id;
-              return (
-                <button
-                  key={curr.id}
-                  type="button"
-                  onClick={() => setDisplayCurrency(curr.id)}
-                  className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
-                    isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="screenshot-currency-pill"
-                      className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/50"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">{curr.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="text-xs text-muted-foreground font-mono">
-            {filteredTrades.length} {filteredTrades.length === 1 ? "trade" : "trades"}
           </div>
         </div>
       </div>
@@ -505,22 +629,24 @@ export default function ScreenshotsPage() {
           </div>
           <div className="space-y-1">
             <h3 className="text-sm font-bold text-foreground">
-              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE"
+              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all"
                 ? "No matching screenshots"
                 : "No Chart Screenshots Attached"}
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE"
+              {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all"
                 ? "No trade screenshots match your current filter criteria."
                 : "Attach screenshots when logging trades to view them here in your visual gallery."}
             </p>
           </div>
-          {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" ? (
+          {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all" ? (
             <button
               onClick={() => {
                 setActiveOutcome("ALL");
                 setDisplayCurrency("NATIVE");
                 setSearchQuery("");
+                setSelectedDate("");
+                setQuickDateRange("all");
               }}
               className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
@@ -796,7 +922,7 @@ export default function ScreenshotsPage() {
 
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/dashboard/journal?trade=${selectedTrade.id}`}
+                    href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountId || activeAccountId}`}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors"
                   >
                     <span>View in Trade Logs</span>

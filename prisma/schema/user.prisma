@@ -37,20 +37,24 @@ model User {
   referralsGiven                 UserReferral[] @relation("ReferralsGiven")
   referralsReceived              UserReferral[] @relation("ReferralsReceived")
   brokerConnections              BrokerConnection[]
+  paymentTransactions            PaymentTransaction[]
+  refundRequests                 RefundRequest[]
 
   @@index([disciplineScore(sort: Desc)])
   @@map("users")
 }
 
 model UserSubscription {
-  id               String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  userId           String    @map("user_id") @db.Uuid
-  planType         String    @map("plan_type") @db.VarChar(50)
-  status           String    @db.VarChar(50)
-  trialEndsAt      DateTime? @map("trial_ends_at") @db.Timestamptz
-  currentPeriodEnd DateTime? @map("current_period_end") @db.Timestamptz
-  stripeCustomerId String?   @map("stripe_customer_id") @db.VarChar(255)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id                String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  planType          String    @map("plan_type") @db.VarChar(50)
+  status            String    @db.VarChar(50)
+  trialEndsAt       DateTime? @map("trial_ends_at") @db.Timestamptz
+  currentPeriodEnd  DateTime? @map("current_period_end") @db.Timestamptz
+  stripeCustomerId  String?   @map("stripe_customer_id") @db.VarChar(255)
+  cancelAtPeriodEnd Boolean   @default(false) @map("cancel_at_period_end")
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

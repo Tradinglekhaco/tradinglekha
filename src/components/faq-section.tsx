@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 
@@ -12,7 +13,7 @@ export function FaqSection() {
     general: [
       { q: "What is Tradinglekha AI?", a: "Tradinglekha is an advanced AI-powered trading journal that automatically logs your trades, analyzes your behavior, and helps you identify your edge." },
       { q: "How is it different from a standard spreadsheet?", a: "Unlike static spreadsheets, our AI actively finds patterns in your trading, tags setups automatically, and provides actionable psychological feedback." },
-      { q: "Do you offer a free trial?", a: "Yes, you can try all Pro features free for 14 days. No credit card required." },
+      { q: "Is there a free plan?", a: "Yes, our Free plan is free forever for manual journaling and core discipline tracking. Pro and Premium tiers also feature a 14-day trial." },
     ],
     security: [
       { q: "Is my trading data secure?", a: "We use bank-level AES-256 encryption. Your data is strictly confidential and never shared with third parties." },
@@ -49,7 +50,7 @@ export function FaqSection() {
           ))}
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Still need help? <a href="#" className="text-foreground font-medium hover:underline transition-all">Contact us.</a>
+          Still need help? <Link href="/contact" className="text-foreground font-medium hover:underline transition-all">Contact us.</Link>
         </p>
       </div>
 

@@ -81,7 +81,7 @@ const PRIZE_POOL = [
 
 export default function LeaderboardPage() {
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "allTime">("monthly");
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -91,11 +91,8 @@ export default function LeaderboardPage() {
   // Selected Trader Profile Popup Modal State
   const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
 
-  // Sync currency from local storage & window events
+  // Sync currency events (Default currency for leaderboard is strictly USD)
   useEffect(() => {
-    const active = getActiveCurrency();
-    setCurrency(active);
-
     const onCurrencyChanged = (e: any) => {
       if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
         setCurrency(e.detail.currency);
@@ -240,20 +237,25 @@ export default function LeaderboardPage() {
   const entries: LeaderboardItem[] = useMemo(() => data?.entries || [], [data?.entries]);
   const currentUserEntry = data?.currentUser;
 
+  // Public leaderboard strictly lists verified users (isVerified === true or verificationBadge === 'VERIFIED')
+  const verifiedEntries = useMemo(() => {
+    return entries.filter((e) => e.isVerified || e.verificationBadge === "VERIFIED");
+  }, [entries]);
+
   // Filtered entries memoized
   const filteredEntries = useMemo(() => {
-    if (!searchQuery.trim()) return entries;
+    if (!searchQuery.trim()) return verifiedEntries;
     const q = searchQuery.toLowerCase();
-    return entries.filter((e) =>
+    return verifiedEntries.filter((e) =>
       e.name.toLowerCase().includes(q) ||
       (e.email && e.email.toLowerCase().includes(q))
     );
-  }, [entries, searchQuery]);
+  }, [verifiedEntries, searchQuery]);
 
   const top3 = useMemo(() => {
-    // Strictly only traders with qualifying positive returns appear on the winner podium
-    return entries.filter((e) => typeof e.rank === "number" && e.rank > 0 && e.returnPercent > 0).slice(0, 3);
-  }, [entries]);
+    // Strictly verified traders with qualifying positive returns appear on the winner podium
+    return verifiedEntries.filter((e) => typeof e.rank === "number" && e.rank > 0 && e.returnPercent > 0).slice(0, 3);
+  }, [verifiedEntries]);
 
   // Notionist Avatar Helper
   const getAvatarUrl = useCallback((userItem: LeaderboardItem, seedFallback: string) => {
@@ -385,7 +387,7 @@ export default function LeaderboardPage() {
           <button
             onClick={() => fetchLeaderboard(period, verifiedOnly, true)}
             disabled={isRefreshing || loading}
-            className="p-2 rounded-xl border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors disabled:opacity-50 cursor-pointer"
+            className="hidden sm:inline-flex p-2 rounded-xl border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors disabled:opacity-50 cursor-pointer"
             title="Refresh Leaderboard"
           >
             <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
@@ -912,6 +914,11 @@ export default function LeaderboardPage() {
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/15 text-primary uppercase shrink-0 font-mono">
                     YOU
                   </span>
+                  {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") ? (
+                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono uppercase">
+                      Unverified
+                    </span>
+                  ) : null}
                   <PlanBadge plan={currentUserEntry.tier} size="xs" />
                 </div>
 
@@ -951,12 +958,17 @@ export default function LeaderboardPage() {
                       {currentUserEntry.name} (Your Position)
                     </span>
                     <PlanBadge plan={currentUserEntry.tier} size="xs" />
+                    {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") && (
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                        Unverified • Pending Admin Verification
+                      </span>
+                    )}
                     <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
                       {formatReturnPercent(currentUserEntry.returnPercent)} Return
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground font-mono truncate">
-                    Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Verified Trades • Tap to view profile
+                    Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Trades {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") ? "• Unverified (visible to you only)" : "• Verified"} • Tap to view profile
                   </p>
                 </div>
               </div>

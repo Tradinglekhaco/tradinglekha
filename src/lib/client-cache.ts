@@ -39,6 +39,40 @@ export function getLastUserMutationTimestamp(): number {
   return lastUserMutationTimestamp;
 }
 
+/**
+ * Detects if the current navigation is a browser reload (e.g. F5, Ctrl+R, or mobile pull-to-refresh).
+ */
+export function isBrowserReload(): boolean {
+  if (typeof window === "undefined" || typeof performance === "undefined") return false;
+  try {
+    const navEntries = performance.getEntriesByType?.("navigation");
+    if (navEntries && navEntries.length > 0) {
+      return (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+    }
+    // Fallback for older browsers
+    return (performance as any).navigation?.type === 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Dirty-state tracking for unsaved form/modal changes across dashboard navigation.
+ */
+export function setHasUnsavedChanges(dirty: boolean): void {
+  if (typeof window !== "undefined") {
+    (window as any).__hasUnsavedChanges = dirty;
+  }
+}
+
+export function hasUnsavedChanges(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(
+    (window as any).__hasUnsavedChanges ||
+    (window as any).__hasPendingFormChanges
+  );
+}
+
 // 2-minute tombstone maps to prevent in-flight or cached DB fetches from resurrecting deleted/unshifted trades
 const recentlyDeletedTradeIds = new Map<string, number>();
 const recentlyShiftedTrades = new Map<
@@ -629,8 +663,10 @@ export async function dedupedFetch<T = any>(
     return res.json();
   }
 
-  // If forceRefresh is requested, clear any stored ETag for this URL
-  if (forceRefresh) {
+  // If forceRefresh is requested or if a browser reload occurred, bypass stale RAM/localStorage cache
+  const shouldForce = forceRefresh || isBrowserReload();
+
+  if (shouldForce) {
     etagMap.delete(url);
     if (typeof window !== "undefined") {
       try {
@@ -663,7 +699,7 @@ export async function dedupedFetch<T = any>(
   const promise = (async () => {
     try {
       const headers = new Headers(fetchOptions.headers || {});
-      if (forceRefresh) {
+      if (shouldForce) {
         // Hard refresh: bypass ETags and browser cache completely
         headers.delete("If-None-Match");
         headers.set("Cache-Control", "no-cache");

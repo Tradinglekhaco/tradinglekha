@@ -1,13 +1,25 @@
 import { PrismaClient } from "@prisma/client";
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
-
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+let realPrismaInstance: PrismaClient | null = null;
+function getRealPrisma(): PrismaClient {
+  if (!realPrismaInstance) {
+    realPrismaInstance = new PrismaClient({
+      log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    });
+  }
+  return realPrismaInstance;
 }
+
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    if (typeof prop === "symbol" || prop === "then" || prop === "catch") {
+      return undefined;
+    }
+    const current: any = (globalThis as any).prisma || getRealPrisma();
+    const value = current[prop];
+    if (typeof value === "function") {
+      return value.bind(current);
+    }
+    return value;
+  },
+});

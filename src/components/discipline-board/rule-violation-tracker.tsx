@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   CheckCircle2,
   X,
+  ArrowUpRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNetPnl } from "@/lib/utils";
@@ -21,10 +22,12 @@ export interface RuleViolationRecord {
   dateTime: string;
   violationType: string;
   relatedTrade: string;
+  tradeId?: string;
   reason: string;
   lessonLearned: string;
   estimatedCost?: number;
   severity: "HIGH" | "MEDIUM" | "LOW";
+  source?: "manual" | "trade";
 }
 
 const PRESET_VIOLATIONS = [
@@ -38,38 +41,7 @@ const PRESET_VIOLATIONS = [
   "FOMO chasing extended candle",
 ];
 
-const DEFAULT_SAMPLE_VIOLATIONS: RuleViolationRecord[] = [
-  {
-    id: "viol-1",
-    dateTime: new Date(Date.now() - 1000 * 60 * 60 * 22).toISOString(),
-    violationType: "Took revenge trade after a loss",
-    relatedTrade: "BANKNIFTY 48200 CE (Long)",
-    reason: "Lost ₹3,500 on morning short and immediately tried to make it back on a 1-minute impulse breakout.",
-    lessonLearned: "Mandatory 15-minute screen walk-away rule after any stop-out. Do not touch keyboard.",
-    estimatedCost: -4800,
-    severity: "HIGH",
-  },
-  {
-    id: "viol-2",
-    dateTime: new Date(Date.now() - 1000 * 60 * 60 * 54).toISOString(),
-    violationType: "Traded without stop loss",
-    relatedTrade: "NIFTY 23500 PE (Short)",
-    reason: "Expected market to reverse at VWAP and didn't put a hard order in the system to avoid getting wicked.",
-    lessonLearned: "Never enter without hard stop-loss trigger in the broker terminal. Mental stops always fail.",
-    estimatedCost: -7200,
-    severity: "HIGH",
-  },
-  {
-    id: "viol-3",
-    dateTime: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
-    violationType: "Took trade without confirmation",
-    relatedTrade: "RELIANCE EQ (Long)",
-    reason: "Jumped the gun 2 minutes before the 15-minute candle closed above key resistance.",
-    lessonLearned: "Candle close is non-negotiable. Anticipating breakouts without volume is gambling.",
-    estimatedCost: -2100,
-    severity: "MEDIUM",
-  },
-];
+const DEFAULT_SAMPLE_VIOLATIONS: RuleViolationRecord[] = [];
 
 interface RuleViolationTrackerProps {
   activeAccountId?: string;
@@ -91,19 +63,24 @@ export function RuleViolationTracker(props: RuleViolationTrackerProps) {
   const [filterType, setFilterType] = useState<string>("ALL");
 
   useEffect(() => {
-    if (activeAccountId) setActiveAcc(activeAccountId);
+    queueMicrotask(() => {
+      if (activeAccountId) setActiveAcc(activeAccountId);
+    });
   }, [activeAccountId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const updateAcc = (e: any) => {
-      const id = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+    const updateAcc = (e: Event) => {
+      const customEvent = e as CustomEvent<{ id?: string }>;
+      const id = customEvent?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
       setActiveAcc(id);
     };
-    if (!activeAccountId) {
-      const stored = localStorage.getItem("tradinglekha_active_account");
-      if (stored) setActiveAcc(stored);
-    }
+    queueMicrotask(() => {
+      if (!activeAccountId) {
+        const stored = localStorage.getItem("tradinglekha_active_account");
+        if (stored) setActiveAcc(stored);
+      }
+    });
     window.addEventListener("accountChanged", updateAcc);
     return () => window.removeEventListener("accountChanged", updateAcc);
   }, [activeAccountId]);
@@ -117,25 +94,105 @@ export function RuleViolationTracker(props: RuleViolationTrackerProps) {
   const [estimatedCost, setEstimatedCost] = useState<string>("2500");
   const [severity, setSeverity] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
 
-  // Load from localStorage on client scoped to active account
+  // Load violations: manual entries from localStorage + verified trade violations from journal
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const scopedKey = getViolationsKey(activeAcc);
-      let saved = localStorage.getItem(scopedKey);
-      if (!saved && activeAcc === "profile_1") {
-        saved = localStorage.getItem("tradinglekha_rule_violations");
-      }
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setViolations(parsed);
-          return;
+    let isCancelled = false;
+
+    const loadData = async () => {
+      // 1. Load manual violations
+      let manualList: RuleViolationRecord[] = [];
+      try {
+        const scopedKey = getViolationsKey(activeAcc);
+        let saved = localStorage.getItem(scopedKey);
+        if (!saved && activeAcc === "profile_1") {
+          saved = localStorage.getItem("tradinglekha_rule_violations");
         }
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) manualList = parsed;
+        }
+      } catch {}
+
+      // 2. Fetch trades to extract verified trade violations only:
+      // An anomaly is strictly when the user logged plan not followed (followedPlan === false),
+      // explicit broken rules, explicit mistakes, or a losing casualty where rules were broken.
+      const tradeViolations: RuleViolationRecord[] = [];
+      try {
+        const res = await fetch(`/api/trades?account=${activeAcc}`);
+        if (res.ok) {
+          const data = await res.json();
+          const tradesList: Array<{
+            id?: string;
+            symbol?: string;
+            side?: string;
+            realizedPnl?: number;
+            pnl?: number;
+            mistakes?: string[];
+            brokenRuleIds?: string[];
+            followedPlan?: boolean;
+            psychology?: { followedPlan?: boolean };
+            emotion?: string;
+            openedAt?: string;
+            closedAt?: string;
+            createdAt?: string;
+            notes?: string;
+            comment?: string;
+            entryReason?: string;
+            exitReason?: string;
+            lessonLearned?: string;
+            [key: string]: unknown;
+          }> = Array.isArray(data) ? data : data.trades || [];
+          
+          tradesList.forEach((t) => {
+            const pnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+            const hasExplicitMistake = Array.isArray(t.mistakes) && t.mistakes.length > 0;
+            const hasBrokenRules = Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0;
+            const planBroken = t.followedPlan === false || (t.psychology && t.psychology.followedPlan === false);
+            const isNegativeEmotion = t.emotion && /FOMO|REVENGE|ANGRY|FEAR|GREED|TILT/i.test(String(t.emotion));
+
+            if (planBroken || hasBrokenRules || hasExplicitMistake || (pnl < 0 && isNegativeEmotion)) {
+              let vType = "Rule Breach / Plan Deviation";
+              if (planBroken) vType = "Plan Not Followed";
+              else if (hasBrokenRules && t.brokenRuleIds) vType = `${t.brokenRuleIds.length} Rule(s) Broken`;
+              else if (hasExplicitMistake && t.mistakes) vType = t.mistakes[0] || "Mistake Logged";
+              else if (isNegativeEmotion) vType = `${t.emotion} Emotion on Loss`;
+
+              tradeViolations.push({
+                id: `trade-viol-${t.id}`,
+                tradeId: t.id,
+                dateTime: t.closedAt || t.openedAt || new Date().toISOString(),
+                violationType: vType,
+                relatedTrade: `${t.symbol} (${(t.side || "TRADE").toUpperCase()})`,
+                reason: t.exitReason || t.notes || (pnl < 0 ? `Losing trade with plan deviation (${pnl < 0 ? '-' : ''}${currency === 'USD' ? '$' : '₹'}${Math.abs(pnl).toFixed(2)})` : "Checklist criteria not followed."),
+                lessonLearned: t.lessonLearned || "Honor pre-trade entry rules and execution criteria.",
+                estimatedCost: pnl < 0 ? pnl : 0,
+                severity: pnl < 0 ? "HIGH" : "MEDIUM",
+                source: "trade",
+              });
+            }
+          });
+        }
+      } catch (e) {
+        console.error("Failed to fetch trade violations", e);
       }
-      setViolations(DEFAULT_SAMPLE_VIOLATIONS);
-    } catch {}
-  }, [activeAcc]);
+
+      if (!isCancelled) {
+        const combined = [...manualList];
+        tradeViolations.forEach((tv) => {
+          if (!combined.some((c) => c.tradeId === tv.tradeId)) {
+            combined.push(tv);
+          }
+        });
+        combined.sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
+        setViolations(combined);
+      }
+    };
+
+    loadData();
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeAcc, currency]);
 
   const saveViolations = (list: RuleViolationRecord[]) => {
     setViolations(list);
@@ -361,19 +418,31 @@ export function RuleViolationTracker(props: RuleViolationTrackerProps) {
                   </div>
 
                   <div className="flex items-center gap-3">
+                    {v.tradeId && (
+                      <a
+                        href={`/dashboard/journal?trade=${v.tradeId}&tradeId=${v.tradeId}&search=${encodeURIComponent(v.relatedTrade.split(" ")[0])}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 rounded-lg border border-emerald-500/20 transition-all cursor-pointer shadow-2xs"
+                        title="Open trade in journal"
+                      >
+                        <span>Go to trade</span>
+                        <ArrowUpRight size={12} strokeWidth={2} />
+                      </a>
+                    )}
                     {v.estimatedCost !== undefined && v.estimatedCost !== 0 && (
                       <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400">
                         {formatNetPnl(v.estimatedCost, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteViolation(v.id)}
-                      className="p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                      title="Delete violation entry"
-                    >
-                      <Trash2 size={14} strokeWidth={1.75} />
-                    </button>
+                    {v.source !== "trade" && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteViolation(v.id)}
+                        className="p-1 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                        title="Delete violation entry"
+                      >
+                        <Trash2 size={14} strokeWidth={1.75} />
+                      </button>
+                    )}
                   </div>
                 </div>
 

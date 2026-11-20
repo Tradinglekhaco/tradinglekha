@@ -26,6 +26,7 @@ const tierArg = args.find((a) => a.startsWith("--tier="))?.split("=")[1];
 const skipBuild = args.includes("--skip-build");
 
 const TIER_MAP = {
+  m1: ["tests/discipline-board/milestone-m1-real-data.test.mjs"],
   contracts: ["tests/discipline-board/contracts-and-exports.test.mjs"],
   theme: ["tests/discipline-board/theme-and-contrast.test.mjs"],
   "1": ["tests/discipline-board/tier1-feature-coverage.test.mjs"],
@@ -100,6 +101,7 @@ async function main() {
     console.log(`→ Executing Targeted Tier: ${tierArg} (${targetFiles.join(", ")})\n`);
   } else {
     targetFiles = [
+      "tests/discipline-board/milestone-m1-real-data.test.mjs",
       "tests/discipline-board/contracts-and-exports.test.mjs",
       "tests/discipline-board/theme-and-contrast.test.mjs",
       "tests/discipline-board/tier1-feature-coverage.test.mjs",
@@ -107,7 +109,7 @@ async function main() {
       "tests/discipline-board/tier3-cross-feature.test.mjs",
       "tests/discipline-board/tier4-real-world-workload.test.mjs",
     ];
-    console.log("→ Executing Complete 4-Tier Test Suite (All 6 Test Suites)...\n");
+    console.log("→ Executing Complete 4-Tier Test Suite (All 7 Test Suites)...\n");
   }
 
   // 3. Run Node.js Native Test Runner

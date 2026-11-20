@@ -1,0 +1,48 @@
+model PaymentTransaction {
+  id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  subscriptionId        String?   @map("subscription_id") @db.Uuid
+  orderId               String    @unique @map("order_id") @db.VarChar(100)
+  paymentId             String?   @unique @map("payment_id") @db.VarChar(100)
+  signature             String?   @map("signature") @db.VarChar(255)
+  amount                Decimal   @db.Decimal(10, 2)
+  currency              String    @default("INR") @db.VarChar(10)
+  plan                  String    @db.VarChar(50)
+  billingCycle          String    @default("monthly") @map("billing_cycle") @db.VarChar(20)
+  status                String    @default("created") @db.VarChar(50) // created, captured, failed, refunded, refund_requested
+  refundEligibleUntil   DateTime? @map("refund_eligible_until") @db.Timestamptz // 7 calendar days from payment
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refundRequests        RefundRequest[]
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model RefundRequest {
+  id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  paymentTransactionId  String    @map("payment_transaction_id") @db.Uuid
+  amount                Decimal   @db.Decimal(10, 2)
+  reason                String    @db.VarChar(100)
+  details               String?   @db.Text
+  status                String    @default("under_review") @db.VarChar(50) // under_review, approved, processed, rejected
+  reviewWindowExpiresAt DateTime  @map("review_window_expires_at") @db.Timestamptz // exactly 24 hours from request
+  processedAt           DateTime? @map("processed_at") @db.Timestamptz
+  razorpayRefundId      String?   @map("razorpay_refund_id") @db.VarChar(100)
+  adminNotes            String?   @map("admin_notes") @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentTransaction    PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([paymentTransactionId])
+  @@index([status])
+  @@map("refund_requests")
+}

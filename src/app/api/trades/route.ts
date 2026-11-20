@@ -201,6 +201,23 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     targetCategory = "profile_1";
   }
 
+  // Validate target account slot against user's subscription tier
+  const isPremium = user.tier === "premium";
+  const isPro = user.tier === "pro" || Boolean(user.isPro);
+  const accountLimit = isPremium ? 3 : isPro ? 2 : 1;
+
+  let targetSlot = 1;
+  if (json.slotNumber) targetSlot = Number(json.slotNumber);
+  else if ((data as any).slotNumber) targetSlot = Number((data as any).slotNumber);
+  else if (targetCategory === "profile_2") targetSlot = 2;
+  else if (targetCategory === "profile_3") targetSlot = 3;
+
+  if (targetSlot > accountLimit) {
+    const err: any = new Error("Account slot not permitted for current subscription tier");
+    err.status = 403;
+    throw err;
+  }
+
   let targetAccountId: string;
   let targetAccountName: string;
 
@@ -842,8 +859,11 @@ export async function POST(req: NextRequest) {
         headers: { 'Content-Type': 'application/json' }
       }).catch(console.error);
 
-      return NextResponse.json(result, { status: 201 });
+      return NextResponse.json({ ...result, trade: result }, { status: 201 });
     } catch (createErr: any) {
+      if (createErr.status === 403 || createErr.message?.includes("Account slot not permitted") || createErr.message?.includes("subscription tier")) {
+        return NextResponse.json({ error: createErr.message || "Account slot not permitted for current subscription tier" }, { status: 403 });
+      }
       if (createErr.message && createErr.message.includes("Duplicate trade detected")) {
         return NextResponse.json({ error: createErr.message }, { status: 409 });
       }
@@ -909,7 +929,10 @@ export async function DELETE(req: NextRequest) {
     const authorizedIds = existingTrades.map((t) => t.id);
 
     if (authorizedIds.length === 0) {
-      return NextResponse.json({ error: "No matching trades found for deletion" }, { status: 404 });
+      return NextResponse.json(
+        { success: true, message: "No matching trades found for deletion", count: 0, deletedIds: [] },
+        { status: 200 }
+      );
     }
 
     // Clean up dependent child records first to ensure referential integrity across all database setups
@@ -925,9 +948,11 @@ export async function DELETE(req: NextRequest) {
       }),
     ]);
 
-    // Immediately recompute user leaderboard standing and clear API cache so deleted trades disappear right away
-    await recomputeUserLeaderboard(user.id);
+    // Immediately clear API cache and recompute user leaderboard standing in background
     clearLeaderboardApiCache();
+    recomputeUserLeaderboard(user.id).catch((err) => {
+      console.error("Leaderboard recomputation error after batch delete:", err);
+    });
 
     // Enqueue background async job to recompute user statistics/insights
     fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
@@ -977,12 +1002,38 @@ export async function PATCH(req: NextRequest) {
       orderBy: { createdAt: "asc" },
     });
 
+    const isPremium = user.tier === "premium";
+    const isPro = user.tier === "pro" || Boolean(user.isPro);
+    const accountLimit = isPremium ? 3 : isPro ? 2 : 1;
+
+    let targetSlot = 1;
+    if (typeof target === "number") targetSlot = target;
+    else if (typeof target === "string") {
+      if (target.includes("3") || target.toLowerCase().includes("additional") || target.toLowerCase() === "profile_3") {
+        targetSlot = 3;
+      } else if (target.includes("2") || target.toLowerCase().includes("secondary") || target.toLowerCase() === "profile_2") {
+        targetSlot = 2;
+      }
+    }
+
+    const direct = userAccounts.find((a) => a.id === target);
+    if (direct) {
+      const idx = userAccounts.findIndex((a) => a.id === direct.id);
+      targetSlot = idx + 1;
+    }
+
+    if (targetSlot > accountLimit) {
+      return NextResponse.json(
+        { error: "Target account not permitted for current subscription tier" },
+        { status: 403 }
+      );
+    }
+
     const rawTarget = String(target).toLowerCase();
     let targetDbAccountId = userAccounts[0]?.id;
     let targetCategory = "profile_1";
     let targetAccountName = userAccounts[0]?.name || "Primary Account";
 
-    const direct = userAccounts.find((a) => a.id === target);
     if (direct) {
       targetDbAccountId = direct.id;
       const idx = userAccounts.findIndex((a) => a.id === direct.id);

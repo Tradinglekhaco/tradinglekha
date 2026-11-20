@@ -108,11 +108,22 @@ const PRESET_TAGS = [
   "Missed initial rally",
 ];
 
+interface PsychologyTrade {
+  id?: string;
+  symbol?: string;
+  emotion?: string;
+  realizedPnl?: number;
+  pnl?: number;
+  accountCategory?: string;
+  accountId?: string;
+}
+
 interface TradingPsychologyTrackerProps {
   activeAccountId?: string;
   currency?: "INR" | "USD";
   onMoodSave?: (mood: string, notes: string) => void;
   onMoodLogged?: (mood: string) => void;
+  trades?: PsychologyTrade[];
 }
 
 const getPsychKey = (acc: string, date: string, timing: string) => `tradinglekha_psych_${acc || "profile_1"}_${date}_${timing}`;
@@ -123,30 +134,59 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     currency = "INR",
     onMoodSave,
     onMoodLogged,
+    trades: propTrades,
   } = props;
   const [activeAcc, setActiveAcc] = useState<string>(activeAccountId || "profile_1");
   const [selectedMood, setSelectedMood] = useState<string>("focused");
   const [sessionTiming, setSessionTiming] = useState<"before" | "after">("before");
   const [mindsetNote, setMindsetNote] = useState<string>("Normal trading day");
   const [isSaved, setIsSaved] = useState<boolean>(false);
+  const [internalTrades, setInternalTrades] = useState<PsychologyTrade[]>([]);
 
   useEffect(() => {
-    if (activeAccountId) setActiveAcc(activeAccountId);
+    queueMicrotask(() => {
+      if (activeAccountId) setActiveAcc(activeAccountId);
+    });
   }, [activeAccountId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const updateAcc = (e: any) => {
-      const id = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+    const updateAcc = (e: Event) => {
+      const customEvent = e as CustomEvent<{ id?: string }>;
+      const id = customEvent?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
       setActiveAcc(id);
     };
-    if (!activeAccountId) {
-      const stored = localStorage.getItem("tradinglekha_active_account");
-      if (stored) setActiveAcc(stored);
-    }
+    queueMicrotask(() => {
+      if (!activeAccountId) {
+        const stored = localStorage.getItem("tradinglekha_active_account");
+        if (stored) setActiveAcc(stored);
+      }
+    });
     window.addEventListener("accountChanged", updateAcc);
     return () => window.removeEventListener("accountChanged", updateAcc);
   }, [activeAccountId]);
+
+  // Load user trades from localStorage or API if propTrades not provided
+  useEffect(() => {
+    if (propTrades && Array.isArray(propTrades)) return;
+    if (typeof window === "undefined") return;
+    try {
+      const stored = localStorage.getItem("tradinglekha_trades");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          queueMicrotask(() => setInternalTrades(parsed));
+          return;
+        }
+      }
+    } catch {}
+    fetch("/api/trades?status=CLOSED")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) setInternalTrades(data);
+      })
+      .catch(() => {});
+  }, [propTrades, activeAcc]);
 
   // Sync state with localStorage for persistence
   useEffect(() => {
@@ -158,14 +198,16 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
       if (!saved && activeAcc === "profile_1") {
         saved = localStorage.getItem(`tradinglekha_psych_${today}_${sessionTiming}`);
       }
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.mood) setSelectedMood(parsed.mood);
-        if (parsed.note) setMindsetNote(parsed.note);
-      } else {
-        setSelectedMood("focused");
-        setMindsetNote("Normal trading day");
-      }
+      queueMicrotask(() => {
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.mood) setSelectedMood(parsed.mood);
+          if (parsed.note) setMindsetNote(parsed.note);
+        } else {
+          setSelectedMood("focused");
+          setMindsetNote("Normal trading day");
+        }
+      });
     } catch {}
   }, [activeAcc, sessionTiming]);
 
@@ -199,53 +241,69 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
 
   const currentEmotionObj = EMOTIONS.find((e) => e.id === selectedMood) || EMOTIONS[0];
 
-  // Correlation matrix
+  const loadedTrades = propTrades && Array.isArray(propTrades) ? propTrades : internalTrades;
+
+  // Dynamically compute statistical correlation exclusively from real user trades
+  const relevantTrades = loadedTrades.filter((t: PsychologyTrade) => {
+    if (!activeAcc || activeAcc === "profile_1" || activeAcc === "all") return true;
+    const cat = t.accountCategory || t.accountId || "";
+    return cat === activeAcc;
+  });
+
+  const totalTradesCount = relevantTrades.length;
+
+  const calculateMoodStats = (
+    moodLabel: string,
+    icon: React.ReactNode,
+    keywords: string[]
+  ) => {
+    const matching = relevantTrades.filter((t: PsychologyTrade) => {
+      const em = String(t.emotion || "").toLowerCase().trim();
+      return keywords.some((kw) => em.includes(kw));
+    });
+
+    const trades = matching.length;
+    const wins = matching.filter((t: PsychologyTrade) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+    const winRate = trades > 0 ? Math.round((wins / trades) * 100) : 0;
+    const rawPnl = matching.reduce((sum: number, t: PsychologyTrade) => sum + Number(t.realizedPnl ?? t.pnl ?? 0), 0);
+    const pnl = currency === "USD" ? Math.round(rawPnl / 83) : rawPnl;
+
+    let verdict = "No Trades";
+    let verdictClass = "text-muted-foreground bg-secondary/60 border-border";
+
+    if (trades > 0) {
+      if (winRate >= 70 && pnl > 0) {
+        verdict = "Optimal Edge";
+        verdictClass = "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20";
+      } else if (winRate >= 50 && pnl >= 0) {
+        verdict = "Acceptable";
+        verdictClass = "text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/20";
+      } else if (pnl < 0 && winRate < 40) {
+        verdict = "Tilt Risk Leak";
+        verdictClass = "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/20";
+      } else {
+        verdict = "Premature Exits";
+        verdictClass = "text-amber-800 dark:text-amber-300 bg-amber-500/10 border-amber-500/20";
+      }
+    }
+
+    return {
+      mood: moodLabel,
+      icon,
+      trades,
+      winRate,
+      pnl,
+      verdict,
+      verdictClass,
+    };
+  };
+
   const emotionStats = [
-    {
-      mood: "Focused",
-      icon: <Target size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />,
-      trades: 18,
-      winRate: 78,
-      pnl: currency === "INR" ? 42500 : 510,
-      verdict: "Optimal Edge",
-      verdictClass: "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20",
-    },
-    {
-      mood: "Confident",
-      icon: <Zap size={14} strokeWidth={1.75} className="text-cyan-600 dark:text-cyan-400" />,
-      trades: 12,
-      winRate: 75,
-      pnl: currency === "INR" ? 28400 : 340,
-      verdict: "High Edge",
-      verdictClass: "text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/20",
-    },
-    {
-      mood: "Neutral",
-      icon: <Scale size={14} strokeWidth={1.75} className="text-slate-600 dark:text-slate-400" />,
-      trades: 10,
-      winRate: 60,
-      pnl: currency === "INR" ? 8200 : 98,
-      verdict: "Acceptable",
-      verdictClass: "text-muted-foreground bg-secondary/60 border-border",
-    },
-    {
-      mood: "Fearful",
-      icon: <ShieldAlert size={14} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />,
-      trades: 6,
-      winRate: 33,
-      pnl: currency === "INR" ? -9800 : -118,
-      verdict: "Premature Exits",
-      verdictClass: "text-amber-800 dark:text-amber-300 bg-amber-500/10 border-amber-500/20",
-    },
-    {
-      mood: "Greedy / Frustrated",
-      icon: <AlertTriangle size={14} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />,
-      trades: 8,
-      winRate: 25,
-      pnl: currency === "INR" ? -34200 : -410,
-      verdict: "Tilt Risk Leak",
-      verdictClass: "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/20",
-    },
+    calculateMoodStats("Focused", <Target size={14} strokeWidth={1.75} className="text-emerald-600 dark:text-emerald-400" />, ["focused", "disciplined", "calm", "alert"]),
+    calculateMoodStats("Confident", <Zap size={14} strokeWidth={1.75} className="text-cyan-600 dark:text-cyan-400" />, ["confident", "certain"]),
+    calculateMoodStats("Neutral", <Scale size={14} strokeWidth={1.75} className="text-slate-600 dark:text-slate-400" />, ["neutral", "objective", "detached"]),
+    calculateMoodStats("Fearful", <ShieldAlert size={14} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />, ["fearful", "anxious", "hesitant", "fear"]),
+    calculateMoodStats("Greedy / Frustrated", <AlertTriangle size={14} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />, ["greedy", "frustrated", "revenge", "fomo", "angry", "tilt"]),
   ];
 
   return (
@@ -442,7 +500,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
             </p>
           </div>
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-secondary/60 text-muted-foreground border border-border self-start sm:self-auto">
-            Correlated with 54 Closed Trades
+            Correlated with {totalTradesCount} Closed Trades
           </span>
         </div>
 

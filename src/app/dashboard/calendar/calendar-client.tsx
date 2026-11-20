@@ -209,6 +209,27 @@ const CalendarDayCell = React.memo(function CalendarDayCell({
   );
 });
 
+function parseCalendarDateParts(dateVal: any): { year: number; month: number; day: number } | null {
+  if (!dateVal) return null;
+  if (typeof dateVal === "string") {
+    const match = dateVal.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      return {
+        year: parseInt(match[1], 10),
+        month: parseInt(match[2], 10) - 1,
+        day: parseInt(match[3], 10),
+      };
+    }
+  }
+  const dt = new Date(dateVal);
+  if (isNaN(dt.getTime())) return null;
+  return {
+    year: dt.getFullYear(),
+    month: dt.getMonth(),
+    day: dt.getDate(),
+  };
+}
+
 export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[]; initialAccounts?: any[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -538,10 +559,10 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   // Parse query date
   useEffect(() => {
     if (queryDate) {
-      const qd = new Date(queryDate);
-      if (!isNaN(qd.getTime())) {
-        setYm({ y: qd.getFullYear(), m: qd.getMonth() });
-        setSelected(qd.getDate());
+      const parts = parseCalendarDateParts(queryDate);
+      if (parts) {
+        setYm({ y: parts.year, m: parts.month });
+        setSelected(parts.day);
       }
     }
   }, [queryDate]);
@@ -573,9 +594,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     if (!filteredTrades) return out;
 
     filteredTrades.forEach((t) => {
-      const dt = new Date(t.openedAt || t.closedAt);
-      if (dt.getFullYear() === y && dt.getMonth() === m) {
-        const d = dt.getDate();
+      const parts = parseCalendarDateParts(t.openedAt || t.closedAt || t.entryTime);
+      if (parts && parts.year === y && parts.month === m) {
+        const d = parts.day;
         if (!out[d]) {
           out[d] = {
             trades: [],
@@ -628,6 +649,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
         const isBroker = Boolean(t.brokerTradeId) || source.startsWith("broker_") || Boolean(brokerName);
         const isCsv = source === "csv_import" || source === "csv" || Boolean(meta.csvFileName);
 
+        const tradeDate = new Date(t.openedAt || t.closedAt || t.entryTime || 0);
+        const tradeMinutes = !isNaN(tradeDate.getTime()) ? tradeDate.getHours() * 60 + tradeDate.getMinutes() : 0;
+
         out[d].trades.push({
           id: t.id,
           sym: t.symbol || t.assetClass || 'Unknown',
@@ -641,7 +665,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           origPnl: rawPnl,
           origCurr,
           isConverted: origCurr !== calendarCurrency,
-          mins: dt.getHours() * 60 + dt.getMinutes(),
+          mins: tradeMinutes,
         });
       }
     });
@@ -936,11 +960,12 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                       {shown.trades.map((t: any, i: number) => {
                         const isP2 = t.accountCategory === "profile_2" || t.accountCategory === "secondary" || t.accountCategory === "binary";
                         const isP3 = t.accountCategory === "profile_3" || t.accountCategory === "additional" || t.accountCategory === "other";
+                        const cat = t.accountCategory || (isP2 ? "profile_2" : isP3 ? "profile_3" : "profile_1");
                         return (
                           <li 
                             key={i} 
                             style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px' }} 
-                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
+                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`)} 
                             className="hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -1082,10 +1107,11 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                       {shown.trades.map((t: any, i: number) => {
                         const isP2 = t.accountCategory === "profile_2" || t.accountCategory === "secondary" || t.accountCategory === "binary";
                         const isP3 = t.accountCategory === "profile_3" || t.accountCategory === "additional" || t.accountCategory === "other";
+                        const cat = t.accountCategory || (isP2 ? "profile_2" : isP3 ? "profile_3" : "profile_1");
                         return (
                           <li 
                             key={i} 
-                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}`)} 
+                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`)} 
                             className="p-3 rounded-xl border border-border bg-card hover:bg-secondary/60 flex items-center justify-between gap-3 cursor-pointer touch-manipulation active:scale-[0.98] transition-all"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">

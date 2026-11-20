@@ -59,12 +59,17 @@ export async function GET(req: Request) {
       },
     });
 
-    // 1. Ensure all 3 slots exist in the database for the user
+    const userTier = String(user.tier || "").toLowerCase();
+    const isPremium = userTier === "premium";
+    const isPro = userTier === "pro" || Boolean((user as any).isPro);
+    const accountLimit = isPremium ? 3 : isPro ? 2 : 1;
+
+    // 1. Ensure slots exist in the database for the user up to their tier limit
     const defaultSlotNames = ["Primary Account", "Secondary Account", "Additional Account"];
     const defaultCurrencies = ["INR", "USD", "USD"];
 
-    if (accounts.length < 3) {
-      for (let i = accounts.length; i < 3; i++) {
+    if (accounts.length < accountLimit) {
+      for (let i = accounts.length; i < accountLimit; i++) {
         try {
           const created = await prisma.account.create({
             data: {
@@ -169,8 +174,9 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Attach 90-day cooldown metadata
-    const mappedAccounts = accounts.map((acc, idx) => {
+    // 3. Attach 90-day cooldown metadata and restrict to permitted tier limit
+    const permittedAccounts = accounts.slice(0, accountLimit);
+    const mappedAccounts = permittedAccounts.map((acc, idx) => {
       const cooldown = parseRenameStatus(acc.accountStatus, acc.createdAt);
       return {
         ...acc,
@@ -182,7 +188,12 @@ export async function GET(req: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, accounts: mappedAccounts });
+    return NextResponse.json({
+      success: true,
+      accounts: mappedAccounts.slice(0, accountLimit),
+      totalAvailable: mappedAccounts.length,
+      tierLimit: accountLimit,
+    });
   } catch (error: any) {
     console.error("Get Accounts Error:", error);
     return NextResponse.json({ error: "Failed to fetch accounts" }, { status: 500 });

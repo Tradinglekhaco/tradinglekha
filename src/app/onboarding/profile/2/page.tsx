@@ -3,10 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Wallet, Building2, Binary, Coins } from "lucide-react";
+import { ArrowLeft, Check, Wallet, Building2, Binary, Coins, ShieldCheck } from "lucide-react";
+import { LegalDrawer } from "@/components/legal-drawer";
 
 export default function ProfileStep2() {
   const [selected, setSelected] = useState<string[]>(["personal"]);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
 
   const options = [
     { 
@@ -41,8 +45,23 @@ export default function ProfileStep2() {
     );
   };
 
+  const handleOpenLegal = (tab: "terms" | "refund") => {
+    setLegalTab(tab);
+    setLegalOpen(true);
+  };
+
+  const canContinue = selected.length > 0 && agreeTerms;
+
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-6 py-6">
+    <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-6 font-sans">
+      {/* In-Place Slide-Out Legal Panel */}
+      <LegalDrawer
+        isOpen={legalOpen}
+        onClose={() => setLegalOpen(false)}
+        initialTab={legalTab}
+        onAccept={() => setAgreeTerms(true)}
+      />
+
       {/* Top Navigation & Step Indicator */}
       <div className="w-full max-w-xl flex items-center justify-between mb-8">
         <Link 
@@ -72,7 +91,7 @@ export default function ProfileStep2() {
           Select all that apply. You can configure dedicated profiles for each in your workspace.
         </p>
 
-        <div className="w-full flex flex-col gap-3 mb-8">
+        <div className="w-full flex flex-col gap-3 mb-6">
           {options.map((option) => {
             const isSelected = selected.includes(option.id);
             const Icon = option.icon;
@@ -110,12 +129,49 @@ export default function ProfileStep2() {
           })}
         </div>
 
+        {/* Seamless Terms and Conditions Checkbox */}
+        <div className="w-full p-4 mb-6 rounded-2xl border border-border bg-card text-left">
+          <label className="flex items-start gap-3 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={agreeTerms}
+              onChange={(e) => setAgreeTerms(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-border text-emerald-600 focus:ring-emerald-500 accent-emerald-500 cursor-pointer"
+            />
+            <div className="text-xs text-muted-foreground leading-relaxed">
+              <span>I confirm that I agree to Tradinglekha&apos;s </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenLegal("terms");
+                }}
+                className="text-foreground font-semibold underline underline-offset-2 hover:text-emerald-500 transition-colors cursor-pointer"
+              >
+                Terms of Service
+              </button>
+              <span> and </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenLegal("refund");
+                }}
+                className="text-foreground font-semibold underline underline-offset-2 hover:text-emerald-500 transition-colors cursor-pointer"
+              >
+                Cancellation &amp; 7-Day Refund Policy
+              </button>
+              <span> (includes 24-hr review SLA and 1-click cancellation).</span>
+            </div>
+          </label>
+        </div>
+
         {/* Redirect to pricing or dashboard */}
         <Link href="/pricing" className="w-full sm:w-auto" passHref>
           <button 
-            disabled={selected.length === 0}
+            disabled={!canContinue}
             className={`w-full sm:w-[280px] py-3.5 px-8 rounded-full font-bold text-base transition-all ${
-              selected.length > 0 
+              canContinue 
                 ? "bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm cursor-pointer active:scale-95" 
                 : "bg-muted text-muted-foreground cursor-not-allowed opacity-50"
             }`}

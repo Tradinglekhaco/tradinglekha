@@ -35,6 +35,7 @@ export async function GET() {
             status: isExpired ? "expired" : subscription.status,
             startsAt: subscription.createdAt,
             expiresAt: subscription.currentPeriodEnd,
+            cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
             isExpired,
           }
         : null,

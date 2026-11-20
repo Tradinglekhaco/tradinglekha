@@ -37,6 +37,7 @@ export interface TradeCardItemProps {
   isSelected?: boolean;
   onSelectToggle?: (id: string, e: React.MouseEvent) => void;
   isSelectionMode?: boolean;
+  isTargeted?: boolean;
 }
 
 export const TradeCardItem = memo(function TradeCardItem({
@@ -52,6 +53,7 @@ export const TradeCardItem = memo(function TradeCardItem({
   isSelected = false,
   onSelectToggle,
   isSelectionMode = false,
+  isTargeted = false,
 }: TradeCardItemProps) {
   const isINR =
     trade.currency === "INR" ||
@@ -161,8 +163,10 @@ export const TradeCardItem = memo(function TradeCardItem({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className={`group/card rounded-2xl border p-4 sm:p-5 transition-[border-color,box-shadow,background-color] duration-200 shadow-xs sm:shadow-sm ${
-        isSelected
+      className={`group/card rounded-2xl border p-4 sm:p-5 scroll-mt-24 transition-[border-color,box-shadow,background-color] duration-200 shadow-xs sm:shadow-sm ${
+        isTargeted
+          ? "border-primary ring-2 ring-primary/80 bg-primary/[0.04] shadow-lg shadow-primary/10"
+          : isSelected
           ? "border-primary/60 bg-primary/[0.03] ring-1 ring-primary/40 shadow-md"
           : isExpanded
           ? "border-border bg-card ring-1 ring-border shadow-md"
@@ -248,6 +252,12 @@ export const TradeCardItem = memo(function TradeCardItem({
 
         {/* Badges / Tags Section (Flex Wrap matching screenshot) */}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {isTargeted && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0 animate-in fade-in duration-200">
+              <Zap size={11} className="fill-current" />
+              <span>Selected Trade</span>
+            </span>
+          )}
           {/* Side: Long / Short */}
           <span
             className={`text-sm font-semibold px-3 py-1 rounded-xl border ${
@@ -400,6 +410,12 @@ export const TradeCardItem = memo(function TradeCardItem({
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
             <span className="text-base sm:text-lg font-bold text-foreground">{trade.symbol}</span>
+            {isTargeted && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0 animate-in fade-in duration-200">
+                <Zap size={11} className="fill-current" />
+                <span>Selected Trade</span>
+              </span>
+            )}
             <span
               className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
                 trade.side === "LONG"

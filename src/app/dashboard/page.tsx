@@ -55,6 +55,7 @@ import {
   clearTradesMemory,
   hasUserChangePending,
   clearUserChangePending,
+  isBrowserReload,
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 
@@ -251,12 +252,18 @@ export default function Home() {
       }
     } catch {}
 
-    if (initialTrades.length > 0) {
+    const isReload = isBrowserReload();
+    if (isReload) {
+      setLoading(true);
+      fetchDashboardData(true);
+    } else if (initialTrades.length > 0) {
       const normalized = initialTrades.map(normalizeTrade);
       rawTradesRef.current = normalized;
       setRawTrades(normalized);
       setLoading(false); // Instantly display without delay!
-      fetchDashboardData(false); // Background silent 304 revalidation
+      if (hasUserChangePending()) {
+        fetchDashboardData(false); // Background silent 304 revalidation
+      }
     } else {
       setLoading(true);
       fetchDashboardData(true);
@@ -637,7 +644,8 @@ export default function Home() {
     localStorage.setItem("tradinglekha_feedback_pref", pref);
   };
 
-  // Memoized Behavioral Note & Habit Analysis across the last 10 trades
+  // Behavioral Analysis: strictly consider trades marked as 'Plan Followed'.
+  // Anomalies are only identified when the user explicitly checklists that they did NOT follow rules/plan.
   const behavioralInsight = useMemo(() => {
     if (displayTrades.length === 0) {
       return {
@@ -647,32 +655,50 @@ export default function Home() {
       };
     }
 
-    // Check strictly the last 10 trades for behavioral momentum
-    const last10 = displayTrades.slice(0, 10);
-    const winCount = last10.filter((t: any) => {
-      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
-      return pnl > 0;
-    }).length;
-    const lossCount = last10.filter((t: any) => {
-      const pnl = Number(t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0));
-      return pnl < 0;
-    }).length;
-    const isPositive = winCount >= lossCount;
+    const recent = displayTrades.slice(0, 15);
 
-    if (isPositive) {
-      return {
-        type: "edge" as const,
-        badge: "Positive Momentum",
-        description: `Winning momentum active with ${winCount} of your last ${last10.length} trades green: keep letting winners run and protect capital by strictly honoring stop losses.`,
-      };
-    } else {
+    // Anomalies: strictly when user marked plan NOT followed, broken rules, or checklist errors
+    const anomalies = recent.filter((t: any) => {
+      return (
+        t.followedPlan === false ||
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) ||
+        (Array.isArray(t.mistakes) && t.mistakes.length > 0) ||
+        (t.psychology && t.psychology.followedPlan === false)
+      );
+    });
+
+    // Plan Followed: only consider trades explicitly marked with followedPlan === true
+    const planFollowedTrades = recent.filter((t: any) => {
+      return t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true);
+    });
+
+    if (anomalies.length > 0) {
+      const firstAnomaly = anomalies[0];
+      const pnl = Number(firstAnomaly.realizedPnl ?? firstAnomaly.pnl ?? 0);
+      const symbol = firstAnomaly.symbol || "trade";
       return {
         type: "leak" as const,
-        badge: "Risk Caution",
-        description: `Drawdown cluster detected with ${lossCount} of your last ${last10.length} trades red: reduce position sizing and wait for high-probability A+ setup confirmation.`,
+        badge: "Anomaly Detected",
+        description: `Plan deviation or checklist breach logged on ${symbol}${pnl < 0 ? ` (Loss: ${currency === "INR" ? "₹" : "$"}${Math.abs(pnl).toFixed(2)})` : ""}. Check rules to eliminate unforced errors.`,
+        tradeId: firstAnomaly.id,
       };
     }
-  }, [displayTrades]);
+
+    if (planFollowedTrades.length > 0) {
+      const greenFollowed = planFollowedTrades.filter((t: any) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+      return {
+        type: "edge" as const,
+        badge: "Disciplined Execution",
+        description: `${planFollowedTrades.length} recent trade(s) executed with strict plan adherence (${greenFollowed} profitable). High execution discipline maintained.`,
+      };
+    }
+
+    return {
+      type: "neutral" as const,
+      badge: "Discipline Audit",
+      description: "Tag 'Plan Followed' or pre-trade checklist items in your journal to measure execution discipline.",
+    };
+  }, [displayTrades, currency]);
 
   const recentTradeItems = useMemo(() => {
     return displayTrades.slice(0, 10).map((t: any) => ({ ...t, id: t.id }));
@@ -718,7 +744,7 @@ export default function Home() {
             <button 
               onClick={() => fetchDashboardData(true)} 
               disabled={isRefreshing || loading}
-              className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="hidden sm:inline-flex p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               title="Refresh Data"
             >
               <RefreshCw size={16} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
@@ -790,10 +816,10 @@ export default function Home() {
             </div>
 
             <Link
-              href="/dashboard/analytics"
+              href={(behavioralInsight as any).tradeId ? `/dashboard/journal?trade=${(behavioralInsight as any).tradeId}&tradeId=${(behavioralInsight as any).tradeId}` : "/dashboard/analytics"}
               className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors shrink-0 whitespace-nowrap ml-2"
             >
-              Analytics →
+              {(behavioralInsight as any).tradeId ? "Go to trade →" : "Analytics →"}
             </Link>
           </div>
         )}
@@ -977,7 +1003,7 @@ export default function Home() {
               isEmpty: !bestTradeObj,
               displayText: displayTrades.length === 0 ? "No Trades" : "No Wins Recorded",
               detail: bestTradeObj ? `${bestTradeObj.symbol} ${bestTradeObj.side}` : "-",
-              link: bestTradeObj ? `/dashboard/journal?trade=${bestTradeObj.id}` : "/dashboard/journal",
+              link: bestTradeObj ? `/dashboard/journal?trade=${bestTradeObj.id}&account=${bestTradeObj.accountCategory || ''}` : "/dashboard/journal",
               currency: Boolean(bestTradeObj),
               color: bestTradeObj ? "text-emerald-500" : "text-muted-foreground",
             },
@@ -988,7 +1014,7 @@ export default function Home() {
               isEmpty: !worstTradeObj,
               displayText: displayTrades.length === 0 ? "No Trades" : "Zero Losses",
               detail: worstTradeObj ? `${worstTradeObj.symbol} ${worstTradeObj.side}` : (displayTrades.length > 0 ? "100% Win Rate" : "-"),
-              link: worstTradeObj ? `/dashboard/journal?trade=${worstTradeObj.id}` : "/dashboard/journal",
+              link: worstTradeObj ? `/dashboard/journal?trade=${worstTradeObj.id}&account=${worstTradeObj.accountCategory || ''}` : "/dashboard/journal",
               currency: Boolean(worstTradeObj),
               color: worstTradeObj ? "text-rose-500" : (displayTrades.length > 0 ? "text-emerald-500" : "text-muted-foreground"),
             },
@@ -1237,7 +1263,7 @@ export default function Home() {
                       itemClassName="relative rounded-lg mb-1"
                       items={recentTradeItems}
                       renderItem={(trade: any) => (
-                        <Link href={`/dashboard/journal?trade=${trade.id}`} className="block w-full h-full">
+                        <Link href={`/dashboard/journal?trade=${trade.id}&account=${trade.accountCategory || ''}`} className="block w-full h-full">
                           <div className="hidden md:grid grid-cols-4 items-center px-2 py-3 border border-transparent rounded-lg transition-all duration-300 group">
                             <div className="col-span-2 flex items-center gap-3">
                               <div className={`w-8 h-8 rounded-full flex items-center justify-center ${trade.realizedPnl >= 0 ? "bg-emerald-500/10 text-emerald-500" : "bg-rose-500/10 text-rose-500"}`}>

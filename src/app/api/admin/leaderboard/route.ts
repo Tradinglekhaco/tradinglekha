@@ -11,6 +11,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (user.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
+    }
+
     // 1. Fetch flagged users
     const flagged = await prisma.leaderboardFlaggedUser.findMany({
       include: {
@@ -94,6 +98,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (user.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
+    }
+
     const json = await req.json();
     const { action } = json;
 
@@ -140,12 +148,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, sponsor: updated });
     }
 
-    // Action 3: Toggle User Verification
+    // Action 3: Toggle User Verification (prisma.user.update)
     if (action === "toggle_verify") {
       const { targetUserId, isVerified } = json;
-      const updatedUser = await prisma.user.update({
+      const updatedUser = await prisma.user.upsert({
         where: { id: targetUserId },
-        data: { isVerifiedTrader: Boolean(isVerified) },
+        update: { isVerifiedTrader: Boolean(isVerified) },
+        create: {
+          id: targetUserId,
+          email: `${targetUserId}@tradinglekha.internal`,
+          isVerifiedTrader: Boolean(isVerified),
+        },
       });
 
       // Update leaderboard entry badges
@@ -163,9 +176,15 @@ export async function POST(req: NextRequest) {
     // Action 4: Ban / Unban User
     if (action === "toggle_ban") {
       const { targetUserId, isBanned, reason } = json;
-      const updatedUser = await prisma.user.update({
+      const updatedUser = await prisma.user.upsert({
         where: { id: targetUserId },
-        data: {
+        update: {
+          isBanned: Boolean(isBanned),
+          banReason: reason || null,
+        },
+        create: {
+          id: targetUserId,
+          email: `${targetUserId}@tradinglekha.internal`,
           isBanned: Boolean(isBanned),
           banReason: reason || null,
         },

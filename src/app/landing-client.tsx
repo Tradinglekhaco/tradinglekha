@@ -10,7 +10,6 @@ import { StatementSection } from "@/components/hero/statement-section";
 const BentoFeatures = dynamic(() => import("@/components/bento-features").then(mod => mod.BentoFeatures));
 const UseCasesTabs = dynamic(() => import("@/components/use-cases-tabs").then(mod => mod.UseCasesTabs));
 const AiAnalyzerFlow = dynamic(() => import("@/components/ai-analyzer-flow").then(mod => mod.AiAnalyzerFlow));
-const WallOfLove = dynamic(() => import("@/components/wall-of-love").then(mod => mod.WallOfLove));
 const PricingSection = dynamic(() => import("@/components/pricing-section").then(mod => mod.PricingSection));
 const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => mod.FaqSection));
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
@@ -61,9 +60,9 @@ export function LandingClient({ user }: { user: any }) {
           </Link>
           <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
             <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
-            <Link href="/#wall-of-love" className="hover:text-foreground transition-colors">Wall of Love</Link>
             <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
             <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
+            <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3.5">
             <ThemeToggle />
@@ -75,12 +74,20 @@ export function LandingClient({ user }: { user: any }) {
                 Dashboard
               </Link>
             ) : (
-              <Link
-                href="/auth/signup"
-                className="text-xs sm:text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white hover:opacity-90 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
-              >
-                Get Started
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/auth/login"
+                  className="hidden sm:inline-flex text-xs sm:text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:text-foreground px-3 py-2 transition-colors whitespace-nowrap"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/auth/signup"
+                  className="text-xs sm:text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white hover:opacity-90 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
+                >
+                  Get Started
+                </Link>
+              </div>
             )}
           </div>
         </header>
@@ -138,10 +145,6 @@ export function LandingClient({ user }: { user: any }) {
                 <ScreenshotToTradeDemo />
               </LazyViewportSection>
             </div>
-
-            <LazyViewportSection minHeight="600px" className="w-full">
-              <WallOfLove />
-            </LazyViewportSection>
 
             <LazyViewportSection minHeight="600px" className="w-full">
               <PricingSection user={user} />

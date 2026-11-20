@@ -10,6 +10,7 @@ import {
   Calendar as CalendarIcon,
   BookOpen,
   Image as ImageIcon,
+  FileText,
   PlayCircle,
   Target,
   Trophy,
@@ -249,6 +250,12 @@ export function MobileDrawer({
           label: "Playbook",
           active: pathname === "/dashboard/playbook",
           isPro: true,
+        },
+        {
+          href: "/dashboard/notes",
+          icon: <FileText size={18} />,
+          label: "Notes",
+          active: pathname === "/dashboard/notes",
         },
         {
           href: "/dashboard/screenshots",
@@ -655,7 +662,7 @@ export function MobileDrawer({
             <div className="p-3.5 border-t border-border bg-secondary/40 shrink-0 space-y-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
               {/* Sound Effects Toggle Row */}
               <div className="flex items-center justify-between gap-2 px-1">
-                <span className="text-xs text-muted-foreground font-medium">Haptics & Audio</span>
+                <span className="text-xs text-muted-foreground font-medium">In-App Audio Chimes</span>
 
                 {/* Sound Effects Toggle Button */}
                 <button
@@ -666,17 +673,17 @@ export function MobileDrawer({
                       ? "bg-primary/10 border-primary/30 text-primary"
                       : "bg-secondary border-border text-muted-foreground"
                   }`}
-                  title={soundEnabled ? "Disable sound effects" : "Enable sound effects"}
+                  title={soundEnabled ? "Disable audio chimes" : "Enable audio chimes"}
                 >
                   {soundEnabled ? (
                     <>
                       <Volume2 size={14} className="stroke-[2.5]" />
-                      <span>Sound ON</span>
+                      <span>Chimes ON</span>
                     </>
                   ) : (
                     <>
                       <VolumeX size={14} />
-                      <span>Sound OFF</span>
+                      <span>Chimes OFF</span>
                     </>
                   )}
                 </button>

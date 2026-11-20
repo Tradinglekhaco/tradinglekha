@@ -19,15 +19,15 @@ export async function GET(req: NextRequest) {
       take: 20
     });
 
-    // Exact 6-pillar breakdown from client spec:
-    // Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
-    // No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
-    let strategyPoints = 22; // out of 25
-    let riskPoints = 24; // out of 25
-    let stopLossPoints = 15; // out of 15
-    let noOvertradingPoints = 12; // out of 15
-    let psychPoints = 7; // out of 10
-    let journalPoints = 6; // out of 10
+    // Exact 6-pillar breakdown calculated exclusively from real user trades
+    // Aligned with weights: Strategy (25), Risk (25), Stop-loss (15),
+    // No Overtrading (15), Psychology (10), Trade Journaling (10) = 100 Total
+    let strategyPoints = 0;
+    let riskPoints = 0;
+    let stopLossPoints = 0;
+    let noOvertradingPoints = 0;
+    let psychPoints = 0;
+    let journalPoints = 0;
 
     if (trades.length > 0) {
       const tradesWithJournal = trades.filter(t => t.entryReason || t.lessonLearned).length;
@@ -35,9 +35,15 @@ export async function GET(req: NextRequest) {
       
       const tradesWithStop = trades.filter(t => t.stopLoss !== null || t.hasStop).length;
       stopLossPoints = Math.round((tradesWithStop / trades.length) * 15);
+      riskPoints = Math.round((tradesWithStop / trades.length) * 25);
 
       const planFollowed = trades.filter(t => t.followedPlan !== false).length;
       strategyPoints = Math.round((planFollowed / trades.length) * 25);
+
+      noOvertradingPoints = trades.length <= 3 ? 15 : Math.max(0, 15 - (trades.length - 3));
+
+      const cleanEmotions = trades.filter(t => !["FEAR", "GREED", "ANGER", "FOMO"].includes(String(t.emotion || "").toUpperCase())).length;
+      psychPoints = Math.round((cleanEmotions / trades.length) * 10);
     }
 
     const totalScore = strategyPoints + riskPoints + stopLossPoints + noOvertradingPoints + psychPoints + journalPoints;

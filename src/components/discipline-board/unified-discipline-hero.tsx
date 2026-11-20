@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ShieldCheck,
   Target,
@@ -97,11 +97,11 @@ export function UnifiedDisciplineHero({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [cycleId, setCycleId] = useState(0);
 
-  const score = propScore ?? metrics?.score ?? 85;
-  const streakDays = propStreak ?? metrics?.streakDays ?? 7;
+  const score = propScore ?? metrics?.score ?? 0;
+  const streakDays = propStreak ?? metrics?.streakDays ?? 0;
   const tier = propTier ?? metrics?.tier ?? {
-    label: score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : "Developing",
-    className: "text-emerald-700 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10",
+    label: score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated",
+    className: score > 0 ? "text-emerald-700 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10" : "text-muted-foreground border-border bg-secondary/20",
   };
 
   // Fallback defaults matching institutional client weights (100 total)
@@ -115,8 +115,8 @@ export function UnifiedDisciplineHero({
             key: "strategy",
             label: "Strategy Adherence",
             weight: 25,
-            earned: 22,
-            score: 88,
+            earned: 0,
+            score: 0,
             desc: "Trades matched configured playbook setup triggers and volume confirmations.",
             color: "#10b981", // Emerald
           },
@@ -124,8 +124,8 @@ export function UnifiedDisciplineHero({
             key: "risk",
             label: "Risk Management",
             weight: 25,
-            earned: 24,
-            score: 96,
+            earned: 0,
+            score: 0,
             desc: "Losses strictly kept within planned dollar risk and position sizing limits.",
             color: "#06b6d4", // Cyan
           },
@@ -133,8 +133,8 @@ export function UnifiedDisciplineHero({
             key: "stopLoss",
             label: "Stop-Loss Discipline",
             weight: 15,
-            earned: 15,
-            score: 100,
+            earned: 0,
+            score: 0,
             desc: "Hard stop-loss defined prior to market entry on 100% of orders.",
             color: "#f59e0b", // Amber
           },
@@ -142,8 +142,8 @@ export function UnifiedDisciplineHero({
             key: "noOvertrading",
             label: "No Overtrading",
             weight: 15,
-            earned: 12,
-            score: 80,
+            earned: 0,
+            score: 0,
             desc: "Daily trade limits respected without compulsive session churn (<= 3/day).",
             color: "#8b5cf6", // Purple/Violet
           },
@@ -151,8 +151,8 @@ export function UnifiedDisciplineHero({
             key: "psychology",
             label: "Psychology Management",
             weight: 10,
-            earned: 7,
-            score: 70,
+            earned: 0,
+            score: 0,
             desc: "Execution free of FOMO, anger, revenge tilt, or impatient chasing.",
             color: "#f43f5e", // Rose
           },
@@ -160,8 +160,8 @@ export function UnifiedDisciplineHero({
             key: "journaling",
             label: "Trade Journaling",
             weight: 10,
-            earned: 6,
-            score: 60,
+            earned: 0,
+            score: 0,
             desc: "Positive reflection, mistakes, and market conditions documented.",
             color: "#84cc16", // Lime
           },
@@ -386,36 +386,52 @@ export function UnifiedDisciplineHero({
 
               {/* Dynamic Center Stage: Fluid, seamless transition between pillars with smooth animated counters */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-3 select-none pointer-events-none">
-                {activePillar ? (
-                  <div key={`center-${activePillar.key}`} className="flex flex-col items-center justify-center max-w-[100px] transition-all duration-150 ease-out">
-                    <div
-                      className="p-1 sm:p-1.5 rounded-lg mb-0.5 sm:mb-1 border border-border bg-secondary/60 shadow-2xs transition-colors duration-150"
-                      style={{
-                        color: activePillar.color,
-                      }}
+                <AnimatePresence mode="wait">
+                  {activePillar ? (
+                    <motion.div
+                      key={`center-${activePillar.key}`}
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex flex-col items-center justify-center max-w-[100px] transition-all duration-150 ease-out"
                     >
-                      {getPillarIcon(activePillar.key, 14)}
-                    </div>
-                    <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums transition-all duration-150">
-                      <AnimatedScoreValue value={activePillar.score} duration={700} />%
-                    </span>
-                    <span className="text-[9px] font-mono font-semibold text-muted-foreground mt-0.5 truncate max-w-[90px] tabular-nums">
-                      {activePillar.earned}/{activePillar.weight} pts
-                    </span>
-                  </div>
-                ) : (
-                  <div key={`center-overall-${cycleId}`} className="flex flex-col items-center justify-center transition-all duration-150 ease-out">
-                    <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                      <AnimatedScoreValue value={score} duration={850} />
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 sm:mt-1 tabular-nums">
-                      / 100
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-mono tracking-wider uppercase font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                      {score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : "Developing"}
-                    </span>
-                  </div>
-                )}
+                      <div
+                        className="p-1 sm:p-1.5 rounded-lg mb-0.5 sm:mb-1 border border-border bg-secondary/60 shadow-2xs transition-colors duration-150"
+                        style={{
+                          color: activePillar.color,
+                        }}
+                      >
+                        {getPillarIcon(activePillar.key, 14)}
+                      </div>
+                      <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums transition-all duration-150">
+                        <AnimatedScoreValue value={activePillar.score} duration={700} />%
+                      </span>
+                      <span className="text-[9px] font-mono font-semibold text-muted-foreground mt-0.5 truncate max-w-[90px] tabular-nums">
+                        {activePillar.earned}/{activePillar.weight} pts
+                      </span>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={`center-overall-${cycleId}`}
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex flex-col items-center justify-center transition-all duration-150 ease-out"
+                    >
+                      <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
+                        <AnimatedScoreValue value={score} duration={850} />
+                      </span>
+                      <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 sm:mt-1 tabular-nums">
+                        / 100
+                      </span>
+                      <span className="text-[9px] sm:text-[10px] font-mono tracking-wider uppercase font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated"}
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 

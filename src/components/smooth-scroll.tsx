@@ -7,6 +7,7 @@ import { ReactLenis } from "lenis/react";
 export function SmoothScroll({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith("/dashboard");
+  const isCheckout = pathname?.includes("checkout") || pathname?.startsWith("/pricing/checkout");
   const [isTouchOrMobile, setIsTouchOrMobile] = useState(false);
 
   useEffect(() => {
@@ -26,8 +27,8 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("resize", checkTouchMobile);
   }, []);
 
-  // Native hardware-accelerated 120Hz scrolling for dashboard and all mobile devices
-  if (isDashboard || isTouchOrMobile) {
+  // Native hardware-accelerated 120Hz scrolling for dashboard, checkout, and all mobile devices
+  if (isDashboard || isCheckout || isTouchOrMobile) {
     return <>{children}</>;
   }
 

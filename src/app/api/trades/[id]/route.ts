@@ -203,9 +203,11 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     await prisma.trade.delete({ where: { id } });
 
-    // Instantly update user's leaderboard standings and purge cache
-    await recomputeUserLeaderboard(user.id);
+    // Instantly update user's leaderboard standings and purge cache in background
     clearLeaderboardApiCache();
+    recomputeUserLeaderboard(user.id).catch((err) => {
+      console.error("Leaderboard recomputation error after single trade delete:", err);
+    });
 
     return NextResponse.json({ message: "Trade deleted successfully", id });
   } catch (error) {

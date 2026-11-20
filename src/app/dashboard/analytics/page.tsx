@@ -732,18 +732,25 @@ export default function AnalyticsPage() {
       checkEdge("honored stop", "Honored Stop Loss");
       checkEdge("disciplin", "Disciplined Sizing");
 
-      if (t.followedPlan === false) {
-        if (!leaks["Rule Breach / Plan Deviation"]) {
-          leaks["Rule Breach / Plan Deviation"] = { count: 0, totalCost: 0 };
-        }
-        leaks["Rule Breach / Plan Deviation"].count += 1;
-        if (pnl < 0) leaks["Rule Breach / Plan Deviation"].totalCost += Math.abs(pnl);
-      } else {
+      // Only count trades explicitly marked as 'Plan Followed' for positive edge adherence
+      if (t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true)) {
         if (!edges["Followed Trading Plan"]) {
           edges["Followed Trading Plan"] = { count: 0, totalGain: 0 };
         }
         edges["Followed Trading Plan"].count += 1;
         if (pnl > 0) edges["Followed Trading Plan"].totalGain += pnl;
+      } else if (
+        t.followedPlan === false || 
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) || 
+        (Array.isArray(t.mistakes) && t.mistakes.length > 0) || 
+        (t.psychology && t.psychology.followedPlan === false)
+      ) {
+        // Anomalies strictly when user marked plan not followed or checklist/rule breach
+        if (!leaks["Rule Breach / Plan Deviation"]) {
+          leaks["Rule Breach / Plan Deviation"] = { count: 0, totalCost: 0 };
+        }
+        leaks["Rule Breach / Plan Deviation"].count += 1;
+        if (pnl < 0) leaks["Rule Breach / Plan Deviation"].totalCost += Math.abs(pnl);
       }
     });
 
@@ -757,6 +764,55 @@ export default function AnalyticsPage() {
   const sortedEdges = useMemo(() => {
     return Object.entries(edgeCounts).sort((a, b) => b[1].count - a[1].count);
   }, [edgeCounts]);
+
+  // Granular Rule Violations & Mistakes with user prepared notes (compact view)
+  const tradeViolationsList = useMemo(() => {
+    const list: Array<{
+      id: string;
+      tradeId: string;
+      symbol: string;
+      side: string;
+      dateTime: string;
+      violationType: string;
+      reason: string;
+      cost: number;
+      severity: "HIGH" | "MEDIUM" | "LOW";
+    }> = [];
+
+    convertedTrades.forEach((t) => {
+      const pnl = t.netPnl;
+      const hasExplicitMistake = Array.isArray(t.mistakes) && t.mistakes.length > 0;
+      const hasBrokenRules = Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0;
+      const planBroken = t.followedPlan === false || (t.psychology && t.psychology.followedPlan === false);
+      const hasNegativeNote = !!(t.negativeNotes?.trim());
+      const isNegativeEmotion = t.emotion && /FOMO|REVENGE|ANGRY|FEAR|GREED|TILT/i.test(String(t.emotion));
+      const tag = t.psychology?.negativeTag || t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
+
+      if (planBroken || hasBrokenRules || hasExplicitMistake || (pnl < 0 && isNegativeEmotion) || hasNegativeNote || tag) {
+        let vType = tag || "Plan Deviation";
+        if (hasExplicitMistake) vType = t.mistakes[0];
+        else if (hasBrokenRules) vType = `${t.brokenRuleIds.length} Rule(s) Broken`;
+        else if (planBroken) vType = "Plan Not Followed";
+        else if (isNegativeEmotion) vType = `${t.emotion} Emotion`;
+
+        const userNote = t.negativeNotes?.trim() || t.notes?.trim() || t.entryReason?.trim() || "Execution breach logged during trade.";
+
+        list.push({
+          id: `viol-${t.id}`,
+          tradeId: t.id,
+          symbol: t.symbol || "TRADE",
+          side: (t.side || "LONG").toUpperCase(),
+          dateTime: t.closedAt || t.openedAt || t.entryTime || new Date().toISOString(),
+          violationType: vType,
+          reason: userNote,
+          cost: pnl < 0 ? Math.abs(pnl) : 0,
+          severity: pnl < 0 ? "HIGH" : "MEDIUM",
+        });
+      }
+    });
+
+    return list.sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
+  }, [convertedTrades]);
 
   // Equity Trajectory Data for the window
   const equityChartData = useMemo(() => {
@@ -1107,11 +1163,11 @@ export default function AnalyticsPage() {
               <span className="hidden xs:inline">Dates</span>
             </button>
 
-            {/* 4. Mobile Refresh Button */}
+            {/* 4. Desktop Refresh Button */}
             <button
               onClick={() => fetchTrades(true)}
               disabled={isRefreshing || loading}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer shrink-0"
+              className="hidden md:flex w-9 h-9 rounded-xl items-center justify-center text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 border border-border/80 cursor-pointer shrink-0"
               title="Refresh Data"
             >
               <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
@@ -1464,25 +1520,74 @@ export default function AnalyticsPage() {
           ) : (
             <div>
               {sortedLeaks.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {sortedLeaks.map(([leakName, leakData]) => (
-                    <div
-                      key={leakName}
-                      className="p-3.5 sm:p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-rose-500 truncate">
-                          {leakName}
-                        </span>
-                        <span className="text-xs font-mono font-bold text-rose-500 shrink-0 whitespace-nowrap">
-                          -{currSym}{formatCompactNumber(leakData.totalCost, currency)}
-                        </span>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {sortedLeaks.map(([leakName, leakData]) => (
+                      <div
+                        key={leakName}
+                        className="p-3.5 sm:p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-xs text-rose-500 truncate">
+                            {leakName}
+                          </span>
+                          <span className="text-xs font-mono font-bold text-rose-500 shrink-0 whitespace-nowrap">
+                            -{currSym}{formatCompactNumber(leakData.totalCost, currency)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Triggered in <span className="font-bold text-foreground">{leakData.count}</span> trades in this timeframe.
+                        </p>
                       </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Triggered in <span className="font-bold text-foreground">{leakData.count}</span> trades in this timeframe.
-                      </p>
+                    ))}
+                  </div>
+
+                  {/* Compact Rule Violations & Mistakes Feed with Prepared Notes */}
+                  {tradeViolationsList.length > 0 && (
+                    <div className="pt-3 border-t border-border/60 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <ShieldAlert size={14} className="text-rose-500" />
+                          <span className="text-xs font-bold text-foreground">Rule Violations & Mistakes Audit</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-muted-foreground">{tradeViolationsList.length} recorded</span>
+                      </div>
+
+                      <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
+                        {tradeViolationsList.map((v) => (
+                          <div
+                            key={v.id}
+                            className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-rose-500 text-[11px] px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/20">
+                                  {v.violationType}
+                                </span>
+                                <span className="font-mono font-bold text-foreground text-xs">
+                                  {v.symbol} ({v.side})
+                                </span>
+                                <span className="text-[10px] text-muted-foreground font-mono">
+                                  {new Date(v.dateTime).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground italic truncate max-w-xl">
+                                &quot;{v.reason}&quot;
+                              </p>
+                            </div>
+                            {v.cost > 0 && (
+                              <div className="text-left sm:text-right shrink-0">
+                                <span className="text-[9px] font-mono text-muted-foreground uppercase block font-medium">Capital Leak</span>
+                                <span className="font-mono font-bold text-rose-500 text-xs">
+                                  -{currSym}{v.cost.toFixed(2)}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  ))}
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-8 text-xs text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 bg-emerald-500/5 rounded-xl font-medium">

@@ -4,6 +4,12 @@ import { Logo } from "@/components/logo";
 import { PublicNavAuth } from "@/components/public-nav-auth";
 import { ShapeWaves } from "@/components/shape-waves";
 import { ShieldCheck, Lock, EyeOff, UserCheck, Mail } from "lucide-react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy | Tradinglekha",
+  description: "Your trading records, performance data, and journal notes are 100% private. We never sell your data to hedge funds, prop desks, or brokers.",
+};
 
 export default function PrivacyPage() {
   const keyPrinciples = [
@@ -39,9 +45,9 @@ export default function PrivacyPage() {
         </Link>
         <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
           <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
-          <Link href="/#wall-of-love" className="hover:text-foreground transition-colors">Wall of Love</Link>
           <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
           <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
+          <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
         </nav>
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />
@@ -168,7 +174,7 @@ export default function PrivacyPage() {
                 <strong className="text-foreground">In-Transit Security:</strong> All API communication is strictly enforced via TLS 1.3 with HSTS (HTTP Strict Transport Security).
               </li>
               <li>
-                <strong className="text-foreground">Payment Processing:</strong> Payment card details and UPI billing are processed directly through certified PCI-DSS Level 1 compliant payment gateways (Razorpay and Stripe). Tradinglekha never sees or stores full payment card numbers.
+                <strong className="text-foreground">Payment Processing:</strong> Payment card details, NetBanking, and UPI billing are processed directly through certified PCI-DSS Level 1 compliant payment gateways (Razorpay). Tradinglekha never sees or stores full payment card numbers.
               </li>
             </ul>
           </div>

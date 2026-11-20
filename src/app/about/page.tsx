@@ -11,6 +11,12 @@ import {
   CheckCircle2, 
   Lock 
 } from "lucide-react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "About Us | Tradinglekha",
+  description: "Built by active traders to eliminate fragmented spreadsheets, emotional revenge trading, and unaccountable execution errors.",
+};
 
 export default function AboutPage() {
   
@@ -43,9 +49,9 @@ export default function AboutPage() {
         </Link>
         <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
           <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
-          <Link href="/#wall-of-love" className="hover:text-foreground transition-colors">Wall of Love</Link>
           <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
           <Link href="/about" className="text-foreground transition-colors">About</Link>
+          <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
         </nav>
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />
@@ -71,16 +77,16 @@ export default function AboutPage() {
           {/* Quick Metrics Banner */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-6 rounded-[2rem] bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
             <div>
-              <span className="text-3xl md:text-4xl font-black text-foreground block">50,000+</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Trades Logged</span>
+              <span className="text-3xl md:text-4xl font-black text-foreground block">Zero</span>
+              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Broker Data Selling</span>
             </div>
             <div>
-              <span className="text-3xl md:text-4xl font-black text-emerald-500 block">94.8%</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Discipline Honor Rate</span>
+              <span className="text-3xl md:text-4xl font-black text-emerald-500 block">Sub-Sec</span>
+              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Discipline Auditing</span>
             </div>
             <div>
-              <span className="text-3xl md:text-4xl font-black text-foreground block">15+</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Brokers Supported</span>
+              <span className="text-3xl md:text-4xl font-black text-foreground block">CSV & Vision</span>
+              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Universal Import</span>
             </div>
             <div>
               <span className="text-3xl md:text-4xl font-black text-emerald-500 block">100%</span>

@@ -100,7 +100,7 @@ export async function calculateUserLeaderboardMetrics(
   if (!user || user.isBanned) return null;
 
   // STRICT TIER RULE: Only Pro and Premium users are eligible for the leaderboard
-  const activeSub = user.subscriptions[0];
+  const activeSub = user.subscriptions?.[0];
   const rawPlan = (activeSub?.planType || "").toLowerCase().trim();
   const tier =
     rawPlan === "premium" || rawPlan === "yearly"
@@ -301,10 +301,9 @@ export async function calculateUserLeaderboardMetrics(
     flagReason = `Extreme outlier return (+${returnPercent.toFixed(1)}%)`;
   }
 
-  // 2-State Clean Public Verification:
-  // - "VERIFIED": Trades verified from connected broker APIs.
-  // - "UNVERIFIED": Manual/CSV trades (clean presentation, no alarming badges).
-  const isVerified = verifiedTrades.length > 0;
+  // Feature 5: No user is verified by default; verification must be performed exclusively by admins through the admin panel.
+  // Verification is strictly derived from user.isVerifiedTrader. Broker sync or trade count does NOT grant verification.
+  const isVerified = Boolean((user as any).isVerifiedTrader);
   const verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isVerified ? "VERIFIED" : "UNVERIFIED";
 
   return {
@@ -394,11 +393,11 @@ export async function recomputeLeaderboardForPeriod(
 
   const { start, end } = getPeriodDateRange(period);
 
-  // Upsert into LeaderboardEntry with assigned ranks (strictly positive return required for ranking)
+  // Upsert into LeaderboardEntry with assigned ranks (strictly verified traders with positive return qualify for competitive ranking)
   let positiveRank = 1;
   for (let i = 0; i < calculated.length; i++) {
     const item = calculated[i];
-    const rank = item.returnPercent > 0 ? positiveRank++ : 0;
+    const rank = (item.isVerified && item.returnPercent > 0) ? positiveRank++ : 0;
 
     // Check if auto-flagged
     if (item.isFlagged && item.flagReason) {

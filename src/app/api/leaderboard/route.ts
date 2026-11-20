@@ -25,20 +25,25 @@ export async function GET(req: NextRequest) {
     const currentUser = await getUser();
     const currentUserId = currentUser?.id || "anon";
 
+    const forceRefresh = searchParams.get("refresh") === "true";
     const cacheKey = `${period}_${category}_${filterVerified}_${currentUserId}`;
     const cached = apiCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    if (!forceRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return NextResponse.json(cached.data);
     }
 
-    // Helper to query leaderboard entries from database
+    // Feature 7: Only list users on the leaderboard once their account has been verified by an admin.
+    // Public rankings strictly filter isVerified: true and user.isVerifiedTrader: true.
     const fetchEntries = async () => {
       return prisma.leaderboardEntry.findMany({
         where: {
           period,
           category,
-          user: { isBanned: false },
-          ...(filterVerified ? { isVerified: true } : {}),
+          isVerified: true,
+          user: {
+            isVerifiedTrader: true,
+            isBanned: false,
+          },
         },
         include: {
           user: {
@@ -134,9 +139,9 @@ export async function GET(req: NextRequest) {
           leaderboardPrivacy: e.user.leaderboardPrivacy || "PUBLIC",
         };
       })
-      .filter((e) => e.tier === "pro" || e.tier === "premium");
+      .filter((e) => (e.tier === "pro" || e.tier === "premium") && e.isVerified);
 
-    // Assign sequential ranks (1, 2, 3...) strictly to traders with positive returns
+    // Assign sequential ranks (1, 2, 3...) strictly to verified traders with positive returns
     let currentRank = 1;
     formattedEntries.forEach((entry) => {
       if (entry.returnPercent > 0) {
@@ -146,11 +151,11 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // 4. Current User's Standings (fast resolution using DB index first)
+    // 4. Current User's Standings (Feature 8: Real metrics displayed with status "Unverified" & rank "—" if not admin-verified)
     let userStanding = null;
     if (currentUser) {
       const defaultAvatar = currentUser.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(currentUser.fullName || "Trader")}&backgroundColor=d1fae5`;
-      const rankedInList = formattedEntries.find((e) => e.userId === currentUser.id);
+      const isUserVerified = Boolean(currentUser.isVerifiedTrader);
 
       const activeSub = (currentUser as any).subscriptions?.[0];
       const rawPlan = (activeSub?.planType || "").toLowerCase().trim();
@@ -163,6 +168,8 @@ export async function GET(req: NextRequest) {
           ? (currentUser.tier || "pro")
           : "basic";
 
+      const rankedInList = isUserVerified ? formattedEntries.find((e) => e.userId === currentUser.id) : null;
+
       if (rankedInList) {
         userStanding = {
           ...rankedInList,
@@ -172,9 +179,20 @@ export async function GET(req: NextRequest) {
           accountsIncluded: rankedInList.accountsIncluded || ["Primary Account"],
           bio: currentUser.bio || "Disciplined intraday trader on TradingLekha.",
           leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
+          isVerified: true,
+          verificationBadge: "VERIFIED" as const,
         };
       } else {
-        // Fast DB index lookup for user's existing entry in this period/category
+        // Resolve user's metrics from existing leaderboard entry or directly from database trades
+        let returnPercent = 0;
+        let totalProfitInr = 0;
+        let totalProfitUsd = 0;
+        let totalTrades = 0;
+        let winningTrades = 0;
+        let winRate = 0;
+        let profitFactor: number | null = null;
+        let accountsIncluded = ["Primary Account"];
+
         const existingEntry = await prisma.leaderboardEntry.findFirst({
           where: {
             userId: currentUser.id,
@@ -184,50 +202,116 @@ export async function GET(req: NextRequest) {
         });
 
         if (existingEntry) {
-          const entryReturn = Number(existingEntry.returnPercent);
-          const isProfitable = entryReturn > 0;
-          const higherCount = formattedEntries.filter((e) => typeof e.rank === "number" && e.returnPercent > entryReturn).length;
-          userStanding = {
-            rank: currentTier === "basic" || !isProfitable ? "-" : higherCount + 1,
-            userId: currentUser.id,
-            name: currentUser.fullName || currentUser.email.split("@")[0],
-            avatarUrl: currentUser.avatarUrl || defaultAvatar,
-            tier: currentTier,
-            returnPercent: Number(existingEntry.returnPercent),
-            totalProfitInr: Number(existingEntry.totalProfitInr),
-            totalProfitUsd: Number(existingEntry.totalProfitUsd),
-            totalTrades: existingEntry.totalTrades,
-            winningTrades: existingEntry.winningTrades,
-            winRate: Number(existingEntry.winRate),
-            profitFactor: existingEntry.profitFactor ? Number(existingEntry.profitFactor) : null,
-            isVerified: existingEntry.isVerified,
-            verificationBadge: existingEntry.isVerified ? "VERIFIED" : "UNVERIFIED",
-            accountsIncluded: existingEntry.accountsIncluded && existingEntry.accountsIncluded.length > 0 ? existingEntry.accountsIncluded : ["Primary Account"],
-            bio: currentUser.bio || "Disciplined intraday trader on TradingLekha.",
-            leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
-          };
+          returnPercent = Number(existingEntry.returnPercent);
+          totalProfitInr = Number(existingEntry.totalProfitInr);
+          totalProfitUsd = Number(existingEntry.totalProfitUsd);
+          totalTrades = existingEntry.totalTrades;
+          winningTrades = existingEntry.winningTrades;
+          winRate = Number(existingEntry.winRate);
+          profitFactor = existingEntry.profitFactor ? Number(existingEntry.profitFactor) : null;
+          if (existingEntry.accountsIncluded && existingEntry.accountsIncluded.length > 0) {
+            accountsIncluded = existingEntry.accountsIncluded;
+          }
         } else {
-          // Zero-latency fallback
-          userStanding = {
-            rank: "-",
-            userId: currentUser.id,
-            name: currentUser.fullName || currentUser.email.split("@")[0],
-            avatarUrl: currentUser.avatarUrl || defaultAvatar,
-            tier: currentTier,
-            returnPercent: 0,
-            totalProfitInr: 0,
-            totalProfitUsd: 0,
-            totalTrades: 0,
-            winningTrades: 0,
-            winRate: 0,
-            profitFactor: null,
-            isVerified: currentUser.isVerifiedTrader || false,
-            verificationBadge: currentUser.isVerifiedTrader ? "VERIFIED" : "UNVERIFIED",
-            accountsIncluded: ["Primary Account"],
-            bio: currentUser.bio || "Disciplined intraday trader on TradingLekha.",
-            leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
-          };
+          // Calculate from user's real trades for the period
+          const { getPeriodDateRange } = await import("@/lib/leaderboard/calculator");
+          const { start, end } = getPeriodDateRange(period);
+          const userTrades = await prisma.trade.findMany({
+            where: {
+              userId: currentUser.id,
+              openedAt: { gte: start, lte: end },
+              status: "CLOSED",
+            },
+            include: {
+              account: true,
+            },
+            orderBy: { openedAt: "asc" },
+          });
+
+          if (userTrades.length > 0) {
+            totalTrades = userTrades.length;
+            let grossProfitUsd = 0;
+            let grossLossUsd = 0;
+            let netPnlInrSum = 0;
+            let netPnlUsdSum = 0;
+            let initialCapitalUsd = 0;
+
+            const accMap = new Map<string, { balance: number; currency: string; name: string }>();
+
+            userTrades.forEach((t) => {
+              const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+              const fees = Number(t.fees ?? 0);
+              const netPnl = rawPnl - fees;
+              const isUsd = (t.currency || "USD").toUpperCase() === "USD";
+              const pnlUsd = isUsd ? netPnl : netPnl / 95.0;
+              const pnlInr = isUsd ? netPnl * 95.0 : netPnl;
+
+              netPnlUsdSum += pnlUsd;
+              netPnlInrSum += pnlInr;
+
+              if (netPnl > 0) {
+                winningTrades++;
+                grossProfitUsd += pnlUsd;
+              } else if (netPnl < 0) {
+                grossLossUsd += Math.abs(pnlUsd);
+              }
+
+              if (t.account) {
+                accMap.set(t.account.id, {
+                  balance: Number(t.account.balance || 0),
+                  currency: t.account.currency || "USD",
+                  name: t.account.name || "Trading Account",
+                });
+              }
+            });
+
+            if (accMap.size > 0) {
+              accountsIncluded = Array.from(accMap.values()).map((a) => a.name);
+              accMap.forEach((acc) => {
+                const isAccUsd = (acc.currency || "USD").toUpperCase() === "USD";
+                const balUsd = acc.balance > 0 ? (isAccUsd ? acc.balance : acc.balance / 95.0) : 1000;
+                initialCapitalUsd += balUsd;
+              });
+            } else {
+              initialCapitalUsd = 1000;
+            }
+
+            winRate = totalTrades > 0 ? parseFloat(((winningTrades / totalTrades) * 100).toFixed(1)) : 0;
+            totalProfitUsd = parseFloat(netPnlUsdSum.toFixed(2));
+            totalProfitInr = parseFloat(netPnlInrSum.toFixed(2));
+            profitFactor = grossLossUsd > 0 ? parseFloat((grossProfitUsd / grossLossUsd).toFixed(2)) : grossProfitUsd > 0 ? 99.99 : null;
+            returnPercent = initialCapitalUsd > 0 ? parseFloat(((netPnlUsdSum / initialCapitalUsd) * 100).toFixed(2)) : 0;
+          }
         }
+
+        const isProfitable = returnPercent > 0;
+        const higherCount = formattedEntries.filter((e) => typeof e.rank === "number" && e.returnPercent > returnPercent).length;
+
+        // Unverified users are strictly assigned rank "-"
+        // Only verified Pro/Premium users with positive returns receive a numerical rank
+        const rank = (!isUserVerified || currentTier === "basic" || !isProfitable) ? "-" : higherCount + 1;
+        const displayRank = rank === "-" ? "—" : rank;
+
+        userStanding = {
+          rank: displayRank,
+          userId: currentUser.id,
+          name: currentUser.fullName || currentUser.email.split("@")[0],
+          avatarUrl: currentUser.avatarUrl || defaultAvatar,
+          tier: currentTier,
+          returnPercent,
+          totalProfit: totalProfitInr,
+          totalProfitInr,
+          totalProfitUsd,
+          totalTrades,
+          winningTrades,
+          winRate,
+          profitFactor,
+          isVerified: isUserVerified,
+          verificationBadge: isUserVerified ? ("VERIFIED" as const) : ("UNVERIFIED" as const),
+          accountsIncluded,
+          bio: currentUser.bio || "Disciplined intraday trader on TradingLekha.",
+          leaderboardPrivacy: currentUser.leaderboardPrivacy || "PUBLIC",
+        };
       }
     }
 

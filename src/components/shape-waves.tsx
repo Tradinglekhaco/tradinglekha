@@ -7,19 +7,20 @@ import { Logo } from "@/components/logo";
 
 const footerLinks = {
   Product: [
-    { label: "Dashboard Demo", href: "/#features" },
-    { label: "Trade Journal Demo", href: "/#features" },
-    { label: "Discipline Board Demo", href: "/#features" },
-    { label: "Cumulative P&L Demo", href: "/#features" },
+    { label: "Trade Journal", href: "/dashboard/journal" },
+    { label: "Discipline Board", href: "/dashboard/discipline-board" },
+    { label: "Analytics & Edge", href: "/dashboard/analytics" },
+    { label: "Compare Plans", href: "/pricing#matrix" },
   ],
   Company: [
     { label: "About", href: "/about" },
     { label: "Pricing", href: "/pricing" },
-    { label: "Wall of Love", href: "/#wall-of-love" },
+    { label: "Contact Us", href: "/contact" },
   ],
   Legal: [
-    { label: "Privacy", href: "/privacy" },
-    { label: "Terms", href: "/terms" },
+    { label: "Privacy Policy", href: "/privacy" },
+    { label: "Terms of Service", href: "/terms" },
+    { label: "Cancellation & Refund", href: "/refund" },
   ],
 };
 

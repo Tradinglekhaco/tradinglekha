@@ -5,6 +5,7 @@ export interface UserProfileAccount {
   name: string; // User customizable: e.g. "Main Account", "Binary Account", "The Additional Only"
   slotNumber: 1 | 2 | 3;
   requiredTier: ProfileTier;
+  tier?: ProfileTier;
   shortName?: string;
   marketType?: string;
   currency?: 'INR' | 'USD';
@@ -38,6 +39,7 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 100000,
     slotNumber: 1,
     requiredTier: 'basic',
+    tier: 'basic',
     canRename: true,
     daysRemaining: 0,
   },
@@ -50,6 +52,7 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 2000,
     slotNumber: 2,
     requiredTier: 'pro',
+    tier: 'pro',
     canRename: true,
     daysRemaining: 0,
   },
@@ -62,6 +65,7 @@ export const DEFAULT_USER_PROFILES: UserProfileAccount[] = [
     startingCapital: 5000,
     slotNumber: 3,
     requiredTier: 'premium',
+    tier: 'premium',
     canRename: true,
     daysRemaining: 0,
   },
@@ -143,7 +147,8 @@ export async function syncUserProfilesFromApi(): Promise<UserProfileAccount[]> {
     if (!res.ok) return getUserProfiles();
     const data = await res.json();
     if (data.success && Array.isArray(data.accounts)) {
-      const current = DEFAULT_USER_PROFILES;
+      const allowedCount = data.tierLimit || data.accounts.length;
+      const current = DEFAULT_USER_PROFILES.slice(0, allowedCount);
       const updated = current.map((def, idx) => {
         const dbAcc = data.accounts[idx];
         if (!dbAcc) return def;
@@ -171,12 +176,22 @@ export async function syncUserProfilesFromApi(): Promise<UserProfileAccount[]> {
 
 export function getUserProfiles(): UserProfileAccount[] {
   if (typeof window === 'undefined') return DEFAULT_USER_PROFILES;
+
+  let tierLimit = 1;
+  const storedTier = localStorage.getItem('tradinglekha_tier');
+  if (storedTier === 'premium' || (typeof document !== 'undefined' && document.cookie.includes('mock_tier=premium'))) {
+    tierLimit = 3;
+  } else if (storedTier === 'pro' || (typeof document !== 'undefined' && (document.cookie.includes('mock_pro=true') || document.cookie.includes('mock_tier=pro')))) {
+    tierLimit = 2;
+  }
+
   try {
     const raw = localStorage.getItem('tradinglekha_user_profiles');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length >= 1) {
-        return DEFAULT_USER_PROFILES.map((def, idx) => {
+        const allowedCount = Math.min(parsed.length, tierLimit);
+        return DEFAULT_USER_PROFILES.slice(0, allowedCount).map((def, idx) => {
           const match = parsed[idx] || parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id);
           return {
             ...def,
@@ -202,7 +217,7 @@ export function getUserProfiles(): UserProfileAccount[] {
     }, 10);
   }
 
-  return DEFAULT_USER_PROFILES;
+  return DEFAULT_USER_PROFILES.slice(0, tierLimit);
 }
 
 export async function renameAccount(
