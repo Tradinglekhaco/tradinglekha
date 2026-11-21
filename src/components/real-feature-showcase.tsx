@@ -244,17 +244,17 @@ export function RealFeatureShowcase() {
                 </button>
               </div>
 
-              {/* Real Screenshot Preview */}
+              {/* Real Screenshot Preview: 16:9 aspect ratio and object-contain to eliminate any side cropping */}
               <div
                 onClick={() => setZoomedImage(activeTab.image)}
-                className="relative aspect-[16/10] w-full overflow-hidden cursor-zoom-in bg-zinc-950"
+                className="relative aspect-[16/9] w-full overflow-hidden cursor-zoom-in bg-zinc-950"
               >
                 <Image
                   src={activeTab.image}
                   alt={`Tradinglekha Real Screenshot: ${activeTab.headline}`}
                   fill
                   sizes="(max-width: 1240px) 100vw, 1200px"
-                  className="object-cover object-top transition-transform duration-700 group-hover:scale-[1.01]"
+                  className="object-contain object-top transition-transform duration-700 group-hover:scale-[1.01]"
                   priority
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/60 via-transparent to-transparent pointer-events-none" />

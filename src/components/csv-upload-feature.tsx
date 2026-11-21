@@ -101,14 +101,14 @@ export function CsvUploadFeature() {
               </button>
             </div>
 
-            {/* Real Screenshot Image */}
-            <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950">
+            {/* Real Screenshot Image: 16:9 aspect ratio and object-contain to eliminate side cuts */}
+            <div className="relative aspect-[16/9] w-full overflow-hidden bg-zinc-950">
               <Image
                 src="/screenshots/real/csv-import.png"
                 alt="Tradinglekha Real Broker CSV Ingestion Feature"
                 fill
                 sizes="(max-width: 1024px) 100vw, 60vw"
-                className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.01]"
+                className="object-contain object-top transition-transform duration-500 group-hover:scale-[1.01]"
                 priority
               />
               <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/40 via-transparent to-transparent pointer-events-none" />

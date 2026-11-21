@@ -117,45 +117,46 @@ export function CinematicHero({ user }: { user: any }) {
         </motion.section>
       </div>
 
-      {/* Dashboard Image (Desktop only: scrolls normally, overlapping sticky text) */}
-      <div className="hidden md:flex relative z-20 w-full flex-col items-center justify-center pointer-events-none mt-[65vh] pb-[10vh]">
+      {/* Dashboard Image / Discipline Board Mockup */}
+      <div className="relative z-20 w-full flex flex-col items-center justify-center pointer-events-none mt-10 sm:mt-12 md:mt-[65vh] pb-8 md:pb-[10vh]">
         <motion.div 
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.2 }}
-          className="w-full max-w-[1300px] px-6 pointer-events-auto"
+          className="w-full max-w-[1300px] px-3 sm:px-6 pointer-events-auto"
         >
-          <div className="relative rounded-[2.5rem] border border-black/5 dark:border-white/10 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-2xl p-2 md:p-4 shadow-[0_20px_50px_rgb(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgb(0,0,0,0.3)] aspect-[16/10] mx-auto overflow-hidden">
-            <div className="rounded-[2rem] h-full overflow-hidden border border-black/5 dark:border-white/10 bg-background dark:bg-zinc-950 relative flex flex-col">
+          <div className="relative rounded-2xl sm:rounded-[2.5rem] border border-black/5 dark:border-white/10 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-2xl p-2 sm:p-3 md:p-4 shadow-[0_20px_50px_rgb(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgb(0,0,0,0.3)] mx-auto overflow-hidden">
+            <div className="rounded-xl sm:rounded-[2rem] overflow-hidden border border-black/5 dark:border-white/10 bg-background dark:bg-zinc-950 relative flex flex-col">
               
               {/* Browser Header */}
-              <div className="h-10 md:h-12 border-b border-border/50 dark:border-white/10 flex items-center px-4 md:px-6 gap-2 bg-secondary/50 dark:bg-zinc-900/50 shrink-0">
+              <div className="h-9 sm:h-10 md:h-12 border-b border-border/50 dark:border-white/10 flex items-center px-3 sm:px-4 md:px-6 gap-2 bg-secondary/50 dark:bg-zinc-900/50 shrink-0">
                 <div className="flex gap-1.5">
-                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-                  <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                  <div className="w-2 sm:w-2.5 h-2 sm:h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                  <div className="w-2 sm:w-2.5 h-2 sm:h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                  <div className="w-2 sm:w-2.5 h-2 sm:h-2.5 md:w-3 md:h-3 rounded-full bg-zinc-300 dark:bg-zinc-700" />
                 </div>
-                <div className="mx-auto flex items-center justify-center bg-background dark:bg-zinc-950 rounded-md px-4 md:px-32 py-1 border border-border/50 dark:border-white/5">
-                  <span className="text-[10px] md:text-[11px] text-muted-foreground font-mono">tradinglekha.com/dashboard</span>
+                <div className="mx-auto flex items-center justify-center bg-background dark:bg-zinc-950 rounded-md px-3 sm:px-6 md:px-32 py-0.5 sm:py-1 border border-border/50 dark:border-white/5">
+                  <span className="text-[10px] sm:text-[11px] text-muted-foreground font-mono">tradinglekha.com/dashboard</span>
                 </div>
               </div>
               
-              {/* Image */}
-              <div className="flex-1 w-full relative">
+              {/* Image: Actual Dashboard image in 16:9 ratio with zero clipping on sides */}
+              <div className="w-full relative aspect-[16/9] bg-[#09090B]">
                 <Image 
                   src="/images/dashboard-light.png" 
                   alt="Tradinglekha Analytics Dashboard Preview" 
                   fill 
-                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
-                  className="object-cover object-top dark:hidden"
+                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1300px"
+                  className="object-contain object-top dark:hidden"
                   priority
                 />
                 <Image 
                   src="/images/dashboard-dark.png" 
                   alt="Tradinglekha Analytics Dashboard Preview Dark" 
                   fill 
-                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
-                  className="object-cover object-top hidden dark:block"
+                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1300px"
+                  className="object-contain object-top hidden dark:block"
+                  priority
                 />
               </div>
             </div>

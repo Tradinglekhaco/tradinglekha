@@ -43,7 +43,12 @@ import {
   ChevronRight,
   Layers,
   Flame,
-  Award
+  Award,
+  X,
+  BookOpen,
+  ArrowRight,
+  Brain,
+  Scale
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -107,6 +112,173 @@ interface WorstDayEdgeStat {
   loss: number;
 }
 
+const BEHAVIORAL_REMEDIATION: Record<string, {
+  rootCause: string;
+  bias: string;
+  guardrail: string;
+  steps: string[];
+}> = {
+  "Revenge Trading": {
+    rootCause: "Urgency to recover losses immediately after a deficit, leading to impulse trades without setup criteria.",
+    bias: "Loss Aversion & Amygdala Hijack (Kahneman & Tversky)",
+    guardrail: "Hard 2-Loss Daily Lockout: Lock terminal for minimum 2 hours upon absorbing 2 consecutive losses.",
+    steps: [
+      "Step away from the trading desk immediately after an unexpected loss",
+      "Perform a 10-minute nervous system reset (breathing, walk) before reviewing any chart",
+      "Require a signed checklist entry before transmitting any subsequent order"
+    ]
+  },
+  "FOMO Entry": {
+    rootCause: "Impulsively chasing green/red candles mid-expansion due to fear of missing out on market gains.",
+    bias: "Anticipatory Regret & Social Proof Bias",
+    guardrail: "Zero-Chase Invalidation Bracket: Refuse any order where stop distance exceeds 1.5x technical setup average.",
+    steps: [
+      "Only place orders via limit orders at predefined key level pullbacks",
+      "Treat missed moves as capital preserved rather than profit missed",
+      "Wait for the closing 30 seconds of the confirmation candle before entering"
+    ]
+  },
+  "Moved Stop Loss": {
+    rootCause: "Widening or canceling stop loss orders when price nears invalidation to avoid realizing a loss.",
+    bias: "Disposition Effect & Sunk Cost Fallacy",
+    guardrail: "Automated OCO Bracket Enforcement: Stop loss must be sent with entry order and can NEVER be moved wider.",
+    steps: [
+      "Calculate risk in monetary units before clicking buy/sell",
+      "Accept that a hit stop loss is successful risk control, not a personal failure",
+      "Disable chart drag-to-modify stops during active trade management"
+    ]
+  },
+  "Overtrading": {
+    rootCause: "Excessive execution frequency during choppy regimes driven by restlessness, boredom, or dopamine chasing.",
+    bias: "Action Bias & Hyperactive Agency",
+    guardrail: "3-Trade Max Quota: Maximum 3 executions per session. Once filled, switch platform to read-only.",
+    steps: [
+      "Trade only during the primary high-liquidity session window (first 90 mins)",
+      "Log expected R:R and confluence count before every order",
+      "Review broker commission costs each weekend to quantify churn drag"
+    ]
+  },
+  "Premature Exit": {
+    rootCause: "Taking profits too quickly due to anxiety that unrealized gains will reverse, collapsing your profit factor.",
+    bias: "Myopic Loss Aversion & Certainty Effect",
+    guardrail: "2-Tier Scale-Out Protocol: Take 40% at 1.5R to lock baseline profit, move stop to BE, and let remainder run to full target.",
+    steps: [
+      "Use predetermined limit orders for exits rather than manual market clicks",
+      "Switch to higher timeframe during active hold to filter out noise",
+      "Compare actual exit price vs initial planned target in your weekly journal"
+    ]
+  },
+  "Oversized Position": {
+    rootCause: "Allocating disproportionate lot size after a win streak or to make back a loss rapidly.",
+    bias: "Overconfidence Bias & Gambler's Fallacy",
+    guardrail: "Fixed 1% Account Risk Model: Position size = (Account Capital × 0.01) / (Entry - Stop Distance).",
+    steps: [
+      "Always compute position size with the risk calculator prior to opening an order",
+      "Never round position sizes up when between lot intervals",
+      "Enforce maximum lot caps directly in your broker or execution tool"
+    ]
+  },
+  "Ignored Checklist": {
+    rootCause: "Submitting orders without checking mandatory technical preconditions or risk parameters.",
+    bias: "Action Bias & Heuristic Substitution",
+    guardrail: "Mandatory Pre-Flight Validation: Physically check all 4 criteria before pressing send.",
+    steps: [
+      "Keep checklist taped to the monitor frame",
+      "If 1 criterion is missing, the trade is mathematically invalid",
+      "Record checklist completion in trade journal"
+    ]
+  },
+  "Rule Breach / Plan Deviation": {
+    rootCause: "Taking unvetted setups, entering outside strategy rules, or deviating from your playbook.",
+    bias: "Confirmation Bias & Selective Rationalization",
+    guardrail: "Zero-Discretion Entry Gate: A setup is invalid unless all 4 core playbook criteria are satisfied.",
+    steps: [
+      "Keep your trading rules printed within direct eyesight of your monitors",
+      "Grade every trade on execution quality (0-100) independent of whether it won or lost",
+      "Mandate a 24-hour timeout after any deliberate rule violation"
+    ]
+  },
+  "Followed Plan Strictly": {
+    rootCause: "Disciplined execution conforming strictly to your rules regardless of the trade's P&L outcome.",
+    bias: "High Executive Function & Probabilistic Edge Thinking",
+    guardrail: "Compound Consistency Routine: Maintain consistent sizing and execution cadence.",
+    steps: [
+      "Celebrate compliant losses as proof of discipline",
+      "Aim for 90%+ plan adherence rate across rolling 50-trade blocks",
+      "Document high-conviction compliant trades in your playbook archive"
+    ]
+  },
+  "Patient Confirmation": {
+    rootCause: "Waiting for complete candle closes, key level retests, and multi-timeframe confluence before execution.",
+    bias: "Delayed Gratification & Impulse Regulation",
+    guardrail: "Confirmation Gatekeeper: Only enter after candle close confirmation at defined levels.",
+    steps: [
+      "Set alerts 5-10 ticks before the level to prepare without premature clicking",
+      "Maintain strict refusal to anticipate closes during high-volatility prints",
+      "Review win rate on confirmed vs anticipatory entries"
+    ]
+  },
+  "Let Winner Run": {
+    rootCause: "Allowing trending setups to reach extended targets without succumbing to the urge to snatch profit.",
+    bias: "Asymmetric Upside Capture",
+    guardrail: "Trailing Structural Pivots: Trail stops behind swing highs/lows rather than arbitrary fixed dollar amounts.",
+    steps: [
+      "Trail protective stops behind higher-timeframe swing pivots",
+      "Track R-multiples rather than raw monetary gains to remain emotionally neutral",
+      "Quantify runner payoff percentage in your monthly review"
+    ]
+  },
+  "A+ Setup Execution": {
+    rootCause: "Executing solely when highest confluence factors align with playbook models.",
+    bias: "Selective Patience & High Expectancy Discipline",
+    guardrail: "Playbook Confluence Anchor: Restrict highest risk tier strictly to Grade-A setups.",
+    steps: [
+      "Categorize setup grades before order transmission",
+      "Allocate full risk only when minimum 3 timeframe alignments agree",
+      "Log playbook screenshot for post-session study"
+    ]
+  },
+  "Honored Stop Loss": {
+    rootCause: "Executing the exit at the exact planned invalidation level with zero hesitation or regret.",
+    bias: "Radical Acceptance of Risk",
+    guardrail: "Operational Cost Framing: A stop loss is an inventory fee for finding the next trending trade.",
+    steps: [
+      "Never view a stopped trade as a personal defeat",
+      "Take 5 minutes away from the screen before scanning for new opportunities",
+      "Log the exit reason cleanly in your trade notes"
+    ]
+  },
+  "Disciplined Sizing": {
+    rootCause: "Position sizing strictly matched to dollar risk rather than emotional conviction.",
+    bias: "Mathematical Expectancy Neutrality",
+    guardrail: "Consistent R-Unit Sizing: Keep risk per trade standardized between 0.5% and 1.0%.",
+    steps: [
+      "Size inversely proportional to stop distance",
+      "Never double position size after a win or loss",
+      "Review standard deviation of trade risk weekly"
+    ]
+  }
+};
+
+const getBehavioralRemediation = (name: string) => {
+  if (BEHAVIORAL_REMEDIATION[name]) return BEHAVIORAL_REMEDIATION[name];
+  for (const [key, val] of Object.entries(BEHAVIORAL_REMEDIATION)) {
+    if (name.toLowerCase().includes(key.toLowerCase()) || key.toLowerCase().includes(name.toLowerCase())) {
+      return val;
+    }
+  }
+  return {
+    rootCause: "Deviating from systematic trading execution rules or edge parameters.",
+    bias: "Emotional Reactivity & Discretionary Drift",
+    guardrail: "Systematic Rule Check: Require trade entry criteria to be explicitly verified before execution.",
+    steps: [
+      "Audit trade against playbook parameters",
+      "Define explicit stop and target prior to order submission",
+      "Review execution notes to prevent recurring leaks"
+    ]
+  };
+};
+
 export default function AnalyticsPage() {
   const [mounted, setMounted] = useState(false);
   const [trades, setTrades] = useState<any[]>([]);
@@ -162,8 +334,17 @@ export default function AnalyticsPage() {
   // Behavioral mode toggle: "edge" (Positive Notes) | "leak" (Negative Notes)
   const [behavioralTab, setBehavioralTab] = useState<"edge" | "leak">("edge");
 
+  // Selected behavioral habit for deep audit drilldown modal
+  const [selectedBehavior, setSelectedBehavior] = useState<{
+    type: "leak" | "edge";
+    name: string;
+    count: number;
+    totalAmount: number;
+    trades: any[];
+  } | null>(null);
+
   // User subscription tier for gating advanced insights without blur
-  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("pro");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -756,8 +937,8 @@ export default function AnalyticsPage() {
     });
 
     const totalDaysRecorded = Object.values(dayStats).reduce((acc, d) => acc + d.dates.size, 0);
-    // Requires trades spanning at least 2 distinct calendar weeks and >= 8 trades total
-    const hasSufficientData = calendarWeeks.size >= 2 && convertedTrades.length >= 8;
+    // Requires at least 2 trades total
+    const hasSufficientData = convertedTrades.length >= 2;
 
     let bestDay: WeekdayEdgeStat | null = null;
     let worstDay: WeekdayEdgeStat | null = null;
@@ -765,7 +946,7 @@ export default function AnalyticsPage() {
     if (hasSufficientData) {
       weekdays.forEach((dayName) => {
         const s = dayStats[dayName];
-        if (s.trades >= 2) {
+        if (s.trades >= 1) {
           const winRate = (s.wins / s.trades) * 100;
           const current: WeekdayEdgeStat = { name: dayName, winRate, netPnl: s.netPnl, trades: s.trades };
           if (!bestDay || current.netPnl > bestDay.netPnl) bestDay = current;
@@ -848,6 +1029,148 @@ export default function AnalyticsPage() {
     return { bestTrade, worstTrade, worstDay: worstDay as WorstDayEdgeStat | null };
   }, [convertedTrades]);
 
+  // Advanced Edge Intelligence: Trade Duration & Holding Expectancy
+  const durationAnalysis = useMemo(() => {
+    const buckets: Record<string, { label: string; min: number; max: number; trades: number; wins: number; losses: number; netPnl: number }> = {
+      scalp: { label: "Scalp (< 15 min)", min: 0, max: 15, trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      short: { label: "Intraday (15 - 60 min)", min: 15, max: 60, trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      session: { label: "Session (1 - 4 hrs)", min: 60, max: 240, trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      swing: { label: "Swing (> 4 hrs)", min: 240, max: Infinity, trades: 0, wins: 0, losses: 0, netPnl: 0 },
+    };
+
+    let totalWinHoldMins = 0;
+    let totalWinCount = 0;
+    let totalLossHoldMins = 0;
+    let totalLossCount = 0;
+
+    convertedTrades.forEach((t) => {
+      let holdMins = Number(t.holdMinutes || 0);
+      if (!holdMins && t.entryTime && t.exitTime) {
+        const start = new Date(t.entryTime).getTime();
+        const end = new Date(t.exitTime).getTime();
+        if (end > start) holdMins = Math.round((end - start) / 60000);
+      } else if (!holdMins && t.openedAt && t.closedAt) {
+        const start = new Date(t.openedAt).getTime();
+        const end = new Date(t.closedAt).getTime();
+        if (end > start) holdMins = Math.round((end - start) / 60000);
+      }
+
+      const pnl = t.netPnl;
+      if (pnl > 0) {
+        totalWinHoldMins += holdMins;
+        totalWinCount++;
+      } else if (pnl < 0) {
+        totalLossHoldMins += holdMins;
+        totalLossCount++;
+      }
+
+      if (holdMins > 0) {
+        if (holdMins < 15) {
+          buckets.scalp.trades++;
+          buckets.scalp.netPnl += pnl;
+          if (pnl > 0) buckets.scalp.wins++; else if (pnl < 0) buckets.scalp.losses++;
+        } else if (holdMins <= 60) {
+          buckets.short.trades++;
+          buckets.short.netPnl += pnl;
+          if (pnl > 0) buckets.short.wins++; else if (pnl < 0) buckets.short.losses++;
+        } else if (holdMins <= 240) {
+          buckets.session.trades++;
+          buckets.session.netPnl += pnl;
+          if (pnl > 0) buckets.session.wins++; else if (pnl < 0) buckets.session.losses++;
+        } else {
+          buckets.swing.trades++;
+          buckets.swing.netPnl += pnl;
+          if (pnl > 0) buckets.swing.wins++; else if (pnl < 0) buckets.swing.losses++;
+        }
+      }
+    });
+
+    const avgWinHold = totalWinCount > 0 ? Math.round(totalWinHoldMins / totalWinCount) : 0;
+    const avgLossHold = totalLossCount > 0 ? Math.round(totalLossHoldMins / totalLossCount) : 0;
+    const holdRatio = avgWinHold > 0 && avgLossHold > 0 ? (avgLossHold / avgWinHold).toFixed(1) : "1.0";
+
+    return {
+      buckets: Object.values(buckets),
+      avgWinHold,
+      avgLossHold,
+      holdRatio,
+      hasDurationData: Object.values(buckets).some(b => b.trades > 0)
+    };
+  }, [convertedTrades]);
+
+  // Advanced Edge Intelligence: Execution Quality Index (EQI) & Tilt Resilience
+  const eqiAnalysis = useMemo(() => {
+    if (convertedTrades.length === 0) {
+      return { score: 100, rating: "Optimal", planPct: 100, stopLossPct: 100, tiltPct: 100, consecutiveLosses: 0, postLossWinRate: 0 };
+    }
+
+    const planTrades = convertedTrades.filter(t => t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true));
+    const deviatedTrades = convertedTrades.filter(t => 
+      t.followedPlan === false || 
+      (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) || 
+      (Array.isArray(t.mistakes) && t.mistakes.length > 0) || 
+      (t.psychology && t.psychology.followedPlan === false)
+    );
+    const planPct = (planTrades.length + deviatedTrades.length) > 0
+      ? Math.round((planTrades.length / (planTrades.length + deviatedTrades.length)) * 100)
+      : 85;
+
+    let missingStopCount = 0;
+    convertedTrades.forEach(t => {
+      const hasStop = Number(t.stopLoss || 0) > 0 || (t as any).hasStop === true;
+      if (!hasStop && t.netPnl < 0) missingStopCount++;
+    });
+    const stopLossPct = convertedTrades.length > 0
+      ? Math.max(0, Math.round(((convertedTrades.length - missingStopCount) / convertedTrades.length) * 100))
+      : 100;
+
+    const tiltTrades = convertedTrades.filter(t => {
+      const em = String(t.emotion || "").toLowerCase();
+      const tag = String(t.psychology?.behavioralTag || t.psychology?.negativeTag || "").toLowerCase();
+      return em.includes("fomo") || em.includes("revenge") || em.includes("angry") || tag.includes("fomo") || tag.includes("revenge");
+    });
+    const tiltPct = Math.max(0, Math.round(((convertedTrades.length - tiltTrades.length) / convertedTrades.length) * 100));
+
+    const compositeScore = Math.round((planPct * 0.4) + (stopLossPct * 0.3) + (tiltPct * 0.3));
+
+    let maxConsecutiveLosses = 0;
+    let currentLossStreak = 0;
+    let postLossTradesCount = 0;
+    let postLossWins = 0;
+
+    for (let i = 0; i < convertedTrades.length; i++) {
+      const pnl = convertedTrades[i].netPnl;
+      if (pnl < 0) {
+        currentLossStreak++;
+        if (currentLossStreak > maxConsecutiveLosses) maxConsecutiveLosses = currentLossStreak;
+      } else {
+        currentLossStreak = 0;
+      }
+
+      if (i > 0 && convertedTrades[i - 1].netPnl < 0) {
+        postLossTradesCount++;
+        if (pnl > 0) postLossWins++;
+      }
+    }
+
+    const postLossWinRate = postLossTradesCount > 0 ? Math.round((postLossWins / postLossTradesCount) * 100) : 50;
+
+    let rating = "Elite Execution";
+    if (compositeScore < 60) rating = "High Leakage Risk";
+    else if (compositeScore < 75) rating = "Vulnerable to Tilt";
+    else if (compositeScore < 85) rating = "Disciplined";
+
+    return {
+      score: compositeScore,
+      rating,
+      planPct,
+      stopLossPct,
+      tiltPct,
+      consecutiveLosses: maxConsecutiveLosses,
+      postLossWinRate
+    };
+  }, [convertedTrades]);
+
   // Format Helper with Indian numbering support
   const formatMoney = (val: number) => {
     if (val === 0 || isNaN(val)) return `${currSym}0.00`;
@@ -889,26 +1212,35 @@ export default function AnalyticsPage() {
 
   // Behavioral Habit & Discipline Calculations for this window
   const { leakCounts, edgeCounts } = useMemo(() => {
-    const leaks: Record<string, { count: number; totalCost: number }> = {};
-    const edges: Record<string, { count: number; totalGain: number }> = {};
+    const leaks: Record<string, { count: number; totalCost: number; trades: any[] }> = {};
+    const edges: Record<string, { count: number; totalGain: number; trades: any[] }> = {};
 
     convertedTrades.forEach((t) => {
       const pnl = t.netPnl;
-      const tag = t.psychology?.behavioralTag || (t.mistakes && t.mistakes[0]);
+      const tag = String(t.psychology?.behavioralTag || t.psychology?.negativeTag || (t.mistakes && t.mistakes[0]) || "").toLowerCase();
+      const notes = String(t.negativeNotes || t.notes || t.entryReason || t.lessonLearned || "").toLowerCase();
+      const mistakes = Array.isArray(t.mistakes) ? t.mistakes.map((m: any) => String(m).toLowerCase()) : [];
+      const emotion = String(t.emotion || "").toLowerCase();
+
+      const matches = (key: string) => {
+        return tag.includes(key) || notes.includes(key) || mistakes.some((m: string) => m.includes(key)) || emotion.includes(key);
+      };
 
       const checkLeak = (key: string, name: string) => {
-        if (tag && tag.toLowerCase().includes(key)) {
-          if (!leaks[name]) leaks[name] = { count: 0, totalCost: 0 };
+        if (matches(key)) {
+          if (!leaks[name]) leaks[name] = { count: 0, totalCost: 0, trades: [] };
           leaks[name].count += 1;
           if (pnl < 0) leaks[name].totalCost += Math.abs(pnl);
+          leaks[name].trades.push(t);
         }
       };
 
       const checkEdge = (key: string, name: string) => {
-        if (tag && tag.toLowerCase().includes(key)) {
-          if (!edges[name]) edges[name] = { count: 0, totalGain: 0 };
+        if (matches(key)) {
+          if (!edges[name]) edges[name] = { count: 0, totalGain: 0, trades: [] };
           edges[name].count += 1;
           if (pnl > 0) edges[name].totalGain += pnl;
+          edges[name].trades.push(t);
         }
       };
 
@@ -930,10 +1262,11 @@ export default function AnalyticsPage() {
       // Only count trades explicitly marked as 'Plan Followed' for positive edge adherence
       if (t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true)) {
         if (!edges["Followed Trading Plan"]) {
-          edges["Followed Trading Plan"] = { count: 0, totalGain: 0 };
+          edges["Followed Trading Plan"] = { count: 0, totalGain: 0, trades: [] };
         }
         edges["Followed Trading Plan"].count += 1;
         if (pnl > 0) edges["Followed Trading Plan"].totalGain += pnl;
+        edges["Followed Trading Plan"].trades.push(t);
       } else if (
         t.followedPlan === false || 
         (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) || 
@@ -942,10 +1275,11 @@ export default function AnalyticsPage() {
       ) {
         // Anomalies strictly when user marked plan not followed or checklist/rule breach
         if (!leaks["Rule Breach / Plan Deviation"]) {
-          leaks["Rule Breach / Plan Deviation"] = { count: 0, totalCost: 0 };
+          leaks["Rule Breach / Plan Deviation"] = { count: 0, totalCost: 0, trades: [] };
         }
         leaks["Rule Breach / Plan Deviation"].count += 1;
         if (pnl < 0) leaks["Rule Breach / Plan Deviation"].totalCost += Math.abs(pnl);
+        leaks["Rule Breach / Plan Deviation"].trades.push(t);
       }
     });
 
@@ -1703,10 +2037,18 @@ export default function AnalyticsPage() {
                   {sortedEdges.map(([edgeName, edgeData]) => (
                     <div
                       key={edgeName}
-                      className="p-3.5 sm:p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 space-y-1.5"
+                      onClick={() => setSelectedBehavior({
+                        type: "edge",
+                        name: edgeName,
+                        count: edgeData.count,
+                        totalAmount: edgeData.totalGain,
+                        trades: edgeData.trades || []
+                      })}
+                      className="p-3.5 sm:p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500/10 hover:border-emerald-500/40 transition-all cursor-pointer group space-y-2 relative"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 truncate">
+                        <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 truncate group-hover:underline flex items-center gap-1.5">
+                          <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
                           {edgeName}
                         </span>
                         <span className="text-xs font-mono font-bold text-emerald-500 shrink-0 whitespace-nowrap">
@@ -1716,6 +2058,10 @@ export default function AnalyticsPage() {
                       <p className="text-[11px] text-muted-foreground">
                         Maintained across <span className="font-bold text-foreground">{edgeData.count}</span> trades in this timeframe.
                       </p>
+                      <div className="pt-1 flex items-center justify-between text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                        <span>View Deep Behavioral Audit</span>
+                        <ArrowRight size={12} className="group-hover:translate-x-1 transition-transform" />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1733,10 +2079,18 @@ export default function AnalyticsPage() {
                     {sortedLeaks.map(([leakName, leakData]) => (
                       <div
                         key={leakName}
-                        className="p-3.5 sm:p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-1.5"
+                        onClick={() => setSelectedBehavior({
+                          type: "leak",
+                          name: leakName,
+                          count: leakData.count,
+                          totalAmount: leakData.totalCost,
+                          trades: leakData.trades || []
+                        })}
+                        className="p-3.5 sm:p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/10 hover:border-rose-500/40 transition-all cursor-pointer group space-y-2 relative"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-xs text-rose-500 truncate">
+                          <span className="font-bold text-xs text-rose-500 truncate group-hover:underline flex items-center gap-1.5">
+                            <AlertTriangle size={13} className="text-rose-500 shrink-0" />
                             {leakName}
                           </span>
                           <span className="text-xs font-mono font-bold text-rose-500 shrink-0 whitespace-nowrap">
@@ -1746,6 +2100,10 @@ export default function AnalyticsPage() {
                         <p className="text-[11px] text-muted-foreground">
                           Triggered in <span className="font-bold text-foreground">{leakData.count}</span> trades in this timeframe.
                         </p>
+                        <div className="pt-1 flex items-center justify-between text-[10px] text-rose-500 font-medium">
+                          <span>View Root-Cause &amp; Remediation</span>
+                          <ArrowRight size={12} className="group-hover:translate-x-1 transition-transform" />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1762,37 +2120,47 @@ export default function AnalyticsPage() {
                       </div>
 
                       <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
-                        {tradeViolationsList.map((v) => (
-                          <div
-                            key={v.id}
-                            className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-bold text-rose-500 text-[11px] px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/20">
-                                  {v.violationType}
-                                </span>
-                                <span className="font-mono font-bold text-foreground text-xs">
-                                  {v.symbol} ({v.side})
-                                </span>
-                                <span className="text-[10px] text-muted-foreground font-mono">
-                                  {new Date(v.dateTime).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                                </span>
+                        {tradeViolationsList.map((v) => {
+                          const matchingTrade = convertedTrades.find((t) => t.id === v.tradeId);
+                          return (
+                            <div
+                              key={v.id}
+                              onClick={() => setSelectedBehavior({
+                                type: "leak",
+                                name: v.violationType,
+                                count: 1,
+                                totalAmount: v.cost,
+                                trades: matchingTrade ? [matchingTrade] : []
+                              })}
+                              className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/10 hover:border-rose-500/40 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs group"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-rose-500 text-[11px] px-2 py-0.5 rounded-md bg-rose-500/10 border border-rose-500/20 group-hover:underline">
+                                    {v.violationType}
+                                  </span>
+                                  <span className="font-mono font-bold text-foreground text-xs">
+                                    {v.symbol} ({v.side})
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground font-mono">
+                                    {new Date(v.dateTime).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-muted-foreground italic truncate max-w-xl">
+                                  &quot;{v.reason}&quot;
+                                </p>
                               </div>
-                              <p className="text-[11px] text-muted-foreground italic truncate max-w-xl">
-                                &quot;{v.reason}&quot;
-                              </p>
+                              {v.cost > 0 && (
+                                <div className="text-left sm:text-right shrink-0">
+                                  <span className="text-[9px] font-mono text-muted-foreground uppercase block font-medium">Capital Leak</span>
+                                  <span className="font-mono font-bold text-rose-500 text-xs">
+                                    -{currSym}{v.cost.toFixed(2)}
+                                  </span>
+                                </div>
+                              )}
                             </div>
-                            {v.cost > 0 && (
-                              <div className="text-left sm:text-right shrink-0">
-                                <span className="text-[9px] font-mono text-muted-foreground uppercase block font-medium">Capital Leak</span>
-                                <span className="font-mono font-bold text-rose-500 text-xs">
-                                  -{currSym}{v.cost.toFixed(2)}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1807,193 +2175,277 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* 4. Pro & Premium Advanced Edge Intelligence (Gated strictly to Pro & Premium; NO BLUR for Basic users) */}
-      {(userTier === "pro" || userTier === "premium") && (
-        <div className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-6 shadow-xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="text-primary" size={18} />
-                <h2 className="text-base font-bold text-foreground">Advanced Edge Intelligence</h2>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                  {userTier.toUpperCase()}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Deep behavioral and temporal performance insights derived from your trade history.
-              </p>
+      {/* 4. Advanced Edge Intelligence (Deep Multi-Dimensional Analytics) */}
+      <div className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-6 shadow-xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sparkles className="text-primary" size={18} />
+              <h2 className="text-base font-bold text-foreground">Advanced Edge Intelligence</h2>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                PRO INTELLIGENCE ACTIVE
+              </span>
             </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Deep behavioral, execution quality, temporal, and holding insights derived from your trade history.
+            </p>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Component A: Best & Worst Days of Week */}
-            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Calendar size={14} className="text-primary" />
-                  Day-of-Week Edge
-                </span>
-                <span className="text-[10px] font-mono text-muted-foreground">Mon – Fri</span>
-              </div>
-
-              {!weekdayAnalysis.hasSufficientData ? (
-                <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
-                  <Clock size={16} className="mx-auto text-amber-500 mb-1" />
-                  <p className="font-semibold text-foreground">Awaiting Data Sufficiency</p>
-                  <p className="text-[11px]">
-                    Requires at least 2 distinct calendar weeks of trading to statistically evaluate your best and worst days (currently {weekdayAnalysis.totalDaysRecorded} days across {weekdayAnalysis.calendarWeeksCount} week{weekdayAnalysis.calendarWeeksCount === 1 ? "" : "s"}).
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {weekdayAnalysis.bestDay && (
-                      <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Best Day</span>
-                        <span className="font-bold text-sm text-foreground">{weekdayAnalysis.bestDay.name}</span>
-                        <span className="text-[11px] font-mono text-emerald-500 block">
-                          {weekdayAnalysis.bestDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.bestDay.netPnl)})
-                        </span>
-                      </div>
-                    )}
-                    {weekdayAnalysis.worstDay && (
-                      <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">Worst Day</span>
-                        <span className="font-bold text-sm text-foreground">{weekdayAnalysis.worstDay.name}</span>
-                        <span className="text-[11px] font-mono text-rose-500 block">
-                          {weekdayAnalysis.worstDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.worstDay.netPnl)})
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Weekday breakdown list */}
-                  <div className="space-y-1.5 pt-1">
-                    {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((dName) => {
-                      const stat = weekdayAnalysis.dayStats[dName];
-                      const wr = stat.trades > 0 ? (stat.wins / stat.trades) * 100 : 0;
-                      return (
-                        <div key={dName} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
-                          <span className="font-medium text-foreground w-20">{dName}</span>
-                          <span className="text-muted-foreground text-[11px]">{stat.trades} tr</span>
-                          <span className="font-mono text-[11px] w-12 text-right">{stat.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
-                          <span className={`font-mono font-semibold text-right text-[11px] w-20 ${stat.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                            {stat.trades > 0 ? formatMoney(stat.netPnl) : "—"}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {/* Component A: Best & Worst Days of Week */}
+          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Calendar size={14} className="text-primary" />
+                Day-of-Week Edge
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground">Mon – Fri</span>
             </div>
 
-            {/* Component B: Hourly Winning Time Distribution */}
-            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Clock size={14} className="text-primary" />
-                  Optimal Execution Hours
-                </span>
-                <span className="text-[10px] font-mono text-muted-foreground">Intraday</span>
+            {!weekdayAnalysis.hasSufficientData ? (
+              <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
+                <Clock size={16} className="mx-auto text-amber-500 mb-1" />
+                <p className="font-semibold text-foreground">Awaiting Minimum Trades</p>
+                <p className="text-[11px]">
+                  Requires at least 2 trades to evaluate your best and worst days (currently {convertedTrades.length} trade{convertedTrades.length === 1 ? "" : "s"}).
+                </p>
               </div>
-
-              {hourlyAnalysis.totalTimedTrades < 3 ? (
-                <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
-                  <Clock size={16} className="mx-auto text-muted-foreground mb-1" />
-                  <p className="font-semibold text-foreground">Need More Timestamped Trades</p>
-                  <p className="text-[11px]">Log trades with entry times to analyze your most profitable execution windows.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {hourlyAnalysis.bestHour && (
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {weekdayAnalysis.bestDay && (
                     <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Peak Performance Window</span>
-                      <span className="font-bold text-sm text-foreground">{hourlyAnalysis.bestHour.label}</span>
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Best Day</span>
+                      <span className="font-bold text-sm text-foreground">{weekdayAnalysis.bestDay.name}</span>
                       <span className="text-[11px] font-mono text-emerald-500 block">
-                        {((hourlyAnalysis.bestHour.wins / hourlyAnalysis.bestHour.trades) * 100).toFixed(0)}% Win Rate ({formatMoney(hourlyAnalysis.bestHour.netPnl)})
+                        {weekdayAnalysis.bestDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.bestDay.netPnl)})
                       </span>
                     </div>
                   )}
+                  {weekdayAnalysis.worstDay && (
+                    <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25">
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">Worst Day</span>
+                      <span className="font-bold text-sm text-foreground">{weekdayAnalysis.worstDay.name}</span>
+                      <span className="text-[11px] font-mono text-rose-500 block">
+                        {weekdayAnalysis.worstDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.worstDay.netPnl)})
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-                  <div className="space-y-1.5 pt-1">
-                    {hourlyAnalysis.buckets.map((b) => {
-                      const wr = b.trades > 0 ? (b.wins / b.trades) * 100 : 0;
-                      return (
-                        <div key={b.label} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
-                          <span className="font-medium text-foreground text-[11px]">{b.label}</span>
-                          <span className="text-muted-foreground text-[11px]">{b.trades} tr</span>
-                          <span className="font-mono text-[11px]">{b.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
-                          <span className={`font-mono font-semibold text-right text-[11px] ${b.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                            {b.trades > 0 ? formatMoney(b.netPnl) : "—"}
-                          </span>
-                        </div>
-                      );
-                    })}
+                {/* Weekday breakdown list */}
+                <div className="space-y-1.5 pt-1">
+                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((dName) => {
+                    const stat = weekdayAnalysis.dayStats[dName];
+                    const wr = stat.trades > 0 ? (stat.wins / stat.trades) * 100 : 0;
+                    return (
+                      <div key={dName} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
+                        <span className="font-medium text-foreground w-20">{dName}</span>
+                        <span className="text-muted-foreground text-[11px]">{stat.trades} tr</span>
+                        <span className="font-mono text-[11px] w-12 text-right">{stat.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
+                        <span className={`font-mono font-semibold text-right text-[11px] w-20 ${stat.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {stat.trades > 0 ? formatMoney(stat.netPnl) : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Component B: Hourly Winning Time Distribution */}
+          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Clock size={14} className="text-primary" />
+                Optimal Execution Hours
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground">Intraday</span>
+            </div>
+
+            {hourlyAnalysis.totalTimedTrades < 2 ? (
+              <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
+                <Clock size={16} className="mx-auto text-muted-foreground mb-1" />
+                <p className="font-semibold text-foreground">Need More Timestamped Trades</p>
+                <p className="text-[11px]">Log trades with entry times to analyze your most profitable execution windows.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {hourlyAnalysis.bestHour && (
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Peak Performance Window</span>
+                    <span className="font-bold text-sm text-foreground">{hourlyAnalysis.bestHour.label}</span>
+                    <span className="text-[11px] font-mono text-emerald-500 block">
+                      {((hourlyAnalysis.bestHour.wins / hourlyAnalysis.bestHour.trades) * 100).toFixed(0)}% Win Rate ({formatMoney(hourlyAnalysis.bestHour.netPnl)})
+                    </span>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-1">
+                  {hourlyAnalysis.buckets.map((b) => {
+                    const wr = b.trades > 0 ? (b.wins / b.trades) * 100 : 0;
+                    return (
+                      <div key={b.label} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
+                        <span className="font-medium text-foreground text-[11px]">{b.label}</span>
+                        <span className="text-muted-foreground text-[11px]">{b.trades} tr</span>
+                        <span className="font-mono text-[11px]">{b.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
+                        <span className={`font-mono font-semibold text-right text-[11px] ${b.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {b.trades > 0 ? formatMoney(b.netPnl) : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Component C: Best & Worst Trade Outliers */}
+          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Flame size={14} className="text-primary" />
+                Key Trade Outliers
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground">Historical</span>
+            </div>
+
+            <div className="space-y-2.5">
+              {outliersAnalysis.bestTrade ? (
+                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                    Best Realized Trade
+                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.bestTrade.symbol} ({outliersAnalysis.bestTrade.side})</span>
+                    <span className="font-mono font-bold text-emerald-500 text-xs">+{formatMoney(outliersAnalysis.bestTrade.netPnl)}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
+                  No winning trade recorded
+                </div>
+              )}
+
+              {outliersAnalysis.worstTrade ? (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 space-y-1">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">
+                    Worst Realized Trade
+                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.worstTrade.symbol} ({outliersAnalysis.worstTrade.side})</span>
+                    <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstTrade.netPnl)}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
+                  No losing trade recorded
+                </div>
+              )}
+
+              {outliersAnalysis.worstDay && (
+                <div className="p-2.5 rounded-lg bg-secondary border border-border space-y-1">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
+                    Largest Drawdown Day
+                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs text-foreground">{outliersAnalysis.worstDay.date}</span>
+                    <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstDay.loss)}</span>
                   </div>
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Component C: Best & Worst Trade Outliers */}
-            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Flame size={14} className="text-primary" />
-                  Key Trade Outliers
-                </span>
-                <span className="text-[10px] font-mono text-muted-foreground">Historical</span>
+          {/* Component D: Duration & Holding Expectancy */}
+          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Clock size={14} className="text-primary" />
+                Hold Time Expectancy
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground">Disparity: {durationAnalysis.holdRatio}x</span>
+            </div>
+
+            {!durationAnalysis.hasDurationData ? (
+              <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
+                <Clock size={16} className="mx-auto text-muted-foreground mb-1" />
+                <p className="font-semibold text-foreground">Duration Telemetry</p>
+                <p className="text-[11px]">Hold times will compute automatically as entry &amp; exit timestamps are recorded.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                    <span className="text-[9px] uppercase font-bold text-emerald-600 dark:text-emerald-400 block">Avg Win Hold</span>
+                    <span className="font-bold text-xs text-foreground font-mono">{durationAnalysis.avgWinHold} mins</span>
+                  </div>
+                  <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/25">
+                    <span className="text-[9px] uppercase font-bold text-rose-500 block">Avg Loss Hold</span>
+                    <span className="font-bold text-xs text-foreground font-mono">{durationAnalysis.avgLossHold} mins</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  {durationAnalysis.buckets.map((b) => {
+                    const wr = b.trades > 0 ? (b.wins / b.trades) * 100 : 0;
+                    return (
+                      <div key={b.label} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
+                        <span className="font-medium text-foreground text-[11px] truncate">{b.label}</span>
+                        <span className="text-muted-foreground text-[10px]">{b.trades} tr</span>
+                        <span className="font-mono text-[10px]">{b.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
+                        <span className={`font-mono font-semibold text-right text-[11px] ${b.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {b.trades > 0 ? formatMoney(b.netPnl) : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Component E: Execution Quality Index (EQI) & Tilt Resilience */}
+          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <ShieldAlert size={14} className="text-primary" />
+                Execution Quality Index (EQI)
+              </span>
+              <span className="text-[10px] font-mono text-emerald-500 font-bold">{eqiAnalysis.rating}</span>
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3 rounded-xl bg-card border border-border/80 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase font-mono text-muted-foreground block">Composite Discipline</span>
+                  <span className="text-2xl font-bold font-mono text-primary">{eqiAnalysis.score}<span className="text-xs font-normal text-muted-foreground">/100</span></span>
+                </div>
+                <div className="text-right text-[11px] space-y-0.5">
+                  <div className="text-muted-foreground">Plan: <span className="font-mono font-bold text-foreground">{eqiAnalysis.planPct}%</span></div>
+                  <div className="text-muted-foreground">Stop: <span className="font-mono font-bold text-foreground">{eqiAnalysis.stopLossPct}%</span></div>
+                  <div className="text-muted-foreground">Tilt Control: <span className="font-mono font-bold text-foreground">{eqiAnalysis.tiltPct}%</span></div>
+                </div>
               </div>
 
-              <div className="space-y-2.5">
-                {outliersAnalysis.bestTrade ? (
-                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">
-                      Best Realized Trade
-                    </span>
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.bestTrade.symbol} ({outliersAnalysis.bestTrade.side})</span>
-                      <span className="font-mono font-bold text-emerald-500 text-xs">+{formatMoney(outliersAnalysis.bestTrade.netPnl)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
-                    No winning trade recorded
-                  </div>
-                )}
-
-                {outliersAnalysis.worstTrade ? (
-                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 space-y-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">
-                      Worst Realized Trade
-                    </span>
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.worstTrade.symbol} ({outliersAnalysis.worstTrade.side})</span>
-                      <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstTrade.netPnl)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
-                    No losing trade recorded
-                  </div>
-                )}
-
-                {outliersAnalysis.worstDay && (
-                  <div className="p-2.5 rounded-lg bg-secondary border border-border space-y-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
-                      Largest Drawdown Day
-                    </span>
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs text-foreground">{outliersAnalysis.worstDay.date}</span>
-                      <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstDay.loss)}</span>
-                    </div>
-                  </div>
-                )}
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2 rounded-lg bg-secondary/50 border border-border">
+                  <span className="text-[9px] uppercase font-bold text-muted-foreground block">Max Loss Streak</span>
+                  <span className="font-bold text-xs text-foreground font-mono">{eqiAnalysis.consecutiveLosses} trades</span>
+                </div>
+                <div className="p-2 rounded-lg bg-secondary/50 border border-border">
+                  <span className="text-[9px] uppercase font-bold text-muted-foreground block">Post-Loss Bounce Win %</span>
+                  <span className={`font-bold text-xs font-mono ${eqiAnalysis.postLossWinRate >= 50 ? "text-emerald-500" : "text-amber-500"}`}>
+                    {eqiAnalysis.postLossWinRate}%
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      )}
+      </div>
 
       {/* 5. Real Interactive Performance Charts for this Window */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2244,6 +2696,220 @@ export default function AnalyticsPage() {
         )}
       </div>
       </>
+      )}
+
+      {/* Deep Behavioral Habit & Discipline Drilldown Modal */}
+      {selectedBehavior && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200"
+          onClick={() => setSelectedBehavior(null)}
+        >
+          <div 
+            className="bg-card border border-border rounded-2xl w-full max-w-3xl max-h-[90vh] shadow-2xl overflow-hidden flex flex-col my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className={`p-4 sm:p-5 border-b border-border/70 flex items-start justify-between gap-3 ${
+              selectedBehavior.type === "edge" ? "bg-emerald-500/10" : "bg-rose-500/10"
+            }`}>
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                    selectedBehavior.type === "edge"
+                      ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                      : "bg-rose-500/20 text-rose-500 border-rose-500/30"
+                  }`}>
+                    {selectedBehavior.type === "edge" ? "POSITIVE STRENGTH / EDGE" : "BEHAVIORAL CAPITAL LEAK"}
+                  </span>
+                  <span className="text-xs text-muted-foreground font-mono">
+                    {selectedBehavior.count} occurrence{selectedBehavior.count === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">
+                  {selectedBehavior.name}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-right">
+                  <span className="text-[10px] uppercase font-mono text-muted-foreground block">Net Financial Impact</span>
+                  <span className={`text-base sm:text-lg font-bold font-mono ${
+                    selectedBehavior.type === "edge" ? "text-emerald-500" : "text-rose-500"
+                  }`}>
+                    {selectedBehavior.type === "edge" ? "+" : "-"}{currSym}{formatCompactNumber(selectedBehavior.totalAmount, currency)}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setSelectedBehavior(null)}
+                  className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 custom-scrollbar">
+              {(() => {
+                const habitTrades = selectedBehavior.trades || [];
+                const habitWins = habitTrades.filter((t: any) => (t.netPnl || 0) > 0).length;
+                const habitWinRate = habitTrades.length > 0 ? (habitWins / habitTrades.length) * 100 : (selectedBehavior.type === "edge" ? 100 : 0);
+                const avgImpact = habitTrades.length > 0 ? selectedBehavior.totalAmount / habitTrades.length : selectedBehavior.totalAmount;
+                const remediation = getBehavioralRemediation(selectedBehavior.name);
+
+                return (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl bg-secondary/40 border border-border/60">
+                        <span className="text-[10px] uppercase font-mono text-muted-foreground block">Audited Trades</span>
+                        <span className="text-base font-bold font-mono text-foreground">{habitTrades.length}</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-secondary/40 border border-border/60">
+                        <span className="text-[10px] uppercase font-mono text-muted-foreground block">Habit Win Rate</span>
+                        <span className={`text-base font-bold font-mono ${habitWinRate >= 50 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {habitWinRate.toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-secondary/40 border border-border/60">
+                        <span className="text-[10px] uppercase font-mono text-muted-foreground block">Avg per Trade</span>
+                        <span className={`text-base font-bold font-mono ${selectedBehavior.type === "edge" ? "text-emerald-500" : "text-rose-500"}`}>
+                          {selectedBehavior.type === "edge" ? "+" : "-"}{currSym}{formatCompactNumber(avgImpact, currency)}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-secondary/40 border border-border/60">
+                        <span className="text-[10px] uppercase font-mono text-muted-foreground block">Discipline Status</span>
+                        <span className="text-xs font-bold text-foreground flex items-center gap-1 mt-1">
+                          {selectedBehavior.type === "edge" ? (
+                            <><CheckCircle2 size={13} className="text-emerald-500 shrink-0" /> Compounding</>
+                          ) : (
+                            <><AlertTriangle size={13} className="text-rose-500 shrink-0" /> Drain Active</>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Root Cause & Psychological Mechanism */}
+                    <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                        <Brain size={15} className="text-primary" />
+                        <span>Root Trigger &amp; Psychological Mechanism</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {remediation.rootCause}
+                      </p>
+                      <div className="pt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span className="font-semibold text-foreground font-mono">Cognitive Bias:</span>
+                        <span className="px-2 py-0.5 rounded bg-muted/80 text-foreground font-medium">
+                          {remediation.bias}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Prescriptive Guardrail & Recommended Protocol */}
+                    <div className={`p-4 rounded-xl border space-y-2.5 ${
+                      selectedBehavior.type === "edge"
+                        ? "border-emerald-500/30 bg-emerald-500/5"
+                        : "border-rose-500/30 bg-rose-500/5"
+                    }`}>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                        <Scale size={15} className={selectedBehavior.type === "edge" ? "text-emerald-500" : "text-rose-500"} />
+                        <span>Prescriptive Execution Guardrail</span>
+                      </div>
+                      <p className="text-xs font-medium text-foreground">
+                        {remediation.guardrail}
+                      </p>
+                      <div className="space-y-1.5 pt-1">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
+                          Action Checklist
+                        </span>
+                        {remediation.steps.map((step, idx) => (
+                          <div key={idx} className="flex items-start gap-2 text-xs text-muted-foreground">
+                            <span className="font-mono text-primary font-bold text-[11px] mt-0.5">{idx + 1}.</span>
+                            <span>{step}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Linked Trades Audit Feed */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <BookOpen size={14} className="text-primary" />
+                          <span className="text-xs font-bold text-foreground">
+                            Audited Trade Log ({habitTrades.length})
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-muted-foreground">
+                          Chronological executions
+                        </span>
+                      </div>
+
+                      {habitTrades.length > 0 ? (
+                        <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar pr-1">
+                          {habitTrades.map((t: any) => {
+                            const tPnl = Number(t.netPnl !== undefined ? t.netPnl : (t.realizedPnl ?? t.pnl ?? 0));
+                            const tDate = t.closedAt || t.openedAt || t.entryTime || t.createdAt;
+                            const noteText = t.negativeNotes || t.notes || t.entryReason || t.lessonLearned || "No execution note recorded";
+                            return (
+                              <div
+                                key={t.id}
+                                className="p-3 rounded-xl border border-border bg-secondary/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-mono font-bold text-foreground">
+                                      {t.symbol || "TRADE"}
+                                    </span>
+                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      (t.side || "LONG").toUpperCase() === "BUY" || (t.side || "LONG").toUpperCase() === "LONG"
+                                        ? "bg-emerald-500/10 text-emerald-500"
+                                        : "bg-rose-500/10 text-rose-500"
+                                    }`}>
+                                      {(t.side || "LONG").toUpperCase()}
+                                    </span>
+                                    {tDate && (
+                                      <span className="text-[10px] text-muted-foreground font-mono">
+                                        {new Date(tDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-muted-foreground italic truncate max-w-lg">
+                                    &quot;{noteText}&quot;
+                                  </p>
+                                </div>
+                                <div className="text-left sm:text-right shrink-0">
+                                  <span className={`font-mono font-bold text-xs ${tPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                    {formatMoney(tPnl)}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="p-4 rounded-xl border border-dashed border-border text-center text-xs text-muted-foreground">
+                          Trades logged in this category match aggregate behavioral filters. Continue logging trade reflections to populate individual trade line items.
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-3.5 sm:p-4 border-t border-border/70 bg-secondary/20 flex justify-end">
+              <button
+                onClick={() => setSelectedBehavior(null)}
+                className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer"
+              >
+                Close Audit
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

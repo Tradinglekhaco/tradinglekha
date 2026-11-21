@@ -57,14 +57,6 @@ const TradingPsychologyTracker = dynamic(
   }
 );
 
-const RuleViolationTracker = dynamic(
-  () => import("./rule-violation-tracker").then((mod) => mod.RuleViolationTracker),
-  {
-    loading: () => <div className="p-8 rounded-2xl border border-border bg-card animate-pulse h-96 flex items-center justify-center text-xs font-mono text-muted-foreground">Loading Rule Breaches Workbench...</div>,
-    ssr: false,
-  }
-);
-
 const TradingChecklist = dynamic(
   () => import("./trading-checklist").then((mod) => mod.TradingChecklist),
   {
@@ -77,14 +69,6 @@ const RiskCalculatorInline = dynamic(
   () => import("./risk-calculator-inline").then((mod) => mod.RiskCalculatorInline),
   {
     loading: () => <div className="p-8 rounded-2xl border border-border bg-card animate-pulse h-96 flex items-center justify-center text-xs font-mono text-muted-foreground">Loading Risk Calculator...</div>,
-    ssr: false,
-  }
-);
-
-const DisciplineReportsExport = dynamic(
-  () => import("./discipline-reports-export").then((mod) => mod.DisciplineReportsExport),
-  {
-    loading: () => <div className="p-8 rounded-2xl border border-border bg-card animate-pulse h-96 flex items-center justify-center text-xs font-mono text-muted-foreground">Loading Audit Reports...</div>,
     ssr: false,
   }
 );
@@ -124,10 +108,7 @@ type DisciplineTab =
   | "overview"
   | "calculator"
   | "psychology"
-  | "violations"
-  | "checklist"
-  | "reports"
-  | "board";
+  | "checklist";
 
 type VerdictFilter = "all" | "followed" | "breach";
 
@@ -905,7 +886,7 @@ export function DisciplineBoardClient() {
             </div>
             <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{getAccountName(activeAccountId)}</span>
+              <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -1017,9 +998,6 @@ export function DisciplineBoardClient() {
               { id: "calculator", label: "Risk Calculator", icon: <Calculator size={13} /> },
               { id: "psychology", label: "Psychology Tracker", icon: <Brain size={13} /> },
               { id: "checklist", label: "Daily Checklist", icon: <CheckSquare size={13} /> },
-              { id: "violations", label: "Violations", icon: <ShieldAlert size={13} /> },
-              { id: "reports", label: "Reports", icon: <FileSpreadsheet size={13} /> },
-              { id: "board", label: "Standings", icon: <Trophy size={13} />, badge: weeklyData?.totalRankedTraders ? String(weeklyData.totalRankedTraders) : undefined },
             ]}
             activeId={activeTab}
             onChange={(newTab) => setActiveTab(newTab as DisciplineTab)}
@@ -1034,10 +1012,7 @@ export function DisciplineBoardClient() {
             { id: "overview", label: "Discipline Overview", icon: <Activity size={14} strokeWidth={1.75} /> },
             { id: "calculator", label: "Risk Calculator", icon: <Calculator size={14} strokeWidth={1.75} /> },
             { id: "psychology", label: "Psychology Tracker", icon: <Brain size={14} strokeWidth={1.75} /> },
-            { id: "violations", label: "Rule Violations & Mistakes", icon: <ShieldAlert size={14} strokeWidth={1.75} /> },
             { id: "checklist", label: "Daily Checklist", icon: <CheckSquare size={14} strokeWidth={1.75} /> },
-            { id: "reports", label: "Reports & CSV Export", icon: <FileSpreadsheet size={14} strokeWidth={1.75} /> },
-            { id: "board", label: "Community Standings", icon: <Trophy size={14} strokeWidth={1.75} />, badge: weeklyData?.totalRankedTraders },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -1059,28 +1034,11 @@ export function DisciplineBoardClient() {
                 <span className="relative z-10 flex items-center gap-1.5">
                   {tab.icon}
                   <span>{tab.label}</span>
-                  {tab.badge !== undefined && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary border border-border text-muted-foreground">
-                      {tab.badge}
-                    </span>
-                  )}
                 </span>
               </button>
             );
           })}
         </div>
-
-        {/* Quick Rank Callout on Overview Tab */}
-        {mounted && activeTab === "overview" && userDisc?.userRank && (
-          <button
-            onClick={() => setActiveTab("board")}
-            className="hidden md:inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer active:scale-95"
-          >
-            <Trophy size={12} strokeWidth={1.75} className="text-amber-500" />
-            <span>Community Rank: #{userDisc.userRank}</span>
-            <ArrowUpRight size={12} strokeWidth={1.75} />
-          </button>
-        )}
       </div>
 
       {/* High-Fidelity Skeleton Loading State (Shown only until database data is received for Overview) */}
@@ -1947,471 +1905,6 @@ export function DisciplineBoardClient() {
       {/* ========================================================================= */}
       {activeTab === "psychology" && (
         <TradingPsychologyTracker currency={currency} />
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 3: RULE VIOLATION TRACKER (MISTAKE LOGGER & CAPITAL LEAK AUDIT)        */}
-      {/* ========================================================================= */}
-      {activeTab === "violations" && (
-        <RuleViolationTracker currency={currency} activeAccountId={activeAccountId} />
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 4: WEEKLY & MONTHLY PERFORMANCE REPORTS (CSV AUDIT EXPORT)             */}
-      {/* ========================================================================= */}
-      {activeTab === "reports" && (
-        <DisciplineReportsExport
-          score={score}
-          currency={currency}
-          tradesCount={userDisc?.tapeStats?.tradesLogged || userDisc?.tradeCount || 0}
-          metrics={userDisc}
-        />
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 5: DISCIPLINE STANDINGS & SPOTLIGHT (COMMUNITY LEADERBOARD)             */}
-      {/* ========================================================================= */}
-      {activeTab === "board" && (
-        <div className="space-y-6">
-          {/* Top Weekly Navigation Banner */}
-          <div className="p-4 rounded-2xl border border-border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Calendar size={15} strokeWidth={1.75} className="text-foreground shrink-0" />
-              <span className="text-xs font-mono font-bold text-foreground">
-                {weeklyData?.weekLabel || formatWeekRangeLabel(selectedWeek)}
-              </span>
-              {isWeeklyLoading && (
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground bg-secondary px-2 py-0.5 rounded-full border border-border">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Updating...
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handlePrevWeek}
-                className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-secondary dark:hover:bg-[#202220] hover:border-foreground/20 text-foreground transition-all cursor-pointer active:scale-95 shadow-2xs"
-                title="Previous Week"
-              >
-                <ChevronLeft size={14} strokeWidth={1.75} />
-              </button>
-              <button
-                type="button"
-                onClick={handleCurrentWeek}
-                className="px-2.5 py-1 rounded-lg border border-border bg-secondary/60 hover:bg-secondary dark:hover:bg-[#202220] hover:border-foreground/20 text-xs font-mono font-semibold text-foreground transition-all cursor-pointer active:scale-95 shadow-2xs"
-              >
-                Current Week
-              </button>
-              <button
-                type="button"
-                onClick={handleNextWeek}
-                className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-secondary dark:hover:bg-[#202220] hover:border-foreground/20 text-foreground transition-all cursor-pointer active:scale-95 shadow-2xs"
-                title="Next Week"
-              >
-                <ChevronRight size={14} strokeWidth={1.75} />
-              </button>
-            </div>
-          </div>
-
-          {/* Current User Discipline Standing Card - 100% UNIFIED NUMBERS WITH TAB 1 */}
-          <div className="p-5 rounded-2xl border border-border bg-card shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-mono font-bold text-emerald-700 dark:text-[#6ccba0] flex items-center gap-1">
-                    <CheckCircle2 size={13} /> Qualified Discipline Trader
-                  </span>
-                  {isWeeklyLoading ? (
-                    <div className="h-3.5 w-40 bg-secondary/70 animate-pulse rounded" />
-                  ) : (
-                    <>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        · {userWeekly ? userWeekly.tradesCount : (userDisc?.tradeCount || 0)} trades logged
-                      </span>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        · {userWeekly ? `${userWeekly.winRate}% win rate` : `${(userDisc?.tradeCount || 0) > 0 ? (userDisc?.tapeStats?.followedPlanPct ?? 0) : 0}% followed plan`}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <div className="text-sm font-bold text-foreground">
-                  {userDisc?.visibility === "PRIVATE" ? (
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Lock size={12} /> Profile Private (Hidden from Community Standings)
-                    </span>
-                  ) : isWeeklyLoading ? (
-                    <div className="h-4 w-44 bg-secondary/70 animate-pulse rounded mt-1" />
-                  ) : (userWeekly?.userRank || userDisc?.userRank) ? (
-                    <span className="flex items-center gap-1.5">
-                      <Trophy size={14} className="text-amber-500" />
-                      Current Community Standing: #{userWeekly?.userRank || userDisc?.userRank}
-                    </span>
-                  ) : (
-                    <span>Ranked Trader</span>
-                  )}
-                </div>
-
-                <p className="text-xs text-muted-foreground">
-                  Your discipline metrics reflect execution across all verified trades and rule adherence.
-                </p>
-              </div>
-
-              {isWeeklyLoading ? (
-                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border">
-                  <div className="text-left sm:text-right space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
-                    <div className="h-8 w-20 bg-secondary/70 animate-pulse rounded-lg" />
-                  </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
-                    <div className="h-8 w-16 bg-secondary/70 animate-pulse rounded-lg" />
-                  </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border space-y-1">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
-                    <div className="h-8 w-14 bg-secondary/70 animate-pulse rounded-lg" />
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-5 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-3 sm:pt-0 border-border">
-                  <div className="text-left sm:text-right">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">DISCIPLINE SCORE</span>
-                    <div className="flex items-baseline gap-1.5 justify-start sm:justify-end">
-                      <span className="text-3xl font-black font-mono text-foreground">
-                        {userWeekly?.score ?? userDisc?.score ?? 0}
-                      </span>
-                      <span className="text-xs text-muted-foreground font-mono">/ 100</span>
-                    </div>
-                  </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">WIN RATE</span>
-                    <span className="text-3xl font-black font-mono text-foreground">
-                      {userWeekly ? userWeekly.winRate : (userDisc?.winRate ?? 0)}%
-                    </span>
-                  </div>
-                  <div className="text-left sm:text-right pl-4 border-l border-border">
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase block font-bold">RANK</span>
-                    <span className="text-3xl font-black font-mono text-foreground">
-                      {userWeekly?.userRank ? `#${userWeekly.userRank}` : (userDisc?.userRank ? `#${userDisc.userRank}` : "—")}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Disciplined Trader of the Week (Spotlight Hero Card) */}
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
-                Disciplined Trader of the Week
-              </h2>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                TOP EXECUTION
-              </span>
-            </div>
-
-            {isWeeklyLoading ? (
-              <div className="p-5 sm:p-6 rounded-2xl border border-border bg-card shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                  <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
-                    <div className="w-12 h-12 rounded-2xl bg-secondary/70 animate-pulse shrink-0" />
-                    <div className="min-w-0 space-y-2 flex-1">
-                      <div className="h-5 w-40 bg-secondary/70 animate-pulse rounded-md" />
-                      <div className="h-3.5 w-56 bg-secondary/70 animate-pulse rounded-md" />
-                      <div className="h-3.5 w-32 bg-secondary/70 animate-pulse rounded-md" />
-                    </div>
-                  </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-border pt-3 sm:pt-0 sm:pl-6 shrink-0 space-y-1.5">
-                    <div className="h-3 w-24 bg-secondary/70 animate-pulse rounded" />
-                    <div className="h-9 w-16 bg-secondary/70 animate-pulse rounded-md" />
-                    <div className="h-2.5 w-20 bg-secondary/70 animate-pulse rounded" />
-                  </div>
-                </div>
-              </div>
-            ) : spotlight ? (
-              <div className="p-5 sm:p-6 rounded-2xl border border-amber-500/30 bg-card shadow-xs relative overflow-hidden group transition-all hover:border-amber-500/50">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 relative z-10">
-                  <div className="flex items-start sm:items-center gap-4 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-secondary border border-border text-foreground flex items-center justify-center shrink-0 font-bold text-base shadow-2xs">
-                      {spotlight.avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={spotlight.avatarUrl} alt="" className="w-full h-full rounded-2xl object-cover" />
-                      ) : (
-                        spotlight.name.charAt(0).toUpperCase()
-                      )}
-                    </div>
-
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base sm:text-lg font-extrabold text-foreground tracking-tight truncate">
-                          {spotlight.name}
-                        </span>
-                        {spotlight.isCurrentUser && (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-foreground text-background">
-                            You
-                          </span>
-                        )}
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-secondary text-foreground border border-border inline-flex items-center gap-1 shrink-0">
-                          {spotlight.archetype}
-                        </span>
-                      </div>
-
-                      <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
-                        <span>{spotlight.tradesCount} trades</span>
-                        <span>·</span>
-                        <span>{spotlight.winsCount}W / {spotlight.lossesCount}L</span>
-                        <span>·</span>
-                        <span className="font-semibold text-foreground">{spotlight.winRate}% win rate</span>
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-1">
-                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                          {spotlight.roi}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          · {spotlight.activeDays} {spotlight.activeDays === 1 ? "session" : "sessions"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-border pt-3 sm:pt-0 sm:pl-6 shrink-0">
-                    <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase tracking-widest block">
-                      DISCIPLINE SCORE
-                    </span>
-                    <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-foreground sm:text-right">
-                      {spotlight.disciplineScore}
-                    </span>
-                    <span className="text-[10px] font-mono text-muted-foreground sm:text-right block">
-                      Process Adherence
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="p-8 rounded-2xl border border-border bg-card/60/60 text-center text-xs text-muted-foreground shadow-xs">
-                No verified trader qualified for the spotlight this week yet.
-              </div>
-            )}
-          </div>
-
-          {/* Community Profile Listing (Table) */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">
-                  {leaderboardMode === "weekly" ? "Weekly Community Standings" : "All-Time Community Rankings"}
-                </h2>
-                <span className="text-xs font-mono text-muted-foreground">
-                  {leaderboardMode === "weekly"
-                    ? `${weeklyData?.weeklyLeaderboard?.length || 0} Ranked Traders`
-                    : `${data?.leaderboard?.length || 0} Ranked Traders`}
-                </span>
-              </div>
-
-              {/* Mobile Mode Switcher (<sm) */}
-              <div className="flex sm:hidden w-full">
-                <MobileCarousel
-                  items={[
-                    { id: "weekly", label: "Weekly Standings" },
-                    { id: "allTime", label: "All-Time Champions" },
-                  ]}
-                  activeId={leaderboardMode}
-                  onChange={(m) => {
-                    playSound("click");
-                    setLeaderboardMode(m as LeaderboardMode);
-                  }}
-                  showArrows={true}
-                  layoutId="discipline-leaderboard-mode-mobile-carousel"
-                  className="w-full"
-                />
-              </div>
-
-              {/* Magnetic Pill Mode Switcher (sm+) */}
-              <div className="hidden sm:flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto shadow-2xs">
-                {([
-                  { id: "weekly", label: "Weekly Standings" },
-                  { id: "allTime", label: "All-Time Champions" },
-                ] as const).map((m) => {
-                  const isActive = leaderboardMode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        playSound("click");
-                        setLeaderboardMode(m.id);
-                      }}
-                      className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer select-none ${
-                        isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.div
-                          layoutId="discipline-leaderboard-magnetic-pill"
-                          className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
-                          transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                        />
-                      )}
-                      <span className="relative z-10">{m.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {userDisc?.visibility === "PRIVATE" && (
-              <div className="p-3.5 rounded-xl border border-border bg-secondary/60 flex items-center gap-2.5 text-xs text-muted-foreground shadow-2xs">
-                <Lock size={14} strokeWidth={1.75} className="text-foreground shrink-0" />
-                <span>Your profile is currently Private. You are hidden from community standings.</span>
-              </div>
-            )}
-
-            {/* Desktop Table View */}
-            <div className="border border-border rounded-2xl bg-card overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-neutral-100/70 border-b border-border text-[10px] uppercase font-mono text-muted-foreground">
-                    <tr>
-                      <th className="py-3 px-4 w-12 text-center">Rank</th>
-                      <th className="py-3 px-4">Trader</th>
-                      <th className="py-3 px-4 text-center">Discipline Score</th>
-                      <th className="py-3 px-4 text-center">Risk Mgmt</th>
-                      <th className="py-3 px-4 text-center">Rule Adherence</th>
-                      <th className="py-3 px-4 text-center">Journaling</th>
-                      <th className="py-3 px-4 text-center">Consistency</th>
-                      <th className="py-3 px-4 text-right">Sample</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {isWeeklyLoading && leaderboardMode === "weekly" ? (
-                      Array.from({ length: 5 }).map((_, i) => (
-                        <tr key={`skel-row-${i}`} className="animate-pulse">
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="w-6 h-6 mx-auto rounded-full bg-secondary/70" />
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-lg bg-secondary/70 shrink-0" />
-                              <div className="space-y-1.5 flex-1 min-w-0">
-                                <div className="h-3 w-28 bg-secondary/70 rounded" />
-                                <div className="h-2.5 w-20 bg-secondary/50/60 rounded" />
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="h-4 w-10 mx-auto bg-secondary/70 rounded" />
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/50/60 rounded" />
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/50/60 rounded" />
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/50/60 rounded" />
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <div className="h-3.5 w-8 mx-auto bg-secondary/50/60 rounded" />
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="h-3.5 w-14 ml-auto bg-secondary/50/60 rounded" />
-                          </td>
-                        </tr>
-                      ))
-                    ) : (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)?.length ? (
-                      (leaderboardMode === "weekly" ? weeklyData?.weeklyLeaderboard : data?.leaderboard)!.map((trader: LeaderboardTrader) => (
-                        <tr
-                          key={trader.userId}
-                          className={`hover:bg-neutral-50 dark:hover:bg-white/[0.03] transition-colors ${
-                            trader.isCurrentUser ? "bg-primary/5 font-semibold" : ""
-                          }`}
-                        >
-                          <td className="py-3.5 px-4 text-center font-mono font-bold">
-                            {trader.rank <= 3 ? (
-                              <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                                trader.rank === 1
-                                  ? "bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30"
-                                  : trader.rank === 2
-                                  ? "bg-slate-300/30 text-slate-800 dark:text-[#F4F4F2] border border-slate-300 dark:border-[#262926]"
-                                  : "bg-amber-700/20 text-amber-800 dark:text-amber-500 border border-amber-700/30"
-                              }`}>
-                                {trader.rank}
-                              </span>
-                            ) : (
-                              `#${trader.rank}`
-                            )}
-                          </td>
-
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-lg bg-secondary border border-border flex items-center justify-center text-[11px] font-bold text-foreground shrink-0 overflow-hidden">
-                                {trader.avatarUrl ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={trader.avatarUrl} alt="" className="w-full h-full object-cover" />
-                                ) : (
-                                  trader.name.charAt(0).toUpperCase()
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-foreground truncate">{trader.name}</span>
-                                  {trader.isCurrentUser && (
-                                    <span className="text-[9px] font-mono font-bold px-1 rounded bg-foreground text-background">
-                                      You
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-[10px] text-muted-foreground block truncate">
-                                  {trader.archetype || "Verified Operator"}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center">
-                            <span className="font-mono font-black text-sm text-foreground">
-                              {trader.disciplineScore}
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
-                            {trader.riskScore}%
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
-                            {trader.rulesScore}%
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
-                            {trader.journalScore}%
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center font-mono text-muted-foreground">
-                            {trader.consistencyScore}%
-                          </td>
-
-                          <td className="py-3.5 px-4 text-right font-mono text-muted-foreground text-[11px]">
-                            {trader.tradesCount || trader.tradeCount} trades
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={8} className="py-12 text-center text-xs text-muted-foreground">
-                          No ranked traders yet for this timeframe. Complete 10 trades across 3 sessions to qualify!
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* ========================================================================= */}

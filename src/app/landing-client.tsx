@@ -9,8 +9,7 @@ import { ComparisonSection } from "@/components/comparison-section";
 import { StatementSection } from "@/components/hero/statement-section";
 const RealFeatureShowcase = dynamic(() => import("@/components/real-feature-showcase").then(mod => mod.RealFeatureShowcase));
 const CsvUploadFeature = dynamic(() => import("@/components/csv-upload-feature").then(mod => mod.CsvUploadFeature));
-const BentoFeatures = dynamic(() => import("@/components/bento-features").then(mod => mod.BentoFeatures));
-const PremiumFeatureCards = dynamic(() => import("@/components/premium-feature-cards").then(mod => mod.PremiumFeatureCards));
+const CalendarHeatmapReveal = dynamic(() => import("@/components/animated-sections/calendar-heatmap").then(mod => mod.CalendarHeatmapReveal));
 const PricingSection = dynamic(() => import("@/components/pricing-section").then(mod => mod.PricingSection));
 const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => mod.FaqSection));
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
@@ -92,7 +91,7 @@ export function LandingClient({ user }: { user: any }) {
           <div className="relative z-20 w-full flex flex-col items-center overflow-x-clip">
             <StatementSection />
 
-            {/* Feature Sections */}
+            {/* Feature Sections: Real Authentic Screenshots + Consistency Heatmap */}
             <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-36 mb-16 md:mb-36 overflow-x-clip">
               <ComparisonSection />
 
@@ -106,12 +105,9 @@ export function LandingClient({ user }: { user: any }) {
                 <CsvUploadFeature />
               </LazyViewportSection>
 
-              <LazyViewportSection minHeight="600px">
-                <BentoFeatures />
-              </LazyViewportSection>
-
-              <LazyViewportSection minHeight="500px">
-                <PremiumFeatureCards />
+              {/* Consistency Visualized - Heatmap spelling TRADINGLEKHA */}
+              <LazyViewportSection minHeight="400px">
+                <CalendarHeatmapReveal />
               </LazyViewportSection>
 
               <LazyViewportSection minHeight="180px">
