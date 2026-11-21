@@ -153,15 +153,10 @@ function JournalContent() {
       }
     }
 
-    // Check viewport: On mobile (<768px), DO NOT run the smooth scroll animation down the list.
-    // The trade details bottom sheet opens immediately on mount without scrolling the background.
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    if (isMobile) return;
-
     // Guard: only execute precision scroll once per trade target to avoid jumping when trades state re-renders
     if (hasScrolledRef.current === tradeParam) return;
 
-    // 4. Desktop Precision Smooth Scroll & Dynamic Expansion Centering
+    // 4. Smooth Scroll to Target Trade & Dynamic Centering across all screens
     let isCancelled = false;
     let pollInterval: NodeJS.Timeout | null = null;
     let settleTimer: NodeJS.Timeout | null = null;
@@ -1274,13 +1269,12 @@ function JournalContent() {
 
           <button
             type="button"
-            onClick={handleSyncBroker}
-            disabled={isSyncingBroker || isRefreshing || loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-            title="Sync new trades since last sync from connected broker"
+            disabled
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-60 cursor-not-allowed shadow-xs select-none"
+            title="Broker sync is currently paused"
           >
-            <Zap size={14} className={isSyncingBroker ? "animate-spin text-amber-500" : "text-emerald-500 fill-emerald-500/20"} />
-            <span>{isSyncingBroker ? "Syncing..." : "Sync Broker"}</span>
+            <Zap size={14} className="text-muted-foreground fill-muted-foreground/20" />
+            <span>Sync Broker</span>
           </button>
 
           <div className="hidden sm:block">

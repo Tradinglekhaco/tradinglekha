@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { dedupedFetch, getTradesFromMemory } from "@/lib/client-cache";
 import { formatNetPnl } from "@/lib/utils";
 import { addNotification } from "@/lib/notifications";
+import { filterTradesByAccount, getAccountName, getUserProfiles } from "@/lib/trade-accounts";
 
 export type NoteSentiment = "positive" | "negative" | "general";
 export type NoteSource = "all" | "trade" | "personal";
@@ -61,31 +62,78 @@ export interface UnifiedNote {
   tags?: string[];
 }
 
-const STORAGE_KEY_PERSONAL_NOTES = "tradinglekha_user_notes";
+function getNoteFingerprint(n: { title?: string; content?: string; date?: string; sentiment?: string }): string {
+  const t = (n.title || "").trim().toLowerCase();
+  const c = (n.content || "").trim().toLowerCase();
+  const d = (n.date || "").trim();
+  const s = (n.sentiment || "").trim();
+  return `${t}:::${c}:::${d}:::${s}`;
+}
 
-function getLocalPersonalNotes(): UserPersonalNote[] {
+function getLocalPersonalNotes(accountId: string = "profile_1"): UserPersonalNote[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_PERSONAL_NOTES);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const scopedKey = `tradinglekha_user_notes_${accountId}`;
+    const raw = localStorage.getItem(scopedKey);
+    let items: any[] = [];
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) items = parsed;
+    }
+    // Fallback for profile_1 to legacy key only if scoped key is empty
+    if (items.length === 0 && accountId === "profile_1") {
+      const legacyRaw = localStorage.getItem("tradinglekha_user_notes");
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw);
+        if (Array.isArray(parsed)) items = parsed;
+      }
+    }
+    // Strict deduplication by unique ID and content fingerprint
+    const seenIds = new Set<string>();
+    const seenFingerprints = new Set<string>();
+    const deduped: UserPersonalNote[] = [];
+    for (const n of items) {
+      if (!n || !n.id || seenIds.has(n.id)) continue;
+      const fp = getNoteFingerprint(n);
+      if (seenFingerprints.has(fp)) continue;
+      seenIds.add(n.id);
+      seenFingerprints.add(fp);
+      deduped.push(n);
+    }
+    return deduped;
   } catch {
     return [];
   }
 }
 
-function saveLocalPersonalNotes(notes: UserPersonalNote[]): void {
+function saveLocalPersonalNotes(notes: UserPersonalNote[], accountId: string = "profile_1"): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEY_PERSONAL_NOTES, JSON.stringify(notes));
-    window.dispatchEvent(new CustomEvent("personalNotesUpdated", { detail: notes }));
+    // Strict deduplication before saving to prevent duplicate persistence
+    const seenIds = new Set<string>();
+    const seenFingerprints = new Set<string>();
+    const deduped: UserPersonalNote[] = [];
+    for (const n of notes) {
+      if (!n || !n.id || seenIds.has(n.id)) continue;
+      const fp = getNoteFingerprint(n);
+      if (seenFingerprints.has(fp)) continue;
+      seenIds.add(n.id);
+      seenFingerprints.add(fp);
+      deduped.push(n);
+    }
+    const scopedKey = `tradinglekha_user_notes_${accountId}`;
+    localStorage.setItem(scopedKey, JSON.stringify(deduped));
+    if (accountId === "profile_1") {
+      localStorage.setItem("tradinglekha_user_notes", JSON.stringify(deduped));
+    }
+    window.dispatchEvent(new CustomEvent("personalNotesUpdated", { detail: { accountId, notes: deduped } }));
   } catch (err) {
     console.error("Failed to save personal notes:", err);
   }
 }
 
 export default function NotesPage() {
+  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [personalNotes, setPersonalNotes] = useState<UserPersonalNote[]>([]);
   const [trades, setTrades] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -94,11 +142,13 @@ export default function NotesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>(""); // YYYY-MM-DD
   const [quickDateRange, setQuickDateRange] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
+  const [isDateFilterOpen, setIsDateFilterOpen] = useState(false);
   const [sentimentFilter, setSentimentFilter] = useState<"all" | "positive" | "negative" | "general">("all");
   const [sourceFilter, setSourceFilter] = useState<NoteSource>("all");
 
   // Modal / Drawer state for creating / editing personal note
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [isSubmittingNote, setIsSubmittingNote] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formContent, setFormContent] = useState("");
@@ -106,14 +156,29 @@ export default function NotesPage() {
   const [formDate, setFormDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [formTagInput, setFormTagInput] = useState("");
 
-  // 1. Initial Data Fetching
+  // 1. Initial Data Fetching & Multi-Account Scoping with Tier Limits
   useEffect(() => {
-    setPersonalNotes(getLocalPersonalNotes());
+    if (typeof window !== "undefined") {
+      const allowedProfiles = getUserProfiles();
+      const allowedIds = new Set(allowedProfiles.map((p) => p.id));
+      const stored = localStorage.getItem("tradinglekha_active_account");
+      if (stored && allowedIds.has(stored)) {
+        setActiveAccountId(stored);
+      } else {
+        setActiveAccountId("profile_1");
+      }
+    }
 
-    const handleNotesUpdate = () => {
-      setPersonalNotes(getLocalPersonalNotes());
+    const onAccountChanged = (e: any) => {
+      const allowedProfiles = getUserProfiles();
+      const allowedIds = new Set(allowedProfiles.map((p) => p.id));
+      const candidate = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      const validated = allowedIds.has(candidate) ? candidate : "profile_1";
+      setActiveAccountId(validated);
     };
-    window.addEventListener("personalNotesUpdated", handleNotesUpdate);
+
+    window.addEventListener("accountChanged", onAccountChanged);
+    window.addEventListener("accountProfilesUpdated", onAccountChanged);
 
     // Load trades from RAM cache or API
     const memTrades = getTradesFromMemory();
@@ -136,16 +201,38 @@ export default function NotesPage() {
       });
 
     return () => {
-      window.removeEventListener("personalNotesUpdated", handleNotesUpdate);
+      window.removeEventListener("accountChanged", onAccountChanged);
+      window.removeEventListener("accountProfilesUpdated", onAccountChanged);
     };
   }, []);
 
-  // 2. Aggregate Trade Notes & Personal Notes into a Unified Feed
+  // Sync personal notes strictly for the active account
+  useEffect(() => {
+    setPersonalNotes(getLocalPersonalNotes(activeAccountId));
+
+    const handleNotesUpdate = (e: any) => {
+      if (!e.detail?.accountId || e.detail.accountId === activeAccountId) {
+        setPersonalNotes(getLocalPersonalNotes(activeAccountId));
+      }
+    };
+    window.addEventListener("personalNotesUpdated", handleNotesUpdate);
+    return () => {
+      window.removeEventListener("personalNotesUpdated", handleNotesUpdate);
+    };
+  }, [activeAccountId]);
+
+  // 2. Strict Study Notes Feed (Isolating Study notes from Trade logs)
   const allNotes = useMemo(() => {
     const list: UnifiedNote[] = [];
+    const seenIds = new Set<string>();
+    const seenFingerprints = new Set<string>();
 
-    // Personal notes
     for (const pn of personalNotes) {
+      if (!pn || !pn.id || seenIds.has(pn.id)) continue;
+      const fp = getNoteFingerprint(pn);
+      if (seenFingerprints.has(fp)) continue;
+      seenIds.add(pn.id);
+      seenFingerprints.add(fp);
       list.push({
         id: pn.id,
         source: "personal",
@@ -158,79 +245,6 @@ export default function NotesPage() {
       });
     }
 
-    // Trade notes
-    for (const t of trades) {
-      const opened = t.openedAt || t.entryTime || t.createdAt || "";
-      const dateFormatted = opened ? new Date(opened).toISOString().split("T")[0] : "";
-      const pnl = Number(t.realizedPnl ?? t.pnl ?? 0);
-      const isWin = pnl >= 0;
-
-      // Primary entry reason / general note
-      const mainNote = t.notes || t.entryReason;
-      if (mainNote && typeof mainNote === "string" && mainNote.trim().length > 0) {
-        list.push({
-          id: `trade-main-${t.id}`,
-          source: "trade",
-          title: `${t.symbol || "Trade"} (${t.side || "Trade"}) Note`,
-          content: mainNote.trim(),
-          sentiment: isWin ? "positive" : "negative",
-          date: dateFormatted,
-          rawDate: opened,
-          tradeId: t.id,
-          symbol: t.symbol,
-          side: t.side,
-          pnl,
-          currency: t.currency || "INR",
-          accountCategory: t.accountCategory || t.accountId,
-          accountName: t.accountName || "Journal",
-          tags: [t.setup || "General Setup", t.timeframe || "Intraday"].filter(Boolean),
-        });
-      }
-
-      // Explicit positive notes ("What went well")
-      if (t.positiveNotes && typeof t.positiveNotes === "string" && t.positiveNotes.trim().length > 0) {
-        list.push({
-          id: `trade-pos-${t.id}`,
-          source: "trade",
-          title: `${t.symbol || "Trade"} — What Went Well`,
-          content: t.positiveNotes.trim(),
-          sentiment: "positive",
-          date: dateFormatted,
-          rawDate: opened,
-          tradeId: t.id,
-          symbol: t.symbol,
-          side: t.side,
-          pnl,
-          currency: t.currency || "INR",
-          accountCategory: t.accountCategory || t.accountId,
-          accountName: t.accountName || "Journal",
-          tags: ["Winning Habit", t.setup || "Strategy"].filter(Boolean),
-        });
-      }
-
-      // Explicit negative notes / lessons learned
-      const negContent = t.negativeNotes || t.lessonLearned;
-      if (negContent && typeof negContent === "string" && negContent.trim().length > 0) {
-        list.push({
-          id: `trade-neg-${t.id}`,
-          source: "trade",
-          title: `${t.symbol || "Trade"} — Reflection & Lesson`,
-          content: negContent.trim(),
-          sentiment: "negative",
-          date: dateFormatted,
-          rawDate: opened,
-          tradeId: t.id,
-          symbol: t.symbol,
-          side: t.side,
-          pnl,
-          currency: t.currency || "INR",
-          accountCategory: t.accountCategory || t.accountId,
-          accountName: t.accountName || "Journal",
-          tags: ["Lesson Learned", t.emotion || "Discipline"].filter(Boolean),
-        });
-      }
-    }
-
     // Sort descending by date
     list.sort((a, b) => {
       const timeA = new Date(a.rawDate || a.date).getTime() || 0;
@@ -239,7 +253,7 @@ export default function NotesPage() {
     });
 
     return list;
-  }, [personalNotes, trades]);
+  }, [personalNotes]);
 
   // 3. Filtering Logic
   const filteredNotes = useMemo(() => {
@@ -274,11 +288,6 @@ export default function NotesPage() {
       result = result.filter((n) => n.sentiment === sentimentFilter);
     }
 
-    // Source Filter
-    if (sourceFilter !== "all") {
-      result = result.filter((n) => n.source === sourceFilter);
-    }
-
     // Search Query
     const q = searchQuery.toLowerCase().trim();
     if (q) {
@@ -292,7 +301,7 @@ export default function NotesPage() {
     }
 
     return result;
-  }, [allNotes, quickDateRange, selectedDate, sentimentFilter, sourceFilter, searchQuery]);
+  }, [allNotes, quickDateRange, selectedDate, sentimentFilter, searchQuery]);
 
   // Counts
   const counts = useMemo(() => {
@@ -301,8 +310,8 @@ export default function NotesPage() {
       positive: allNotes.filter((n) => n.sentiment === "positive").length,
       negative: allNotes.filter((n) => n.sentiment === "negative").length,
       general: allNotes.filter((n) => n.sentiment === "general").length,
-      trade: allNotes.filter((n) => n.source === "trade").length,
-      personal: allNotes.filter((n) => n.source === "personal").length,
+      trade: 0,
+      personal: allNotes.length,
     };
   }, [allNotes]);
 
@@ -329,6 +338,8 @@ export default function NotesPage() {
 
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingNote) return;
+
     if (!formTitle.trim()) {
       toast.error("Please provide a note title");
       return;
@@ -338,233 +349,291 @@ export default function NotesPage() {
       return;
     }
 
-    const tags = formTagInput
-      .split(",")
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0);
+    setIsSubmittingNote(true);
 
-    if (editingNoteId) {
-      // Update existing
-      const updated = personalNotes.map((pn) =>
-        pn.id === editingNoteId
-          ? {
-              ...pn,
-              title: formTitle.trim(),
-              content: formContent.trim(),
-              sentiment: formSentiment,
-              date: formDate,
-              tags,
-            }
-          : pn
-      );
-      saveLocalPersonalNotes(updated);
-      setPersonalNotes(updated);
-      toast.success("Note updated successfully");
-    } else {
-      // Create new
-      const newNote: UserPersonalNote = {
-        id: `pnote_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        title: formTitle.trim(),
-        content: formContent.trim(),
-        sentiment: formSentiment,
-        date: formDate,
-        createdAt: Date.now(),
-        tags,
-      };
-      const updated = [newNote, ...personalNotes];
-      saveLocalPersonalNotes(updated);
-      setPersonalNotes(updated);
+    try {
+      const tags = formTagInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
 
-      addNotification({
-        type: "trade_added",
-        title: "Note Created",
-        message: `Personal note "${newNote.title}" was saved.`,
-      });
+      if (editingNoteId) {
+        // Update existing
+        const updated = personalNotes.map((pn) =>
+          pn.id === editingNoteId
+            ? {
+                ...pn,
+                title: formTitle.trim(),
+                content: formContent.trim(),
+                sentiment: formSentiment,
+                date: formDate,
+                tags,
+              }
+            : pn
+        );
+        saveLocalPersonalNotes(updated, activeAccountId);
+        setPersonalNotes(updated);
+        toast.success("Note updated successfully");
+      } else {
+        // Prevent duplicate creation of the same note
+        const targetFp = getNoteFingerprint({
+          title: formTitle.trim(),
+          content: formContent.trim(),
+          date: formDate,
+          sentiment: formSentiment,
+        });
 
-      toast.success("Personal note created successfully!");
+        const alreadyExists = personalNotes.some((pn) => getNoteFingerprint(pn) === targetFp);
+        if (alreadyExists) {
+          toast.info("A note with this exact content already exists for this date.");
+          setIsNoteModalOpen(false);
+          setIsSubmittingNote(false);
+          return;
+        }
+
+        // Create new
+        const newNote: UserPersonalNote = {
+          id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          title: formTitle.trim(),
+          content: formContent.trim(),
+          sentiment: formSentiment,
+          date: formDate,
+          createdAt: Date.now(),
+          tags,
+        };
+        const updated = [newNote, ...personalNotes.filter((p) => p.id !== newNote.id)];
+        saveLocalPersonalNotes(updated, activeAccountId);
+        setPersonalNotes(updated);
+
+        addNotification({
+          type: "trade_added",
+          title: "Study Note Saved",
+          message: `Study note "${newNote.title}" was saved.`,
+        });
+
+        toast.success("Study note saved successfully!");
+      }
+
+      setIsNoteModalOpen(false);
+    } finally {
+      setIsSubmittingNote(false);
     }
-
-    setIsNoteModalOpen(false);
   };
 
   const handleDeletePersonalNote = (id: string) => {
-    if (confirm("Are you sure you want to delete this note?")) {
+    if (confirm("Are you sure you want to delete this study note?")) {
       const updated = personalNotes.filter((pn) => pn.id !== id);
-      saveLocalPersonalNotes(updated);
+      saveLocalPersonalNotes(updated, activeAccountId);
       setPersonalNotes(updated);
-      toast.info("Note deleted");
+      toast.info("Study note deleted");
     }
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-16 animate-in fade-in duration-300">
+    <div className="space-y-4 max-w-6xl mx-auto pb-16 animate-in fade-in duration-300">
       {/* ========================================================================= */}
-      {/* HEADER: TITLE, SUBTITLE & "+ NEW NOTE" BUTTON                             */}
+      {/* HEADER: TITLE, SUBTITLE & "+ NEW STUDY NOTE" BUTTON                       */}
       {/* ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/80">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Trading Notes
+              Study
             </h1>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
-              {filteredNotes.length} notes
+            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{getAccountName(activeAccountId)}</span>
+            </span>
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-secondary border border-border text-foreground font-mono">
+              {filteredNotes.length} {filteredNotes.length === 1 ? "note" : "notes"}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            All your trade reflections, entry thesis, lessons, and personal notes in one place.
+            Personal strategy research, trade setups, and market study notebook.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleOpenAddNote}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 w-full sm:w-auto shrink-0"
         >
-          <Plus size={16} strokeWidth={2.5} />
-          <span>Add personal note</span>
+          <Plus size={15} strokeWidth={2.5} />
+          <span>New study note</span>
         </button>
       </div>
 
       {/* ========================================================================= */}
-      {/* TOOLBAR: SEARCH, CALENDAR DATE PICKER, QUICK DATES, SENTIMENT & SOURCE    */}
+      {/* COMPACT TOOLBAR: SEARCH, DATE DROPDOWN & SENTIMENT FILTERS                */}
       {/* ========================================================================= */}
-      <div className="space-y-3 bg-card p-4 sm:p-5 rounded-2xl border border-border shadow-xs">
-        {/* Top Controls Row: Search + Calendar Date Picker */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="space-y-2.5 bg-card p-3 sm:p-4 rounded-xl border border-border shadow-xs">
+        {/* Top Controls Row: Search + Compact Calendar Date Dropdown */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           {/* Search Input */}
           <div className="relative flex-1">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search notes by keyword, symbol, or tag..."
+              placeholder="Search study notes by keyword or tag..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-secondary/50 border border-border rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
+              className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-7 py-1.5 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
 
-          {/* Calendar Exact Date Picker */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-secondary/40 text-xs text-muted-foreground">
-              <Calendar size={14} className="text-primary shrink-0" />
-              <span className="font-semibold text-foreground">Date:</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setQuickDateRange("all");
-                }}
-                className="bg-transparent text-xs font-mono font-semibold text-foreground outline-none cursor-pointer"
-              />
-              {selectedDate && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate("")}
-                  className="p-0.5 rounded text-muted-foreground hover:text-foreground ml-1"
-                  title="Clear date filter"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
+          {/* Compact Calendar Date Dropdown */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsDateFilterOpen(!isDateFilterOpen)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-secondary/50 hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+              title="Filter by Date"
+            >
+              <Calendar size={13} className="text-primary shrink-0" />
+              <span className="max-w-[110px] truncate">
+                {selectedDate
+                  ? selectedDate
+                  : quickDateRange === "all"
+                  ? "All dates"
+                  : quickDateRange === "today"
+                  ? "Today"
+                  : quickDateRange === "yesterday"
+                  ? "Yesterday"
+                  : quickDateRange === "week"
+                  ? "Past 7 days"
+                  : "Past 30 days"}
+              </span>
+              <ChevronDown size={11} className="text-muted-foreground ml-0.5" />
+            </button>
+
+            {isDateFilterOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setIsDateFilterOpen(false)} />
+                <div className="absolute right-0 mt-1.5 w-60 bg-card border border-border rounded-xl shadow-xl z-50 p-2.5 space-y-2 text-xs animate-in fade-in zoom-in-95 duration-150">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block px-1 pb-1 border-b border-border">
+                    Filter by Date
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { id: "all", label: "All dates" },
+                      { id: "today", label: "Today" },
+                      { id: "yesterday", label: "Yesterday" },
+                      { id: "week", label: "Past 7 days" },
+                      { id: "month", label: "Past 30 days" },
+                    ].map((range) => (
+                      <button
+                        key={range.id}
+                        type="button"
+                        onClick={() => {
+                          setQuickDateRange(range.id as any);
+                          setSelectedDate("");
+                          setIsDateFilterOpen(false);
+                        }}
+                        className={`px-2 py-1.5 rounded-lg text-left font-medium transition-colors cursor-pointer ${
+                          quickDateRange === range.id && !selectedDate
+                            ? "bg-primary text-primary-foreground font-semibold"
+                            : "hover:bg-secondary text-foreground"
+                        }`}
+                      >
+                        {range.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="pt-2 border-t border-border space-y-1">
+                    <span className="text-[10px] font-semibold text-muted-foreground block px-1">
+                      Exact Calendar Date
+                    </span>
+                    <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
+                      <input
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => {
+                          setSelectedDate(e.target.value);
+                          setQuickDateRange("all");
+                          setIsDateFilterOpen(false);
+                        }}
+                        className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
+                      />
+                    </div>
+                    {selectedDate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedDate("");
+                          setQuickDateRange("all");
+                          setIsDateFilterOpen(false);
+                        }}
+                        className="w-full text-center text-[11px] text-rose-500 hover:underline pt-1 cursor-pointer"
+                      >
+                        Clear Date Filter
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Bottom Controls Row: Quick Dates + Sentiment Filter + Source Filter */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 pt-2 border-t border-border/60">
-          {/* Quick Date Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto pb-1 sm:pb-0">
-            {(
-              [
-                { id: "all", label: "All dates" },
-                { id: "today", label: "Today" },
-                { id: "yesterday", label: "Yesterday" },
-                { id: "week", label: "Past 7 days" },
-                { id: "month", label: "Past 30 days" },
-              ] as const
-            ).map((range) => {
-              const isActive = quickDateRange === range.id && !selectedDate;
-              return (
-                <button
-                  key={range.id}
-                  type="button"
-                  onClick={() => {
-                    setQuickDateRange(range.id);
-                    setSelectedDate("");
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-                    isActive
-                      ? "bg-foreground text-background shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {range.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Sentiment Filter: Positive (Wins) vs Negative (Lessons) vs All */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-secondary/80 border border-border">
-              <button
-                type="button"
-                onClick={() => setSentimentFilter("all")}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  sentimentFilter === "all"
-                    ? "bg-card text-foreground shadow-xs font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                All ({counts.all})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSentimentFilter("positive")}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  sentimentFilter === "positive"
-                    ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 font-bold"
-                    : "text-muted-foreground hover:text-emerald-500"
-                }`}
-              >
-                <CheckCircle2 size={12} className="text-emerald-500" />
-                <span>Positive ({counts.positive})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSentimentFilter("negative")}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  sentimentFilter === "negative"
-                    ? "bg-rose-500/10 text-rose-500 border border-rose-500/30 font-bold"
-                    : "text-muted-foreground hover:text-rose-500"
-                }`}
-              >
-                <AlertTriangle size={12} className="text-rose-500" />
-                <span>Negative ({counts.negative})</span>
-              </button>
-            </div>
-
-            {/* Source Pill Filter: All vs Trade vs Personal */}
-            <select
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value as any)}
-              className="bg-secondary/60 border border-border rounded-xl px-2.5 py-1.5 text-xs font-semibold text-foreground outline-none cursor-pointer"
+        {/* Sentiment Filter Toggle: All vs Positive vs Negative vs General */}
+        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/50">
+          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-secondary/80 border border-border">
+            <button
+              type="button"
+              onClick={() => setSentimentFilter("all")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                sentimentFilter === "all"
+                  ? "bg-card text-foreground shadow-xs font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <option value="all" className="bg-card text-foreground">All sources</option>
-              <option value="trade" className="bg-card text-foreground">Trade notes only</option>
-              <option value="personal" className="bg-card text-foreground">Personal notes only</option>
-            </select>
+              All ({counts.all})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSentimentFilter("positive")}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                sentimentFilter === "positive"
+                  ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 font-bold"
+                  : "text-muted-foreground hover:text-emerald-500"
+              }`}
+            >
+              <CheckCircle2 size={11} className="text-emerald-500" />
+              <span>Positive ({counts.positive})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSentimentFilter("negative")}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                sentimentFilter === "negative"
+                  ? "bg-rose-500/10 text-rose-500 border border-rose-500/30 font-bold"
+                  : "text-muted-foreground hover:text-rose-500"
+              }`}
+            >
+              <AlertTriangle size={11} className="text-rose-500" />
+              <span>Negative ({counts.negative})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSentimentFilter("general")}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                sentimentFilter === "general"
+                  ? "bg-card text-foreground shadow-xs font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span>General ({counts.general})</span>
+            </button>
           </div>
         </div>
       </div>
@@ -579,31 +648,30 @@ export default function NotesPage() {
           ))}
         </div>
       ) : filteredNotes.length === 0 ? (
-        <div className="py-20 text-center space-y-3 bg-card rounded-2xl border border-border shadow-xs">
+        <div className="py-16 text-center space-y-3 bg-card rounded-2xl border border-border shadow-xs">
           <div className="w-12 h-12 rounded-2xl bg-secondary/80 border border-border flex items-center justify-center mx-auto text-muted-foreground">
-            <FileText size={22} />
+            <BookOpen size={22} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-foreground">No notes found</h3>
+            <h3 className="text-sm font-bold text-foreground">No study notes found</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              {searchQuery || selectedDate || sentimentFilter !== "all" || sourceFilter !== "all"
-                ? "No notes matched your selected filter criteria. Try resetting filters."
-                : "When you log trade execution reasons or write personal notes, they will appear here."}
+              {searchQuery || selectedDate || sentimentFilter !== "all"
+                ? "No study notes matched your filter criteria. Try resetting filters."
+                : "Record your market setups, trading strategy insights, and educational study reflections here."}
             </p>
           </div>
           <button
             type="button"
             onClick={handleOpenAddNote}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold transition-all cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
           >
             <Plus size={14} />
-            <span>Create your first note</span>
+            <span>Create study note</span>
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredNotes.map((note) => {
-            const isTrade = note.source === "trade";
             const isPos = note.sentiment === "positive";
             const isNeg = note.sentiment === "negative";
 
@@ -612,7 +680,7 @@ export default function NotesPage() {
                 key={note.id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={`group relative rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between ${
+                className={`group relative rounded-xl border p-4 shadow-xs transition-all flex flex-col justify-between ${
                   isPos
                     ? "border-emerald-500/20 bg-card hover:border-emerald-500/40 hover:shadow-md"
                     : isNeg
@@ -620,20 +688,14 @@ export default function NotesPage() {
                     : "border-border bg-card hover:border-foreground/30 hover:shadow-md"
                 }`}
               >
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {/* Card Header: Source Badge + Title + Date */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        {isTrade ? (
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">
-                            Trade Note
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-500 border border-purple-500/20">
-                            Personal Note
-                          </span>
-                        )}
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                          Study Note
+                        </span>
 
                         {isPos && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
@@ -658,52 +720,38 @@ export default function NotesPage() {
                       </h3>
                     </div>
 
-                    {/* Trade PnL or Personal Note Actions */}
-                    {isTrade ? (
-                      note.pnl !== undefined && (
-                        <span
-                          className={`font-mono font-extrabold text-xs whitespace-nowrap px-2 py-0.5 rounded-lg border shrink-0 ${
-                            note.pnl >= 0
-                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
-                          }`}
-                        >
-                          {formatNetPnl(note.pnl, note.currency || "INR")}
-                        </span>
-                      )
-                    ) : (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const original = personalNotes.find((p) => p.id === note.id);
-                            if (original) handleOpenEditNote(original);
-                          }}
-                          className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-                          title="Edit note"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePersonalNote(note.id)}
-                          className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
-                          title="Delete note"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    )}
+                    {/* Action Buttons: Edit & Delete */}
+                    <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const original = personalNotes.find((p) => p.id === note.id);
+                          if (original) handleOpenEditNote(original);
+                        }}
+                        className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                        title="Edit note"
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePersonalNote(note.id)}
+                        className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete note"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Note Body Content */}
-                  <div className="p-3 rounded-xl bg-secondary/30 border border-border/50 text-xs sm:text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed font-sans">
+                  <div className="p-3 rounded-lg bg-secondary/30 border border-border/50 text-xs sm:text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed font-sans">
                     {note.content}
                   </div>
 
                   {/* Tags */}
                   {note.tags && note.tags.length > 0 && (
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                       {note.tags.map((tag, tIdx) => (
                         <span
                           key={tIdx}
@@ -716,22 +764,6 @@ export default function NotesPage() {
                     </div>
                   )}
                 </div>
-
-                {/* Footer Link if trade note */}
-                {isTrade && note.tradeId && (
-                  <div className="pt-3 mt-3 border-t border-border/60 flex items-center justify-between">
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      {note.symbol} • {note.accountName || "Account"}
-                    </span>
-                    <Link
-                      href={`/dashboard/journal?trade=${note.tradeId}&account=${note.accountCategory || "profile_1"}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                    >
-                      <span>View trade in journal</span>
-                      <ArrowUpRight size={12} />
-                    </Link>
-                  </div>
-                )}
               </motion.div>
             );
           })}
@@ -753,7 +785,7 @@ export default function NotesPage() {
           <div className="relative w-full max-w-lg bg-card rounded-2xl border border-border p-6 shadow-2xl z-10 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h2 className="text-base font-bold text-foreground">
-                {editingNoteId ? "Edit Personal Note" : "Create Personal Note"}
+                {editingNoteId ? "Edit Study Note" : "Create Study Note"}
               </h2>
               <button
                 type="button"
@@ -841,9 +873,10 @@ export default function NotesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-foreground text-background font-bold hover:bg-foreground/90 shadow-xs"
+                  disabled={isSubmittingNote}
+                  className="px-4 py-2 rounded-xl bg-foreground text-background font-bold hover:bg-foreground/90 shadow-xs disabled:opacity-50 cursor-pointer"
                 >
-                  {editingNoteId ? "Save Changes" : "Create Note"}
+                  {isSubmittingNote ? "Saving..." : editingNoteId ? "Save Changes" : "Create Note"}
                 </button>
               </div>
             </form>

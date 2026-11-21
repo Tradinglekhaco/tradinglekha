@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { getTradeAccountCategory, getUserProfiles, filterTradesByAccount } from "@/lib/trade-accounts";
+import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { playSound } from "@/lib/sound";
@@ -86,6 +87,26 @@ const AnalyticsSkeleton = () => (
   </div>
 );
 
+interface WeekdayEdgeStat {
+  name: string;
+  winRate: number;
+  netPnl: number;
+  trades: number;
+}
+
+interface HourlyEdgeBucket {
+  label: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  netPnl: number;
+}
+
+interface WorstDayEdgeStat {
+  date: string;
+  loss: number;
+}
+
 export default function AnalyticsPage() {
   const [mounted, setMounted] = useState(false);
   const [trades, setTrades] = useState<any[]>([]);
@@ -140,6 +161,35 @@ export default function AnalyticsPage() {
 
   // Behavioral mode toggle: "edge" (Positive Notes) | "leak" (Negative Notes)
   const [behavioralTab, setBehavioralTab] = useState<"edge" | "leak">("edge");
+
+  // User subscription tier for gating advanced insights without blur
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const storedTier = localStorage.getItem("tradinglekha_tier") as any;
+      if (storedTier === "premium" || storedTier === "pro" || storedTier === "basic") {
+        setUserTier(storedTier);
+      }
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("tab");
+      if (tab === "leak" || tab === "edge") {
+        setBehavioralTab(tab);
+      }
+    }
+
+    fetch("/api/jobs/data-retention")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.tier) {
+          setUserTier(data.tier);
+          try {
+            localStorage.setItem("tradinglekha_tier", data.tier);
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Selected Active Account state
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
@@ -597,6 +647,7 @@ export default function AnalyticsPage() {
     winRate,
     planAdherenceRate,
     followedPlanCount,
+    deviatedCount,
     profitFactor,
     avgTradePnl,
     bestTrade,
@@ -607,7 +658,8 @@ export default function AnalyticsPage() {
     let netPnl = 0;
     let winningCount = 0;
     let losingCount = 0;
-    let followedPlanCount = 0;
+    let explicitFollowedPlan = 0;
+    let explicitDeviated = 0;
     let bestTrade: number | null = null;
     let worstTrade: number | null = null;
 
@@ -625,14 +677,22 @@ export default function AnalyticsPage() {
         if (worstTrade === null || tradeNet < worstTrade) worstTrade = tradeNet;
       }
 
-      if (t.followedPlan !== false) {
-        followedPlanCount++;
+      if (t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true)) {
+        explicitFollowedPlan++;
+      } else if (
+        t.followedPlan === false ||
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) ||
+        (Array.isArray(t.mistakes) && t.mistakes.length > 0) ||
+        (t.psychology && t.psychology.followedPlan === false)
+      ) {
+        explicitDeviated++;
       }
     });
 
     const totalTrades = convertedTrades.length;
     const winRate = totalTrades > 0 ? (winningCount / totalTrades) * 100 : 0;
-    const planAdherenceRate = totalTrades > 0 ? (followedPlanCount / totalTrades) * 100 : 100;
+    const evaluatedCount = explicitFollowedPlan + explicitDeviated;
+    const planAdherenceRate = evaluatedCount > 0 ? (explicitFollowedPlan / evaluatedCount) * 100 : 0;
     const profitFactor = grossLoss === 0 ? (grossProfit > 0 ? 99.99 : 0) : grossProfit / grossLoss;
     const avgTradePnl = totalTrades > 0 ? netPnl / totalTrades : 0;
 
@@ -645,12 +705,147 @@ export default function AnalyticsPage() {
       losingCount,
       winRate,
       planAdherenceRate,
-      followedPlanCount,
+      followedPlanCount: explicitFollowedPlan,
+      deviatedCount: explicitDeviated,
       profitFactor,
       avgTradePnl,
       bestTrade,
       worstTrade,
     };
+  }, [convertedTrades]);
+
+  // Synchronized Behavioral Audit Engine (Eliminates discrepancies between Dashboard & Analytics)
+  const behavioralResult = useMemo(() => {
+    return analyzeBehavioralHabits(convertedTrades as any, currency, rate);
+  }, [convertedTrades, currency, rate]);
+
+  // Pro & Premium Edge Intelligence: Day-of-Week Edge (Mon-Fri) with Data Sufficiency Guard
+  const weekdayAnalysis = useMemo(() => {
+    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+
+    const dayStats: Record<string, { trades: number; wins: number; losses: number; netPnl: number; dates: Set<string> }> = {
+      Monday: { trades: 0, wins: 0, losses: 0, netPnl: 0, dates: new Set() },
+      Tuesday: { trades: 0, wins: 0, losses: 0, netPnl: 0, dates: new Set() },
+      Wednesday: { trades: 0, wins: 0, losses: 0, netPnl: 0, dates: new Set() },
+      Thursday: { trades: 0, wins: 0, losses: 0, netPnl: 0, dates: new Set() },
+      Friday: { trades: 0, wins: 0, losses: 0, netPnl: 0, dates: new Set() },
+    };
+
+    const calendarWeeks = new Set<string>();
+
+    convertedTrades.forEach((t) => {
+      const d = getTradeDate(t);
+      if (!d) return;
+      const dayName = days[d.getDay()];
+      if (!dayStats[dayName]) return;
+
+      const dateStr = d.toISOString().split("T")[0];
+      dayStats[dayName].dates.add(dateStr);
+
+      const year = d.getFullYear();
+      const firstJan = new Date(year, 0, 1);
+      const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
+      calendarWeeks.add(`${year}-W${weekNum}`);
+
+      const pnl = t.netPnl;
+      dayStats[dayName].trades += 1;
+      dayStats[dayName].netPnl += pnl;
+      if (pnl > 0) dayStats[dayName].wins += 1;
+      else if (pnl < 0) dayStats[dayName].losses += 1;
+    });
+
+    const totalDaysRecorded = Object.values(dayStats).reduce((acc, d) => acc + d.dates.size, 0);
+    // Requires trades spanning at least 2 distinct calendar weeks and >= 8 trades total
+    const hasSufficientData = calendarWeeks.size >= 2 && convertedTrades.length >= 8;
+
+    let bestDay: WeekdayEdgeStat | null = null;
+    let worstDay: WeekdayEdgeStat | null = null;
+
+    if (hasSufficientData) {
+      weekdays.forEach((dayName) => {
+        const s = dayStats[dayName];
+        if (s.trades >= 2) {
+          const winRate = (s.wins / s.trades) * 100;
+          const current: WeekdayEdgeStat = { name: dayName, winRate, netPnl: s.netPnl, trades: s.trades };
+          if (!bestDay || current.netPnl > bestDay.netPnl) bestDay = current;
+          if (!worstDay || current.netPnl < worstDay.netPnl) worstDay = current;
+        }
+      });
+    }
+
+    return {
+      hasSufficientData,
+      calendarWeeksCount: calendarWeeks.size,
+      totalDaysRecorded,
+      dayStats,
+      bestDay: bestDay as WeekdayEdgeStat | null,
+      worstDay: worstDay as WeekdayEdgeStat | null,
+    };
+  }, [convertedTrades]);
+
+  // Pro & Premium Edge Intelligence: Optimal Execution Hours Distribution
+  const hourlyAnalysis = useMemo(() => {
+    const buckets: Record<string, { label: string; trades: number; wins: number; losses: number; netPnl: number }> = {
+      "09": { label: "09:00 - 10:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "10": { label: "10:00 - 11:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "11": { label: "11:00 - 12:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "12": { label: "12:00 - 13:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "13": { label: "13:00 - 14:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "14": { label: "14:00 - 15:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+      "15": { label: "15:00 - 16:00", trades: 0, wins: 0, losses: 0, netPnl: 0 },
+    };
+
+    convertedTrades.forEach((t) => {
+      const d = getTradeDate(t);
+      if (!d) return;
+      const hourStr = String(d.getHours()).padStart(2, "0");
+      if (buckets[hourStr]) {
+        const pnl = t.netPnl;
+        buckets[hourStr].trades += 1;
+        buckets[hourStr].netPnl += pnl;
+        if (pnl > 0) buckets[hourStr].wins += 1;
+        else if (pnl < 0) buckets[hourStr].losses += 1;
+      }
+    });
+
+    const validBuckets = Object.values(buckets).filter((b) => b.trades > 0);
+    let bestHour: HourlyEdgeBucket | null = null;
+    validBuckets.forEach((b) => {
+      if (!bestHour || b.netPnl > bestHour.netPnl) bestHour = b;
+    });
+
+    return {
+      buckets: Object.values(buckets),
+      bestHour: bestHour as HourlyEdgeBucket | null,
+      totalTimedTrades: validBuckets.reduce((acc, b) => acc + b.trades, 0),
+    };
+  }, [convertedTrades]);
+
+  // Pro & Premium Edge Intelligence: Key Trade & Drawdown Outliers
+  const outliersAnalysis = useMemo(() => {
+    if (convertedTrades.length === 0) return { bestTrade: null, worstTrade: null, worstDay: null as WorstDayEdgeStat | null };
+
+    const sortedByPnl = [...convertedTrades].sort((a, b) => b.netPnl - a.netPnl);
+    const bestTrade = sortedByPnl.find((t) => t.netPnl > 0) || null;
+    const worstTrade = [...sortedByPnl].reverse().find((t) => t.netPnl < 0) || null;
+
+    const dayPnlMap: Record<string, number> = {};
+    convertedTrades.forEach((t) => {
+      const d = getTradeDate(t);
+      if (!d) return;
+      const dateStr = d.toISOString().split("T")[0];
+      dayPnlMap[dateStr] = (dayPnlMap[dateStr] || 0) + t.netPnl;
+    });
+
+    let worstDay: WorstDayEdgeStat | null = null;
+    Object.entries(dayPnlMap).forEach(([date, pnl]) => {
+      if (pnl < 0 && (!worstDay || pnl < worstDay.loss)) {
+        worstDay = { date, loss: pnl };
+      }
+    });
+
+    return { bestTrade, worstTrade, worstDay: worstDay as WorstDayEdgeStat | null };
   }, [convertedTrades]);
 
   // Format Helper with Indian numbering support
@@ -1042,7 +1237,7 @@ export default function AnalyticsPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{activeProfileName}</span>
+              <span suppressHydrationWarning>{activeProfileName}</span>
             </span>
             <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
               {windowLabel}
@@ -1468,12 +1663,25 @@ export default function AnalyticsPage() {
               Trading Plan Compliance
             </span>
             <div className="flex items-center gap-2">
-              <span className={`text-xl font-bold font-mono ${planAdherenceRate >= 80 ? "text-emerald-500" : "text-amber-500"}`}>
-                {planAdherenceRate.toFixed(1)}% Followed Plan
-              </span>
-              <span className="text-xs text-muted-foreground">
-                ({followedPlanCount} of {totalTrades} executions)
-              </span>
+              {followedPlanCount > 0 || deviatedCount > 0 ? (
+                <>
+                  <span className={`text-xl font-bold font-mono ${planAdherenceRate >= 80 ? "text-emerald-500" : "text-amber-500"}`}>
+                    {planAdherenceRate.toFixed(1)}% Followed Plan
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    ({followedPlanCount} followed, {deviatedCount} deviated of {totalTrades} executions)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-xl font-bold font-mono text-muted-foreground">
+                    Unverified
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    (0 of {totalTrades} tagged with Plan Followed)
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <div className="w-full sm:w-64 bg-secondary h-2.5 rounded-full overflow-hidden border border-border/50">
@@ -1599,7 +1807,195 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* 4. Real Interactive Performance Charts for this Window */}
+      {/* 4. Pro & Premium Advanced Edge Intelligence (Gated strictly to Pro & Premium; NO BLUR for Basic users) */}
+      {(userTier === "pro" || userTier === "premium") && (
+        <div className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="text-primary" size={18} />
+                <h2 className="text-base font-bold text-foreground">Advanced Edge Intelligence</h2>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                  {userTier.toUpperCase()}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Deep behavioral and temporal performance insights derived from your trade history.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Component A: Best & Worst Days of Week */}
+            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Calendar size={14} className="text-primary" />
+                  Day-of-Week Edge
+                </span>
+                <span className="text-[10px] font-mono text-muted-foreground">Mon – Fri</span>
+              </div>
+
+              {!weekdayAnalysis.hasSufficientData ? (
+                <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
+                  <Clock size={16} className="mx-auto text-amber-500 mb-1" />
+                  <p className="font-semibold text-foreground">Awaiting Data Sufficiency</p>
+                  <p className="text-[11px]">
+                    Requires at least 2 distinct calendar weeks of trading to statistically evaluate your best and worst days (currently {weekdayAnalysis.totalDaysRecorded} days across {weekdayAnalysis.calendarWeeksCount} week{weekdayAnalysis.calendarWeeksCount === 1 ? "" : "s"}).
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {weekdayAnalysis.bestDay && (
+                      <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Best Day</span>
+                        <span className="font-bold text-sm text-foreground">{weekdayAnalysis.bestDay.name}</span>
+                        <span className="text-[11px] font-mono text-emerald-500 block">
+                          {weekdayAnalysis.bestDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.bestDay.netPnl)})
+                        </span>
+                      </div>
+                    )}
+                    {weekdayAnalysis.worstDay && (
+                      <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">Worst Day</span>
+                        <span className="font-bold text-sm text-foreground">{weekdayAnalysis.worstDay.name}</span>
+                        <span className="text-[11px] font-mono text-rose-500 block">
+                          {weekdayAnalysis.worstDay.winRate.toFixed(0)}% Win ({formatMoney(weekdayAnalysis.worstDay.netPnl)})
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Weekday breakdown list */}
+                  <div className="space-y-1.5 pt-1">
+                    {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((dName) => {
+                      const stat = weekdayAnalysis.dayStats[dName];
+                      const wr = stat.trades > 0 ? (stat.wins / stat.trades) * 100 : 0;
+                      return (
+                        <div key={dName} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
+                          <span className="font-medium text-foreground w-20">{dName}</span>
+                          <span className="text-muted-foreground text-[11px]">{stat.trades} tr</span>
+                          <span className="font-mono text-[11px] w-12 text-right">{stat.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
+                          <span className={`font-mono font-semibold text-right text-[11px] w-20 ${stat.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            {stat.trades > 0 ? formatMoney(stat.netPnl) : "—"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Component B: Hourly Winning Time Distribution */}
+            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Clock size={14} className="text-primary" />
+                  Optimal Execution Hours
+                </span>
+                <span className="text-[10px] font-mono text-muted-foreground">Intraday</span>
+              </div>
+
+              {hourlyAnalysis.totalTimedTrades < 3 ? (
+                <div className="py-6 px-3 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground space-y-1">
+                  <Clock size={16} className="mx-auto text-muted-foreground mb-1" />
+                  <p className="font-semibold text-foreground">Need More Timestamped Trades</p>
+                  <p className="text-[11px]">Log trades with entry times to analyze your most profitable execution windows.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {hourlyAnalysis.bestHour && (
+                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Peak Performance Window</span>
+                      <span className="font-bold text-sm text-foreground">{hourlyAnalysis.bestHour.label}</span>
+                      <span className="text-[11px] font-mono text-emerald-500 block">
+                        {((hourlyAnalysis.bestHour.wins / hourlyAnalysis.bestHour.trades) * 100).toFixed(0)}% Win Rate ({formatMoney(hourlyAnalysis.bestHour.netPnl)})
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 pt-1">
+                    {hourlyAnalysis.buckets.map((b) => {
+                      const wr = b.trades > 0 ? (b.wins / b.trades) * 100 : 0;
+                      return (
+                        <div key={b.label} className="flex items-center justify-between text-xs py-1 px-2 rounded-md hover:bg-secondary/60">
+                          <span className="font-medium text-foreground text-[11px]">{b.label}</span>
+                          <span className="text-muted-foreground text-[11px]">{b.trades} tr</span>
+                          <span className="font-mono text-[11px]">{b.trades > 0 ? `${wr.toFixed(0)}%` : "—"}</span>
+                          <span className={`font-mono font-semibold text-right text-[11px] ${b.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            {b.trades > 0 ? formatMoney(b.netPnl) : "—"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Component C: Best & Worst Trade Outliers */}
+            <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Flame size={14} className="text-primary" />
+                  Key Trade Outliers
+                </span>
+                <span className="text-[10px] font-mono text-muted-foreground">Historical</span>
+              </div>
+
+              <div className="space-y-2.5">
+                {outliersAnalysis.bestTrade ? (
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">
+                      Best Realized Trade
+                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.bestTrade.symbol} ({outliersAnalysis.bestTrade.side})</span>
+                      <span className="font-mono font-bold text-emerald-500 text-xs">+{formatMoney(outliersAnalysis.bestTrade.netPnl)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
+                    No winning trade recorded
+                  </div>
+                )}
+
+                {outliersAnalysis.worstTrade ? (
+                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 space-y-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-rose-500 block">
+                      Worst Realized Trade
+                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-foreground font-mono">{outliersAnalysis.worstTrade.symbol} ({outliersAnalysis.worstTrade.side})</span>
+                      <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstTrade.netPnl)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
+                    No losing trade recorded
+                  </div>
+                )}
+
+                {outliersAnalysis.worstDay && (
+                  <div className="p-2.5 rounded-lg bg-secondary border border-border space-y-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
+                      Largest Drawdown Day
+                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs text-foreground">{outliersAnalysis.worstDay.date}</span>
+                      <span className="font-mono font-bold text-rose-500 text-xs">{formatMoney(outliersAnalysis.worstDay.loss)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Real Interactive Performance Charts for this Window */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Chart A: Cumulative Equity Curve */}
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">

@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ArrowUpRight,
   CheckCircle2,
   AlertCircle,
@@ -25,7 +26,7 @@ import {
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel } from '@/components/mobile/mobile-selectors';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
-import { filterTradesByAccount, getAccountName } from '@/lib/trade-accounts';
+import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
 
 // Real-world trade examples with TradingView terminal captures
 
@@ -150,6 +151,7 @@ export default function ScreenshotsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [quickDateRange, setQuickDateRange] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
+  const [isDateFilterOpen, setIsDateFilterOpen] = useState(false);
   const [activeOutcome, setActiveOutcome] = useState<"ALL" | "WIN" | "LOSS" | "LONG" | "SHORT">("ALL");
   const [displayCurrency, setDisplayCurrency] = useState<"NATIVE" | "INR" | "USD">("NATIVE");
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -158,12 +160,21 @@ export default function ScreenshotsPage() {
   useEffect(() => {
     setMounted(true);
     if (typeof window !== "undefined") {
+      const allowedProfiles = getUserProfiles();
+      const allowedIds = new Set(allowedProfiles.map((p) => p.id));
       const stored = localStorage.getItem("tradinglekha_active_account");
-      if (stored) setActiveAccountId(stored);
+      if (stored && allowedIds.has(stored)) {
+        setActiveAccountId(stored);
+      } else {
+        setActiveAccountId("profile_1");
+      }
     }
     const onAccountChanged = (e: any) => {
-      const newAcc = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
-      setActiveAccountId(newAcc);
+      const allowedProfiles = getUserProfiles();
+      const allowedIds = new Set(allowedProfiles.map((p) => p.id));
+      const candidate = e?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      const validated = allowedIds.has(candidate) ? candidate : "profile_1";
+      setActiveAccountId(validated);
       setSelectedIndex(null);
     };
     window.addEventListener("accountChanged", onAccountChanged);
@@ -362,99 +373,170 @@ export default function ScreenshotsPage() {
   }, []);
 
   return (
-    <div className="w-full space-y-6 pb-20 animate-in fade-in duration-200">
+    <div className="w-full space-y-4 pb-16 animate-in fade-in duration-200">
       {/* Consistent, Clean Bold Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
+      <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
+            <span className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>{getAccountName(activeAccountId)}</span>
             </span>
           </div>
-          <p className="text-muted-foreground text-sm mt-1">
+          <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">
             Visual trade archive and chart execution gallery.
           </p>
         </div>
-
-        <div className="flex items-center gap-3">
-          <LogTradeModal
-            onTradeSaved={(savedTrade) => {
-              if (savedTrade?.screenshotUrl) {
-                setTrades((prev) => {
-                  const idx = prev.findIndex((t) => t.id === savedTrade.id);
-                  if (idx !== -1) {
-                    const next = [...prev];
-                    next[idx] = { ...next[idx], ...savedTrade };
-                    return next;
-                  }
-                  return [savedTrade, ...prev];
-                });
-              }
-            }}
-            customTrigger={
-              <button
-                type="button"
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
-              >
-                <Plus size={16} />
-                <span>Attach Screenshot</span>
-              </button>
-            }
-          />
-        </div>
       </div>
 
-      {/* Unified Filter & Search Bar */}
-      <div className="space-y-3 bg-card p-4 sm:p-5 rounded-2xl border border-border shadow-xs">
-        {/* Top Controls Row: Search + Calendar Exact Date Picker + Currency + Trade Count */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
-            <input
-              type="text"
-              placeholder="Search by symbol, setup, or notes..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-secondary/50 border border-border rounded-xl pl-9 pr-8 py-2 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Calendar Exact Date Picker & Currency & Count */}
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
-            {/* Calendar Date Picker */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-secondary/40 text-xs text-muted-foreground">
-              <Calendar size={14} className="text-primary shrink-0" />
-              <span className="font-semibold text-foreground">Date:</span>
+      {/* Unified Compact Filter & Search Bar with Integrated Add Icon */}
+      <div className="space-y-2.5 bg-card p-3 sm:p-4 rounded-xl border border-border shadow-xs">
+        {/* Top Controls Row: Search + Integrated Add Icon + Compact Calendar + Currency + Count */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          {/* Search + Add Icon Row */}
+          <div className="flex items-center gap-2 flex-1">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={13} />
               <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setQuickDateRange("all");
-                }}
-                className="bg-transparent text-xs font-mono font-semibold text-foreground outline-none cursor-pointer"
+                type="text"
+                placeholder="Search by symbol, setup, or notes..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-7 py-1.5 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
               />
-              {selectedDate && (
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSelectedDate("")}
-                  className="p-0.5 rounded text-muted-foreground hover:text-foreground ml-1 cursor-pointer"
-                  title="Clear date filter"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  <X size={12} />
+                  <X size={13} />
                 </button>
+              )}
+            </div>
+
+            {/* Integrated Add/Attach Screenshot Button */}
+            <LogTradeModal
+              onTradeSaved={(savedTrade) => {
+                if (savedTrade?.screenshotUrl) {
+                  setTrades((prev) => {
+                    const idx = prev.findIndex((t) => t.id === savedTrade.id);
+                    if (idx !== -1) {
+                      const next = [...prev];
+                      next[idx] = { ...next[idx], ...savedTrade };
+                      return next;
+                    }
+                    return [savedTrade, ...prev];
+                  });
+                }
+              }}
+              customTrigger={
+                <button
+                  type="button"
+                  className="flex items-center justify-center w-8 h-8 rounded-xl bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-all shadow-xs cursor-pointer active:scale-95 shrink-0"
+                  title="Attach Screenshot / Log Trade"
+                  aria-label="Attach Screenshot"
+                >
+                  <Plus size={16} strokeWidth={2.5} />
+                </button>
+              }
+            />
+          </div>
+
+          {/* Compact Calendar Date Dropdown & Currency & Count */}
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            {/* Compact Calendar Date Dropdown */}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsDateFilterOpen(!isDateFilterOpen)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-secondary/50 hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                title="Filter by Date"
+              >
+                <Calendar size={13} className="text-primary shrink-0" />
+                <span className="max-w-[110px] truncate">
+                  {selectedDate
+                    ? selectedDate
+                    : quickDateRange === "all"
+                    ? "All dates"
+                    : quickDateRange === "today"
+                    ? "Today"
+                    : quickDateRange === "yesterday"
+                    ? "Yesterday"
+                    : quickDateRange === "week"
+                    ? "Past 7 days"
+                    : "Past 30 days"}
+                </span>
+                <ChevronDown size={11} className="text-muted-foreground ml-0.5" />
+              </button>
+
+              {isDateFilterOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setIsDateFilterOpen(false)} />
+                  <div className="absolute right-0 mt-1.5 w-60 bg-card border border-border rounded-xl shadow-xl z-50 p-2.5 space-y-2 text-xs animate-in fade-in zoom-in-95 duration-150">
+                    <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block px-1 pb-1 border-b border-border">
+                      Filter by Date
+                    </span>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        { id: "all", label: "All dates" },
+                        { id: "today", label: "Today" },
+                        { id: "yesterday", label: "Yesterday" },
+                        { id: "week", label: "Past 7 days" },
+                        { id: "month", label: "Past 30 days" },
+                      ].map((range) => (
+                        <button
+                          key={range.id}
+                          type="button"
+                          onClick={() => {
+                            setQuickDateRange(range.id as any);
+                            setSelectedDate("");
+                            setIsDateFilterOpen(false);
+                          }}
+                          className={`px-2 py-1.5 rounded-lg text-left font-medium transition-colors cursor-pointer ${
+                            quickDateRange === range.id && !selectedDate
+                              ? "bg-primary text-primary-foreground font-semibold"
+                              : "hover:bg-secondary text-foreground"
+                          }`}
+                        >
+                          {range.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-border space-y-1">
+                      <span className="text-[10px] font-semibold text-muted-foreground block px-1">
+                        Exact Calendar Date
+                      </span>
+                      <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
+                        <input
+                          type="date"
+                          value={selectedDate}
+                          onChange={(e) => {
+                            setSelectedDate(e.target.value);
+                            setQuickDateRange("all");
+                            setIsDateFilterOpen(false);
+                          }}
+                          className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
+                        />
+                      </div>
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedDate("");
+                            setQuickDateRange("all");
+                            setIsDateFilterOpen(false);
+                          }}
+                          className="w-full text-center text-[11px] text-rose-500 hover:underline pt-1 cursor-pointer"
+                        >
+                          Clear Date Filter
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
 
@@ -496,39 +578,8 @@ export default function ScreenshotsPage() {
           </div>
         </div>
 
-        {/* Bottom Controls Row: Quick Date Chips + Positive/Negative Outcomes */}
+        {/* Bottom Controls Row: Positive/Negative Outcomes */}
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 pt-2 border-t border-border/60">
-          {/* Quick Date Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full lg:w-auto pb-1 lg:pb-0">
-            {(
-              [
-                { id: "all", label: "All dates" },
-                { id: "today", label: "Today" },
-                { id: "yesterday", label: "Yesterday" },
-                { id: "week", label: "Past 7 days" },
-                { id: "month", label: "Past 30 days" },
-              ] as const
-            ).map((range) => {
-              const isActive = quickDateRange === range.id && !selectedDate;
-              return (
-                <button
-                  key={range.id}
-                  type="button"
-                  onClick={() => {
-                    setQuickDateRange(range.id);
-                    setSelectedDate("");
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-                    isActive
-                      ? "bg-foreground text-background shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {range.label}
-                </button>
-              );
-            })}
-          </div>
 
           {/* Outcome Filter - Mobile Carousel (<sm) */}
           <div className="flex sm:hidden w-full">

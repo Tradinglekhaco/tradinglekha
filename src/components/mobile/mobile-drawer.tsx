@@ -254,7 +254,7 @@ export function MobileDrawer({
         {
           href: "/dashboard/notes",
           icon: <FileText size={18} />,
-          label: "Notes",
+          label: "Study",
           active: pathname === "/dashboard/notes",
         },
         {

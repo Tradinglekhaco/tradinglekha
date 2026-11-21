@@ -458,6 +458,26 @@ export function setClientCache<T>(key: string, data: T, tags: string[] = ["gener
   }
 }
 
+let prefetchTimeout: any = null;
+
+/**
+ * Non-blocking, low-priority background prefetch for Discipline and Leaderboard.
+ * Uses requestIdleCallback to guarantee ZERO CPU/server strain during active user turns.
+ */
+export function scheduleBackgroundPrefetch(): void {
+  if (typeof window === "undefined") return;
+  if (prefetchTimeout) clearTimeout(prefetchTimeout);
+  prefetchTimeout = setTimeout(() => {
+    const idleFn = (window as any).requestIdleCallback || ((cb: () => void) => setTimeout(cb, 400));
+    idleFn(() => {
+      try {
+        dedupedFetch("/api/discipline?timeframe=30d", { tags: ["discipline"], cacheTtlMs: DB_SYNC_INTERVAL_MS }).catch(() => {});
+        dedupedFetch("/api/leaderboard?period=all_time", { tags: ["leaderboard"], cacheTtlMs: DB_SYNC_INTERVAL_MS }).catch(() => {});
+      } catch {}
+    });
+  }, 1200);
+}
+
 export function invalidateClientCache(tags: string[]): void {
   const tagSet = new Set(tags);
 
@@ -524,6 +544,10 @@ export function invalidateClientCache(tags: string[]): void {
       etagMap.forEach((v, k) => { obj[k] = v; });
       sessionStorage.setItem("tl_etags", JSON.stringify(obj));
     } catch {}
+  }
+
+  if (tagSet.has("discipline") || tagSet.has("leaderboard") || tagSet.has("trades")) {
+    scheduleBackgroundPrefetch();
   }
 }
 

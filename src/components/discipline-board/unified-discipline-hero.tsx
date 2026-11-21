@@ -54,7 +54,7 @@ export interface UnifiedDisciplineHeroProps {
   onSelectPillar?: (key: string | null) => void;
 }
 
-function AnimatedScoreValue({ value, duration = 800 }: { value: number; duration?: number }) {
+function AnimatedScoreValue({ value, duration = 140 }: { value: number; duration?: number }) {
   const [displayValue, setDisplayValue] = useState(0);
 
   useEffect(() => {
@@ -185,10 +185,6 @@ export function UnifiedDisciplineHero({
     const isHovered = hoveredKey === pillar.key;
     const hasFocus = !!activePillar;
 
-    const animKey = hasFocus
-      ? `active-${activePillar.key}-${pillar.key}`
-      : `default-${cycleId}-${pillar.key}`;
-
     return {
       pillar,
       idx,
@@ -199,9 +195,9 @@ export function UnifiedDisciplineHero({
       isActive,
       isHovered,
       hasFocus,
-      animKey,
+      animKey: pillar.key,
       colorOpacity: hasFocus ? (isActive ? 1 : 0) : 1,
-      strokeWidth: isActive ? 7.5 : strokeW,
+      strokeWidth: isActive ? 8 : strokeW,
     };
   });
 
@@ -353,29 +349,24 @@ export function UnifiedDisciplineHero({
                       strokeWidth={ring.strokeWidth}
                       fill="transparent"
                     />
-                    {/* Ring Colored Progress Arc - Sweeps smoothly from 0 to score */}
+                    {/* Ring Colored Progress Arc - Instant response with zero lag */}
                     <motion.circle
-                      key={ring.animKey}
+                      key={ring.pillar.key}
                       cx={dialSize / 2}
                       cy={dialSize / 2}
                       r={ring.r}
                       stroke={ring.pillar.color}
                       strokeWidth={ring.strokeWidth}
                       strokeDasharray={ring.circ}
-                      initial={{ strokeDashoffset: ring.circ, opacity: ring.colorOpacity }}
+                      initial={{ strokeDashoffset: ring.circ, opacity: 1 }}
                       animate={{
                         strokeDashoffset: ring.isActive || !ring.hasFocus ? ring.offset : ring.circ,
-                        opacity: ring.colorOpacity,
+                        opacity: ring.hasFocus ? (ring.isActive ? 1 : 0.04) : 1,
                         strokeWidth: ring.strokeWidth,
                       }}
                       transition={{
-                        strokeDashoffset: {
-                          duration: ring.isActive ? 0.85 : 0.95,
-                          delay: !ring.hasFocus ? ring.idx * 0.055 : 0,
-                          ease: [0.16, 1, 0.3, 1],
-                        },
-                        opacity: { duration: 0.2 },
-                        strokeWidth: { duration: 0.2 },
+                        duration: 0.12,
+                        ease: "easeOut",
                       }}
                       strokeLinecap="round"
                       fill="transparent"
@@ -384,54 +375,44 @@ export function UnifiedDisciplineHero({
                 ))}
               </svg>
 
-              {/* Dynamic Center Stage: Fluid, seamless transition between pillars with smooth animated counters */}
+              {/* Dynamic Center Stage: Instant zero-lag transition between pillars */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-3 select-none pointer-events-none">
-                <AnimatePresence mode="wait">
-                  {activePillar ? (
-                    <motion.div
-                      key={`center-${activePillar.key}`}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ duration: 0.15 }}
-                      className="flex flex-col items-center justify-center max-w-[100px] transition-all duration-150 ease-out"
+                {activePillar ? (
+                  <div
+                    key={`center-${activePillar.key}`}
+                    className="flex flex-col items-center justify-center max-w-[100px] transition-all duration-75 ease-out"
+                  >
+                    <div
+                      className="p-1 sm:p-1.5 rounded-lg mb-0.5 sm:mb-1 border border-border bg-secondary/60 shadow-2xs"
+                      style={{
+                        color: activePillar.color,
+                      }}
                     >
-                      <div
-                        className="p-1 sm:p-1.5 rounded-lg mb-0.5 sm:mb-1 border border-border bg-secondary/60 shadow-2xs transition-colors duration-150"
-                        style={{
-                          color: activePillar.color,
-                        }}
-                      >
-                        {getPillarIcon(activePillar.key, 14)}
-                      </div>
-                      <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums transition-all duration-150">
-                        <AnimatedScoreValue value={activePillar.score} duration={700} />%
-                      </span>
-                      <span className="text-[9px] font-mono font-semibold text-muted-foreground mt-0.5 truncate max-w-[90px] tabular-nums">
-                        {activePillar.earned}/{activePillar.weight} pts
-                      </span>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key={`center-overall-${cycleId}`}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ duration: 0.15 }}
-                      className="flex flex-col items-center justify-center transition-all duration-150 ease-out"
-                    >
-                      <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                        <AnimatedScoreValue value={score} duration={850} />
-                      </span>
-                      <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 sm:mt-1 tabular-nums">
-                        / 100
-                      </span>
-                      <span className="text-[9px] sm:text-[10px] font-mono tracking-wider uppercase font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        {score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated"}
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                      {getPillarIcon(activePillar.key, 14)}
+                    </div>
+                    <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
+                      {Math.round(activePillar.score)}%
+                    </span>
+                    <span className="text-[9px] font-mono font-semibold text-muted-foreground mt-0.5 truncate max-w-[90px] tabular-nums">
+                      {activePillar.earned}/{activePillar.weight} pts
+                    </span>
+                  </div>
+                ) : (
+                  <div
+                    key={`center-overall-${cycleId}`}
+                    className="flex flex-col items-center justify-center transition-all duration-75 ease-out"
+                  >
+                    <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
+                      {Math.round(score)}
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 sm:mt-1 tabular-nums">
+                      / 100
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] font-mono tracking-wider uppercase font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      {score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated"}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 

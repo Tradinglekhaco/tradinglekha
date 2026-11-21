@@ -167,14 +167,31 @@ export function analyzeBehavioralHabits(
     }
 
     // 3. Revenge Trading Anomaly
-    // Entered within 15 minutes of a losing trade
-    if (prevPnl < 0 && timeSincePrevMin <= 15) {
+    // Entered within 30 minutes of a losing trade or rapid churning (>= 3 trades in 30m)
+    let rapidTradesIn30m = 0;
+    for (let j = 0; j <= i; j++) {
+      const pastTime = new Date(sorted[j].entryTime || sorted[j].openedAt || sorted[j].createdAt || 0).getTime();
+      if (entryTime - pastTime >= 0 && entryTime - pastTime <= 30 * 60000) {
+        rapidTradesIn30m++;
+      }
+    }
+
+    if (prevPnl < 0 && timeSincePrevMin <= 30) {
       hasDetectedAnomaly = true;
       addLeak("revenge", "Revenge Trading Entry", tradeId, cost);
       anomalies.push({
         tradeId,
         symbol,
         reason: `Revenge entry: opened ${Math.round(timeSincePrevMin)}m after a loss`,
+        cost,
+      });
+    } else if (rapidTradesIn30m >= 3 && cost > 0) {
+      hasDetectedAnomaly = true;
+      addLeak("rapid_fire", "Rapid Execution / Chasing Tilt", tradeId, cost);
+      anomalies.push({
+        tradeId,
+        symbol,
+        reason: `Rapid trading tilt: ${rapidTradesIn30m} trades opened within 30 minutes`,
         cost,
       });
     }
@@ -228,6 +245,33 @@ export function analyzeBehavioralHabits(
     }
   }
 
+  // 7. Daily Trade Frequency Check (Overtrading Session: >= 6 trades in a single calendar day with losses)
+  const tradesByDay: Record<string, TradeForAudit[]> = {};
+  for (const t of sorted) {
+    const dStr = new Date(t.entryTime || t.openedAt || t.createdAt || 0).toISOString().split("T")[0];
+    if (dStr && dStr !== "1970-01-01") {
+      if (!tradesByDay[dStr]) tradesByDay[dStr] = [];
+      tradesByDay[dStr].push(t);
+    }
+  }
+
+  for (const [day, dayTrades] of Object.entries(tradesByDay)) {
+    if (dayTrades.length >= 6) {
+      const dayLossTrades = dayTrades.filter(t => Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) < 0);
+      const dayLoss = dayLossTrades.reduce((acc, t) => acc + Math.abs(Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0)), 0);
+      if (dayLossTrades.length >= 3) {
+        const lastTrade = dayTrades[dayTrades.length - 1];
+        addLeak("overtrading", "Overtrading Session", lastTrade.id, dayLoss);
+        anomalies.push({
+          tradeId: lastTrade.id,
+          symbol: lastTrade.symbol || "Session",
+          reason: `Overtrading: ${dayTrades.length} trades executed in a single day (${dayLossTrades.length} losses)`,
+          cost: dayLoss,
+        });
+      }
+    }
+  }
+
   const totalAnalyzed = trades.length;
   // Plan compliance rate: strictly evaluated on trades with definitive compliance, penalizing detected anomalies
   const evaluatedTrades = followedPlanCount + deviatedCount;
@@ -244,7 +288,11 @@ export function analyzeBehavioralHabits(
 
     let headline = "";
     if (topLeak && topLeak.count >= 2) {
-      headline = `${topLeakKey}: ${topLeak.count} executions (${sym}${Math.round(topLeak.totalCost).toLocaleString()} leak)`;
+      if (topLeakKey === "Missing Stop Loss") {
+        headline = `${topLeak.count} trades executed without stop loss (${sym}${Math.round(topLeak.totalCost).toLocaleString()} loss)`;
+      } else {
+        headline = `${topLeak.count} trades with ${topLeakKey.toLowerCase()} (${sym}${Math.round(topLeak.totalCost).toLocaleString()} leak)`;
+      }
     } else {
       headline = `${mostRecentAnomaly.reason} on ${mostRecentAnomaly.symbol}${
         mostRecentAnomaly.cost > 0 ? ` (-${sym}${mostRecentAnomaly.cost.toFixed(2)})` : ""
@@ -293,12 +341,12 @@ export function analyzeBehavioralHabits(
     };
   }
 
-  // Trades logged, but no explicit plan followed or anomalies found
+  // Trades logged, but no explicit plan followed or anomalies found - Clean execution
   return {
-    type: "neutral",
+    type: "edge",
     badge: "Disciplined",
-    headline: `${totalAnalyzed} trades logged • Zero rule breaches or leaks detected`,
-    description: "Keep tagging setup fidelity and stop loss rules in your trade journal to track execution edge.",
+    headline: `${totalAnalyzed} trades logged • 100% stop loss discipline with 0 leaks detected`,
+    description: "All audited trades honoured risk guidelines with zero missing stop losses or revenge trading.",
     primaryTradeId: trades[trades.length - 1]?.id,
     totalAnalyzed,
     planComplianceRate: 100,

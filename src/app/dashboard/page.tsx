@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   ChevronRight,
+  ChevronDown,
+  ArrowRight,
   ArrowUpRight,
   ArrowDownRight,
   Clock,
@@ -58,6 +60,7 @@ import {
   isBrowserReload,
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
+import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -103,6 +106,10 @@ function normalizeTrade(t: any) {
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
+  const [dashboardDateRange, setDashboardDateRange] = useState<"ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "CUSTOM">("ALL");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [greeting, setGreeting] = useState<string>("Welcome");
   const [userName, setUserName] = useState<string>("Trader");
@@ -466,7 +473,38 @@ export default function Home() {
     });
 
     const accountTrades = filterTradesByAccount(dedupedRaw, activeAccountId);
-    return accountTrades.map((t: any) => {
+    const dateFilteredTrades = accountTrades.filter((t: any) => {
+      if (dashboardDateRange === "ALL") return true;
+      const rawDate = t.closedAt || t.openedAt || t.entryTime || t.createdAt;
+      if (!rawDate) return true;
+      const tradeTime = new Date(rawDate).getTime();
+      const tradeDateStr = new Date(rawDate).toISOString().split("T")[0];
+      const now = Date.now();
+      const todayStr = new Date().toISOString().split("T")[0];
+
+      if (dashboardDateRange === "TODAY") {
+        return tradeDateStr === todayStr;
+      }
+      if (dashboardDateRange === "7D") {
+        return tradeTime >= now - 7 * 86400000;
+      }
+      if (dashboardDateRange === "30D") {
+        return tradeTime >= now - 30 * 86400000;
+      }
+      if (dashboardDateRange === "MONTH") {
+        const d = new Date(rawDate);
+        const cur = new Date();
+        return d.getFullYear() === cur.getFullYear() && d.getMonth() === cur.getMonth();
+      }
+      if (dashboardDateRange === "CUSTOM") {
+        if (customStartDate && tradeDateStr < customStartDate) return false;
+        if (customEndDate && tradeDateStr > customEndDate) return false;
+        return true;
+      }
+      return true;
+    });
+
+    return dateFilteredTrades.map((t: any) => {
       const origCurr = t.originalCurrency || (t.currency === "INR" ? "INR" : "USD");
       const rawPnl = Number(
         t.originalPnl !== undefined && t.originalPnl !== null
@@ -479,7 +517,7 @@ export default function Home() {
         realizedPnl: converted,
       };
     });
-  }, [rawTrades, activeAccountId, currency, convertPnl]);
+  }, [rawTrades, activeAccountId, currency, convertPnl, dashboardDateRange, customStartDate, customEndDate]);
 
   // Dynamic account stats memoized - recalculates only when displayTrades changes
   const {
@@ -644,61 +682,10 @@ export default function Home() {
     localStorage.setItem("tradinglekha_feedback_pref", pref);
   };
 
-  // Behavioral Analysis: strictly consider trades marked as 'Plan Followed'.
-  // Anomalies are only identified when the user explicitly checklists that they did NOT follow rules/plan.
-  const behavioralInsight = useMemo(() => {
-    if (displayTrades.length === 0) {
-      return {
-        type: "neutral" as const,
-        badge: "Getting Started",
-        description: "Log your first trades to track execution discipline and behavioral patterns.",
-      };
-    }
-
-    const recent = displayTrades.slice(0, 15);
-
-    // Anomalies: strictly when user marked plan NOT followed, broken rules, or checklist errors
-    const anomalies = recent.filter((t: any) => {
-      return (
-        t.followedPlan === false ||
-        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) ||
-        (Array.isArray(t.mistakes) && t.mistakes.length > 0) ||
-        (t.psychology && t.psychology.followedPlan === false)
-      );
-    });
-
-    // Plan Followed: only consider trades explicitly marked with followedPlan === true
-    const planFollowedTrades = recent.filter((t: any) => {
-      return t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true);
-    });
-
-    if (anomalies.length > 0) {
-      const firstAnomaly = anomalies[0];
-      const pnl = Number(firstAnomaly.realizedPnl ?? firstAnomaly.pnl ?? 0);
-      const symbol = firstAnomaly.symbol || "trade";
-      return {
-        type: "leak" as const,
-        badge: "Anomaly Detected",
-        description: `Plan deviation or checklist breach logged on ${symbol}${pnl < 0 ? ` (Loss: ${currency === "INR" ? "₹" : "$"}${Math.abs(pnl).toFixed(2)})` : ""}. Check rules to eliminate unforced errors.`,
-        tradeId: firstAnomaly.id,
-      };
-    }
-
-    if (planFollowedTrades.length > 0) {
-      const greenFollowed = planFollowedTrades.filter((t: any) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
-      return {
-        type: "edge" as const,
-        badge: "Disciplined Execution",
-        description: `${planFollowedTrades.length} recent trade(s) executed with strict plan adherence (${greenFollowed} profitable). High execution discipline maintained.`,
-      };
-    }
-
-    return {
-      type: "neutral" as const,
-      badge: "Discipline Audit",
-      description: "Tag 'Plan Followed' or pre-trade checklist items in your journal to measure execution discipline.",
-    };
-  }, [displayTrades, currency]);
+  // Shared Behavioral Audit Engine Result (Synchronized with Analytics & Journal)
+  const behavioralResult = useMemo(() => {
+    return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR);
+  }, [displayTrades, currency, USD_TO_INR]);
 
   const recentTradeItems = useMemo(() => {
     return displayTrades.slice(0, 10).map((t: any) => ({ ...t, id: t.id }));
@@ -735,9 +722,9 @@ export default function Home() {
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
       <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">
-        {/* Row 1: Header + Refresh + Currency Switcher directly beside Dashboard title */}
+        {/* Row 1: Header + Refresh + Currency Switcher + Date Range Dropdown directly beside Dashboard title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-1.5 sm:gap-2">
               Dashboard
             </h1>
@@ -766,6 +753,101 @@ export default function Home() {
                 </button>
               ))}
             </div>
+
+            {/* Date Range Selector Dropdown (Icon Only beside Currency Switcher) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
+                className="w-8 h-8 rounded-xl bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer shadow-2xs flex items-center justify-center shrink-0"
+                title={`Filter Date Range (${dashboardDateRange === "ALL" ? "All Time" : dashboardDateRange})`}
+                aria-label="Filter Date Range"
+              >
+                <CalendarIcon size={14} className="text-primary" />
+              </button>
+
+              {isDatePickerOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setIsDatePickerOpen(false)} />
+                  <div className="absolute right-0 sm:left-0 mt-1.5 w-64 bg-card border border-border rounded-xl shadow-xl z-50 p-2.5 space-y-2 text-xs animate-in fade-in zoom-in-95 duration-150">
+                    <div className="font-semibold text-muted-foreground px-1 pb-1 border-b border-border text-[11px] uppercase tracking-wider">
+                      Select Date Range
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {[
+                        { id: "ALL", label: "All Time" },
+                        { id: "TODAY", label: "Today" },
+                        { id: "7D", label: "Past 7 Days" },
+                        { id: "30D", label: "Past 30 Days" },
+                        { id: "MONTH", label: "This Month" },
+                      ].map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setDashboardDateRange(preset.id as any);
+                            setIsDatePickerOpen(false);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-left font-medium transition-colors cursor-pointer ${
+                            dashboardDateRange === preset.id
+                              ? "bg-primary text-primary-foreground font-semibold"
+                              : "hover:bg-secondary text-foreground"
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-border space-y-1.5">
+                      <span className="text-[11px] font-semibold text-muted-foreground block px-1">
+                        Custom Date Range
+                      </span>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
+                          <span className="text-[10px] text-muted-foreground w-8">From:</span>
+                          <input
+                            type="date"
+                            value={customStartDate}
+                            onChange={(e) => {
+                              setCustomStartDate(e.target.value);
+                              setDashboardDateRange("CUSTOM");
+                            }}
+                            className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
+                          <span className="text-[10px] text-muted-foreground w-8">To:</span>
+                          <input
+                            type="date"
+                            value={customEndDate}
+                            onChange={(e) => {
+                              setCustomEndDate(e.target.value);
+                              setDashboardDateRange("CUSTOM");
+                            }}
+                            className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                      {(customStartDate || customEndDate) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomStartDate("");
+                            setCustomEndDate("");
+                            setDashboardDateRange("ALL");
+                            setIsDatePickerOpen(false);
+                          }}
+                          className="w-full text-center text-[11px] text-rose-500 hover:underline pt-1 cursor-pointer"
+                        >
+                          Reset Dates
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Desktop Portfolio Info */}
@@ -786,40 +868,39 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Row 2: Behavioral Analysis Tile (Clean single sentence, full width, no dual toggles) */}
-        {behavioralInsight && (
+        {/* Row 2: Behavioral Analysis Banner (Larger, mobile-only dot, direct green/red headline without prefix) */}
+        {behavioralResult && (
           <div
-            className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs transition-all ${
-              behavioralInsight.type === "leak"
-                ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/20"
-                : behavioralInsight.type === "edge"
-                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/20"
+            className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border transition-all shadow-xs ${
+              behavioralResult.type === "leak"
+                ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/25"
+                : behavioralResult.type === "edge"
+                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/25"
                 : "bg-secondary/40 border-border/70 text-muted-foreground"
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {/* Dot: prominent indicator (Green if compliant/good, Red if leak) */}
               <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  behavioralInsight.type === "leak"
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  behavioralResult.type === "leak"
                     ? "bg-rose-500 animate-pulse"
-                    : behavioralInsight.type === "edge"
-                    ? "bg-emerald-500"
-                    : "bg-muted-foreground/60"
+                    : "bg-emerald-500"
                 }`}
               />
-              <span className="font-bold tracking-tight shrink-0">
-                {behavioralInsight.badge}:
-              </span>
-              <span className="text-foreground/90 font-medium truncate sm:whitespace-normal">
-                {behavioralInsight.description}
+              {/* Direct headline showing the actual analytical insight without truncation */}
+              <span className="font-semibold text-xs sm:text-sm leading-tight sm:whitespace-normal line-clamp-2 sm:line-clamp-none">
+                {behavioralResult.headline}
               </span>
             </div>
 
             <Link
-              href={(behavioralInsight as any).tradeId ? `/dashboard/journal?trade=${(behavioralInsight as any).tradeId}&tradeId=${(behavioralInsight as any).tradeId}` : "/dashboard/analytics"}
-              className="text-[11px] font-semibold text-muted-foreground hover:text-foreground underline decoration-border hover:decoration-foreground transition-colors shrink-0 whitespace-nowrap ml-2"
+              href={`/dashboard/analytics${behavioralResult.type === "leak" ? "?tab=leak" : ""}`}
+              className="inline-flex items-center gap-1 p-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 group ml-1"
+              title="Inspect Behavioral Analysis"
             >
-              {(behavioralInsight as any).tradeId ? "Go to trade →" : "Analytics →"}
+              <span className="hidden sm:inline">Inspect analysis</span>
+              <ArrowRight size={14} className="stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
         )}
@@ -926,26 +1007,24 @@ export default function Home() {
                   <div className="w-[60px] sm:w-[70px] shrink-0 flex flex-col items-center ml-1 sm:ml-2">
                     <div className="w-full h-[40px] min-w-0 min-h-0 relative">
                       {mounted ? (
-                        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                          <PieChart>
-                            <Pie
-                              data={stat.chartData}
-                              cx="50%"
-                              cy="100%"
-                              startAngle={180}
-                              endAngle={0}
-                              innerRadius="75%"
-                              outerRadius="100%"
-                              dataKey="value"
-                              stroke="none"
-                              isAnimationActive={false}
-                            >
-                              {stat.chartData?.map((entry: any, index: number) => (
-                                <Cell key={`cell-${index}`} fill={entry.color} />
-                              ))}
-                            </Pie>
-                          </PieChart>
-                        </ResponsiveContainer>
+                        <PieChart width={64} height={40}>
+                          <Pie
+                            data={stat.chartData}
+                            cx="50%"
+                            cy="100%"
+                            startAngle={180}
+                            endAngle={0}
+                            innerRadius="75%"
+                            outerRadius="100%"
+                            dataKey="value"
+                            stroke="none"
+                            isAnimationActive={false}
+                          >
+                            {stat.chartData?.map((entry: any, index: number) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                        </PieChart>
                       ) : (
                         <div className="w-full h-full" />
                       )}
@@ -961,26 +1040,24 @@ export default function Home() {
                 )}
                 
                 {stat.chartType === "full-donut" && (
-                  <div className="w-[50px] h-[50px] min-w-0 min-h-0 ml-2 relative">
+                  <div className="w-[50px] h-[50px] min-w-0 min-h-0 ml-2 relative flex items-center justify-center">
                     {mounted ? (
-                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                        <PieChart>
-                          <Pie
-                            data={stat.chartData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius="75%"
-                            outerRadius="100%"
-                            dataKey="value"
-                            stroke="none"
-                            isAnimationActive={false}
-                          >
-                            {stat.chartData?.map((entry: any, index: number) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                        </PieChart>
-                      </ResponsiveContainer>
+                      <PieChart width={50} height={50}>
+                        <Pie
+                          data={stat.chartData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius="75%"
+                          outerRadius="100%"
+                          dataKey="value"
+                          stroke="none"
+                          isAnimationActive={false}
+                        >
+                          {stat.chartData?.map((entry: any, index: number) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
                     ) : (
                       <div className="w-full h-full" />
                     )}

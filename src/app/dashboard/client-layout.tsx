@@ -150,7 +150,7 @@ export function DashboardClientLayout({
         {
           href: "/dashboard/notes",
           icon: <FileText size={16} />,
-          label: "Notes",
+          label: "Study",
           active: activeRoute === "/dashboard/notes",
         },
         {
@@ -475,10 +475,10 @@ export function DashboardClientLayout({
 
           {/* Scrollable Page Content */}
           <main
-            className="flex-1 min-h-0 overflow-y-auto p-4 md:p-8 relative z-10 custom-scrollbar"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 p-4 md:p-8 relative z-10 custom-scrollbar"
             data-lenis-prevent="true"
           >
-            <div className="max-w-[1400px] mx-auto">{children}</div>
+            <div className="max-w-[1400px] w-full min-w-0 mx-auto">{children}</div>
           </main>
 
           {/* Mobile Floating Action Button ("+" Log Trade) - Hidden on Leaderboard so content is never obstructed */}

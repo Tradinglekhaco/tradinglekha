@@ -654,15 +654,20 @@ export function LogTradeModal({
       existingTrade?.tradeMetadata?.negativeNotes ||
       (existingTrade?.psychology?.noteSentiment === "NEGATIVE" ? (existingTrade?.entryReason || "") : "")
   );
-  const [selectedPositiveTag, setSelectedPositiveTag] = useState<string>(
-    existingTrade?.psychology?.positiveTag || ""
-  );
-  const [selectedNegativeTag, setSelectedNegativeTag] = useState<string>(
-    existingTrade?.psychology?.negativeTag ||
-      existingTrade?.psychology?.behavioralTag ||
-      (existingTrade?.mistakes && existingTrade.mistakes[0]) ||
-      ""
-  );
+  const [selectedPositiveTags, setSelectedPositiveTags] = useState<string[]>(() => {
+    if (Array.isArray(existingTrade?.psychology?.positiveTags)) return existingTrade.psychology.positiveTags;
+    if (existingTrade?.psychology?.positiveTag) return existingTrade.psychology.positiveTag.split(",").map((s: string) => s.trim()).filter(Boolean);
+    return [];
+  });
+  const [selectedNegativeTags, setSelectedNegativeTags] = useState<string[]>(() => {
+    if (Array.isArray(existingTrade?.psychology?.negativeTags)) return existingTrade.psychology.negativeTags;
+    if (Array.isArray(existingTrade?.mistakes) && existingTrade.mistakes.length > 0) return existingTrade.mistakes;
+    if (existingTrade?.psychology?.negativeTag) return existingTrade.psychology.negativeTag.split(",").map((s: string) => s.trim()).filter(Boolean);
+    if (existingTrade?.psychology?.behavioralTag) return [existingTrade.psychology.behavioralTag];
+    return [];
+  });
+  const selectedPositiveTag = selectedPositiveTags.join(", ");
+  const selectedNegativeTag = selectedNegativeTags.join(", ");
   const [activeNoteTab, setActiveNoteTab] = useState<"POSITIVE" | "NEGATIVE">("POSITIVE");
   const [noteSentiment, setNoteSentiment] = useState<"POSITIVE" | "NEGATIVE">(
     existingTrade?.psychology?.noteSentiment ||
@@ -933,12 +938,23 @@ export function LogTradeModal({
           (existingTrade.psychology?.noteSentiment === "NEGATIVE" ? (existingTrade.entryReason || "") : "");
         setPositiveNotes(posNote);
         setNegativeNotes(negNote);
-        setSelectedPositiveTag(existingTrade.psychology?.positiveTag || "");
-        setSelectedNegativeTag(
-          existingTrade.psychology?.negativeTag ||
-            existingTrade.psychology?.behavioralTag ||
-            (existingTrade.mistakes && existingTrade.mistakes[0]) ||
-            ""
+        setSelectedPositiveTags(
+          Array.isArray(existingTrade.psychology?.positiveTags)
+            ? existingTrade.psychology.positiveTags
+            : existingTrade.psychology?.positiveTag
+            ? existingTrade.psychology.positiveTag.split(",").map((s: string) => s.trim()).filter(Boolean)
+            : []
+        );
+        setSelectedNegativeTags(
+          Array.isArray(existingTrade.psychology?.negativeTags)
+            ? existingTrade.psychology.negativeTags
+            : Array.isArray(existingTrade.mistakes) && existingTrade.mistakes.length > 0
+            ? existingTrade.mistakes
+            : existingTrade.psychology?.negativeTag
+            ? existingTrade.psychology.negativeTag.split(",").map((s: string) => s.trim()).filter(Boolean)
+            : existingTrade.psychology?.behavioralTag
+            ? [existingTrade.psychology.behavioralTag]
+            : []
         );
         setActiveNoteTab(negNote && !posNote ? "NEGATIVE" : "POSITIVE");
 
@@ -2213,12 +2229,14 @@ export function LogTradeModal({
         negativeNotes: negativeNotes.trim() || null,
         positiveTag: selectedPositiveTag || null,
         negativeTag: selectedNegativeTag || null,
+        positiveTags: selectedPositiveTags,
+        negativeTags: selectedNegativeTags,
         behavioralTag: selectedNegativeTag || selectedPositiveTag || null,
         noteSentiment: negativeNotes.trim() ? "NEGATIVE" : "POSITIVE",
       },
       mistakes:
-        selectedNegativeTag
-          ? [selectedNegativeTag]
+        selectedNegativeTags.length > 0
+          ? selectedNegativeTags
           : (existingTrade?.mistakes || []),
       fees: parseFloat(fees) || 0,
       emotion,
@@ -4418,13 +4436,15 @@ export function LogTradeModal({
                               </span>
                               <div className="flex flex-wrap gap-1">
                                 {positiveHabitTags.map((tag) => {
-                                  const isSelected = selectedPositiveTag === tag;
+                                  const isSelected = selectedPositiveTags.includes(tag);
                                   return (
                                     <button
                                       key={tag}
                                       type="button"
                                       onClick={() => {
-                                        setSelectedPositiveTag(isSelected ? "" : tag);
+                                        setSelectedPositiveTags((prev) =>
+                                          isSelected ? prev.filter((t) => t !== tag) : [...prev, tag]
+                                        );
                                       }}
                                       className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                                         isSelected
@@ -4459,13 +4479,15 @@ export function LogTradeModal({
                               </span>
                               <div className="flex flex-wrap gap-1">
                                 {negativeLeakTags.map((tag) => {
-                                  const isSelected = selectedNegativeTag === tag;
+                                  const isSelected = selectedNegativeTags.includes(tag);
                                   return (
                                     <button
                                       key={tag}
                                       type="button"
                                       onClick={() => {
-                                        setSelectedNegativeTag(isSelected ? "" : tag);
+                                        setSelectedNegativeTags((prev) =>
+                                          isSelected ? prev.filter((t) => t !== tag) : [...prev, tag]
+                                        );
                                       }}
                                       className={`text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                                         isSelected

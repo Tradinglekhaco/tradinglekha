@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   Bell,
   CheckCheck,
@@ -79,7 +80,7 @@ export default function NotificationsPage() {
     if (item.link) return item.link;
     if (item.type.startsWith("trade_")) {
       if (item.meta?.tradeId) {
-        return `/dashboard/journal?trade=${item.meta.tradeId}`;
+        return `/dashboard/journal?trade=${item.meta.tradeId}&tradeId=${item.meta.tradeId}`;
       }
       return "/dashboard/journal";
     }
@@ -135,8 +136,8 @@ export default function NotificationsPage() {
         )}
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-secondary/50 rounded-xl border border-border w-fit">
+      {/* Filter Tabs - Magnetic Floating Pill */}
+      <div className="flex items-center gap-1.5 p-1 bg-secondary/60 rounded-xl border border-border w-fit shadow-2xs relative">
         {(
           [
             { id: "all", label: "All" },
@@ -144,20 +145,30 @@ export default function NotificationsPage() {
             { id: "playbook", label: "Playbooks" },
             { id: "discipline", label: "Discipline" },
           ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === tab.id
-                ? "bg-foreground text-background shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer select-none ${
+                isActive
+                  ? "text-foreground font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="notification-tab-magnetic-pill"
+                  className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
+                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Notifications List */}

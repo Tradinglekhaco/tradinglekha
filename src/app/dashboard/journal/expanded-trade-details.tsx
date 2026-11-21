@@ -555,24 +555,28 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         </div>
       )}
 
-      {/* Section 4: Journal Notes & Reflection (Classified Positive vs Negative) */}
+      {/* Section 4: Journal Notes & Reflection (Exclusively User-Written Notes) */}
       {(() => {
-        const positiveNote =
+        const positiveText = (
           trade.positiveNotes ||
           trade.psychology?.positiveNotes ||
           trade.tradeMetadata?.positiveNotes ||
-          (trade.psychology?.noteSentiment === "POSITIVE" ? trade.entryReason : null) ||
-          (trade.followedPlan && trade.entryReason ? trade.entryReason : null);
+          ""
+        ).trim();
 
-        const negativeNote =
+        const negativeText = (
           trade.negativeNotes ||
           trade.psychology?.negativeNotes ||
           trade.tradeMetadata?.negativeNotes ||
-          (trade.psychology?.noteSentiment === "NEGATIVE" ? trade.entryReason : null) ||
-          (!trade.followedPlan && trade.entryReason ? trade.entryReason : null) ||
-          (Array.isArray(trade.mistakes) && trade.mistakes.length > 0 ? trade.mistakes.join(", ") : null);
+          ""
+        ).trim();
 
-        const hasAnyNotes = positiveNote || negativeNote || trade.exitReason || trade.lessonLearned;
+        const hasAnyNotes = Boolean(
+          positiveText ||
+          negativeText ||
+          trade.exitReason ||
+          trade.lessonLearned
+        );
         if (!hasAnyNotes) return null;
 
         return (
@@ -582,51 +586,47 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
                 <FileText size={13} className="text-primary" />
                 Journal Notes &amp; Trader Reflection
               </h4>
-              <span className="text-[11px] text-muted-foreground">Classified Execution Log</span>
+              <span className="text-[11px] text-muted-foreground">User-Written Notes</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Positive Note (Strengths / What Went Well) */}
-              <div className="bg-card p-4 rounded-xl border border-emerald-500/25 shadow-xs bg-emerald-500/[0.02]">
-                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
-                  <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                    <CheckCircle2 size={13} />
-                    Positive Note (What Went Well)
-                  </span>
-                  {trade.psychology?.positiveTag && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">
-                      {trade.psychology.positiveTag}
+            <div className={`grid gap-4 ${positiveText && negativeText ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"}`}>
+              {/* Positive Note (Strengths / What Went Well - ONLY User-Written Notes) */}
+              {positiveText && (
+                <div className="bg-card p-4 rounded-xl border border-emerald-500/25 shadow-xs bg-emerald-500/[0.02] flex flex-col">
+                  <div className="flex items-center justify-between mb-2.5 pb-1.5 border-b border-border/50">
+                    <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                      <CheckCircle2 size={13} />
+                      Positive Note (What Went Well)
                     </span>
-                  )}
-                </div>
-                <p className="text-xs sm:text-sm text-foreground leading-relaxed">
-                  {positiveNote || "No positive note recorded"}
-                </p>
-              </div>
+                  </div>
 
-              {/* Negative Note (Mistakes / Areas to Improve) */}
-              <div className={`p-4 rounded-xl border shadow-xs ${
-                negativeNote
-                  ? "bg-card border-rose-500/25 bg-rose-500/[0.02]"
-                  : "bg-secondary/20 border-border/60"
-              }`}>
-                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
-                  <span className={`text-[10px] uppercase font-bold flex items-center gap-1.5 ${
-                    negativeNote ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
-                  }`}>
-                    <AlertTriangle size={13} />
-                    Negative Note (Mistakes &amp; Leaks)
-                  </span>
-                  {trade.psychology?.negativeTag && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 font-semibold">
-                      {trade.psychology.negativeTag}
-                    </span>
-                  )}
+                  {/* Pure User Note Box (Contains ONLY what the user typed) */}
+                  <div className="p-3 rounded-lg bg-background/60 border border-border/40 flex-1 flex items-start">
+                    <p className="text-xs sm:text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                      {positiveText}
+                    </p>
+                  </div>
                 </div>
-                <p className={`text-xs sm:text-sm leading-relaxed ${negativeNote ? "text-foreground" : "text-muted-foreground/80 font-mono text-xs"}`}>
-                  {negativeNote || "No negative note"}
-                </p>
-              </div>
+              )}
+
+              {/* Negative Note (Mistakes / Areas to Improve - ONLY User-Written Notes) */}
+              {negativeText && (
+                <div className="bg-card p-4 rounded-xl border border-rose-500/25 shadow-xs bg-rose-500/[0.02] flex flex-col">
+                  <div className="flex items-center justify-between mb-2.5 pb-1.5 border-b border-border/50">
+                    <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                      <AlertTriangle size={13} />
+                      Negative Note (Mistakes &amp; Leaks)
+                    </span>
+                  </div>
+
+                  {/* Pure User Note Box (Contains ONLY what the user typed) */}
+                  <div className="p-3 rounded-lg bg-background/60 border border-border/40 flex-1 flex items-start">
+                    <p className="text-xs sm:text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                      {negativeText}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Optional Exit Reason */}
               {trade.exitReason && (
