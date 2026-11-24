@@ -171,8 +171,9 @@ export function throttle<T extends (...args: any[]) => void>(func: T, limit: num
 }
 
 /**
- * Safely parses any date input (ISO, space-separated, DD/MM/YYYY, epoch) into a valid ISO string.
- * Never throws RangeError: Invalid time value.
+ * Safely parses any date/time input (ISO, DD/MM/YYYY, YYYY-MM-DD, space-separated, AM/PM, epoch) into a valid ISO string.
+ * Accurately prioritizes international / Indian / European DD/MM/YYYY standards (avoiding the US MM/DD bug where Oct becomes May or Jan).
+ * Never defaults to current date if either entry, exit, or fallback date is known.
  */
 export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
   const defaultFallback = fallbackIso || new Date().toISOString();
@@ -192,66 +193,118 @@ export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
 
   if (typeof val !== "string") return defaultFallback;
 
-  const trimmed = val.trim();
+  let trimmed = val.trim();
   if (!trimmed || trimmed === "Invalid Date" || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "undefined") {
     return defaultFallback;
   }
 
-  // 1. Try native Date parse
-  let d = new Date(trimmed);
-  if (!isNaN(d.getTime())) {
-    return d.toISOString();
-  }
-
-  // 2. Try replacing space with 'T' (e.g. "2026-10-01 10:07:43" -> "2026-10-01T10:07:43")
-  if (trimmed.includes(" ")) {
-    d = new Date(trimmed.replace(" ", "T"));
-    if (!isNaN(d.getTime())) {
-      return d.toISOString();
+  // 1. Check if input is ONLY a time (e.g. "10:54:57" or "10:54:57 AM" or "13:21:23")
+  const timeOnlyMatch = trimmed.match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\s*(AM|PM|am|pm))?$/);
+  if (timeOnlyMatch) {
+    let [, hoursStr, minsStr, secsStr = "0", ampm] = timeOnlyMatch;
+    let h = parseInt(hoursStr, 10);
+    const m = parseInt(minsStr, 10);
+    const s = parseInt(secsStr, 10);
+    if (ampm) {
+      const isPm = ampm.toUpperCase() === "PM";
+      if (isPm && h < 12) h += 12;
+      if (!isPm && h === 12) h = 0;
+    }
+    // Extract date portion from fallbackIso if available
+    let baseDateStr = "";
+    if (fallbackIso && /^\d{4}-\d{2}-\d{2}/.test(fallbackIso)) {
+      baseDateStr = fallbackIso.slice(0, 10);
+    } else {
+      baseDateStr = new Date().toISOString().slice(0, 10);
+    }
+    const combined = new Date(`${baseDateStr}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`);
+    if (!isNaN(combined.getTime())) {
+      return combined.toISOString();
     }
   }
 
-  // 3. Match DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-  const dmyMatch = trimmed.match(/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
-  if (dmyMatch) {
-    const [, day, month, year, hours = "0", mins = "0", secs = "0"] = dmyMatch;
-    d = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hours),
-      Number(mins),
-      Number(secs)
-    );
-    if (!isNaN(d.getTime())) {
-      return d.toISOString();
-    }
+  // Strip timezone labels at the end (e.g. "10/01/2026 12:02:21 EDT" -> "10/01/2026 12:02:21")
+  const cleanedTz = trimmed.replace(/\s+(EDT|EST|CDT|CST|MDT|MST|PDT|PST|IST|UTC|GMT|Z)$/i, "").trim();
+
+  // Extract AM/PM if present
+  let isAmPm = false;
+  let isPm = false;
+  let strWithoutAmPm = cleanedTz;
+  const ampmMatch = cleanedTz.match(/\s*(AM|PM|am|pm)\s*$/);
+  if (ampmMatch) {
+    isAmPm = true;
+    isPm = ampmMatch[1].toUpperCase() === "PM";
+    strWithoutAmPm = cleanedTz.replace(/\s*(AM|PM|am|pm)\s*$/i, "").trim();
   }
 
-  // 4. Match YYYY/MM/DD or YYYY.MM.DD
-  const ymdMatch = trimmed.match(/^(\d{4})[\/\.](\d{1,2})[\/\.](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  // Helper to adjust hours for AM/PM
+  const adjustHour = (hour: number) => {
+    if (!isAmPm) return hour;
+    if (isPm && hour < 12) return hour + 12;
+    if (!isPm && hour === 12) return 0;
+    return hour;
+  };
+
+  // 2. Format: YYYY-MM-DD or YYYY.MM.DD or YYYY/MM/DD (e.g. "2026-10-01 10:54:57" or "2026.10.15 14:30:00")
+  const ymdMatch = strWithoutAmPm.match(/^(\d{4})[\/\.-](\d{1,2})[\/\.-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
   if (ymdMatch) {
-    const [, year, month, day, hours = "0", mins = "0", secs = "0"] = ymdMatch;
-    d = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hours),
-      Number(mins),
-      Number(secs)
+    const [, y, mo, d, h = "0", mi = "0", s = "0"] = ymdMatch;
+    const finalH = adjustHour(parseInt(h, 10));
+    const dateObj = new Date(
+      parseInt(y, 10),
+      parseInt(mo, 10) - 1,
+      parseInt(d, 10),
+      finalH,
+      parseInt(mi, 10),
+      parseInt(s, 10)
     );
-    if (!isNaN(d.getTime())) {
-      return d.toISOString();
+    if (!isNaN(dateObj.getTime())) {
+      return dateObj.toISOString();
     }
+  }
+
+  // 3. Format: DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (Standard for Indian brokers, cTrader, MT4/MT5, Europe)
+  // e.g. "01/10/2026 12:02:21" -> October 1, 2026 (NOT Jan 10)
+  const dmyMatch = strWithoutAmPm.match(/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{4})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
+  if (dmyMatch) {
+    const [, p1, p2, y, h = "0", mi = "0", s = "0"] = dmyMatch;
+    let day = parseInt(p1, 10);
+    let month = parseInt(p2, 10);
+
+    // If second number > 12, it must be MM/DD/YYYY (e.g. 10/25/2026)
+    if (month > 12 && day <= 12) {
+      const temp = day;
+      day = month;
+      month = temp;
+    }
+
+    const finalH = adjustHour(parseInt(h, 10));
+    const dateObj = new Date(
+      parseInt(y, 10),
+      month - 1,
+      day,
+      finalH,
+      parseInt(mi, 10),
+      parseInt(s, 10)
+    );
+    if (!isNaN(dateObj.getTime())) {
+      return dateObj.toISOString();
+    }
+  }
+
+  // 4. Native ISO or parse fallback
+  let nativeParsed = new Date(trimmed);
+  if (!isNaN(nativeParsed.getTime())) {
+    return nativeParsed.toISOString();
   }
 
   // 5. Epoch string (e.g. "1774872000" or "1774872000000")
-  if (/^\d+$/.test(trimmed)) {
+  if (/^\d{10,13}$/.test(trimmed)) {
     const num = Number(trimmed);
     const ms = num < 10000000000 ? num * 1000 : num;
-    d = new Date(ms);
-    if (!isNaN(d.getTime())) {
-      return d.toISOString();
+    const epochDate = new Date(ms);
+    if (!isNaN(epochDate.getTime())) {
+      return epochDate.toISOString();
     }
   }
 

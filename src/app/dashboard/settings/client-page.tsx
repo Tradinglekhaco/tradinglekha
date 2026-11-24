@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 import { 
   RefreshCw, 
   CheckCircle2, 
@@ -259,6 +260,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
   // Selected pricing tier on the Subscription tab (0: Basic, 1: Pro, 2: Premium)
   const [selectedPlanTab, setSelectedPlanTab] = useState<number>(user?.tier === "premium" ? 2 : user?.isPro ? 1 : 0);
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
 
   // Feature toggles: Client requested to pause/hide AI OCR and hide Tax Reports
   const ENABLE_AI_OCR = false;
@@ -1660,9 +1663,13 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                             Current Active Plan
                           </button>
                         ) : (
-                          <Link
-                            href={plan.ctaHref}
-                            className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 ${
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCheckoutModalPlan(plan.planKey as any);
+                              setIsCheckoutModalOpen(true);
+                            }}
+                            className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer ${
                               plan.planKey === "premium" 
                                 ? "bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold"
                                 : "bg-primary hover:opacity-90 text-primary-foreground"
@@ -1670,7 +1677,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                           >
                             <span>{plan.ctaText}</span>
                             <ArrowRight size={13} />
-                          </Link>
+                          </button>
                         )}
                       </div>
                     </div>
@@ -2738,6 +2745,14 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           </div>
         )}
       </AnimatePresence>
+
+      {/* Plan Checkout Modal */}
+      <PlanCheckoutModal
+        isOpen={isCheckoutModalOpen}
+        onClose={() => setIsCheckoutModalOpen(false)}
+        initialPlan={checkoutModalPlan}
+        user={user}
+      />
 
     </div>
   );

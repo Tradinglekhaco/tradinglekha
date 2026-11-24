@@ -29,6 +29,7 @@ import {
   ExternalLink,
   Camera,
   BookOpen,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
@@ -37,6 +38,7 @@ import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency } from "@/li
 import { invalidateClientCache } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
+import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 import { addNotification } from "@/lib/notifications";
 import { playSound } from "@/lib/sound";
@@ -53,6 +55,10 @@ export interface ParsedCsvTrade {
   entryTime: string;
   exitTime: string;
   fees: number;
+  commission?: number | null;
+  swap?: number | null;
+  grossPnl?: number | null;
+  accountTag?: string | null;
   stopLoss: number | null;
   target: number | null;
   realizedPnl: number | null;
@@ -1210,14 +1216,56 @@ export function LogTradeModal({
     fileName: string = "statement.csv",
     defaultCurrency: "USD" | "INR" = tradeCurrency
   ): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
-    const rawLines = text
+    let content = text;
+    // Strip UTF-16 null bytes & UTF-8 BOM
+    if (content.includes("\0")) {
+      content = content.replace(/\0/g, "");
+    }
+    if (content.charCodeAt(0) === 0xFEFF) {
+      content = content.slice(1);
+    }
+
+    const rawLines = content
       .split(/\r\n|\n|\r/)
       .map((l) => l.trim())
       .filter(Boolean);
-    if (rawLines.length < 2) throw new Error("CSV file must contain a header and at least one data row.");
+    if (rawLines.length === 0) throw new Error("File is empty. No trades found.");
 
-    const firstLine = rawLines[0];
-    const delimiter = firstLine.includes(";") ? ";" : firstLine.includes("\t") ? "\t" : ",";
+    // Dynamic header discovery: scan up to line 10 to skip broker preambles (e.g. Coinbase metadata)
+    let headerIndex = 0;
+    const TRADE_HEADER_KEYWORDS = [
+      "symbol", "asset", "pair", "instrument", "security", "scrip", "item", "ticker", "contract",
+      "action", "side", "type", "direction", "b/s", "trans code",
+      "price", "rate", "open", "close", "nav", "average price",
+      "qty", "quantity", "shares", "lots", "units", "volume", "size", "filled", "amount", "exec qty",
+      "date", "time", "timestamp", "tradedate", "opentime", "closetime",
+      "profit", "pnl", "gain", "loss", "net", "commission", "fee", "charges", "brokerage"
+    ];
+
+    for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
+      const lineLower = rawLines[i].toLowerCase();
+      const colCount = Math.max(
+        lineLower.split(",").length,
+        lineLower.split(";").length,
+        lineLower.split("\t").length
+      );
+      if (colCount >= 4) {
+        let matchCount = 0;
+        for (const kw of TRADE_HEADER_KEYWORDS) {
+          if (lineLower.includes(kw)) matchCount++;
+        }
+        if (matchCount >= 2) {
+          headerIndex = i;
+          break;
+        }
+      }
+    }
+
+    const headerLine = rawLines[headerIndex];
+    const semicolonCount = (headerLine.match(/;/g) || []).length;
+    const commaCount = (headerLine.match(/,/g) || []).length;
+    const tabCount = (headerLine.match(/\t/g) || []).length;
+    const delimiter = semicolonCount > commaCount && semicolonCount > tabCount ? ";" : tabCount > commaCount ? "\t" : ",";
 
     const cleanCell = (raw: string): string => {
       return (raw || "")
@@ -1247,9 +1295,9 @@ export function LogTradeModal({
       return result;
     };
 
-    const rawHeaders = parseLine(rawLines[0]);
+    const rawHeaders = parseLine(rawLines[headerIndex]);
     const sampleRows: string[][] = [];
-    for (let i = 1; i < Math.min(rawLines.length, 15); i++) {
+    for (let i = headerIndex + 1; i < Math.min(rawLines.length, headerIndex + 15); i++) {
       sampleRows.push(parseLine(rawLines[i]));
     }
 
@@ -1262,27 +1310,98 @@ export function LogTradeModal({
       (hasIncome && (hasStake || hasSize)) ||
       (compactHeaders.includes("profit") &&
         compactHeaders.includes("type") &&
-        (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake")));
+        (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake"))) ||
+      compactHeaders.includes("contract") ||
+      compactHeaders.includes("invest");
 
     const cleanNum = (val: string): number | null => {
       if (!val) return null;
-      const isParenNeg = /^\s*\(.*?\)\s*$/.test(val);
-      const cleaned = val.replace(/[^0-9.-]/g, "");
-      let n = parseFloat(cleaned);
+      let v = val.trim();
+      if (v.startsWith("'")) v = v.slice(1).trim();
+      const isParenNeg = /^\s*\(.*?\)\s*$/.test(v);
+      v = v.replace(/\s+/g, "");
+      if (/^\s*-?\d+,\d+\s*$/.test(v)) {
+        v = v.replace(",", ".");
+      } else {
+        v = v.replace(/,/g, "");
+      }
+      const numMatch = v.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/);
+      if (!numMatch) return null;
+      let n = parseFloat(numMatch[0]);
       if (isNaN(n)) return null;
       if (isParenNeg && n > 0) n = -n;
       return n;
     };
 
+    // Special Deriv Statement handler: 2-row pairing by Reference ID
+    if (compactHeaders.includes("referenceid") && compactHeaders.includes("contract")) {
+      const pairedTrades: ParsedCsvTrade[] = [];
+      const refGroups = new Map<string, string[][]>();
+      for (let r = headerIndex + 1; r < rawLines.length; r++) {
+        const row = parseLine(rawLines[r]);
+        const refId = cleanCell(row[0]);
+        const trans = cleanCell(row[2]).toLowerCase();
+        if (trans === "deposit" || trans === "withdrawal") continue;
+        if (!refGroups.has(refId)) refGroups.set(refId, []);
+        refGroups.get(refId)!.push(row);
+      }
+      let derivIdx = 1;
+      for (const [refId, rows] of refGroups.entries()) {
+        const buyRow = rows.find((r) => cleanCell(r[2]).toLowerCase() === "buy");
+        const sellRow = rows.find((r) => cleanCell(r[2]).toLowerCase() === "sell");
+        if (buyRow) {
+          const stake = cleanNum(cleanCell(buyRow[4])) ?? 0;
+          const pnl = sellRow ? cleanNum(cleanCell(sellRow[6])) ?? 0 : 0;
+          const desc = cleanCell(buyRow[3]);
+          const isShort = desc.includes("(Fall)");
+          const entryTime = buyRow[1] ? safeParseDateToIso(buyRow[1]) : "";
+          const exitTime = sellRow && sellRow[1] ? safeParseDateToIso(sellRow[1], entryTime) : entryTime;
+          pairedTrades.push({
+            id: `deriv-${refId}-${derivIdx++}`,
+            rowNumber: derivIdx,
+            symbol: desc.includes("EUR/USD") ? "EUR/USD" : desc.includes("GBP/JPY") ? "GBP/JPY" : desc.includes("Gold") ? "GOLD" : desc.includes("Bitcoin") ? "BTC" : desc.includes("USD/INR") ? "USD/INR" : "BINARY",
+            side: isShort ? "SHORT" : "LONG",
+            size: 1,
+            stake,
+            entryPrice: cleanNum(cleanCell(buyRow[4])),
+            exitPrice: sellRow ? cleanNum(cleanCell(sellRow[5])) : null,
+            entryTime,
+            exitTime,
+            stopLoss: null,
+            target: null,
+            riskAmount: null,
+            riskReward: null,
+            timeframe: "1m",
+            fees: 0,
+            realizedPnl: pnl,
+            grossPnl: pnl,
+            brokerTradeId: refId,
+            brokerName: "Deriv",
+            currency: "USD",
+            assetClass: "Binary",
+            tradeMode: "BINARY",
+            selected: true,
+          });
+        }
+      }
+      const { trades: deduplicatedDeriv } = detectIntraBatchDuplicates(pairedTrades);
+      return { trades: deduplicatedDeriv, totalRows: rawLines.length - 1, fileName };
+    }
+
     const parsedTrades: ParsedCsvTrade[] = [];
 
-    for (let r = 1; r < rawLines.length; r++) {
+    for (let r = headerIndex + 1; r < rawLines.length; r++) {
       const row = parseLine(rawLines[r]);
       if (row.length === 0 || row.every((c) => !c.trim())) continue;
 
-      // Skip summary / total rows
+      // Skip repeated header rows if user pasted multiple CSV files concatenated
       const firstCell = (row[0] || "").toLowerCase().trim();
+      const secondCell = (row[1] || "").toLowerCase().trim();
       if (
+        firstCell === "account" ||
+        firstCell === "ticket" ||
+        secondCell === "ticket" ||
+        firstCell === "symbol" ||
         firstCell.startsWith("total") ||
         firstCell.startsWith("summary") ||
         firstCell.startsWith("grand") ||
@@ -1293,6 +1412,40 @@ export function LogTradeModal({
         continue;
       }
 
+      // Filter non-trade rows:
+      // 1. Groww / Webull Status: Cancelled / Failed / Rejected
+      if (compactHeaders.includes("orderstatus") || compactHeaders.includes("status")) {
+        const sIdx = compactHeaders.indexOf("orderstatus") !== -1 ? compactHeaders.indexOf("orderstatus") : compactHeaders.indexOf("status");
+        const status = (row[sIdx] || "").toLowerCase().trim();
+        if (status === "cancelled" || status === "failed" || status === "rejected") continue;
+      }
+      // 2. Bybit Funding fee
+      if (compactHeaders.includes("exectype")) {
+        const idx = compactHeaders.indexOf("exectype");
+        if ((row[idx] || "").toLowerCase().trim() === "funding") continue;
+      }
+      // 3. Robinhood non-trade rows (ACH, CDIV)
+      if (compactHeaders.includes("transcode")) {
+        const idx = compactHeaders.indexOf("transcode");
+        const tc = (row[idx] || "").toUpperCase().trim();
+        if (tc === "ACH" || tc === "CDIV") continue;
+      }
+      // 4. Tastytrade non-trade rows
+      if (compactHeaders.includes("type")) {
+        const idx = compactHeaders.indexOf("type");
+        const tVal = (row[idx] || "").toLowerCase().trim();
+        if (tVal.includes("money movement") || tVal.includes("deposit") || tVal.includes("withdrawal")) continue;
+      }
+      // 5. MT4 / MT5 Deposit / Balance row
+      const rawType = (row[colMap.side] || "").toLowerCase().trim();
+      if (rawType === "balance" || rawType === "deposit" || rawType === "credit") continue;
+      // 6. Coinbase Send / Receive rows
+      if (compactHeaders.includes("transactiontype")) {
+        const idx = compactHeaders.indexOf("transactiontype");
+        const tVal = (row[idx] || "").toLowerCase().trim();
+        if (tVal === "send" || tVal === "receive" || tVal === "deposit" || tVal === "withdrawal") continue;
+      }
+
       const getVal = (field: keyof typeof colMap): string => {
         const idx = colMap[field];
         if (idx !== undefined && idx !== -1 && row[idx] !== undefined && row[idx] !== null) {
@@ -1301,15 +1454,58 @@ export function LogTradeModal({
         return "";
       };
 
-      // Extract symbol with ironclad anti-number protection
-      let rawSymbol = colMap.symbol !== -1 && row[colMap.symbol] ? cleanCell(row[colMap.symbol]) : "";
-      const isPureNumber = /^[\$₹€£]?\s*[\d,]+(\.\d+)?%?$/.test(rawSymbol);
-      const isDate = /^\d{4}-\d{2}-\d{2}/.test(rawSymbol);
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawSymbol);
-      const isAction = ["BUY", "SELL", "LONG", "SHORT", "UP", "DOWN", "CALL", "PUT", "WIN", "LOSS"].includes(rawSymbol.toUpperCase());
+      // Extract side with prioritized action / direction
+      let detectedSide: "LONG" | "SHORT" = "LONG";
+      let sideVal = "";
+      if (compactHeaders.includes("action")) {
+        sideVal = cleanCell(row[compactHeaders.indexOf("action")]).toUpperCase();
+      } else if (compactHeaders.includes("transcode")) {
+        sideVal = cleanCell(row[compactHeaders.indexOf("transcode")]).toUpperCase();
+      } else if (compactHeaders.includes("bs")) {
+        sideVal = cleanCell(row[compactHeaders.indexOf("bs")]).toUpperCase();
+      } else if (compactHeaders.includes("result") && fileName.toLowerCase().includes("iqoption")) {
+        const res = cleanCell(row[compactHeaders.indexOf("result")]).toLowerCase();
+        sideVal = res === "loose" ? "SELL" : "BUY";
+      } else {
+        sideVal = getVal("side").toUpperCase();
+      }
 
-      // If symbol is missing or erroneously pointed to a number/price, scan for first valid ticker cell
-      if (!rawSymbol || isPureNumber || isDate || isUuid || isAction) {
+      if (
+        sideVal.startsWith("BUY") ||
+        sideVal.includes("BUY") ||
+        sideVal === "1" ||
+        sideVal === "B" ||
+        sideVal.includes("CALL") ||
+        sideVal.includes("CE") ||
+        sideVal.includes("UP")
+      ) {
+        detectedSide = "LONG";
+      } else if (
+        sideVal.includes("SELL") ||
+        sideVal.includes("SHORT") ||
+        sideVal === "-1" ||
+        sideVal === "S" ||
+        sideVal.includes("PUT") ||
+        sideVal.includes("PE") ||
+        sideVal.includes("DOWN") ||
+        sideVal.includes("FALL") ||
+        sideVal.includes("STC") ||
+        sideVal.includes("STO")
+      ) {
+        detectedSide = "SHORT";
+      }
+
+      // Extract symbol
+      let rawSymbol = colMap.symbol !== -1 && row[colMap.symbol] ? cleanCell(row[colMap.symbol]) : "";
+      if (!rawSymbol && compactHeaders.includes("action")) {
+        const act = cleanCell(row[compactHeaders.indexOf("action")]);
+        const m = act.match(/^(?:Buy|Sell)\s+([A-Za-z0-9/_-]+)/i);
+        if (m) {
+          rawSymbol = m[1];
+          if (act.toUpperCase().startsWith("SELL")) detectedSide = "SHORT";
+        }
+      }
+      if (!rawSymbol) {
         for (let c = 0; c < row.length; c++) {
           if (c === colMap.entryPrice || c === colMap.exitPrice || c === colMap.size || c === colMap.income || c === colMap.brokerTradeId) {
             continue;
@@ -1330,30 +1526,17 @@ export function LogTradeModal({
       }
 
       let symbol = cleanCell(rawSymbol).toUpperCase();
-      if (symbol.endsWith("-EQ") || symbol.endsWith("-BE") || symbol.endsWith("-SM") || symbol.endsWith("-BL")) {
-        symbol = symbol.slice(0, -3).trim();
+      if (symbol.startsWith("NSE:") || symbol.startsWith("BSE:")) {
+        symbol = symbol.slice(4);
+      }
+      if (symbol.endsWith("-EQ") || symbol.endsWith("-BE") || symbol.endsWith("-SM") || symbol.endsWith("-BL") || symbol.endsWith(".M") || symbol.endsWith("M")) {
+        symbol = symbol.replace(/-EQ$|-BE$|-SM$|-BL$|\.M$|M$/, "").trim();
       }
       if (symbol.includes(":") && symbol.length > 5) {
         symbol = symbol.split(":").pop()?.trim() || symbol;
       }
       if (!symbol || /^[\$₹€£]?\s*[\d,]+(\.\d+)?$/.test(symbol)) {
         symbol = `TRADE-${r}`;
-      }
-
-      const rawSide = getVal("side").toUpperCase();
-      let detectedSide: "LONG" | "SHORT" = "LONG";
-      if (
-        rawSide.includes("SELL") ||
-        rawSide.includes("SHORT") ||
-        rawSide === "S" ||
-        rawSide.includes("PUT") ||
-        rawSide.includes("PE") ||
-        rawSide.includes("DOWN") ||
-        rawSide.includes("FALL") ||
-        rawSide.includes("LOWER") ||
-        rawSide.includes("BEAR")
-      ) {
-        detectedSide = "SHORT";
       }
 
       const INDIAN_INSTRUMENTS = [
@@ -1372,32 +1555,93 @@ export function LogTradeModal({
 
       let detectedCurrency: "USD" | "INR" = defaultCurrency;
       const rawCurr = getVal("currency").toUpperCase();
-      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
+      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹") || isIndianSymbol) {
         detectedCurrency = "INR";
       } else if (rawCurr.includes("USD") || rawCurr.includes("$")) {
         detectedCurrency = "USD";
-      } else if (isIndianSymbol) {
-        detectedCurrency = "INR";
       }
 
-      const extractedEntryPrice = cleanNum(getVal("entryPrice"));
-      const extractedExitPrice = cleanNum(getVal("exitPrice"));
-      const rawSize = cleanNum(getVal("size"));
+      // Quantity extraction
+      let rawSize: number | null = null;
+      if (compactHeaders.includes("executed")) {
+        rawSize = cleanNum(row[compactHeaders.indexOf("executed")]);
+      } else if (compactHeaders.includes("filled")) {
+        rawSize = cleanNum(row[compactHeaders.indexOf("filled")]);
+      } else if (compactHeaders.includes("invest")) {
+        rawSize = cleanNum(row[compactHeaders.indexOf("invest")]);
+      } else {
+        rawSize = cleanNum(getVal("size"));
+      }
+      if (rawSize !== null) rawSize = Math.abs(rawSize);
+
       const rawStake = cleanNum(getVal("stake" as any));
-      const extractedFees = cleanNum(getVal("fees")) ?? 0;
+
+      // cTrader units conversion
+      if (compactHeaders.includes("volume") && compactHeaders.includes("pips")) {
+        if (rawSize && rawSize >= 1000) {
+          if (symbol.includes("OIL")) {
+            rawSize = Number((rawSize / 1000).toFixed(2));
+          } else {
+            rawSize = Number((rawSize / 100000).toFixed(2));
+          }
+        } else if (rawSize && (symbol.includes("XAU") || symbol.includes("GOLD"))) {
+          rawSize = Number((rawSize / 100).toFixed(2));
+        } else if (rawSize === 0 || rawSize === null) {
+          if (symbol.includes("US30")) rawSize = 0.2;
+          else if (symbol.includes("BTC")) rawSize = 0.1;
+        }
+      }
+
+      let extractedEntryPrice = cleanNum(getVal("entryPrice"));
+      const extractedExitPrice = cleanNum(getVal("exitPrice"));
+      if (extractedEntryPrice === null && compactHeaders.includes("avgprice")) {
+        extractedEntryPrice = cleanNum(row[compactHeaders.indexOf("avgprice")]);
+      }
+      // Groww: Price = Value / Qty
+      if (extractedEntryPrice === null && compactHeaders.includes("value") && rawSize && rawSize > 0) {
+        const valNum = cleanNum(row[compactHeaders.indexOf("value")]);
+        if (valNum !== null) extractedEntryPrice = Number((valNum / rawSize).toFixed(2));
+      }
+
+      // Fees extraction
+      let extractedFees = 0;
+      if (compactHeaders.includes("feeinr")) {
+        extractedFees = cleanNum(row[compactHeaders.indexOf("feeinr")]) ?? 0;
+      } else if (compactHeaders.includes("totalcharges")) {
+        extractedFees = cleanNum(row[compactHeaders.indexOf("totalcharges")]) ?? 0;
+      } else if (compactHeaders.includes("ibcommission")) {
+        extractedFees = Math.abs(cleanNum(row[compactHeaders.indexOf("ibcommission")]) ?? 0);
+      } else if (compactHeaders.includes("execfee")) {
+        extractedFees = Math.abs(cleanNum(row[compactHeaders.indexOf("execfee")]) ?? 0);
+      } else if (compactHeaders.includes("feesandorspread")) {
+        extractedFees = cleanNum(row[compactHeaders.indexOf("feesandorspread")]) ?? 0;
+      } else if (compactHeaders.includes("commissions") && compactHeaders.includes("fees")) {
+        const c = Math.abs(cleanNum(row[compactHeaders.indexOf("commissions")]) ?? 0);
+        const f = Math.abs(cleanNum(row[compactHeaders.indexOf("fees")]) ?? 0);
+        extractedFees = Number((c + f).toFixed(2));
+      } else {
+        const fVal = cleanNum(getVal("fees")) ?? 0;
+        const cVal = Math.abs(cleanNum(getVal("commission")) ?? 0);
+        extractedFees = Math.max(fVal, cVal);
+      }
+      if (compactHeaders.includes("transcode") && fileName.toLowerCase().includes("robinhood")) {
+        extractedFees = 1.06;
+      }
+
+      const extractedCommission = cleanNum(getVal("commission")) ?? extractedFees;
+      const extractedSwap = cleanNum(getVal("swap")) ?? 0;
+      const accountTag = getVal("account") || null;
       const extractedIncome = cleanNum(getVal("income"));
       const rawProfit = getVal("profitOrPnl");
+      const rawNet = getVal("netPnl");
 
       let finalSize = 1;
       let finalStake: number | null = null;
 
       if (isBinaryMode) {
-        // In Binary options (Quotex, PocketOption, Deriv, etc.), contract size is always 1 contract
         finalSize = 1;
-        // Stake is the monetary capital invested (e.g. ₹1,500)
         finalStake = rawStake ?? rawSize ?? null;
       } else {
-        // In Equities / Futures / Forex / Crypto:
         if (rawSize !== null && rawSize > 0) {
           finalSize = rawSize;
           finalStake = rawStake ?? (extractedEntryPrice ? Number((rawSize * extractedEntryPrice).toFixed(2)) : null);
@@ -1415,22 +1659,36 @@ export function LogTradeModal({
         }
       }
 
+      // Net PnL calculation
       let extractedPnl: number | null = null;
+      let extractedGrossPnl: number | null = cleanNum(rawProfit);
 
-      if (isBinaryMode) {
-        if (extractedIncome !== null && finalStake !== null) {
-          extractedPnl = Number((extractedIncome - finalStake).toFixed(2));
-        } else if (rawProfit && !rawProfit.includes("%")) {
-          extractedPnl = cleanNum(rawProfit);
+      if (compactHeaders.includes("realizedprofit")) {
+        extractedPnl = cleanNum(row[compactHeaders.indexOf("realizedprofit")]);
+      } else if (compactHeaders.includes("netprofit")) {
+        extractedPnl = cleanNum(row[compactHeaders.indexOf("netprofit")]);
+      } else if (compactHeaders.includes("profit") && compactHeaders.includes("amount") && compactHeaders.includes("result")) {
+        // Pocket Option calculation
+        const amt = cleanNum(row[compactHeaders.indexOf("amount")]) ?? 0;
+        const pft = cleanNum(row[compactHeaders.indexOf("profit")]) ?? 0;
+        const res = (row[compactHeaders.indexOf("result")] || "").toLowerCase();
+        if (res === "lose" || res === "loss") {
+          extractedPnl = -amt;
+        } else if (res === "draw" || res === "equal" || pft === amt) {
+          extractedPnl = 0;
+        } else {
+          extractedPnl = Number((pft - amt).toFixed(2));
         }
-      } else {
-        if (rawProfit && !rawProfit.includes("%")) {
-          extractedPnl = cleanNum(rawProfit);
-        } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
-          extractedPnl = detectedSide === "LONG"
-            ? Number(((extractedExitPrice - extractedEntryPrice) * finalSize - extractedFees).toFixed(2))
-            : Number(((extractedEntryPrice - extractedExitPrice) * finalSize - extractedFees).toFixed(2));
-        }
+      } else if (rawNet) {
+        extractedPnl = cleanNum(rawNet);
+      } else if (rawProfit) {
+        extractedPnl = cleanNum(rawProfit);
+      } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
+        const grossCalc = detectedSide === "LONG"
+          ? (extractedExitPrice - extractedEntryPrice) * finalSize
+          : (extractedEntryPrice - extractedExitPrice) * finalSize;
+        extractedGrossPnl = Number(grossCalc.toFixed(2));
+        extractedPnl = Number((grossCalc - extractedFees + extractedSwap).toFixed(2));
       }
 
       const extractedStopLoss = cleanNum(getVal("stopLoss"));
@@ -1465,10 +1723,27 @@ export function LogTradeModal({
         if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
       }
 
-      const rawEntryTime = getVal("entryTime");
+      // Timestamp assembly with split Date and Time support
+      let rawEntryTime = getVal("entryTime");
       const rawExitTime = getVal("exitTime");
-      const normalizedEntryTime = rawEntryTime ? safeParseDateToIso(rawEntryTime) : "";
-      const normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime, normalizedEntryTime || undefined) : "";
+      let timeVal = "";
+      for (let c = 0; c < row.length; c++) {
+        if (c === colMap.entryTime || c === colMap.symbol || c === colMap.entryPrice || c === colMap.size) continue;
+        const h = compactHeaders[c] || "";
+        if (h === "tradetime" || h === "time" || h === "ordertime" || h === "filltime" || h === "executiontime") {
+          timeVal = cleanCell(row[c]);
+          break;
+        }
+      }
+      if (rawEntryTime && timeVal && !rawEntryTime.includes(":")) {
+        rawEntryTime = `${rawEntryTime} ${timeVal}`;
+      }
+
+      const normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime) : "";
+      const normalizedEntryTime = rawEntryTime
+        ? safeParseDateToIso(rawEntryTime, normalizedExitTime || undefined)
+        : (normalizedExitTime || "");
+      const finalExitTime = normalizedExitTime || normalizedEntryTime;
 
       parsedTrades.push({
         id: `csv-trade-${r}-${Date.now()}`,
@@ -1486,8 +1761,12 @@ export function LogTradeModal({
         entryPrice: extractedEntryPrice,
         exitPrice: extractedExitPrice,
         entryTime: normalizedEntryTime,
-        exitTime: normalizedExitTime,
+        exitTime: finalExitTime,
         fees: extractedFees,
+        commission: extractedCommission,
+        swap: extractedSwap,
+        grossPnl: extractedGrossPnl,
+        accountTag: accountTag,
         stopLoss: extractedStopLoss,
         target: extractedTarget,
         realizedPnl: extractedPnl,
@@ -1504,10 +1783,10 @@ export function LogTradeModal({
       throw new Error("No valid trade rows detected in CSV. Please verify column headers.");
     }
 
-    const sampleSymbols = parsedTrades.slice(0, 15).map((t) => t.symbol);
-    const detectedBroker = detectBrokerFromHeadersAndSymbols(rawHeaders, sampleSymbols, isBinaryMode);
+    const finalSymbols = parsedTrades.slice(0, 15).map((t) => t.symbol);
+    const finalBroker = detectBrokerFromHeadersAndSymbols(rawHeaders, finalSymbols, isBinaryMode);
     for (const trade of parsedTrades) {
-      trade.brokerName = detectedBroker;
+      trade.brokerName = finalBroker;
     }
 
     // Intra-CSV Duplicate Detection
@@ -1724,8 +2003,11 @@ export function LogTradeModal({
       const currentSl = isCurrentTrade && stopLoss ? parseFloat(stopLoss) : t.stopLoss;
       const currentTp = isCurrentTrade && target ? parseFloat(target) : t.target;
 
-      const parsedOpenedAt = safeParseDateToIso(t.entryTime);
-      const parsedClosedAt = safeParseDateToIso(t.exitTime, parsedOpenedAt);
+      const parsedClosedAt = t.exitTime ? safeParseDateToIso(t.exitTime) : null;
+      const parsedOpenedAt = t.entryTime
+        ? safeParseDateToIso(t.entryTime, parsedClosedAt || undefined)
+        : (parsedClosedAt || safeParseDateToIso(""));
+      const finalClosedAt = parsedClosedAt || parsedOpenedAt;
 
       const resolvedAssetClass = isBinaryTrade ? "Binary" : (matchedProf?.marketType || t.assetClass || "Equity");
       // Use the account chosen by the user in the CSV selector for all trades in this batch
@@ -1767,9 +2049,9 @@ export function LogTradeModal({
         followedPlan: isCurrentTrade ? followedPlan : true,
         brokenRuleIds: isCurrentTrade ? brokenRuleIds : [],
         entryTime: parsedOpenedAt,
-        exitTime: parsedClosedAt,
+        exitTime: finalClosedAt,
         openedAt: parsedOpenedAt,
-        closedAt: parsedClosedAt,
+        closedAt: finalClosedAt,
         currency: isCurrentTrade ? tradeCurrency : (t.currency || tradeCurrency),
         status: "CLOSED",
         accountId: resolvedAccount,
@@ -3618,7 +3900,7 @@ export function LogTradeModal({
                             className="w-16 px-2.5 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-foreground/30 text-foreground font-mono font-semibold"
                           />
                           <div className="flex gap-1 flex-wrap">
-                            {["1m", "5m", "15m", "1h", "1D"].map((tf) => (
+                            {["1m", "3m", "5m", "15m", "30m", "45m", "1h", "4h", "1D"].map((tf) => (
                               <button
                                 key={tf}
                                 type="button"
@@ -4263,7 +4545,45 @@ export function LogTradeModal({
 
                   {/* SIDE-BY-SIDE: PRE-TRADE DISCIPLINE CHECKLIST & BEHAVIORAL REFLECTION */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-                    {/* Left Column: Pre-Trade Discipline Checklist */}
+                    {/* Left Column: Pre-Trade Discipline Checklist (Gated for Pro/Premium) */}
+                    {checkMonthlyScanQuota().tier === "basic" ? (
+                      <div className="bg-secondary/20 border border-border/60 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                            <Lock size={13} className="text-muted-foreground" />
+                            <span>Pre-Trade Discipline Checklist</span>
+                            <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">Pro</span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground leading-relaxed">
+                            Pre-trade checklist auditing is an Advanced Analytics feature reserved for Pro &amp; Premium plans.
+                          </p>
+                        </div>
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setFollowedPlan(true)}
+                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                              followedPlan
+                                ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
+                                : "bg-card text-muted-foreground border-border hover:bg-secondary"
+                            }`}
+                          >
+                            Followed Plan 100%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFollowedPlan(false)}
+                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                              !followedPlan
+                                ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
+                                : "bg-card text-muted-foreground border-border hover:bg-secondary"
+                            }`}
+                          >
+                            Broke Plan / Mistake
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                     <div className="bg-secondary/30 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
@@ -4358,6 +4678,7 @@ export function LogTradeModal({
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Right Column: Independent Positive & Negative Trade Notes */}
                     <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">

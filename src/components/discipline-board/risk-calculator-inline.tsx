@@ -27,13 +27,13 @@ export function RiskCalculatorInline({
 }: RiskCalculatorInlineProps) {
   const effectiveCurrency = propActiveCurrency || currency;
   const [activeCurrency, setActiveCurrency] = useState<"INR" | "USD">(effectiveCurrency);
-  const [accountCapital, setAccountCapital] = useState<number>(
-    initialCapital || (effectiveCurrency === "INR" ? 500000 : 25000)
+  const [accountCapitalStr, setAccountCapitalStr] = useState<string>(
+    String(initialCapital || (effectiveCurrency === "INR" ? 500000 : 25000))
   );
   const [riskPercent, setRiskPercent] = useState<number>(1.0);
-  const [entryPrice, setEntryPrice] = useState<number>(effectiveCurrency === "INR" ? 2450 : 185);
-  const [stopLossPrice, setStopLossPrice] = useState<number>(effectiveCurrency === "INR" ? 2420 : 180);
-  const [targetPrice, setTargetPrice] = useState<number>(effectiveCurrency === "INR" ? 2525 : 197.5);
+  const [entryPriceStr, setEntryPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2450" : "185");
+  const [stopLossPriceStr, setStopLossPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2420" : "180");
+  const [targetPriceStr, setTargetPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2525" : "197.5");
   const [lotMultiplier, setLotMultiplier] = useState<number>(1);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -42,13 +42,19 @@ export function RiskCalculatorInline({
       const nextCurr = propActiveCurrency || currency;
       setActiveCurrency(nextCurr);
       if (!initialCapital) {
-        setAccountCapital(nextCurr === "INR" ? 500000 : 25000);
-        setEntryPrice(nextCurr === "INR" ? 2450 : 185);
-        setStopLossPrice(nextCurr === "INR" ? 2420 : 180);
-        setTargetPrice(nextCurr === "INR" ? 2525 : 197.5);
+        setAccountCapitalStr(nextCurr === "INR" ? "500000" : "25000");
+        setEntryPriceStr(nextCurr === "INR" ? "2450" : "185");
+        setStopLossPriceStr(nextCurr === "INR" ? "2420" : "180");
+        setTargetPriceStr(nextCurr === "INR" ? "2525" : "197.5");
       }
     });
   }, [currency, propActiveCurrency, initialCapital]);
+
+  // Numeric parsing
+  const accountCapital = Math.max(0, parseFloat(accountCapitalStr) || 0);
+  const entryPrice = Math.max(0, parseFloat(entryPriceStr) || 0);
+  const stopLossPrice = Math.max(0, parseFloat(stopLossPriceStr) || 0);
+  const targetPrice = Math.max(0, parseFloat(targetPriceStr) || 0);
 
   // Math
   const currSym = activeCurrency === "INR" ? "₹" : "$";
@@ -159,7 +165,7 @@ export function RiskCalculatorInline({
                     whileTap={{ scale: 0.96 }}
                     onClick={() => {
                       playSound("click");
-                      setAccountCapital(preset);
+                      setAccountCapitalStr(String(preset));
                     }}
                     className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors cursor-pointer select-none ${
                       accountCapital === preset
@@ -177,9 +183,17 @@ export function RiskCalculatorInline({
                 {currSym}
               </span>
               <input
-                type="number"
-                value={accountCapital}
-                onChange={(e) => setAccountCapital(Math.max(0, Number(e.target.value)))}
+                type="text"
+                inputMode="decimal"
+                placeholder="0"
+                value={accountCapitalStr}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  // Allow clean backspace to empty string without stuck 0
+                  if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                    setAccountCapitalStr(val);
+                  }
+                }}
                 className="w-full pl-8 pr-3.5 py-2.5 rounded-xl border border-border bg-background font-mono text-sm font-bold text-foreground focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
               />
             </div>
@@ -255,10 +269,16 @@ export function RiskCalculatorInline({
                   {currSym}
                 </span>
                 <input
-                  type="number"
-                  step="any"
-                  value={entryPrice}
-                  onChange={(e) => setEntryPrice(Math.max(0, Number(e.target.value)))}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={entryPriceStr}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                      setEntryPriceStr(val);
+                    }
+                  }}
                   className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-border bg-background font-mono text-xs font-bold text-foreground focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
                 />
               </div>
@@ -279,10 +299,16 @@ export function RiskCalculatorInline({
                   {currSym}
                 </span>
                 <input
-                  type="number"
-                  step="any"
-                  value={stopLossPrice}
-                  onChange={(e) => setStopLossPrice(Math.max(0, Number(e.target.value)))}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={stopLossPriceStr}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                      setStopLossPriceStr(val);
+                    }
+                  }}
                   className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-rose-500/30 bg-background font-mono text-xs font-bold text-rose-600 dark:text-rose-400 focus:outline-hidden focus:ring-1 focus:ring-rose-500/40"
                 />
               </div>
@@ -303,10 +329,16 @@ export function RiskCalculatorInline({
                   {currSym}
                 </span>
                 <input
-                  type="number"
-                  step="any"
-                  value={targetPrice}
-                  onChange={(e) => setTargetPrice(Math.max(0, Number(e.target.value)))}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={targetPriceStr}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                      setTargetPriceStr(val);
+                    }
+                  }}
                   className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-emerald-500/30 bg-background font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/40"
                 />
               </div>
@@ -314,27 +346,45 @@ export function RiskCalculatorInline({
           </div>
 
           {/* Instrument Lot Multiplier */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-card border border-border text-xs shadow-2xs">
-            <span className="font-bold text-foreground">Lot / Contract Size Multiplier</span>
-            <div className="flex items-center gap-1.5 font-mono text-xs">
-              {[1, 25, 50, 75, 100].map((mult) => (
-                <motion.button
-                  key={mult}
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => {
-                    playSound("click");
-                    setLotMultiplier(mult);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer select-none ${
-                    lotMultiplier === mult
-                      ? "bg-secondary text-foreground border-border font-bold shadow-2xs"
-                      : "bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:border-border"
-                  }`}
-                >
-                  {mult === 1 ? "1 (EQ)" : `${mult}`}
-                </motion.button>
-              ))}
+          <div className="p-3 rounded-xl bg-card border border-border space-y-2 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="font-bold text-foreground block">Lot / Contract Size Multiplier</span>
+                <span className="text-[10px] text-muted-foreground">Select institutional index lot or equity share size</span>
+              </div>
+              <div className="flex items-center gap-1.5 font-mono text-xs flex-wrap">
+                {[
+                  { mult: 1, label: "1 (EQ)" },
+                  { mult: 15, label: "15" },
+                  { mult: 25, label: "25" },
+                  { mult: 50, label: "50" },
+                  { mult: 100, label: "100" },
+                ].map((item) => (
+                  <motion.button
+                    key={item.mult}
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => {
+                      playSound("click");
+                      setLotMultiplier(item.mult);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer select-none text-xs ${
+                      lotMultiplier === item.mult
+                        ? "bg-secondary text-foreground border-border font-bold shadow-2xs"
+                        : "bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:border-border"
+                    }`}
+                  >
+                    {item.label}
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+            <div className="pt-1.5 border-t border-border/50 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-muted-foreground">
+              <span><strong className="text-foreground">1 (EQ):</strong> Cash Equity / Crypto</span>
+              <span><strong className="text-foreground">15:</strong> BankNifty</span>
+              <span><strong className="text-foreground">25:</strong> Nifty 50</span>
+              <span><strong className="text-foreground">50:</strong> FinNifty/Midcap</span>
+              <span><strong className="text-foreground">100:</strong> US Options/Higher</span>
             </div>
           </div>
         </div>

@@ -2,7 +2,21 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
+import {
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+} from "recharts";
 import {
   Plus,
   Search,
@@ -648,6 +662,26 @@ export function PlaybookClientPage() {
     });
   }, [strategies, userTrades]);
 
+  // Deep link support from Analytics Playbook Report Card (?setup=... or ?id=...)
+  const searchParams = useSearchParams();
+  const setupParam = searchParams.get("setup") || searchParams.get("id");
+
+  useEffect(() => {
+    if (setupParam && liveStrategies.length > 0) {
+      const clean = setupParam.toLowerCase().trim();
+      const matched = liveStrategies.find(
+        (s) =>
+          s.id.toLowerCase() === clean ||
+          s.name.toLowerCase() === clean ||
+          clean.includes(s.name.toLowerCase()) ||
+          s.name.toLowerCase().includes(clean)
+      );
+      if (matched) {
+        setSelectedStrategyId(matched.id);
+      }
+    }
+  }, [setupParam, liveStrategies]);
+
   const currentStrategy = useMemo(() => {
     return liveStrategies.find((s) => s.id === activeStrategyId) || liveStrategies[0] || DEFAULT_STRATEGIES[0];
   }, [liveStrategies, activeStrategyId]);
@@ -1227,16 +1261,16 @@ export function PlaybookClientPage() {
             </div>
           </div>
 
-          {/* Right Column: Dynamic Analysis of Trades Logged with this Setup */}
+          {/* Right Column: Dynamic Analysis & Visual Graphs of Trades Logged with this Setup */}
           <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <h4 className="text-xs font-mono uppercase font-bold text-muted-foreground tracking-wider flex items-center gap-1.5">
                   <TrendingUp size={13} />
-                  <span>Trade Performance Analysis ({strat.executedCount} logged)</span>
+                  <span>Setup Edge & Performance ({strat.executedCount} logged)</span>
                 </h4>
                 <span className="text-[10px] text-muted-foreground">
-                  Updated from logged trades
+                  Live metrics from verified trades
                 </span>
               </div>
 
@@ -1263,6 +1297,189 @@ export function PlaybookClientPage() {
                   </span>
                 </div>
               </div>
+
+              {/* Visual Analysis: Spider Radar & Cumulative Equity Curve */}
+              {(() => {
+                const tradesList = strat.matchingTrades || [];
+                const avgWinVal = strat.avgWin || 0;
+                const avgLossVal = strat.avgLoss || 0;
+                const winLossRatio = avgLossVal > 0 ? avgWinVal / avgLossVal : (avgWinVal > 0 ? 3.0 : 1.0);
+
+                const wrScore = Math.min(100, Math.max(0, Math.round(strat.winRate)));
+                const pfScore = Math.min(100, Math.max(0, Math.round((strat.profitFactor / 2.5) * 100)));
+                const wlScore = Math.min(100, Math.max(0, Math.round((winLossRatio / 2.5) * 100)));
+                const rulesScore = Math.min(100, Math.max(0, Math.round(strat.rulesFollowedPct || 85)));
+                const expScore = strat.expectancy > 0 
+                  ? Math.min(100, Math.round(50 + (strat.expectancy / Math.max(1, avgWinVal)) * 50)) 
+                  : Math.max(10, Math.round(50 - (Math.abs(strat.expectancy) / Math.max(1, avgLossVal)) * 40));
+                const sampleScore = Math.min(100, Math.round((strat.executedCount / 15) * 100));
+
+                const setupRadarData = [
+                  { metric: "Win %", value: wrScore },
+                  { metric: "PF", value: pfScore },
+                  { metric: "Win/Loss", value: wlScore },
+                  { metric: "Rules", value: rulesScore },
+                  { metric: "Expectancy", value: expScore },
+                  { metric: "Sample", value: sampleScore },
+                ];
+
+                const compositeScore = tradesList.length > 0
+                  ? Math.round((wrScore + pfScore + wlScore + rulesScore + expScore + sampleScore) / 6)
+                  : 0;
+
+                let setupRating = "Developing Edge";
+                if (compositeScore >= 80) setupRating = "Elite Edge (A+)";
+                else if (compositeScore >= 65) setupRating = "Solid Edge (A)";
+                else if (compositeScore >= 50) setupRating = "Moderate Edge (B)";
+                else if (compositeScore < 35 && tradesList.length > 0) setupRating = "High Leak Risk (F)";
+
+                // Chronological cumulative curve
+                const sortedTrades = [...tradesList].sort((a: any, b: any) => {
+                  const tA = new Date(a.entryDate || a.openedAt || a.createdAt || 0).getTime();
+                  const tB = new Date(b.entryDate || b.openedAt || b.createdAt || 0).getTime();
+                  return tA - tB;
+                });
+
+                let runningEquity = 0;
+                const setupEquityData = sortedTrades.map((t: any, index: number) => {
+                  const pnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+                  runningEquity += pnl;
+                  const d = t.entryDate || t.openedAt || t.createdAt || "";
+                  const dateLabel = d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `#${index + 1}`;
+                  return {
+                    tradeIndex: index + 1,
+                    date: dateLabel,
+                    pnl,
+                    equity: runningEquity,
+                    symbol: t.symbol || "TRADE",
+                  };
+                });
+
+                const isProfitable = strat.realizedPnl >= 0;
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                    {/* Setup Spider Web Radar */}
+                    <div className="p-3 rounded-2xl border border-border bg-card shadow-xs flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-bold text-foreground">Execution Radar</span>
+                        {tradesList.length > 0 && (
+                          <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold border ${
+                            compositeScore >= 70
+                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                              : compositeScore >= 50
+                              ? "bg-primary/10 text-primary border-primary/20"
+                              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                          }`}>
+                            {compositeScore}/100 • {setupRating}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="h-44 w-full flex items-center justify-center">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <RadarChart data={setupRadarData} margin={{ top: 5, right: 15, bottom: 5, left: 15 }}>
+                            <PolarGrid stroke="rgba(150, 150, 150, 0.2)" />
+                            <PolarAngleAxis
+                              dataKey="metric"
+                              tick={{ fill: "#888888", fontSize: 9, fontWeight: 600 }}
+                            />
+                            <PolarRadiusAxis
+                              domain={[0, 100]}
+                              stroke="transparent"
+                              tick={false}
+                            />
+                            <Radar
+                              name={strat.name}
+                              dataKey="value"
+                              stroke="currentColor"
+                              fill="currentColor"
+                              fillOpacity={0.25}
+                              className="text-foreground"
+                            />
+                          </RadarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+
+                    {/* Setup Cumulative Equity Chart */}
+                    <div className="p-3 rounded-2xl border border-border bg-card shadow-xs flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-bold text-foreground">Setup Equity Curve</span>
+                        <span className={`text-[10px] font-mono font-bold ${isProfitable ? "text-emerald-500" : "text-rose-500"}`}>
+                          {formatMoney(strat.realizedPnl)}
+                        </span>
+                      </div>
+
+                      <div className="h-44 w-full">
+                        {setupEquityData.length > 1 ? (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={setupEquityData} margin={{ top: 10, right: 10, bottom: 0, left: 5 }}>
+                              <defs>
+                                <linearGradient id={`equityGrad-${strat.id}`} x1="0" y1="0" x2="0" y2="1">
+                                  <stop
+                                    offset="5%"
+                                    stopColor={isProfitable ? "#10b981" : "#f43f5e"}
+                                    stopOpacity={0.35}
+                                  />
+                                  <stop
+                                    offset="95%"
+                                    stopColor={isProfitable ? "#10b981" : "#f43f5e"}
+                                    stopOpacity={0.0}
+                                  />
+                                </linearGradient>
+                              </defs>
+                              <XAxis
+                                dataKey="tradeIndex"
+                                stroke="transparent"
+                                tick={{ fill: "#888888", fontSize: 9 }}
+                              />
+                              <YAxis
+                                stroke="transparent"
+                                tick={{ fill: "#888888", fontSize: 9 }}
+                                width={45}
+                                tickFormatter={(v) => (v >= 1000 || v <= -1000 ? `${(v / 1000).toFixed(0)}k` : `${v}`)}
+                              />
+                              <Tooltip
+                                content={({ active, payload }) => {
+                                  if (!active || !payload?.length) return null;
+                                  const d = payload[0].payload;
+                                  return (
+                                    <div className="p-2 rounded-lg bg-card/95 border border-border shadow-lg text-[10px] space-y-0.5 font-mono">
+                                      <p className="font-bold text-foreground">{d.symbol} ({d.date})</p>
+                                      <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                        Trade P&L: {formatMoney(d.pnl)}
+                                      </p>
+                                      <p className="text-muted-foreground">Cumulative: {formatMoney(d.equity)}</p>
+                                    </div>
+                                  );
+                                }}
+                              />
+                              <Area
+                                type="monotone"
+                                dataKey="equity"
+                                stroke={isProfitable ? "#10b981" : "#f43f5e"}
+                                strokeWidth={2}
+                                fillOpacity={1}
+                                fill={`url(#equityGrad-${strat.id})`}
+                              />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        ) : (
+                          <div className="h-full flex flex-col items-center justify-center text-center p-3">
+                            <BarChart3 size={20} className="text-muted-foreground opacity-40 mb-1" />
+                            <p className="text-[10px] text-muted-foreground">
+                              {setupEquityData.length === 1
+                                ? `1 trade logged (${formatMoney(setupEquityData[0].pnl)}) • Log more to plot curve`
+                                : "Log trades to plot equity trajectory"}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Trades Feed */}
               <div className="rounded-xl border border-border bg-secondary/10 p-3 space-y-2 max-h-[340px] overflow-y-auto custom-scrollbar">

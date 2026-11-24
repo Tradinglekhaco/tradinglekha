@@ -317,10 +317,15 @@ export function MobileCarousel({
       {showArrows && (
         <button
           type="button"
-          onClick={handlePrev}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePrev();
+          }}
           disabled={currentIndex <= 0}
           aria-label="Previous tab"
-          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0"
+          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0 touch-manipulation"
         >
           <ChevronLeft size={16} />
         </button>
@@ -373,10 +378,15 @@ export function MobileCarousel({
       {showArrows && (
         <button
           type="button"
-          onClick={handleNext}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleNext();
+          }}
           disabled={currentIndex >= items.length - 1}
           aria-label="Next tab"
-          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0"
+          className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/80 transition-all cursor-pointer active:scale-90 disabled:opacity-30 disabled:pointer-events-none shrink-0 touch-manipulation"
         >
           <ChevronRight size={16} />
         </button>

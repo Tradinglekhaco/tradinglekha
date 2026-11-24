@@ -9,7 +9,6 @@ import {
   PauseCircle,
   Brain,
   BookOpen,
-  Trophy,
   ArrowUpRight,
   Flame,
   CheckCircle2,
@@ -433,25 +432,6 @@ export function UnifiedDisciplineHero({
               <p className="text-xs text-muted-foreground leading-relaxed max-w-xs">
                 Formula-weighted discipline index calculated across your real closed trades.
               </p>
-
-              {userRank && onSelectTab && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSound("click");
-                    onSelectTab("board");
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer group pt-1"
-                >
-                  <Trophy size={13} strokeWidth={1.75} className="text-amber-500" />
-                  <span>Ranked #{userRank} on Community Board</span>
-                  <ArrowUpRight
-                    size={12}
-                    strokeWidth={1.75}
-                    className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
-                  />
-                </button>
-              )}
             </div>
           </div>
 

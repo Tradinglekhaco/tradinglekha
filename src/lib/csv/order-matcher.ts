@@ -1,0 +1,295 @@
+/**
+ * FIFO Order Execution Matcher for Tradebooks & Execution Logs
+ * 
+ * Accurately pairs individual BUY and SELL order fills into complete round-trip trades.
+ * Essential for Zerodha Tradebook, Upstox Intraday, Webull Orders, Binance Spot, Coinbase,
+ * and all Indian stock / F&O brokers (Fyers, 5paisa, Paytm Money, Kotak Neo, Shoonya, etc.).
+ * 
+ * Formula:
+ * - LONG: Realized P&L = (Sell Price - Buy Price) * Quantity - Fees
+ * - SHORT: Realized P&L = (Buy Price - Sell Price) * Quantity - Fees
+ */
+
+import { ParsedCsvTrade } from "@/components/log-trade-modal";
+
+export interface RawExecutionFill {
+  rowNumber: number;
+  symbol: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  price: number;
+  timestamp: string; // Valid ISO string
+  orderId?: string | null;
+  tradeId?: string | null;
+  fees?: number;
+  brokerName?: string | null;
+  assetClass?: string;
+  currency?: "USD" | "INR";
+  accountTag?: string | null;
+  timeframe?: string;
+  segment?: string | null;
+}
+
+/**
+ * Checks whether the CSV is an order execution log (individual buy/sell fills)
+ * vs an already closed positions report (e.g. MT4/MT5, Prop firm closed trades).
+ */
+export function isExecutionLogCsv(
+  colMap: {
+    entryPrice: number;
+    exitPrice: number;
+    profitOrPnl: number;
+    netPnl: number;
+    side: number;
+    size: number;
+  },
+  detectedBroker?: string
+): boolean {
+  // If the file already provides distinct exit prices or realized P&L columns, it's already a closed trade export
+  if (colMap.exitPrice !== -1 && (colMap.profitOrPnl !== -1 || colMap.netPnl !== -1)) {
+    return false;
+  }
+  if (colMap.profitOrPnl !== -1 || colMap.netPnl !== -1) {
+    return false;
+  }
+
+  // Must have order side (buy/sell), price, and size/quantity
+  const hasSide = colMap.side !== -1;
+  const hasPrice = colMap.entryPrice !== -1;
+  const hasSize = colMap.size !== -1;
+
+  if (hasSide && hasPrice && hasSize && colMap.exitPrice === -1) {
+    return true;
+  }
+
+  // Explicit known tradebook brokers
+  const executionBrokers = [
+    "Zerodha",
+    "Upstox",
+    "Webull",
+    "Binance",
+    "Coinbase",
+    "Angel One",
+    "Groww",
+    "Fyers",
+    "Kotak Neo",
+    "Shoonya",
+    "5paisa",
+    "Alice Blue",
+    "Flattrade",
+    "Motilal Oswal",
+    "ICICI Direct",
+    "HDFC Securities",
+    "Axis Direct",
+    "SBI Securities",
+    "Sharekhan",
+    "IIFL Securities",
+    "Edelweiss",
+    "Geojit",
+    "Anand Rathi",
+    "Nuvama",
+    "Indian Exchange Broker",
+  ];
+
+  if (detectedBroker && executionBrokers.some((b) => detectedBroker.includes(b)) && colMap.exitPrice === -1) {
+    return true;
+  }
+
+  return false;
+}
+
+interface OpenInventoryItem {
+  side: "BUY" | "SELL";
+  remainingQty: number;
+  price: number;
+  timestamp: string;
+  orderId?: string | null;
+  tradeId?: string | null;
+  fees: number;
+  rowNumber: number;
+  brokerName?: string | null;
+  assetClass?: string;
+  currency?: "USD" | "INR";
+  accountTag?: string | null;
+  timeframe?: string;
+}
+
+/**
+ * Matches raw execution fills into closed trades using First-In-First-Out (FIFO) accounting.
+ */
+export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[] {
+  if (fills.length === 0) return [];
+
+  // Group fills by instrument symbol
+  const symbolGroups = new Map<string, RawExecutionFill[]>();
+  for (const fill of fills) {
+    const sym = fill.symbol.toUpperCase().trim();
+    if (!symbolGroups.has(sym)) {
+      symbolGroups.set(sym, []);
+    }
+    symbolGroups.get(sym)!.push(fill);
+  }
+
+  const resultTrades: ParsedCsvTrade[] = [];
+  let tradeIndex = 1;
+
+  // Process each symbol group independently
+  for (const [symbol, groupFills] of symbolGroups.entries()) {
+    // Sort chronologically by timestamp, then by original row order
+    const sorted = [...groupFills].sort((a, b) => {
+      const tA = new Date(a.timestamp || 0).getTime();
+      const tB = new Date(b.timestamp || 0).getTime();
+      if (tA !== tB) return tA - tB;
+      return a.rowNumber - b.rowNumber;
+    });
+
+    const openQueue: OpenInventoryItem[] = [];
+
+    for (const fill of sorted) {
+      if (fill.quantity <= 0 || fill.price <= 0) continue;
+
+      let fillRemaining = fill.quantity;
+      const fillSide = fill.side;
+
+      // If queue is empty or inventory is on the same side, accumulate position
+      if (openQueue.length === 0 || openQueue[0].side === fillSide) {
+        openQueue.push({
+          side: fillSide,
+          remainingQty: fillRemaining,
+          price: fill.price,
+          timestamp: fill.timestamp,
+          orderId: fill.orderId,
+          tradeId: fill.tradeId,
+          fees: fill.fees || 0,
+          rowNumber: fill.rowNumber,
+          brokerName: fill.brokerName,
+          assetClass: fill.assetClass,
+          currency: fill.currency,
+          accountTag: fill.accountTag,
+          timeframe: fill.timeframe,
+        });
+        continue;
+      }
+
+      // Opposite side: match against FIFO inventory queue
+      while (fillRemaining > 0 && openQueue.length > 0) {
+        const head = openQueue[0];
+        const matchQty = Math.min(head.remainingQty, fillRemaining);
+
+        const isLong = head.side === "BUY";
+        const entryPrice = head.price;
+        const exitPrice = fill.price;
+        const entryTime = head.timestamp;
+        const exitTime = fill.timestamp;
+
+        // Formula: LONG = (Sell - Buy) * Qty, SHORT = (Buy - Sell) * Qty
+        const grossPnl = isLong
+          ? Number(((exitPrice - entryPrice) * matchQty).toFixed(2))
+          : Number(((entryPrice - exitPrice) * matchQty).toFixed(2));
+
+        // Pro-rate fees
+        const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 1;
+        const fillFeeRatio = fillRemaining > 0 ? matchQty / fillRemaining : 1;
+        const matchFees = Number(((head.fees * headFeeRatio) + ((fill.fees || 0) * fillFeeRatio)).toFixed(2));
+        const netPnl = Number((grossPnl - matchFees).toFixed(2));
+
+        const combinedId = (head.tradeId || head.orderId) && (fill.tradeId || fill.orderId)
+          ? `${head.tradeId || head.orderId}-${fill.tradeId || fill.orderId}`
+          : fill.tradeId || fill.orderId || head.tradeId || head.orderId || null;
+
+        resultTrades.push({
+          id: `fifo-trade-${head.rowNumber}-${fill.rowNumber}-${tradeIndex++}`,
+          rowNumber: head.rowNumber,
+          symbol,
+          side: isLong ? "LONG" : "SHORT",
+          size: matchQty,
+          entryPrice,
+          exitPrice,
+          entryTime,
+          exitTime,
+          fees: matchFees,
+          commission: matchFees,
+          grossPnl,
+          realizedPnl: netPnl,
+          brokerTradeId: combinedId,
+          brokerName: fill.brokerName || head.brokerName || "Broker Execution Log",
+          currency: fill.currency || head.currency || "INR",
+          assetClass: fill.assetClass || head.assetClass || "Indian Equities",
+          accountTag: fill.accountTag || head.accountTag || null,
+          stopLoss: null,
+          target: null,
+          riskAmount: Number((entryPrice * matchQty).toFixed(2)),
+          riskReward: null,
+          timeframe: fill.timeframe || head.timeframe || "5m",
+          selected: true,
+        });
+
+        head.remainingQty -= matchQty;
+        head.fees = Math.max(0, head.fees - (head.fees * headFeeRatio));
+        fillRemaining -= matchQty;
+
+        if (head.remainingQty <= 0.000001) {
+          openQueue.shift();
+        }
+      }
+
+      // If the closing order was larger than open inventory (position reversed)
+      if (fillRemaining > 0.000001) {
+        openQueue.push({
+          side: fillSide,
+          remainingQty: fillRemaining,
+          price: fill.price,
+          timestamp: fill.timestamp,
+          orderId: fill.orderId,
+          tradeId: fill.tradeId,
+          fees: fill.fees ? fill.fees * (fillRemaining / fill.quantity) : 0,
+          rowNumber: fill.rowNumber,
+          brokerName: fill.brokerName,
+          assetClass: fill.assetClass,
+          currency: fill.currency,
+          accountTag: fill.accountTag,
+          timeframe: fill.timeframe,
+        });
+      }
+    }
+
+    // Remaining open inventory at end of file (overnight/swing open positions)
+    for (const openItem of openQueue) {
+      if (openItem.remainingQty <= 0.000001) continue;
+      const isLong = openItem.side === "BUY";
+      resultTrades.push({
+        id: `fifo-open-${openItem.rowNumber}-${tradeIndex++}`,
+        rowNumber: openItem.rowNumber,
+        symbol,
+        side: isLong ? "LONG" : "SHORT",
+        size: openItem.remainingQty,
+        entryPrice: openItem.price,
+        exitPrice: null,
+        entryTime: openItem.timestamp,
+        exitTime: "",
+        fees: openItem.fees,
+        commission: openItem.fees,
+        grossPnl: null,
+        realizedPnl: null,
+        brokerTradeId: openItem.tradeId || openItem.orderId || null,
+        brokerName: openItem.brokerName || "Broker Execution Log",
+        currency: openItem.currency || "INR",
+        assetClass: openItem.assetClass || "Indian Equities",
+        accountTag: openItem.accountTag || null,
+        stopLoss: null,
+        target: null,
+        riskAmount: Number((openItem.price * openItem.remainingQty).toFixed(2)),
+        riskReward: null,
+        timeframe: openItem.timeframe || "5m",
+        selected: true,
+      });
+    }
+  }
+
+  // Final sort by entry time
+  return resultTrades.sort((a, b) => {
+    const tA = new Date(a.entryTime || 0).getTime();
+    const tB = new Date(b.entryTime || 0).getTime();
+    return tA - tB;
+  });
+}

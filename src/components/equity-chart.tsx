@@ -4,7 +4,9 @@ import { useMemo, useState, useEffect } from 'react';
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 
-export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }: { timeframe?: '90D' | '30D' | '7D', trades?: any[], currency?: string }) {
+export type EquityTimeframe = "7D" | "30D" | "90D" | "1Y" | "2Y" | "ALL";
+
+export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }: { timeframe?: EquityTimeframe, trades?: any[], currency?: string }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -16,35 +18,82 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     const msPerDay = 1000 * 60 * 60 * 24;
-    const daysLimit = timeframe === '7D' ? 7 : timeframe === '30D' ? 30 : 90;
     
-    const cutoffDate = new Date(now.getTime() - (daysLimit - 1) * msPerDay);
+    let daysLimit: number | null = 90;
+    if (timeframe === "7D") daysLimit = 7;
+    else if (timeframe === "30D") daysLimit = 30;
+    else if (timeframe === "90D") daysLimit = 90;
+    else if (timeframe === "1Y") daysLimit = 365;
+    else if (timeframe === "2Y") daysLimit = 730;
+    else if (timeframe === "ALL") daysLimit = null;
 
-    const tradesInRange = trades.filter(t => new Date(t.closedAt || t.openedAt) >= cutoffDate);
-    
+    let cutoffDate: Date;
+    if (daysLimit !== null) {
+      cutoffDate = new Date(now.getTime() - (daysLimit - 1) * msPerDay);
+    } else {
+      // Find earliest trade date
+      let earliest = now.getTime();
+      trades.forEach((t) => {
+        const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt || now);
+        if (!isNaN(d.getTime()) && d.getTime() < earliest) {
+          earliest = d.getTime();
+        }
+      });
+      cutoffDate = new Date(earliest);
+      daysLimit = Math.max(7, Math.ceil((now.getTime() - cutoffDate.getTime()) / msPerDay));
+    }
+
+    const tradesInRange = trades.filter((t) => {
+      const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt);
+      return !isNaN(d.getTime()) && d >= cutoffDate;
+    });
+
     const dailyPnL: Record<string, number> = {};
-    tradesInRange.forEach(t => {
-      const d = new Date(t.closedAt || t.openedAt);
+    tradesInRange.forEach((t) => {
+      const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt);
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       if (!dailyPnL[key]) dailyPnL[key] = 0;
-      dailyPnL[key] += Number(t.realizedPnl) || 0;
+      dailyPnL[key] += Number(t.realizedPnl ?? t.netPnl ?? t.pnl ?? 0);
     });
+
+    // Determine sampling step to prevent oversized chart payloads
+    let step = 1;
+    if (daysLimit > 365) step = 7;
+    else if (daysLimit > 180) step = 4;
+    else if (daysLimit > 90) step = 2;
 
     let cumulative = 0;
     const result: { date: string; equity: number }[] = [];
 
+    // Prior baseline equity from older trades before cutoff
+    let preCutoffCumulative = 0;
+    if (timeframe !== "ALL") {
+      trades.forEach((t) => {
+        const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt);
+        if (!isNaN(d.getTime()) && d < cutoffDate) {
+          preCutoffCumulative += Number(t.realizedPnl ?? t.netPnl ?? t.pnl ?? 0);
+        }
+      });
+    }
+
+    cumulative = preCutoffCumulative;
+
     for (let i = daysLimit - 1; i >= 0; i--) {
       const d = new Date(now.getTime() - i * msPerDay);
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      const displayDate = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      
       const pnl = dailyPnL[key] || 0;
       cumulative += pnl;
-      
-      result.push({
-        date: displayDate,
-        equity: Math.round(cumulative * 100) / 100,
-      });
+
+      if (i % step === 0 || i === 0) {
+        const displayDate = daysLimit > 365
+          ? d.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+          : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+        result.push({
+          date: displayDate,
+          equity: Math.round(cumulative * 100) / 100,
+        });
+      }
     }
 
     return result;

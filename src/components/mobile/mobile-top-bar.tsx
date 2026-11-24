@@ -27,7 +27,7 @@ export function MobileTopBar({
   user,
   currentAvatar,
 }: MobileTopBarProps) {
-  const { notifications, unreadCount, markAllAsRead } = useNotifications();
+  const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
 
   return (
     <header className="sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-colors duration-200">
@@ -89,48 +89,77 @@ export function MobileTopBar({
                   )}
                 </div>
                 {notifications.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => markAllAsRead()}
-                    className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
-                  >
-                    Mark all read
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => markAllAsRead()}
+                      className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
+                    >
+                      Mark read
+                    </button>
+                    <span className="text-muted-foreground/40">•</span>
+                    <button
+                      type="button"
+                      onClick={() => clearAll()}
+                      className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 )}
               </div>
-              <div className="p-2 bg-card rounded-b-2xl max-h-60 overflow-y-auto custom-scrollbar space-y-1">
+              <div className="p-2 bg-card rounded-b-2xl max-h-64 overflow-y-auto custom-scrollbar space-y-1">
                 {notifications.length === 0 ? (
                   <div className="py-6 text-center text-xs text-muted-foreground">
                     No notifications yet
                   </div>
                 ) : (
-                  notifications.slice(0, 10).map((n) => (
-                    <div
-                      key={n.id}
-                      className={`p-2.5 rounded-xl transition-colors ${
-                        n.read
-                          ? "bg-transparent hover:bg-secondary/60"
-                          : "bg-primary/[0.04] border border-primary/20 hover:bg-primary/[0.08]"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-semibold text-foreground">{n.title}</p>
-                        <span className="text-[10px] text-muted-foreground font-mono shrink-0">
-                          {formatRelativeTime(n.timestamp)}
-                        </span>
+                  notifications.slice(0, 10).map((n) => {
+                    const content = (
+                      <div
+                        className={`p-2.5 rounded-xl transition-colors ${
+                          n.read
+                            ? "bg-transparent hover:bg-secondary/60"
+                            : "bg-primary/[0.04] border border-primary/20 hover:bg-primary/[0.08]"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                            {n.type === "blog" && (
+                              <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                                Blog
+                              </span>
+                            )}
+                            {n.title}
+                          </p>
+                          <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                            {formatRelativeTime(n.timestamp)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">{n.message}</p>
+                        {n.link && (
+                          <span className="text-[10px] font-semibold text-primary inline-flex items-center gap-1 mt-1">
+                            Read Article →
+                          </span>
+                        )}
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">{n.message}</p>
-                    </div>
-                  ))
+                    );
+
+                    return n.link ? (
+                      <a
+                        key={n.id}
+                        href={n.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block no-underline"
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <div key={n.id}>{content}</div>
+                    );
+                  })
                 )}
-                <div className="pt-2 border-t border-border/60 text-center">
-                  <Link
-                    href="/dashboard/notifications"
-                    className="text-xs text-primary hover:underline font-medium inline-block py-0.5"
-                  >
-                    View all notifications →
-                  </Link>
-                </div>
               </div>
             </Dropdown.Popover>
           </Dropdown.Root>

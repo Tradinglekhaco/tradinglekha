@@ -62,7 +62,7 @@ export function DashboardClientLayout({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
-  const { notifications, unreadCount, markAllAsRead } = useNotifications();
+  const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
 
   useEffect(() => {
     setOptimisticPath(null);
@@ -372,13 +372,23 @@ export function DashboardClientLayout({
                         )}
                       </div>
                       {notifications.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => markAllAsRead()}
-                          className="text-xs text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
-                        >
-                          Mark all read
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => markAllAsRead()}
+                            className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
+                          >
+                            Mark read
+                          </button>
+                          <span className="text-muted-foreground/40">•</span>
+                          <button
+                            type="button"
+                            onClick={() => clearAll()}
+                            className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
+                          >
+                            Clear
+                          </button>
+                        </div>
                       )}
                     </div>
                     <div
@@ -390,37 +400,55 @@ export function DashboardClientLayout({
                           No notifications yet
                         </div>
                       ) : (
-                        notifications.slice(0, 15).map((n) => (
-                          <div
-                            key={n.id}
-                            className={`p-2.5 rounded-lg border transition-colors ${
-                              n.read
-                                ? "bg-transparent border-transparent hover:bg-secondary/40"
-                                : "bg-primary/[0.04] border-primary/20 hover:bg-primary/[0.08]"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="text-xs font-semibold text-foreground leading-tight">
-                                {n.title}
+                        notifications.slice(0, 15).map((n) => {
+                          const content = (
+                            <div
+                              key={n.id}
+                              className={`p-2.5 rounded-lg border transition-colors ${
+                                n.read
+                                  ? "bg-transparent border-transparent hover:bg-secondary/40"
+                                  : "bg-primary/[0.04] border-primary/20 hover:bg-primary/[0.08]"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-semibold text-foreground leading-tight flex items-center gap-1.5">
+                                  {n.type === "blog" && (
+                                    <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                                      Blog
+                                    </span>
+                                  )}
+                                  {n.title}
+                                </p>
+                                <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0 font-mono">
+                                  {formatRelativeTime(n.timestamp)}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                                {n.message}
                               </p>
-                              <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0 font-mono">
-                                {formatRelativeTime(n.timestamp)}
-                              </span>
+                              {n.link && (
+                                <span className="text-[10px] font-semibold text-primary inline-flex items-center gap-1 mt-1 hover:underline">
+                                  Read Article →
+                                </span>
+                              )}
                             </div>
-                            <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                              {n.message}
-                            </p>
-                          </div>
-                        ))
+                          );
+
+                          return n.link ? (
+                            <a
+                              key={n.id}
+                              href={n.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block no-underline"
+                            >
+                              {content}
+                            </a>
+                          ) : (
+                            <div key={n.id}>{content}</div>
+                          );
+                        })
                       )}
-                      <div className="pt-2 border-t border-border/60 text-center">
-                        <Link
-                          href="/dashboard/notifications"
-                          className="text-xs text-primary hover:underline font-medium inline-block py-1"
-                        >
-                          View all notifications →
-                        </Link>
-                      </div>
                     </div>
                   </Dropdown.Popover>
                 </Dropdown.Root>
@@ -481,8 +509,8 @@ export function DashboardClientLayout({
             <div className="max-w-[1400px] w-full min-w-0 mx-auto">{children}</div>
           </main>
 
-          {/* Mobile Floating Action Button ("+" Log Trade) - Hidden on Leaderboard so content is never obstructed */}
-          {activeRoute !== "/dashboard/leaderboard" && (
+          {/* Mobile Floating Action Button ("+" Log Trade) - Strictly restricted to Dashboard & Trade Logs (Journal) */}
+          {(activeRoute === "/dashboard" || activeRoute === "/dashboard/journal") && (
             <FloatingActionButton
               onClick={() => setIsLogTradeModalOpen(true)}
               isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen}

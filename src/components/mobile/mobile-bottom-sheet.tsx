@@ -129,14 +129,17 @@ export function MobileBottomSheet({
                 {headerRight}
                 <button
                   type="button"
-                  onClick={() => {
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
                     playSound("click");
                     onClose();
                   }}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary active:scale-90 transition-all cursor-pointer touch-manipulation"
                   aria-label="Close sheet"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
             </div>

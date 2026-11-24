@@ -6,6 +6,7 @@ import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verificat
 import { generateTradeFingerprint, findExistingDbTrades } from "@/lib/csv/trade-deduplication";
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
+import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 
 const tradeSchema = z.object({
   symbol: z.string().min(1),
@@ -298,8 +299,8 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   const tp = data.target ?? null;
   
   // Compute derived fields
-  let pnl = null;
-  if (exit !== null) {
+  let pnl = parseNum((data as any).realizedPnl ?? (data as any).pnl ?? json.realizedPnl ?? json.pnl);
+  if (pnl === null && exit !== null) {
     if (data.side === 'LONG') {
       pnl = (exit - entry) * qty * mult - fees;
     } else {
@@ -830,6 +831,7 @@ export async function POST(req: NextRequest) {
       // Update leaderboard standing and clear API cache in background
       recomputeUserLeaderboard(user.id).catch(() => {});
       clearLeaderboardApiCache();
+      clearDisciplineApiCache();
 
       return NextResponse.json({
         success: true,
@@ -851,6 +853,7 @@ export async function POST(req: NextRequest) {
       // Update leaderboard standing and clear API cache in background
       recomputeUserLeaderboard(user.id).catch(() => {});
       clearLeaderboardApiCache();
+      clearDisciplineApiCache();
 
       // Enqueue async job
       fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
@@ -950,6 +953,7 @@ export async function DELETE(req: NextRequest) {
 
     // Immediately clear API cache and recompute user leaderboard standing in background
     clearLeaderboardApiCache();
+    clearDisciplineApiCache();
     recomputeUserLeaderboard(user.id).catch((err) => {
       console.error("Leaderboard recomputation error after batch delete:", err);
     });
@@ -1090,6 +1094,7 @@ export async function PATCH(req: NextRequest) {
 
     await recomputeUserLeaderboard(user.id);
     clearLeaderboardApiCache();
+    clearDisciplineApiCache();
 
     return NextResponse.json({
       success: true,

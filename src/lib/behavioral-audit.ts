@@ -4,6 +4,14 @@
  * Rigorously audits every trade for execution discipline, rule breaches,
  * emotional leaks, and plan compliance.
  *
+ * Automated detection covers:
+ * 1. Revenge Trading (rapid re-entry after loss, sizing escalation)
+ * 2. Position Sizing Outliers & Martingale Tilt (spiking size >= 1.8x median)
+ * 3. Overtrading & Session Fatigue (excessive frequency, 4th+ trade decay)
+ * 4. Missing Stop Loss / Unprotected Entries
+ * 5. Moved Stop Loss / Overstayed Invalidation
+ * 6. Asymmetric Holding Time (holding losers longer than winners)
+ *
  * Synchronized across Dashboard, Analytics, and Journal.
  */
 
@@ -17,9 +25,12 @@ export interface TradeForAudit {
   currency?: string;
   originalCurrency?: string;
   stopLoss?: number | string | null;
+  hasStop?: boolean;
   target?: number | string | null;
   riskAmount?: number | string | null;
   size?: number | string | null;
+  quantity?: number | string | null;
+  amount?: number | string | null;
   entryPrice?: number | string | null;
   exitPrice?: number | string | null;
   entryTime?: string | Date | null;
@@ -37,6 +48,37 @@ export interface TradeForAudit {
   psychology?: any;
 }
 
+export interface DetailedBehavioralAnomaly {
+  tradeId: string;
+  symbol: string;
+  time?: string;
+  side?: string;
+  category: "revenge" | "overtrading" | "oversize" | "no_stop" | "moved_stop" | "deviation" | "fomo" | "asymmetric_hold";
+  badge: string;
+  reason: string;
+  cost: number;
+  details?: string;
+}
+
+export interface BehavioralHabitMetrics {
+  revengeCount: number;
+  revengeCost: number;
+  overtradingDaysCount: number;
+  overtradingCost: number;
+  oversizeCount: number;
+  oversizeCost: number;
+  noStopCount: number;
+  noStopCost: number;
+  movedStopCount: number;
+  movedStopCost: number;
+  totalLeakCost: number;
+  cleanTradesCount: number;
+  cleanTradesGain: number;
+  holdTimeRatio: number; // avg loser hold / avg winner hold
+  avgWinnerHoldMinutes: number;
+  avgLoserHoldMinutes: number;
+}
+
 export interface BehavioralAuditResult {
   type: "leak" | "edge" | "neutral";
   badge: string;
@@ -51,13 +93,20 @@ export interface BehavioralAuditResult {
   leakCounts: Record<string, { count: number; totalCost: number; tradeIds: string[] }>;
   edgeCounts: Record<string, { count: number; totalGain: number; tradeIds: string[] }>;
   anomalies: { tradeId: string; symbol: string; reason: string; cost: number }[];
+  detailedAnomalies: DetailedBehavioralAnomaly[];
+  recentMistakes: DetailedBehavioralAnomaly[];
+  strengths: string[];
+  metrics: BehavioralHabitMetrics;
 }
 
 export function analyzeBehavioralHabits(
   trades: TradeForAudit[],
   displayCurrency: string = "USD",
-  usdToInrRate: number = 95.0
+  usdToInrRate: number = 95.0,
+  scope: "all" | "last10" | "7d" | "30d" = "all"
 ): BehavioralAuditResult {
+  const sym = displayCurrency === "INR" ? "₹" : "$";
+
   if (!Array.isArray(trades) || trades.length === 0) {
     return {
       type: "neutral",
@@ -72,14 +121,61 @@ export function analyzeBehavioralHabits(
       leakCounts: {},
       edgeCounts: {},
       anomalies: [],
+      detailedAnomalies: [],
+      recentMistakes: [],
+      strengths: [],
+      metrics: {
+        revengeCount: 0,
+        revengeCost: 0,
+        overtradingDaysCount: 0,
+        overtradingCost: 0,
+        oversizeCount: 0,
+        oversizeCost: 0,
+        noStopCount: 0,
+        noStopCost: 0,
+        movedStopCount: 0,
+        movedStopCost: 0,
+        totalLeakCost: 0,
+        cleanTradesCount: 0,
+        cleanTradesGain: 0,
+        holdTimeRatio: 1,
+        avgWinnerHoldMinutes: 0,
+        avgLoserHoldMinutes: 0,
+      },
     };
+  }
+
+  // Chronological sort
+  const allSorted = [...trades].sort((a, b) => {
+    const tA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
+    const tB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
+    return tA - tB;
+  });
+
+  // Scope filter if requested
+  let targetTrades = allSorted;
+  if (scope === "last10") {
+    targetTrades = allSorted.slice(-10);
+  } else if (scope === "7d") {
+    const cutoff = Date.now() - 7 * 86400000;
+    targetTrades = allSorted.filter((t) => {
+      const time = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
+      return time >= cutoff;
+    });
+    if (targetTrades.length === 0) targetTrades = allSorted.slice(-10);
+  } else if (scope === "30d") {
+    const cutoff = Date.now() - 30 * 86400000;
+    targetTrades = allSorted.filter((t) => {
+      const time = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
+      return time >= cutoff;
+    });
+    if (targetTrades.length === 0) targetTrades = allSorted.slice(-10);
   }
 
   const leaks: Record<string, { count: number; totalCost: number; tradeIds: string[] }> = {};
   const edges: Record<string, { count: number; totalGain: number; tradeIds: string[] }> = {};
   const anomalies: { tradeId: string; symbol: string; reason: string; cost: number }[] = [];
-
-  const sym = displayCurrency === "INR" ? "₹" : "$";
+  const detailedAnomalies: DetailedBehavioralAnomaly[] = [];
 
   const addLeak = (key: string, name: string, tradeId: string, cost: number) => {
     if (!leaks[name]) leaks[name] = { count: 0, totalCost: 0, tradeIds: [] };
@@ -99,35 +195,78 @@ export function analyzeBehavioralHabits(
   let deviatedCount = 0;
   let unspecifiedCount = 0;
 
-  // Sort chronologically for sequence-based checks (revenge trading, overtrading)
-  const sorted = [...trades].sort((a, b) => {
-    const tA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
-    const tB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
-    return tA - tB;
-  });
-
-  // Calculate median size for sizing anomaly detection
-  const sizes = sorted
-    .map((t) => Number(t.size || 0))
+  // Calculate median size from all trades
+  const sizes = allSorted
+    .map((t) => Number(t.size ?? t.quantity ?? t.amount ?? 0))
     .filter((s) => s > 0)
     .sort((a, b) => a - b);
   const medianSize = sizes.length > 0 ? sizes[Math.floor(sizes.length / 2)] : 1;
 
-  for (let i = 0; i < sorted.length; i++) {
-    const t = sorted[i];
+  // Track hold times
+  let totalWinHold = 0;
+  let winHoldCount = 0;
+  let totalLossHold = 0;
+  let lossHoldCount = 0;
+
+  let revengeCount = 0;
+  let revengeCost = 0;
+  let oversizeCount = 0;
+  let oversizeCost = 0;
+  let noStopCount = 0;
+  let noStopCost = 0;
+  let movedStopCount = 0;
+  let movedStopCost = 0;
+  let cleanTradesCount = 0;
+  let cleanTradesGain = 0;
+
+  // Track trades per calendar day
+  const tradesByDay: Record<string, TradeForAudit[]> = {};
+
+  for (let i = 0; i < targetTrades.length; i++) {
+    const t = targetTrades[i];
     const rawPnl = Number(t.netPnl !== undefined && t.netPnl !== null ? t.netPnl : (t.realizedPnl ?? t.pnl ?? 0));
     const cost = rawPnl < 0 ? Math.abs(rawPnl) : 0;
     const gain = rawPnl > 0 ? rawPnl : 0;
     const symbol = t.symbol || "Trade";
     const tradeId = t.id;
+    const side = (t.side || "BUY").toUpperCase();
 
-    const entryTime = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
-    const prevTrade = i > 0 ? sorted[i - 1] : null;
+    // Time calculations
+    const entryDate = new Date(t.entryTime || t.openedAt || t.createdAt || 0);
+    const entryTime = entryDate.getTime();
+    const exitDate = new Date(t.exitTime || t.closedAt || 0);
+    const exitTime = exitDate.getTime();
+
+    // Hold minutes calculation
+    let holdMin = t.holdMinutes ?? null;
+    if (holdMin === null && exitTime > entryTime && entryTime > 0) {
+      holdMin = Math.round((exitTime - entryTime) / 60000);
+    }
+    if (holdMin !== null && holdMin > 0) {
+      if (rawPnl > 0) {
+        totalWinHold += holdMin;
+        winHoldCount++;
+      } else if (rawPnl < 0) {
+        totalLossHold += holdMin;
+        lossHoldCount++;
+      }
+    }
+
+    // Daily grouping
+    const dayStr = entryTime > 0 ? entryDate.toISOString().split("T")[0] : "unknown";
+    if (dayStr !== "1970-01-01" && dayStr !== "unknown") {
+      if (!tradesByDay[dayStr]) tradesByDay[dayStr] = [];
+      tradesByDay[dayStr].push(t);
+    }
+
+    // Look for preceding trade (even across the boundary of allSorted)
+    const globalIdx = allSorted.findIndex((x) => x.id === t.id);
+    const prevTrade = globalIdx > 0 ? allSorted[globalIdx - 1] : (i > 0 ? targetTrades[i - 1] : null);
     const prevPnl = prevTrade ? Number(prevTrade.netPnl ?? prevTrade.realizedPnl ?? prevTrade.pnl ?? 0) : 0;
-    const prevTime = prevTrade ? new Date(prevTrade.exitTime || prevTrade.closedAt || prevTrade.entryTime || 0).getTime() : 0;
-    const timeSincePrevMin = prevTime > 0 && entryTime > prevTime ? (entryTime - prevTime) / 60000 : 999;
+    const prevExitTime = prevTrade ? new Date(prevTrade.exitTime || prevTrade.closedAt || prevTrade.entryTime || 0).getTime() : 0;
+    const timeSincePrevMin = prevExitTime > 0 && entryTime >= prevExitTime ? (entryTime - prevExitTime) / 60000 : 999;
 
-    let hasDetectedAnomaly = false;
+    let tradeHadAnomaly = false;
 
     // 1. Explicit user-marked plan deviation or broken rules
     if (
@@ -137,13 +276,24 @@ export function analyzeBehavioralHabits(
       (t.psychology && t.psychology.followedPlan === false)
     ) {
       deviatedCount++;
-      hasDetectedAnomaly = true;
+      tradeHadAnomaly = true;
       addLeak("deviation", "Plan Deviation / Rule Breach", tradeId, cost);
       anomalies.push({
         tradeId,
         symbol,
         reason: "Explicit rule breach or plan deviation logged",
         cost,
+      });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "deviation",
+        badge: "Rule Deviation",
+        reason: "Deviated from planned playbook rules",
+        cost,
+        details: Array.isArray(t.mistakes) && t.mistakes.length > 0 ? t.mistakes.join(", ") : "Discipline rule broken",
       });
     } else if (t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true)) {
       followedPlanCount++;
@@ -152,11 +302,75 @@ export function analyzeBehavioralHabits(
       unspecifiedCount++;
     }
 
-    // 2. Missing Stop Loss Anomaly
+    // 2. Automated Revenge Trading Detection
+    // Criteria: Entered <= 30 mins after a losing trade
+    if (prevTrade && prevPnl < 0 && timeSincePrevMin <= 30 && timeSincePrevMin >= 0) {
+      tradeHadAnomaly = true;
+      revengeCount++;
+      revengeCost += cost;
+      addLeak("revenge", "Revenge Trading Entry", tradeId, cost);
+
+      const thisSize = Number(t.size ?? t.quantity ?? t.amount ?? 0);
+      const prevSize = Number(prevTrade.size ?? prevTrade.quantity ?? prevTrade.amount ?? 0);
+      const sizeMultiplier = prevSize > 0 && thisSize > 0 ? (thisSize / prevSize).toFixed(1) : "1.0";
+      const sizeMsg = Number(sizeMultiplier) >= 1.2 ? ` with ${sizeMultiplier}x size jump` : "";
+
+      const reasonMsg = `Revenge entry: opened ${Math.round(timeSincePrevMin)}m after losing ${sym}${Math.abs(Math.round(prevPnl)).toLocaleString()}${sizeMsg}`;
+      anomalies.push({
+        tradeId,
+        symbol,
+        reason: reasonMsg,
+        cost,
+      });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "revenge",
+        badge: "Revenge Entry",
+        reason: reasonMsg,
+        cost,
+        details: `Quick turnaround (<${Math.round(timeSincePrevMin)}m) after loss on ${prevTrade.symbol || "previous trade"}`,
+      });
+    }
+
+    // 3. Automated Sizing Outlier / Position Sizing Spikes
+    const tradeSize = Number(t.size ?? t.quantity ?? t.amount ?? 0);
+    if (sizes.length >= 4 && tradeSize >= medianSize * 1.8) {
+      tradeHadAnomaly = true;
+      oversizeCount++;
+      oversizeCost += cost;
+      const ratio = (tradeSize / medianSize).toFixed(1);
+      const reasonMsg = `Position size (${tradeSize}) was ${ratio}x higher than median size (${medianSize})`;
+      addLeak("oversize", "Oversized Position / Tilt", tradeId, cost);
+      anomalies.push({
+        tradeId,
+        symbol,
+        reason: reasonMsg,
+        cost,
+      });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "oversize",
+        badge: "Sizing Spike",
+        reason: reasonMsg,
+        cost,
+        details: `Lot size surged to ${tradeSize} units (normal baseline: ${medianSize} units)`,
+      });
+    }
+
+    // 4. Missing Stop Loss Anomaly
     const stopLossVal = Number(t.stopLoss || 0);
     const hasExplicitStop = stopLossVal > 0 || (t as any).hasStop === true;
-    if (!hasExplicitStop && cost > 0) {
-      hasDetectedAnomaly = true;
+    if (!hasExplicitStop) {
+      // Flag as leak if lost, or as discipline infraction
+      tradeHadAnomaly = true;
+      noStopCount++;
+      noStopCost += cost;
       addLeak("no_stop", "Missing Stop Loss", tradeId, cost);
       anomalies.push({
         tradeId,
@@ -164,197 +378,203 @@ export function analyzeBehavioralHabits(
         reason: "Executed without predefined protective stop loss",
         cost,
       });
-    }
-
-    // 3. Revenge Trading Anomaly
-    // Entered within 30 minutes of a losing trade or rapid churning (>= 3 trades in 30m)
-    let rapidTradesIn30m = 0;
-    for (let j = 0; j <= i; j++) {
-      const pastTime = new Date(sorted[j].entryTime || sorted[j].openedAt || sorted[j].createdAt || 0).getTime();
-      if (entryTime - pastTime >= 0 && entryTime - pastTime <= 30 * 60000) {
-        rapidTradesIn30m++;
-      }
-    }
-
-    if (prevPnl < 0 && timeSincePrevMin <= 30) {
-      hasDetectedAnomaly = true;
-      addLeak("revenge", "Revenge Trading Entry", tradeId, cost);
-      anomalies.push({
+      detailedAnomalies.push({
         tradeId,
         symbol,
-        reason: `Revenge entry: opened ${Math.round(timeSincePrevMin)}m after a loss`,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "no_stop",
+        badge: "No Stop Loss",
+        reason: "Order placed without initial protective stop loss",
         cost,
-      });
-    } else if (rapidTradesIn30m >= 3 && cost > 0) {
-      hasDetectedAnomaly = true;
-      addLeak("rapid_fire", "Rapid Execution / Chasing Tilt", tradeId, cost);
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: `Rapid trading tilt: ${rapidTradesIn30m} trades opened within 30 minutes`,
-        cost,
-      });
-    }
-
-    // 4. Position Sizing Outlier / Oversizing
-    const tradeSize = Number(t.size || 0);
-    if (sizes.length >= 5 && tradeSize >= medianSize * 2.5 && cost > 0) {
-      hasDetectedAnomaly = true;
-      addLeak("oversize", "Oversized Position / Tilt", tradeId, cost);
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: `Position size (${tradeSize}) was 2.5x larger than median (${medianSize})`,
-        cost,
+        details: "Exposed account to uncapped market risk without pre-set stop order",
       });
     }
 
     // 5. Moved Stop Loss / Uncontrolled Risk
     const riskAmt = Number(t.riskAmount || 0);
     if (riskAmt > 0 && cost > riskAmt * 1.3) {
-      hasDetectedAnomaly = true;
+      tradeHadAnomaly = true;
+      movedStopCount++;
+      movedStopCost += cost;
       addLeak("moved_stop", "Moved Stop Loss / Overstayed Loss", tradeId, cost);
+      const reasonMsg = `Realized loss (${sym}${cost.toFixed(2)}) exceeded planned risk (${sym}${riskAmt.toFixed(2)})`;
       anomalies.push({
         tradeId,
         symbol,
-        reason: `Realized loss (${sym}${cost.toFixed(2)}) exceeded planned risk (${sym}${riskAmt.toFixed(2)})`,
+        reason: reasonMsg,
         cost,
+      });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "moved_stop",
+        badge: "Moved Stop",
+        reason: reasonMsg,
+        cost,
+        details: "Widened or canceled stop-loss during adverse excursion",
       });
     }
 
-    // 6. Keywords in mistakes / tags / psychology / emotion
-    const combinedNotes = [
-      ...(Array.isArray(t.mistakes) ? t.mistakes : []),
-      t.emotion || "",
-      t.entryReason || "",
-      t.lessonLearned || "",
-      t.psychology?.behavioralTag || "",
-      t.psychology?.negativeTag || "",
-    ]
-      .join(" ")
-      .toLowerCase();
-
-    if (combinedNotes.includes("fomo")) {
-      addLeak("fomo", "FOMO Impulse Entry", tradeId, cost);
-    }
-    if (combinedNotes.includes("chased") || combinedNotes.includes("chasing")) {
-      addLeak("chasing", "Chased Price Momentum", tradeId, cost);
-    }
-    if (combinedNotes.includes("patient") || combinedNotes.includes("a+ setup") || combinedNotes.includes("let winner run")) {
-      addEdge("patience", "Disciplined Patience", tradeId, gain);
+    if (!tradeHadAnomaly) {
+      cleanTradesCount++;
+      if (gain > 0) cleanTradesGain += gain;
     }
   }
 
-  // 7. Daily Trade Frequency Check (Overtrading Session: >= 6 trades in a single calendar day with losses)
-  const tradesByDay: Record<string, TradeForAudit[]> = {};
-  for (const t of sorted) {
-    const dStr = new Date(t.entryTime || t.openedAt || t.createdAt || 0).toISOString().split("T")[0];
-    if (dStr && dStr !== "1970-01-01") {
-      if (!tradesByDay[dStr]) tradesByDay[dStr] = [];
-      tradesByDay[dStr].push(t);
-    }
-  }
-
+  // 6. Overtrading Check across calendar days
+  let overtradingDaysCount = 0;
+  let overtradingCost = 0;
   for (const [day, dayTrades] of Object.entries(tradesByDay)) {
-    if (dayTrades.length >= 6) {
-      const dayLossTrades = dayTrades.filter(t => Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) < 0);
-      const dayLoss = dayLossTrades.reduce((acc, t) => acc + Math.abs(Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0)), 0);
-      if (dayLossTrades.length >= 3) {
+    if (dayTrades.length >= 4) {
+      // Check 4th+ trade decay
+      const firstThree = dayTrades.slice(0, 3);
+      const fourthAndBeyond = dayTrades.slice(3);
+
+      const beyondLossTrades = fourthAndBeyond.filter((t) => Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) < 0);
+      const beyondNetLoss = fourthAndBeyond.reduce((acc, t) => acc + Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0), 0);
+
+      if (dayTrades.length >= 5 || beyondNetLoss < 0) {
+        overtradingDaysCount++;
+        const dayCost = beyondNetLoss < 0 ? Math.abs(beyondNetLoss) : 0;
+        overtradingCost += dayCost;
+
         const lastTrade = dayTrades[dayTrades.length - 1];
-        addLeak("overtrading", "Overtrading Session", lastTrade.id, dayLoss);
+        addLeak("overtrading", "Overtrading Session", lastTrade.id, dayCost);
+        const reasonMsg = `Overtrading: ${dayTrades.length} trades executed on ${day}${beyondNetLoss < 0 ? ` (${sym}${Math.abs(Math.round(beyondNetLoss)).toLocaleString()} leak on late trades)` : ""}`;
         anomalies.push({
           tradeId: lastTrade.id,
           symbol: lastTrade.symbol || "Session",
-          reason: `Overtrading: ${dayTrades.length} trades executed in a single day (${dayLossTrades.length} losses)`,
-          cost: dayLoss,
+          reason: reasonMsg,
+          cost: dayCost,
+        });
+        detailedAnomalies.push({
+          tradeId: lastTrade.id,
+          symbol: lastTrade.symbol || "Multiple",
+          time: day,
+          category: "overtrading",
+          badge: "Overtrading",
+          reason: reasonMsg,
+          cost: dayCost,
+          details: `Session fatigue: trade count reached ${dayTrades.length}. Win rate decayed on late trades.`,
         });
       }
     }
   }
 
-  const totalAnalyzed = trades.length;
-  // Plan compliance rate: strictly evaluated on trades with definitive compliance, penalizing detected anomalies
-  const evaluatedTrades = followedPlanCount + deviatedCount;
-  const planComplianceRate =
-    evaluatedTrades > 0
-      ? Math.round((followedPlanCount / (followedPlanCount + deviatedCount + anomalies.length * 0.5)) * 100)
-      : Math.max(0, 100 - Math.min(100, anomalies.length * 15));
+  // Asymmetric Hold Time Ratio
+  const avgWinHold = winHoldCount > 0 ? Math.round(totalWinHold / winHoldCount) : 0;
+  const avgLossHold = lossHoldCount > 0 ? Math.round(totalLossHold / lossHoldCount) : 0;
+  const holdTimeRatio = avgWinHold > 0 ? Number((avgLossHold / avgWinHold).toFixed(1)) : 1;
 
-  // Determine Primary Banner & Type
-  if (anomalies.length > 0) {
-    const mostRecentAnomaly = anomalies[anomalies.length - 1];
-    const topLeakKey = Object.keys(leaks).sort((a, b) => leaks[b].totalCost - leaks[a].totalCost)[0];
-    const topLeak = topLeakKey ? leaks[topLeakKey] : null;
+  if (holdTimeRatio >= 2.2 && avgLossHold >= 15) {
+    const reasonMsg = `Holding losers ${holdTimeRatio}x longer than winners (Avg loss hold: ${avgLossHold}m vs win: ${avgWinHold}m)`;
+    detailedAnomalies.push({
+      tradeId: "hold-asymmetry",
+      symbol: "Portfolio",
+      category: "asymmetric_hold",
+      badge: "Holding Losers",
+      reason: reasonMsg,
+      cost: 0,
+      details: "Disposition effect: holding onto losing trades hoping for breakeven while cutting winners early.",
+    });
+  }
 
-    let headline = "";
-    if (topLeak && topLeak.count >= 2) {
-      if (topLeakKey === "Missing Stop Loss") {
-        headline = `${topLeak.count} trades executed without stop loss (${sym}${Math.round(topLeak.totalCost).toLocaleString()} loss)`;
-      } else {
-        headline = `${topLeak.count} trades with ${topLeakKey.toLowerCase()} (${sym}${Math.round(topLeak.totalCost).toLocaleString()} leak)`;
-      }
+  // Positive Strengths / Disciplines
+  const strengths: string[] = [];
+  if (revengeCount === 0 && targetTrades.length >= 3) {
+    strengths.push("Zero revenge trading detected: excellent emotional control after losses.");
+  }
+  if (noStopCount === 0 && targetTrades.length >= 3) {
+    strengths.push("100% stop loss protection: every position entered with a protective stop.");
+  }
+  if (oversizeCount === 0 && targetTrades.length >= 4) {
+    strengths.push("Consistent position sizing: disciplined lot allocation without sizing spikes.");
+  }
+  if (overtradingDaysCount === 0 && targetTrades.length >= 4) {
+    strengths.push("Pacing discipline: kept daily execution frequency within sustainable thresholds.");
+  }
+  if (cleanTradesCount >= 5) {
+    strengths.push(`${cleanTradesCount} clean trades executed with zero detected behavioral leaks.`);
+  }
+
+  const totalAnalyzed = targetTrades.length;
+  const totalLeakCost = revengeCost + oversizeCost + noStopCost + movedStopCost + overtradingCost;
+
+  // Plan compliance rate: heavily rewards clean trades, penalizes automated leaks
+  const leakPenalty = detailedAnomalies.length * 12;
+  const planComplianceRate = Math.max(0, Math.min(100, Math.round(100 - (leakPenalty / Math.max(1, totalAnalyzed)) * 10)));
+
+  // Generate Recency-Prioritized Headline for Dashboard
+  // Examine the last 5-10 trades for any recent anomaly!
+  const recentSorted = [...detailedAnomalies].reverse(); // newest first
+  const mostRecentLeak = recentSorted.find((a) => a.cost > 0 || a.category === "revenge" || a.category === "no_stop" || a.category === "oversize");
+
+  let headline = "";
+  let badge = "Disciplined";
+  let type: "leak" | "edge" | "neutral" = "edge";
+
+  if (mostRecentLeak) {
+    type = "leak";
+    badge = mostRecentLeak.badge;
+    if (mostRecentLeak.category === "revenge") {
+      headline = `Revenge trading detected: Entry on ${mostRecentLeak.symbol}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
+    } else if (mostRecentLeak.category === "no_stop") {
+      headline = `${noStopCount} trade${noStopCount > 1 ? "s" : ""} executed without stop loss (${sym}${Math.round(noStopCost).toLocaleString()} leak)`;
+    } else if (mostRecentLeak.category === "oversize") {
+      headline = `Position sizing spike detected on ${mostRecentLeak.symbol}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
+    } else if (mostRecentLeak.category === "overtrading") {
+      headline = `Overtrading alert: ${mostRecentLeak.reason}`;
     } else {
-      headline = `${mostRecentAnomaly.reason} on ${mostRecentAnomaly.symbol}${
-        mostRecentAnomaly.cost > 0 ? ` (-${sym}${mostRecentAnomaly.cost.toFixed(2)})` : ""
-      }`;
+      headline = `${mostRecentLeak.reason}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
     }
-
-    return {
-      type: "leak",
-      badge: "Anomaly Detected",
-      headline,
-      description: `Audit identified ${anomalies.length} rule violation${
-        anomalies.length > 1 ? "s" : ""
-      } across recent trades. Address these leaks to protect your equity curve.`,
-      primaryTradeId: mostRecentAnomaly.tradeId,
-      totalAnalyzed,
-      planComplianceRate: Math.max(0, Math.min(100, planComplianceRate)),
-      followedPlanCount,
-      deviatedCount,
-      unspecifiedCount,
-      leakCounts: leaks,
-      edgeCounts: edges,
-      anomalies,
-    };
+  } else if (totalAnalyzed > 0) {
+    type = "edge";
+    badge = "Disciplined";
+    headline = `${totalAnalyzed} trades audited • Strict discipline with 0 revenge trades or sizing leaks`;
   }
 
-  if (followedPlanCount > 0) {
-    const totalGains = Object.values(edges).reduce((acc, e) => acc + e.totalGain, 0);
-    const headline = `${followedPlanCount} executions maintained strict plan compliance with 0 rule breaches${
-      totalGains > 0 ? ` (+${sym}${Math.round(totalGains).toLocaleString()})` : ""
-    }`;
+  const metrics: BehavioralHabitMetrics = {
+    revengeCount,
+    revengeCost,
+    overtradingDaysCount,
+    overtradingCost,
+    oversizeCount,
+    oversizeCost,
+    noStopCount,
+    noStopCost,
+    movedStopCount,
+    movedStopCost,
+    totalLeakCost,
+    cleanTradesCount,
+    cleanTradesGain,
+    holdTimeRatio,
+    avgWinnerHoldMinutes: avgWinHold,
+    avgLoserHoldMinutes: avgLossHold,
+  };
 
-    return {
-      type: "edge",
-      badge: "Disciplined",
-      headline,
-      description: `100% execution discipline maintained across all audited trades with zero detected leaks.`,
-      primaryTradeId: trades[trades.length - 1]?.id,
-      totalAnalyzed,
-      planComplianceRate: Math.min(100, Math.max(85, planComplianceRate)),
-      followedPlanCount,
-      deviatedCount,
-      unspecifiedCount,
-      leakCounts: leaks,
-      edgeCounts: edges,
-      anomalies,
-    };
-  }
-
-  // Trades logged, but no explicit plan followed or anomalies found - Clean execution
   return {
-    type: "edge",
-    badge: "Disciplined",
-    headline: `${totalAnalyzed} trades logged • 100% stop loss discipline with 0 leaks detected`,
-    description: "All audited trades honoured risk guidelines with zero missing stop losses or revenge trading.",
-    primaryTradeId: trades[trades.length - 1]?.id,
+    type,
+    badge,
+    headline,
+    description: detailedAnomalies.length > 0
+      ? `Audit identified ${detailedAnomalies.length} execution leak${detailedAnomalies.length > 1 ? "s" : ""} across your trading sessions.`
+      : "All audited executions honoured risk guidelines with zero detected behavioral leaks.",
+    primaryTradeId: mostRecentLeak?.tradeId || targetTrades[targetTrades.length - 1]?.id,
     totalAnalyzed,
-    planComplianceRate: 100,
+    planComplianceRate,
     followedPlanCount,
     deviatedCount,
     unspecifiedCount,
     leakCounts: leaks,
     edgeCounts: edges,
     anomalies,
+    detailedAnomalies,
+    recentMistakes: recentSorted.slice(0, 10),
+    strengths,
+    metrics,
   };
 }
+

@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { Check, CheckCircle2 } from "lucide-react";
+import { Check, CheckCircle2, Zap } from "lucide-react";
+import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 
 export function PricingSection({
   user,
@@ -33,7 +34,7 @@ export function PricingSection({
       }
     } catch {}
 
-    // 2. Fresh fetch from server (always runs because httpOnly cookie is sent automatically)
+    // 2. Fresh fetch from server
     fetch("/api/user/profile")
       .then((res) => {
         if (res.ok) return res.json();
@@ -98,21 +99,25 @@ export function PricingSection({
     }
   }, [loggedIn, resolvedTier]);
 
+  // Plan Checkout Modal State
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
+
+  const handleOpenPlanModal = (planKey: "basic" | "pro" | "premium") => {
+    setCheckoutModalPlan(planKey);
+    setIsCheckoutModalOpen(true);
+  };
+
   const plans = [
     {
       name: "Basic",
       subtitle: "Habit Builder",
       desc: "For traders establishing disciplined daily journaling in a single primary market.",
       price: 0,
-      period: "forever",
-      billingNote: "Free forever • No credit card required",
-      badge: null,
-      badgeColor: "",
-      specs: [
-        { label: "Profile", val: "1 Isolated" },
-        { label: "AI Scans", val: "10 / mo" },
-        { label: "Retention", val: "90 Days" },
-      ],
+      period: "/ month",
+      billingNote: "Free forever, no card needed",
+      badge: "Free Forever",
+      badgeStyle: "bg-secondary text-foreground border border-border",
       features: [
         "1 Primary Trading Profile (India, Forex, Crypto, Gold, Binary)",
         "Custom Profile Renaming & Broker Setup",
@@ -124,23 +129,20 @@ export function PricingSection({
       ],
       ctaText: "Start Free",
       ctaHref: "/auth/signup",
-      planKey: "basic",
+      planKey: "basic" as const,
+      colorTheme: "basic",
     },
     {
       name: "Pro",
-      subtitle: "Monthly Plan",
-      desc: "If you don't want to purchase the yearly plan, get this flexible monthly plan for ₹199.",
+      subtitle: "Most popular paid plan",
+      desc: "For serious funded traders, copy traders, and daily execution discipline.",
       price: 199,
-      period: "/mo",
+      period: "/ month",
       billingNote: "Billed monthly • Instant activation • Cancel anytime",
-      badge: "Most Affordable",
-      badgeColor: "bg-sky-600 text-white",
-      specs: [
-        { label: "Profiles", val: "2 Dual" },
-        { label: "AI Scans", val: "150 / mo" },
-        { label: "Exports", val: "Clean CSV" },
-      ],
+      badge: "Most popular paid plan",
+      badgeStyle: "bg-white/20 text-white border border-white/30 backdrop-blur-xs",
       features: [
+        "Everything in Basic",
         "2 Isolated Trading Profiles (Primary + Secondary)",
         "Independent Profile Currencies, Rules & Trade Logs",
         "150 AI Vision Scans / month",
@@ -152,23 +154,20 @@ export function PricingSection({
       ],
       ctaText: "Get Pro Monthly",
       ctaHref: "/pricing/checkout?plan=pro",
-      planKey: "pro",
+      planKey: "pro" as const,
+      colorTheme: "pro",
     },
     {
       name: "Premium",
-      subtitle: "Yearly Plan (Pro Yearly)",
-      desc: "Buy the Pro plan yearly for ₹1,499 and get automatically upgraded to Premium with all features.",
+      subtitle: "Best value",
+      desc: "For professional traders who want the complete execution edge, tax reports, and trade replay.",
       price: 1499,
-      period: "/yr",
+      period: "/ year",
       billingNote: "Billed ₹1,499 yearly (Just ₹125/mo) • Save 37%",
-      badge: "Most Popular",
-      badgeColor: "bg-emerald-500 text-white",
-      specs: [
-        { label: "Profiles", val: "3 Multi" },
-        { label: "AI Scans", val: "1,000 / mo" },
-        { label: "Engine", val: "Replay TV" },
-      ],
+      badge: "Best value",
+      badgeStyle: "bg-emerald-400 text-zinc-950 font-extrabold shadow-xs",
       features: [
+        "Everything in Pro",
         "3 Trading Profiles (Primary + Secondary + Additional)",
         "1,000 AI Vision Scans / month",
         "Lifetime Trade History Retention (Permanent Archive, Never Pruned)",
@@ -176,17 +175,19 @@ export function PricingSection({
         "Trade Replay & Backtesting (Coming Soon)",
         "Consolidated Cross-Profile Portfolio Dashboard",
         "Multi-Market Isolation + Cross-Profile Analytics",
-        "Priority Support",
+        "Priority 24/7 Desk Support",
       ],
       ctaText: "Get Premium Yearly",
       ctaHref: "/pricing/checkout?plan=premium",
-      planKey: "premium",
+      planKey: "premium" as const,
+      colorTheme: "premium",
     },
   ];
 
   return (
-    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden">
-      <div className="flex flex-col items-center mb-10 sm:mb-16 text-center">
+    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden font-sans">
+      {/* Header section */}
+      <div className="flex flex-col items-center mb-8 sm:mb-12 text-center">
         <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
           Invest in your <span className="text-emerald-500">trading edge.</span>
         </h2>
@@ -198,7 +199,7 @@ export function PricingSection({
           Tip: Purchasing Pro yearly (₹1,499/yr) automatically unlocks the full Premium plan (Save 37%)
         </p>
 
-        {/* User plan status indicator — ONLY visible when user is logged in (No arrow icon) */}
+        {/* User plan status indicator — ONLY visible when user is logged in */}
         {loggedIn && (
           <div className="mt-4 sm:mt-6 inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-bold text-foreground max-w-full">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -213,212 +214,193 @@ export function PricingSection({
         )}
       </div>
 
-      {/* Plans Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 max-w-6xl mx-auto items-stretch md:items-center">
-        {plans.map((plan, i) => {
-          const isActive = activePlan === i;
-          const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
-          const isIncludedInPlan =
-            loggedIn &&
-            ((resolvedTier === "premium" && (plan.planKey === "basic" || plan.planKey === "pro")) ||
-              (resolvedTier === "pro" && plan.planKey === "basic"));
+      {/* ========================================================================= */}
+      {/* CONTAINED BOX WRAPPER (Matching Image 2: Container Box with 3 Cards)      */}
+      {/* ========================================================================= */}
+      <div className="w-full max-w-6xl mx-auto p-3 sm:p-5 md:p-6 rounded-[32px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+          {plans.map((plan, i) => {
+            const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
+            const isIncludedInPlan =
+              loggedIn &&
+              ((resolvedTier === "premium" && (plan.planKey === "basic" || plan.planKey === "pro")) ||
+                (resolvedTier === "pro" && plan.planKey === "basic"));
 
-          return (
-            <div
-              key={plan.name}
-              onClick={() => setActivePlan(i)}
-              className={`cursor-pointer rounded-2xl md:rounded-3xl p-5 sm:p-6 md:p-8 flex flex-col relative overflow-hidden transition-all duration-300 ${
-                isActive
-                  ? 'bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-400 dark:border-sky-500/50 shadow-xl md:scale-[1.03] z-10'
-                  : 'bg-card text-foreground border border-border shadow-sm md:scale-[0.98] opacity-85 md:opacity-70 hover:opacity-100'
-              }`}
-            >
-              {/* Top Badges */}
-              {isUserCurrentPlan ? (
-                <div className="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-xs flex items-center gap-1">
-                  <Check className="w-3 h-3 stroke-[3]" /> Active Plan
-                </div>
-              ) : plan.badge ? (
-                <div
-                  className={`absolute top-0 right-0 ${plan.badgeColor} text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-xs`}
-                >
-                  {plan.badge}
-                </div>
-              ) : null}
+            // Distinct styling for each of the 3 cards matching Image 2
+            const isBasic = plan.planKey === "basic";
+            const isPro = plan.planKey === "pro";
+            const isPremium = plan.planKey === "premium";
 
-              <div className="flex items-center justify-between mb-2">
-                <h3
-                  className={`text-2xl font-bold ${
-                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
-                  }`}
-                >
-                  {plan.name}
-                </h3>
-                <span
-                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
-                    isActive
-                      ? 'bg-sky-200/50 text-sky-800 dark:text-sky-200 border-sky-300 dark:border-sky-700'
-                      : 'bg-secondary text-muted-foreground border-border'
-                  }`}
-                >
-                  {plan.subtitle}
-                </span>
-              </div>
-
-              <p
-                className={`text-xs mb-6 min-h-[34px] leading-relaxed ${
-                  isActive ? 'text-sky-800 dark:text-sky-300' : 'text-muted-foreground'
-                }`}
-              >
-                {plan.desc}
-              </p>
-
-              {/* Rolling Numbers Price */}
-              <div className="mb-1 flex items-center h-[54px] overflow-hidden">
-                <span
-                  className={`text-4xl md:text-5xl font-bold ${
-                    isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
-                  }`}
-                >
-                  {'\u20B9'}
-                </span>
-                <div className="relative flex items-center h-full overflow-hidden">
-                  <AnimatePresence mode="popLayout">
-                    {plan.price.toString().split('').map((digit, idx) => (
-                      <motion.span
-                        key={`${digit}-${idx}-${plan.price}`}
-                        initial={{ y: "100%", opacity: 0 }}
-                        animate={{ y: "0%", opacity: 1 }}
-                        exit={{ y: "-100%", opacity: 0 }}
-                        transition={{ duration: 0.35, ease: "easeOut" }}
-                        className={`text-4xl md:text-5xl font-extrabold tracking-tight ${
-                          isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
-                        }`}
-                      >
-                        {digit}
-                      </motion.span>
-                    ))}
-                  </AnimatePresence>
-                </div>
-                <span
-                  className={`ml-2 text-sm font-semibold ${
-                    isActive ? 'text-sky-800 dark:text-sky-300' : 'text-muted-foreground'
-                  }`}
-                >
-                  {plan.period}
-                </span>
-              </div>
-
-              <p
-                className={`text-[11px] mb-4 font-medium ${
-                  isActive ? 'text-sky-700/80 dark:text-sky-400/80' : 'text-muted-foreground'
-                }`}
-              >
-                {plan.billingNote}
-              </p>
-
-              {/* Trader Spec HUD */}
+            return (
               <div
-                className={`grid grid-cols-3 gap-2 py-2 px-3 rounded-xl mb-6 border transition-colors ${
-                  isActive
-                    ? 'bg-sky-200/50 dark:bg-sky-900/40 border-sky-300 dark:border-sky-700'
-                    : 'bg-secondary/50 border-border'
+                key={plan.name}
+                onClick={() => {
+                  setActivePlan(i);
+                  handleOpenPlanModal(plan.planKey);
+                }}
+                className={`rounded-[26px] p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 relative cursor-pointer select-none ${
+                  isBasic
+                    ? "bg-card text-foreground border border-border shadow-sm hover:shadow-md"
+                    : isPro
+                    ? "bg-gradient-to-b from-blue-600 via-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-800 text-white border border-blue-400/40 shadow-xl hover:shadow-2xl"
+                    : "bg-gradient-to-b from-[#10245a] via-[#0b1c48] to-[#071333] text-white border border-blue-400/30 shadow-2xl hover:shadow-2xl"
                 }`}
               >
-                {plan.specs.map((s) => (
-                  <div key={s.label}>
-                    <span className="block text-[9px] uppercase tracking-wider font-mono text-muted-foreground">
-                      {s.label}
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold truncate block ${
-                        isActive ? 'text-sky-950 dark:text-sky-100' : 'text-foreground'
-                      }`}
-                    >
-                      {s.val}
+                <div>
+                  {/* Top Header: Title & Pill Badge */}
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-2xl font-extrabold tracking-tight">
+                      {plan.name}
+                    </h3>
+                    <span className={`text-[10px] font-bold px-3 py-1 rounded-full ${
+                      isUserCurrentPlan
+                        ? "bg-emerald-500 text-white"
+                        : plan.badgeStyle
+                    }`}>
+                      {isUserCurrentPlan ? "✓ Current Plan" : plan.badge}
                     </span>
                   </div>
-                ))}
-              </div>
 
-              {/* Features with clean checkmarks */}
-              <ul className="flex flex-col gap-3 mb-8 flex-1 border-t border-border/40 pt-5">
-                {plan.features.map((feature, idx) => (
-                  <li
-                    key={idx}
-                    className={`flex items-start gap-2.5 text-xs leading-relaxed ${
-                      isActive ? 'text-sky-900 dark:text-sky-200' : 'text-muted-foreground'
-                    }`}
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      className={`shrink-0 mt-0.5 ${
-                        isActive ? 'text-sky-900 dark:text-sky-200' : 'text-emerald-500'
-                      }`}
-                    >
-                      <path
-                        d="M3.5 8.5L6.5 11.5L12.5 4.5"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <div className="flex-1 overflow-hidden relative">
-                      <AnimatePresence mode="popLayout">
-                        <motion.div
-                          key={feature}
-                          initial={{ y: 20, opacity: 0 }}
-                          animate={{ y: 0, opacity: 1 }}
-                          exit={{ y: -20, opacity: 0 }}
-                          transition={{ duration: 0.4, type: "spring", stiffness: 300, damping: 30 }}
-                        >
+                  {/* Subtitle / Description */}
+                  <p className={`text-xs mb-5 min-h-[34px] leading-relaxed ${
+                    isBasic ? "text-muted-foreground" : "text-white/80"
+                  }`}>
+                    {plan.desc}
+                  </p>
+
+                  {/* Price Row */}
+                  <div className="mb-4">
+                    {isBasic ? (
+                      <div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">₹0.00</span>
+                          <span className="text-xs text-muted-foreground font-semibold">/ month</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1 font-medium">{plan.billingNote}</p>
+                      </div>
+                    ) : isPro ? (
+                      <div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">₹199</span>
+                          <span className="text-xs opacity-90 font-medium">/ month</span>
+                        </div>
+                        <p className="text-xs opacity-90 mt-1 font-medium">{plan.billingNote}</p>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">₹1,499</span>
+                          <span className="text-xs opacity-90 font-medium">/ year</span>
+                        </div>
+                        <p className="text-xs opacity-90 mt-1 font-medium">{plan.billingNote}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Features List with Circle Checkmarks */}
+                  <ul className={`space-y-3 pt-4 border-t mb-6 text-xs ${
+                    isBasic ? "border-border/60" : "border-white/20"
+                  }`}>
+                    {plan.features.map((feature, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 leading-snug">
+                        <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                          isBasic
+                            ? "bg-foreground/10 text-foreground"
+                            : "bg-white/20 text-white"
+                        }`}>
+                          <Check size={10} strokeWidth={3} />
+                        </div>
+                        <span className={isBasic ? "text-foreground/90 font-medium" : "text-white/95 font-medium"}>
                           {feature}
-                        </motion.div>
-                      </AnimatePresence>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Bottom Card Footer with Banner & Action Button */}
+                <div className="space-y-3 pt-2">
+                  {/* Banner Pill Row */}
+                  {isBasic ? (
+                    <div className="rounded-2xl p-2.5 bg-secondary/80 border border-border flex items-center justify-between text-xs font-semibold text-foreground">
+                      <span className="flex items-center gap-1.5">
+                        <Zap size={13} className="text-emerald-500 fill-emerald-500" />
+                        <span>Broker sync Free</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold">
+                        No limit
+                      </span>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  ) : isPro ? (
+                    <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between text-xs font-semibold text-white">
+                      <span>Monthly flexibility</span>
+                      <span className="text-[11px] opacity-90 font-medium">Instant setup</span>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between text-xs font-semibold text-white">
+                      <span>Annual pass</span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">Save 37%</span>
+                    </div>
+                  )}
 
-              {/* Action Button: status-aware for logged in users */}
-              {(() => {
-                let btnText = plan.ctaText;
-                let btnHref = plan.ctaHref;
+                  {/* Action CTA Button */}
+                  {(() => {
+                    let btnText = plan.ctaText;
+                    let isCurrent = loggedIn && resolvedTier === plan.planKey;
+                    let isIncluded = loggedIn && isIncludedInPlan;
 
-                if (loggedIn) {
-                  if (resolvedTier === plan.planKey) {
-                    btnText = "Current Plan (Dashboard)";
-                    btnHref = "/dashboard";
-                  } else if (isIncludedInPlan) {
-                    btnText = "Included in Your Plan";
-                    btnHref = "/dashboard";
-                  } else {
-                    btnText = `Upgrade to ${plan.name}`;
-                    btnHref = plan.ctaHref;
-                  }
-                }
+                    if (loggedIn) {
+                      if (isCurrent) {
+                        btnText = "Current Plan (Dashboard)";
+                      } else if (isIncluded) {
+                        btnText = "Included in Your Plan";
+                      } else {
+                        btnText = `Upgrade to ${plan.name}`;
+                      }
+                    }
 
-                return (
-                  <Link
-                    href={btnHref}
-                    className={`w-full py-4 text-center rounded-xl font-bold text-xs transition-colors shadow-xs ${
-                      isActive
-                        ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-lg shadow-emerald-500/20'
-                        : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
-                    }`}
-                  >
-                    {btnText}
-                  </Link>
-                );
-              })()}
-            </div>
-          );
-        })}
+                    if (isCurrent || isIncluded) {
+                      return (
+                        <Link
+                          href="/dashboard"
+                          className="w-full py-3.5 text-center rounded-xl font-bold text-xs bg-secondary text-foreground hover:bg-secondary/80 transition-colors shadow-xs block"
+                        >
+                          {btnText}
+                        </Link>
+                      );
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPlanModal(plan.planKey);
+                        }}
+                        className={`w-full py-3.5 text-center rounded-xl font-black text-xs transition-all shadow-md cursor-pointer active:scale-[0.98] ${
+                          isBasic
+                            ? "bg-foreground text-background hover:bg-foreground/90"
+                            : "bg-white text-zinc-950 hover:bg-zinc-100"
+                        }`}
+                      >
+                        {btnText}
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
+
+      {/* Plan Checkout Popup Modal */}
+      <PlanCheckoutModal
+        isOpen={isCheckoutModalOpen}
+        onClose={() => setIsCheckoutModalOpen(false)}
+        initialPlan={checkoutModalPlan}
+        user={clientUser}
+      />
     </section>
   );
 }

@@ -172,27 +172,75 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     return () => window.removeEventListener("accountChanged", updateAcc);
   }, [activeAccountId]);
 
-  // Load user trades from localStorage or API if propTrades not provided
-  useEffect(() => {
-    if (propTrades && Array.isArray(propTrades)) return;
-    if (typeof window === "undefined") return;
+  // Load user trades dynamically from API with live cache-busting
+  const fetchTrades = React.useCallback(async () => {
     try {
-      const stored = localStorage.getItem("tradinglekha_trades");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          queueMicrotask(() => setInternalTrades(parsed));
+      const res = await fetch("/api/trades?status=CLOSED", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setInternalTrades(data);
+          try {
+            localStorage.setItem("tradinglekha_trades", JSON.stringify(data));
+          } catch {}
           return;
         }
       }
-    } catch {}
-    fetch("/api/trades?status=CLOSED")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) setInternalTrades(data);
-      })
-      .catch(() => {});
-  }, [propTrades, activeAcc]);
+      // Fallback if API returned empty array (e.g. offline or demo trades in localStorage)
+      const local = localStorage.getItem("tradinglekha_trades");
+      if (local) {
+        const parsed = JSON.parse(local);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setInternalTrades(parsed);
+        }
+      }
+    } catch (e) {
+      console.error("Failed to load trades for psychology tracker", e);
+      try {
+        const local = localStorage.getItem("tradinglekha_trades");
+        if (local) {
+          const parsed = JSON.parse(local);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setInternalTrades(parsed);
+          }
+        }
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (propTrades && Array.isArray(propTrades) && propTrades.length > 0) {
+      setInternalTrades(propTrades);
+      return;
+    }
+    fetchTrades();
+  }, [propTrades, fetchTrades]);
+
+  // Real-time listener: refresh psychology calculations immediately when any trade is added, confirmed, or deleted
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleTradeEvent = () => {
+      fetchTrades();
+    };
+
+    window.addEventListener("tradeSaved", handleTradeEvent);
+    window.addEventListener("tradeConfirmed", handleTradeEvent);
+    window.addEventListener("tradesBatchConfirmed", handleTradeEvent);
+    window.addEventListener("tradesBatchLogged", handleTradeEvent);
+    window.addEventListener("tradeDeleted", handleTradeEvent);
+    window.addEventListener("tradesBatchDeleted", handleTradeEvent);
+    window.addEventListener("tradesUpdated", handleTradeEvent);
+
+    return () => {
+      window.removeEventListener("tradeSaved", handleTradeEvent);
+      window.removeEventListener("tradeConfirmed", handleTradeEvent);
+      window.removeEventListener("tradesBatchConfirmed", handleTradeEvent);
+      window.removeEventListener("tradesBatchLogged", handleTradeEvent);
+      window.removeEventListener("tradeDeleted", handleTradeEvent);
+      window.removeEventListener("tradesBatchDeleted", handleTradeEvent);
+      window.removeEventListener("tradesUpdated", handleTradeEvent);
+    };
+  }, [fetchTrades]);
 
   // Sync state with localStorage for persistence
   useEffect(() => {
@@ -424,8 +472,515 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     calculateMoodStats("Greedy / Frustrated", <AlertTriangle size={14} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />, ["greedy", "frustrated", "revenge", "fomo", "angry", "tilt"]),
   ];
 
+  // Dynamic overall win rate baseline
+  const overallWins = relevantTrades.filter(
+    (t: any) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0
+  ).length;
+  const overallWinRate =
+    relevantTrades.length > 0
+      ? Math.round((overallWins / relevantTrades.length) * 100)
+      : 50;
+
+  // Pre-calculate session and behavioral telemetry per trade for real dynamic attribution
+  const tradeAttribution = useMemo(() => {
+    const sorted = [...relevantTrades].sort((a: any, b: any) => {
+      const tA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
+      const tB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
+      return tA - tB;
+    });
+
+    const sizes = sorted
+      .map((t: any) => Math.abs(Number(t.size) || Number(t.riskAmount) || 1))
+      .filter((s) => s > 0);
+    const avgSize = sizes.length > 0 ? sizes.reduce((a, b) => a + b, 0) / sizes.length : 1;
+
+    // Day counts for paced execution
+    const dayCounts: Record<string, number> = {};
+    sorted.forEach((t: any) => {
+      const dStr = t.openedAt || t.entryTime || t.createdAt;
+      if (dStr) {
+        const key = new Date(dStr).toISOString().split("T")[0];
+        dayCounts[key] = (dayCounts[key] || 0) + 1;
+      }
+    });
+
+    return sorted.map((t: any, idx: number) => {
+      const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const isWin = pnl > 0;
+      const em = String(t.emotion || "").toLowerCase();
+      const psych = String(t.psychology || "").toLowerCase();
+      const notes = String(t.entryReason || t.notes || t.lessonLearned || "").toLowerCase();
+      const text = `${em} ${psych} ${notes}`;
+      const tTime = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
+      const thisSize = Math.abs(Number(t.size) || Number(t.riskAmount) || 1);
+      const hasExplicitStop = Boolean(t.stopLoss) || t.hasStop === true;
+      const dStr = t.openedAt || t.entryTime || t.createdAt;
+      const dateKey = dStr ? new Date(dStr).toISOString().split("T")[0] : "";
+      const isPacedSession = dateKey ? (dayCounts[dateKey] || 0) <= 3 : true;
+
+      let isRevengeCandidate = false;
+      let isRapidEntry = false;
+      if (idx > 0) {
+        const prev = sorted[idx - 1] as any;
+        const prevPnl = Number(prev.realizedPnl ?? prev.pnl ?? 0);
+        const prevTime = new Date(prev.exitTime || prev.closedAt || prev.entryTime || prev.openedAt || 0).getTime();
+        const diffMins = (tTime - prevTime) / 60000;
+        if (prevPnl < 0 && diffMins >= 0 && diffMins <= 30) {
+          isRevengeCandidate = true;
+        }
+        if (diffMins >= 0 && diffMins <= 10) {
+          isRapidEntry = true;
+        }
+      }
+
+      // Check positive categories
+      const isPatient =
+        text.includes("patient") ||
+        text.includes("patience") ||
+        text.includes("waited") ||
+        text.includes("wait") ||
+        text.includes("level") ||
+        (Number(t.holdMinutes ?? 0) >= 12 || (isWin && t.followedPlan !== false));
+
+      const isFocused =
+        text.includes("focused") ||
+        text.includes("focus") ||
+        text.includes("alert") ||
+        text.includes("deep focus") ||
+        text.includes("plan") ||
+        (isPacedSession && (Boolean(t.setupId) || Boolean(t.setupLegacy) || hasExplicitStop));
+
+      const isConfident =
+        text.includes("confident") ||
+        text.includes("confidence") ||
+        text.includes("conviction") ||
+        (thisSize >= avgSize * 0.9 && t.followedPlan !== false);
+
+      const isCalm =
+        text.includes("calm") ||
+        text.includes("relaxed") ||
+        text.includes("peaceful") ||
+        text.includes("detached") ||
+        (!isRevengeCandidate && !isRapidEntry);
+
+      const isDisciplined =
+        text.includes("disciplined") ||
+        text.includes("discipline") ||
+        text.includes("rule") ||
+        (t.followedPlan !== false && hasExplicitStop);
+
+      // Check negative categories
+      const isImpatient =
+        text.includes("impatient") ||
+        text.includes("impatience") ||
+        text.includes("rushed") ||
+        text.includes("early") ||
+        isRapidEntry;
+
+      const isFrustrated =
+        text.includes("frustrated") ||
+        text.includes("frustration") ||
+        text.includes("annoyed") ||
+        text.includes("angry") ||
+        (isRevengeCandidate && !isWin);
+
+      const isRevenge =
+        text.includes("revenge") ||
+        text.includes("tilt") ||
+        text.includes("chasing") ||
+        (isRevengeCandidate && thisSize >= avgSize * 1.2);
+
+      const isFearful =
+        text.includes("fearful") ||
+        text.includes("fear") ||
+        text.includes("anxious") ||
+        text.includes("scared") ||
+        (!hasExplicitStop && !isWin);
+
+      const isGreedy =
+        text.includes("greedy") ||
+        text.includes("greed") ||
+        text.includes("fomo") ||
+        text.includes("oversized") ||
+        thisSize > avgSize * 1.6;
+
+      return {
+        trade: t,
+        pnl,
+        isWin,
+        tags: {
+          Patient: isPatient,
+          Focused: isFocused,
+          Confident: isConfident,
+          Calm: isCalm,
+          Disciplined: isDisciplined,
+          Impatient: isImpatient,
+          Frustrated: isFrustrated,
+          Revenge: isRevenge,
+          Fearful: isFearful,
+          Greedy: isGreedy,
+        },
+      };
+    });
+  }, [relevantTrades]);
+
+  // 1. Dynamic Negative Emotions Gap from real trade data
+  const negativeEmotionsGap = useMemo(() => {
+    const emotionNames = ["Impatient", "Frustrated", "Revenge", "Fearful", "Greedy"] as const;
+
+    return emotionNames.map((name) => {
+      const withItems = tradeAttribution.filter((item) => item.tags[name]);
+      const withoutItems = tradeAttribution.filter((item) => !item.tags[name]);
+
+      const withCount = withItems.length;
+      const withoutCount = withoutItems.length;
+
+      const withWins = withItems.filter((i) => i.isWin).length;
+      const withoutWins = withoutItems.filter((i) => i.isWin).length;
+
+      const withWr = withCount > 0 ? Math.round((withWins / withCount) * 100) : 0;
+      const withoutWr = withoutCount > 0 ? Math.round((withoutWins / withoutCount) * 100) : overallWinRate;
+
+      return {
+        name,
+        withWr,
+        withoutWr,
+        trades: withCount,
+      };
+    });
+  }, [tradeAttribution, overallWinRate]);
+
+  // 2. Dynamic Positive Emotions Gap from real trade data (matching Screenshot 1)
+  const positiveEmotionsGap = useMemo(() => {
+    const emotionNames = ["Patient", "Focused", "Confident", "Calm", "Disciplined"] as const;
+
+    return emotionNames.map((name) => {
+      const withItems = tradeAttribution.filter((item) => item.tags[name]);
+      const withoutItems = tradeAttribution.filter((item) => !item.tags[name]);
+
+      const withCount = withItems.length;
+      const withoutCount = withoutItems.length;
+
+      const withWins = withItems.filter((i) => i.isWin).length;
+      const withoutWins = withoutItems.filter((i) => i.isWin).length;
+
+      const withWr = withCount > 0 ? Math.round((withWins / withCount) * 100) : 0;
+      const withoutWr = withoutCount > 0 ? Math.round((withoutWins / withoutCount) * 100) : overallWinRate;
+
+      return {
+        name,
+        withWr,
+        withoutWr,
+        trades: withCount,
+      };
+    });
+  }, [tradeAttribution, overallWinRate]);
+
+  // 3. Dynamic Life & Execution Habits Gap from real daily session tracking
+  const lifeHabitsGap = useMemo(() => {
+    const dayMap = new Map<string, any[]>();
+    relevantTrades.forEach((t: any) => {
+      const dStr = t.openedAt || t.closedAt || t.entryTime || t.createdAt;
+      if (!dStr) return;
+      const key = new Date(dStr).toISOString().split("T")[0];
+      if (!dayMap.has(key)) dayMap.set(key, []);
+      dayMap.get(key)!.push(t);
+    });
+
+    const days = Array.from(dayMap.entries()).map(([dateKey, dayTrades]) => {
+      const totalPnl = dayTrades.reduce((sum, t) => sum + Number(t.realizedPnl ?? t.pnl ?? 0), 0);
+      const convertedPnl = currency === "USD" ? Math.round(totalPnl / 83) : Math.round(totalPnl);
+      const count = dayTrades.length;
+      const hasPlan = dayTrades.every((t) => t.followedPlan !== false);
+      const hasStop = dayTrades.every((t) => (t.stopLoss != null && Number(t.stopLoss) > 0) || t.hasStop === true);
+      const hasNotes = dayTrades.some((t) => (t.entryReason && t.entryReason.length > 5) || (t.exitReason && t.exitReason.length > 5) || (t.lessonLearned && t.lessonLearned.length > 5));
+      const isMorning = dayTrades.some((t) => {
+        const d = new Date(t.openedAt || t.entryTime || 0);
+        const utc = d.getTime() + d.getTimezoneOffset() * 60000;
+        const ist = new Date(utc + 5.5 * 3600000);
+        const min = ist.getHours() * 60 + ist.getMinutes();
+        return min >= 555 && min < 690; // 9:15 - 11:30 AM IST
+      });
+      const hasCalmMood = dayTrades.some((t) => {
+        const em = String(t.emotion || "").toLowerCase();
+        return em.includes("calm") || em.includes("focused") || em.includes("patient") || em.includes("disciplined");
+      });
+      const isPaced = count <= 3; // Paced execution without overtrading
+
+      return {
+        dateKey,
+        convertedPnl,
+        hasPlan,
+        hasStop,
+        hasNotes,
+        isMorning,
+        hasCalmMood,
+        isPaced,
+      };
+    });
+
+    const totalDays = days.length;
+    if (totalDays === 0) {
+      return [
+        { name: "Followed written plan", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: "Hard stop-loss defined", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: "Paced execution (≤3/day)", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: "Documented trade notes", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: "Morning session focus", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: "Focused & calm mindset", withPnl: 0, withoutPnl: 0, days: "0/0" },
+      ];
+    }
+
+    const calcHabit = (name: string, predicate: (d: typeof days[0]) => boolean) => {
+      const withDays = days.filter(predicate);
+      const withoutDays = days.filter((d) => !predicate(d));
+
+      const withAvg = withDays.length > 0
+        ? Math.round(withDays.reduce((sum, d) => sum + d.convertedPnl, 0) / withDays.length)
+        : 0;
+      const withoutAvg = withoutDays.length > 0
+        ? Math.round(withoutDays.reduce((sum, d) => sum + d.convertedPnl, 0) / withoutDays.length)
+        : 0;
+
+      return {
+        name,
+        withPnl: withAvg,
+        withoutPnl: withoutAvg,
+        days: `${withDays.length}/${withoutDays.length}`,
+      };
+    };
+
+    return [
+      calcHabit("Followed written plan", (d) => d.hasPlan),
+      calcHabit("Hard stop-loss defined", (d) => d.hasStop),
+      calcHabit("Paced execution (≤3/day)", (d) => d.isPaced),
+      calcHabit("Documented trade notes", (d) => d.hasNotes),
+      calcHabit("Morning session focus", (d) => d.isMorning),
+      calcHabit("Focused & calm mindset", (d) => d.hasCalmMood),
+    ];
+  }, [relevantTrades, currency]);
+
+  const sym = currency === "USD" ? "$" : "₹";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 relative">
+      {/* Subdued Watermark Word */}
+      <div className="absolute top-0 right-10 -z-10 select-none pointer-events-none opacity-[0.03] dark:opacity-[0.05] text-[180px] font-black tracking-tighter text-foreground leading-none">
+        Psychology
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 0. VISUAL EMOTION GAP & LIFE TRACKER (Matching Reference Images 11 & 12)  */}
+      {/* ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Negative Emotions Card */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="mb-4">
+            <h3 className="text-base font-bold text-foreground">Negative emotions</h3>
+            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+              Your win rate on trades with that feeling, next to your win rate without it. The bar shows the gap.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            {/* Headers matching Screenshot 1 */}
+            <div className="flex items-center justify-end gap-3 sm:gap-6 text-xs text-muted-foreground font-normal pb-1">
+              <span className="w-12 text-right">With</span>
+              <span className="w-12 text-right">Without</span>
+              <span className="w-10 text-right">Trades</span>
+            </div>
+
+            {negativeEmotionsGap.map((emo) => {
+              const gap = emo.withWr - emo.withoutWr;
+              const isPositive = gap >= 0;
+              const barWidthPct = Math.min(48, Math.max(6, Math.round((Math.abs(gap) / 100) * 100)));
+
+              return (
+                <div key={emo.name} className="flex items-center justify-between gap-2 sm:gap-4 py-1.5">
+                  {/* Emotion Label */}
+                  <span className="font-medium text-foreground text-sm w-24 sm:w-28 shrink-0 truncate">
+                    {emo.name}
+                  </span>
+
+                  {/* Visual Gap Bar matching Screenshot 1 */}
+                  <div className="flex-1 max-w-[130px] sm:max-w-[150px] relative h-2.5 bg-neutral-100 dark:bg-white/[0.06] rounded-full flex items-center mx-1 sm:mx-2 overflow-hidden">
+                    {/* Center Reference Tick */}
+                    <div className="absolute left-1/2 top-0 bottom-0 w-[1.5px] bg-neutral-300 dark:bg-neutral-600 -translate-x-1/2 z-10" />
+
+                    {/* Filled Bar extending from center */}
+                    {emo.trades > 0 && Math.abs(gap) > 0 && (
+                      <div
+                        className={`absolute h-2.5 rounded-full transition-all duration-300 ${
+                          gap < 0 ? "bg-rose-500" : "bg-neutral-900 dark:bg-white"
+                        }`}
+                        style={
+                          isPositive
+                            ? { left: "50%", width: `${barWidthPct}%` }
+                            : { right: "50%", width: `${barWidthPct}%` }
+                        }
+                        title={`Gap: ${gap > 0 ? `+${gap}%` : `${gap}%`} win rate`}
+                      />
+                    )}
+                  </div>
+
+                  {/* 3 Value Columns */}
+                  <div className="flex items-center justify-end gap-3 sm:gap-6 shrink-0 text-right">
+                    <span className="w-12 text-right font-bold text-base sm:text-lg text-rose-500 font-sans">
+                      {emo.trades > 0 ? `${emo.withWr}%` : "—"}
+                    </span>
+                    <span className="w-12 text-right text-xs sm:text-sm text-muted-foreground font-sans">
+                      {emo.withoutWr}%
+                    </span>
+                    <span className="w-10 text-right text-xs sm:text-sm text-muted-foreground font-sans">
+                      {emo.trades}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Positive Emotions Card exactly matching Screenshot 1 */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="mb-4">
+            <h3 className="text-base font-bold text-foreground">Positive emotions</h3>
+            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+              Your win rate on trades with that feeling, next to your win rate without it. The bar shows the gap.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            {/* Headers exactly matching Screenshot 1 */}
+            <div className="flex items-center justify-end gap-3 sm:gap-6 text-xs text-muted-foreground font-normal pb-1">
+              <span className="w-12 text-right">With</span>
+              <span className="w-12 text-right">Without</span>
+              <span className="w-10 text-right">Trades</span>
+            </div>
+
+            {positiveEmotionsGap.map((emo) => {
+              const gap = emo.withWr - emo.withoutWr;
+              const isPositive = gap >= 0;
+              const barWidthPct = Math.min(48, Math.max(6, Math.round((Math.abs(gap) / 100) * 100)));
+
+              return (
+                <div key={emo.name} className="flex items-center justify-between gap-2 sm:gap-4 py-1.5">
+                  {/* Emotion Label */}
+                  <span className="font-medium text-foreground text-sm w-24 sm:w-28 shrink-0 truncate">
+                    {emo.name}
+                  </span>
+
+                  {/* Visual Gap Bar exactly matching Screenshot 1 */}
+                  <div className="flex-1 max-w-[130px] sm:max-w-[150px] relative h-2.5 bg-neutral-100 dark:bg-white/[0.06] rounded-full flex items-center mx-1 sm:mx-2 overflow-hidden">
+                    {/* Center Reference Tick */}
+                    <div className="absolute left-1/2 top-0 bottom-0 w-[1.5px] bg-neutral-300 dark:bg-neutral-600 -translate-x-1/2 z-10" />
+
+                    {/* Filled Bar extending from center */}
+                    {emo.trades > 0 && Math.abs(gap) > 0 && (
+                      <div
+                        className="absolute h-2.5 rounded-full bg-neutral-900 dark:bg-white transition-all duration-300"
+                        style={
+                          isPositive
+                            ? { left: "50%", width: `${barWidthPct}%` }
+                            : { right: "50%", width: `${barWidthPct}%` }
+                        }
+                        title={`Gap: ${gap > 0 ? `+${gap}%` : `${gap}%`} win rate`}
+                      />
+                    )}
+                  </div>
+
+                  {/* 3 Value Columns */}
+                  <div className="flex items-center justify-end gap-3 sm:gap-6 shrink-0 text-right">
+                    <span className="w-12 text-right font-bold text-base sm:text-lg text-foreground font-sans">
+                      {emo.trades > 0 ? `${emo.withWr}%` : "—"}
+                    </span>
+                    <span className="w-12 text-right text-xs sm:text-sm text-muted-foreground font-sans">
+                      {emo.withoutWr}%
+                    </span>
+                    <span className="w-10 text-right text-xs sm:text-sm text-muted-foreground font-sans">
+                      {emo.trades}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Life and your trading card (Image 12) */}
+      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-foreground">Life and your trading</h3>
+          <p className="text-xs text-muted-foreground">
+            Your average P&L per day with it, next to days without it. The bar shows the gap.
+          </p>
+        </div>
+
+        <div className="space-y-4 pt-1">
+          <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground uppercase border-b border-border/40 pb-1">
+            <span>Life Habit</span>
+            <div className="grid grid-cols-3 gap-2 w-32 sm:w-44 shrink-0 text-right">
+              <span>With</span>
+              <span>Without</span>
+              <span>Days</span>
+            </div>
+          </div>
+
+          {lifeHabitsGap.map((h) => (
+            <div key={h.name} className="flex items-center justify-between text-xs gap-1 sm:gap-3">
+              <span className="font-medium text-foreground text-xs w-24 sm:w-44 shrink-0 truncate">{h.name}</span>
+
+              {/* Range Whisker Bar */}
+              <div className="flex-1 relative h-5 flex items-center mx-1.5 sm:mx-2 min-w-[32px]">
+                <div className="w-full h-0.5 bg-border/60" />
+                {(() => {
+                  const leftPos = Math.min(Math.max((h.withoutPnl / 1500) * 35 + 50, 10), 90);
+                  const rightPos = Math.min(Math.max((h.withPnl / 1500) * 35 + 50, 10), 90);
+                  const minP = Math.min(leftPos, rightPos);
+                  const widthP = Math.max(Math.abs(rightPos - leftPos), 2);
+                  return (
+                    <>
+                      <div
+                        className="absolute h-0.5 bg-foreground"
+                        style={{
+                          left: `${minP}%`,
+                          width: `${widthP}%`,
+                        }}
+                      />
+                      <div
+                        className="absolute w-2.5 h-2.5 rounded-full bg-foreground shadow-xs -translate-x-1"
+                        style={{ left: `${rightPos}%` }}
+                        title={`With: ${h.withPnl >= 0 ? "+" : ""}${sym}${h.withPnl}`}
+                      />
+                      <div
+                        className="absolute w-2 h-2 rounded-full bg-muted-foreground -translate-x-1"
+                        style={{ left: `${leftPos}%` }}
+                        title={`Without: ${h.withoutPnl >= 0 ? "+" : ""}${sym}${h.withoutPnl}`}
+                      />
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 w-32 sm:w-44 font-mono text-xs shrink-0 text-right">
+                <span className={`font-bold ${h.withPnl >= 0 ? "text-foreground" : "text-rose-500"}`}>
+                  {h.withPnl >= 0 ? `+${sym}${h.withPnl}` : `-${sym}${Math.abs(h.withPnl)}`}
+                </span>
+                <span className={h.withoutPnl >= 0 ? "text-muted-foreground" : "text-rose-500"}>
+                  {h.withoutPnl >= 0 ? `+${sym}${h.withoutPnl}` : `-${sym}${Math.abs(h.withoutPnl)}`}
+                </span>
+                <span className="text-muted-foreground">{h.days}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-3 border-t border-border/40 text-[11px] text-muted-foreground">
+          Days: with / without. A row counts from 3 days on each side.
+        </div>
+      </div>
+
       {/* ========================================================================= */}
       {/* 1. AUTOMATED COGNITIVE TELEMETRY RADAR (ZERO MANUAL INPUT REQUIRED)        */}
       {/* ========================================================================= */}

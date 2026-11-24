@@ -20,8 +20,10 @@ export async function POST(req: Request) {
     // Server-enforced pricing (tamper-proof):
     // Pro Monthly = INR 199 (19900 paise)
     // Premium Yearly = INR 1,499 (149900 paise)
+    // Flat pricing: all taxes included, no coupons active for now
     const tier = billingCycle === "yearly" || rawPlan === "premium" ? "premium" : "pro";
     const amountInInr = tier === "premium" ? 1499 : 199;
+
     const amountInPaise = amountInInr * 100;
 
     const receipt = `rcpt_${tier}_${user.id.substring(0, 8)}_${Date.now()}`;

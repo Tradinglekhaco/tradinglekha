@@ -14,9 +14,12 @@ import {
   PlayCircle,
   Zap,
   RefreshCw,
-  BrainCircuit
+  BrainCircuit,
+  Lock,
+  X
 } from "lucide-react";
 import Link from "next/link";
+import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { MagicCard } from "@/components/ui/magic-card";
 import { Tooltip, TooltipTrigger } from "@/components/lightswind/tooltip";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -27,7 +30,7 @@ import { motion, type Variants } from "framer-motion";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { Gauge } from "@/components/charts/gauge";
 import { format } from "date-fns";
-import { EquityChart } from "@/components/equity-chart";
+import { EquityChart, type EquityTimeframe } from "@/components/equity-chart";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
@@ -105,7 +108,9 @@ function normalizeTrade(t: any) {
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
-  const [timeframe, setTimeframe] = useState<"90D" | "30D" | "7D">("90D");
+  const [timeframe, setTimeframe] = useState<EquityTimeframe>("90D");
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
+  const [proFeatureModalTitle, setProFeatureModalTitle] = useState("Historical Equity Trajectory");
   const [dashboardDateRange, setDashboardDateRange] = useState<"ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "CUSTOM">("ALL");
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
@@ -127,6 +132,10 @@ export default function Home() {
         const parsed = JSON.parse(stored);
         const name = parsed.fullName || parsed.name || parsed.email?.split("@")[0];
         if (name) setUserName(name.split(" ")[0]);
+      }
+      const storedTier = localStorage.getItem("tradinglekha_tier") as any;
+      if (storedTier === "premium" || storedTier === "pro" || storedTier === "basic") {
+        setUserTier(storedTier);
       }
     } catch {}
 
@@ -754,98 +763,64 @@ export default function Home() {
               ))}
             </div>
 
-            {/* Date Range Selector Dropdown (Icon Only beside Currency Switcher) */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
-                className="w-8 h-8 rounded-xl bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer shadow-2xs flex items-center justify-center shrink-0"
-                title={`Filter Date Range (${dashboardDateRange === "ALL" ? "All Time" : dashboardDateRange})`}
-                aria-label="Filter Date Range"
-              >
-                <CalendarIcon size={14} className="text-primary" />
-              </button>
+            {/* Date Range Selector Dropdown (Exact MobileDropdown matching Trade Logs) */}
+            <div className="flex items-center gap-2">
+              <MobileDropdown
+                label={
+                  dashboardDateRange === "ALL"
+                    ? "All Time"
+                    : dashboardDateRange === "TODAY"
+                    ? "Today"
+                    : dashboardDateRange === "7D"
+                    ? "7 Days"
+                    : dashboardDateRange === "30D"
+                    ? "30 Days"
+                    : dashboardDateRange === "MONTH"
+                    ? "This Month"
+                    : "Custom"
+                }
+                icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
+                headerTitle="Filter Date Range"
+                headerSubtitle="Filter trades & analytics by timeframe"
+                items={[
+                  { id: "ALL", label: "All Time", isSelected: dashboardDateRange === "ALL", onSelect: () => setDashboardDateRange("ALL") },
+                  { id: "TODAY", label: "Today", isSelected: dashboardDateRange === "TODAY", onSelect: () => setDashboardDateRange("TODAY") },
+                  { id: "7D", label: "Past 7 Days", isSelected: dashboardDateRange === "7D", onSelect: () => setDashboardDateRange("7D") },
+                  { id: "30D", label: "Past 30 Days", isSelected: dashboardDateRange === "30D", onSelect: () => setDashboardDateRange("30D") },
+                  { id: "MONTH", label: "This Month", isSelected: dashboardDateRange === "MONTH", onSelect: () => setDashboardDateRange("MONTH") },
+                  { id: "CUSTOM", label: "Custom Range...", isSelected: dashboardDateRange === "CUSTOM", onSelect: () => setDashboardDateRange("CUSTOM") },
+                ]}
+              />
 
-              {isDatePickerOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setIsDatePickerOpen(false)} />
-                  <div className="absolute right-0 sm:left-0 mt-1.5 w-64 bg-card border border-border rounded-xl shadow-xl z-50 p-2.5 space-y-2 text-xs animate-in fade-in zoom-in-95 duration-150">
-                    <div className="font-semibold text-muted-foreground px-1 pb-1 border-b border-border text-[11px] uppercase tracking-wider">
-                      Select Date Range
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {[
-                        { id: "ALL", label: "All Time" },
-                        { id: "TODAY", label: "Today" },
-                        { id: "7D", label: "Past 7 Days" },
-                        { id: "30D", label: "Past 30 Days" },
-                        { id: "MONTH", label: "This Month" },
-                      ].map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => {
-                            setDashboardDateRange(preset.id as any);
-                            setIsDatePickerOpen(false);
-                          }}
-                          className={`px-2.5 py-1.5 rounded-lg text-left font-medium transition-colors cursor-pointer ${
-                            dashboardDateRange === preset.id
-                              ? "bg-primary text-primary-foreground font-semibold"
-                              : "hover:bg-secondary text-foreground"
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="pt-2 border-t border-border space-y-1.5">
-                      <span className="text-[11px] font-semibold text-muted-foreground block px-1">
-                        Custom Date Range
-                      </span>
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
-                          <span className="text-[10px] text-muted-foreground w-8">From:</span>
-                          <input
-                            type="date"
-                            value={customStartDate}
-                            onChange={(e) => {
-                              setCustomStartDate(e.target.value);
-                              setDashboardDateRange("CUSTOM");
-                            }}
-                            className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
-                          />
-                        </div>
-                        <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
-                          <span className="text-[10px] text-muted-foreground w-8">To:</span>
-                          <input
-                            type="date"
-                            value={customEndDate}
-                            onChange={(e) => {
-                              setCustomEndDate(e.target.value);
-                              setDashboardDateRange("CUSTOM");
-                            }}
-                            className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
-                          />
-                        </div>
-                      </div>
-                      {(customStartDate || customEndDate) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomStartDate("");
-                            setCustomEndDate("");
-                            setDashboardDateRange("ALL");
-                            setIsDatePickerOpen(false);
-                          }}
-                          className="w-full text-center text-[11px] text-rose-500 hover:underline pt-1 cursor-pointer"
-                        >
-                          Reset Dates
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </>
+              {dashboardDateRange === "CUSTOM" && (
+                <div className="flex items-center gap-1.5 bg-secondary/80 px-2 py-1 rounded-xl border border-border text-xs animate-in fade-in">
+                  <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
+                  <input
+                    type="date"
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+                  />
+                  <span className="text-[10px] text-muted-foreground uppercase font-bold">To</span>
+                  <input
+                    type="date"
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomStartDate("");
+                      setCustomEndDate("");
+                      setDashboardDateRange("ALL");
+                    }}
+                    className="p-1 hover:bg-muted rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                    title="Clear custom dates"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -895,7 +870,7 @@ export default function Home() {
             </div>
 
             <Link
-              href={`/dashboard/analytics${behavioralResult.type === "leak" ? "?tab=leak" : ""}`}
+              href="/dashboard/analytics?tab=habits&scope=last10"
               className="inline-flex items-center gap-1 p-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 group ml-1"
               title="Inspect Behavioral Analysis"
             >
@@ -909,7 +884,7 @@ export default function Home() {
       <PremiumFeatureModal 
         isOpen={showProModal} 
         setIsOpen={setShowProModal} 
-        featureName="Multi-Currency Dashboards" 
+        featureName={proFeatureModalTitle} 
       />
 
       {/* Progressive Staged Dashboard Sections */}
@@ -1180,18 +1155,28 @@ export default function Home() {
                 </p>
               </div>
 
-              {/* Segmented Magnetic Timeframe Switcher */}
-              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto shrink-0">
-                {["7D", "30D", "90D"].map((tf) => (
+              {/* Segmented Timeframe Switcher (Carries up to 90D; extended analysis on Analytics page) */}
+              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto shrink-0 overflow-x-auto no-scrollbar gap-0.5">
+                {[
+                  { id: "7D", label: "7D" },
+                  { id: "30D", label: "30D" },
+                  { id: "90D", label: "90D" },
+                ].map((tf) => (
                   <button
-                    key={tf}
-                    onClick={() => setTimeframe(tf as any)}
-                    className={`relative px-3 py-1 text-xs font-semibold rounded transition-colors touch-manipulation cursor-pointer ${timeframe === tf ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                    key={tf.id}
+                    onClick={() => setTimeframe(tf.id as EquityTimeframe)}
+                    className={`relative px-2.5 py-1 text-xs font-semibold rounded transition-colors touch-manipulation cursor-pointer flex items-center gap-1 ${
+                      timeframe === tf.id ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    {timeframe === tf && (
-                      <motion.div layoutId="dashboard-timeframe" className="absolute inset-0 bg-card rounded shadow-sm border border-border/50" transition={{ type: "spring", bounce: 0.2, duration: 0.6 }} />
+                    {timeframe === tf.id && (
+                      <motion.div
+                        layoutId="dashboard-timeframe"
+                        className="absolute inset-0 bg-card rounded shadow-sm border border-border/50"
+                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                      />
                     )}
-                    <span className="relative z-10">{tf}</span>
+                    <span className="relative z-10">{tf.label}</span>
                   </button>
                 ))}
               </div>

@@ -17,6 +17,11 @@ export type SemanticTargetField =
   | "exitTime"
   | "income"
   | "profitOrPnl"
+  | "netPnl"
+  | "commission"
+  | "swap"
+  | "balance"
+  | "account"
   | "brokerTradeId"
   | "stopLoss"
   | "target"
@@ -35,43 +40,54 @@ export interface HeaderDefinition {
 export const HEADER_CONTENT_DICTIONARY: Record<string, HeaderDefinition> = {
   // 1. Symbol / Asset Identification
   info: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Asset ticker or instrument name", knownBrokers: ["Quotex", "PocketOption", "Binomo", "OlympTrade"] },
-  tradingsymbol: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Official exchange trading symbol", knownBrokers: ["Zerodha", "Dhan", "Finvasia"] },
-  symbol: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Market symbol / scrip ticker", knownBrokers: ["Angel One", "Interactive Brokers", "Generic"] },
+  tradingsymbol: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Official exchange trading symbol", knownBrokers: ["Zerodha", "Dhan", "Finvasia", "Shoonya"] },
+  symbol: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Market symbol / scrip ticker", knownBrokers: ["Angel One", "Interactive Brokers", "Generic", "Fyers", "Alice Blue", "Flattrade"] },
   scrip: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Exchange scrip identifier", knownBrokers: ["Sharekhan", "Motilal Oswal"] },
-  scripname: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Scrip name of Indian equity/derivative", knownBrokers: ["ICICI Direct", "HDFC Sky"] },
+  scripname: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Scrip name of Indian equity/derivative", knownBrokers: ["5paisa", "SBI Securities", "Anand Rathi", "ICICI Direct", "HDFC Sky"] },
   ticker: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Market ticker abbreviation", knownBrokers: ["TradingView", "Alpaca", "Robinhood"] },
   instrument: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Derivative contract or underlying name", knownBrokers: ["Upstox", "Kotak Neo"] },
   instrumentname: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Full instrument description", knownBrokers: ["Upstox"] },
+  stocks: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Upstox Stocks / Scrip header", knownBrokers: ["Upstox"] },
   stockname: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Name of the listed equity", knownBrokers: ["Groww"] },
+  stockcode: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "ICICI Direct stock identifier", knownBrokers: ["ICICI Direct"] },
+  contractdescription: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Axis Direct contract name", knownBrokers: ["Axis Direct"] },
+  security: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Security contract descriptor", knownBrokers: ["HDFC Securities", "Geojit"] },
   item: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Traded currency pair or commodity", knownBrokers: ["MetaTrader (MT4/MT5)"] },
   market: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Traded crypto or spot market pair", knownBrokers: ["Binance", "Bybit", "Coinbase"] },
-  securitydescription: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Official security contract descriptor", knownBrokers: ["Kotak Securities", "BSE Direct"] },
+  securitydescription: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Official security contract descriptor", knownBrokers: ["Kotak Securities", "Kotak Neo", "BSE Direct"] },
 
   // 2. Open / Entry Price
   openprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Price at trade entry or open strike", knownBrokers: ["Quotex", "MetaTrader", "Generic"] },
+  openingprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Opening price for position", knownBrokers: ["cTrader"] },
   entryprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Execution fill price upon opening position", knownBrokers: ["Generic", "TradingView"] },
   buyprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Purchase cost per lot/share", knownBrokers: ["Angel One", "Groww"] },
-  avgprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Weighted average execution price", knownBrokers: ["Zerodha", "Upstox"] },
-  tradeprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Trade fill price on the exchange", knownBrokers: ["Angel One", "Kotak"] },
+  avgprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Weighted average execution price", knownBrokers: ["Zerodha", "Upstox", "Webull", "Paytm Money"] },
+  tradeprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Trade fill price on the exchange", knownBrokers: ["Angel One", "Kotak", "Alice Blue"] },
   execprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Order execution fill rate", knownBrokers: ["Interactive Brokers"] },
+  rate: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Execution rate per unit", knownBrokers: ["5paisa", "Motilal Oswal", "Sharekhan", "Anand Rathi"] },
+  executedrate: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Executed trade rate", knownBrokers: ["ICICI Direct"] },
+  spotpriceattransaction: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Spot price on transaction fill", knownBrokers: ["Coinbase"] },
 
   // 3. Close / Exit Price
   closeprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Price at trade settlement or expiry", knownBrokers: ["Quotex", "PocketOption", "OlympTrade"] },
+  closingprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "cTrader closing position rate", knownBrokers: ["cTrader"] },
   exitprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Square-off execution price", knownBrokers: ["Generic", "TradingView"] },
   sellprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Sale fill price per share", knownBrokers: ["Angel One", "Groww"] },
   squareoffprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Position closing market rate", knownBrokers: ["Zerodha", "Dhan"] },
   settleprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Final settlement benchmark rate", knownBrokers: ["Interactive Brokers"] },
 
   // 4. Quantity / Volume / Shares / Lots (Physical units count)
-  qty: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Number of shares or units traded", knownBrokers: ["Zerodha", "Groww", "Upstox"] },
-  quantity: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Traded contracts or shares volume", knownBrokers: ["Zerodha", "Angel One"] },
+  qty: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Number of shares or units traded", knownBrokers: ["Zerodha", "Groww", "Upstox", "Fyers", "Flattrade", "SBI Securities", "IIFL Securities", "Anand Rathi"] },
+  quantity: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Traded contracts or shares volume", knownBrokers: ["Zerodha", "Angel One", "Paytm Money", "Shoonya", "Alice Blue", "Motilal Oswal", "ICICI Direct", "HDFC Securities", "Axis Direct", "Sharekhan", "Edelweiss"] },
+  quantitytransacted: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Transacted crypto volume", knownBrokers: ["Coinbase"] },
+  closingquantity: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Closing trade volume", knownBrokers: ["cTrader"] },
   size: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Lot size or contracts count", knownBrokers: ["MetaTrader (MT4/MT5)", "cTrader"] },
   lots: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Standard or micro lots traded", knownBrokers: ["MetaTrader", "Exness"] },
   shares: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Number of equity shares", knownBrokers: ["Groww", "Webull"] },
   contracts: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Derivatives contract count", knownBrokers: ["Interactive Brokers", "Zerodha"] },
-  volume: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Trading volume or lot size", knownBrokers: ["MetaTrader", "Binance"] },
+  volume: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Trading volume or lot size", knownBrokers: ["MetaTrader", "Binance", "cTrader", "Geojit"] },
   units: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Trading units", knownBrokers: ["OANDA", "eToro"] },
-  tradeqty: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Exchange confirmed fill quantity", knownBrokers: ["Kotak", "Angel One"] },
+  tradeqty: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Exchange confirmed fill quantity", knownBrokers: ["Kotak", "Angel One", "Kotak Neo"] },
   executedqty: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Executed fill volume", knownBrokers: ["Dhan", "Finvasia"] },
 
   // 4b. Invested Stake / Capital / Monetary Value (Currency stake, NOT share count)
@@ -82,34 +98,57 @@ export const HEADER_CONTENT_DICTIONARY: Record<string, HeaderDefinition> = {
   turnover: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Exchange transaction turnover", knownBrokers: ["ICICI Direct"] },
   ordervalue: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Total monetary order value", knownBrokers: ["Angel One"] },
   totalamount: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Total transaction monetary amount", knownBrokers: ["Groww"] },
+  subtotal: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Transaction subtotal capital", knownBrokers: ["Coinbase"] },
 
   // 5. Direction / Side / Order Type
-  type: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Direction (Up/Down, Buy/Sell, Call/Put)", knownBrokers: ["Quotex", "MetaTrader", "Binance", "Groww"] },
-  side: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Trade side (BUY/SELL or LONG/SHORT)", knownBrokers: ["Upstox", "Bybit", "Generic"] },
-  tradetype: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Bse/Nse Trade type indicator", knownBrokers: ["Zerodha", "Finvasia"] },
-  buysell: { targetField: "side", contentType: "DIRECTION_ACTION", description: "B for Buy / S for Sell", knownBrokers: ["Angel One", "Kotak"] },
-  direction: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Bullish/Bearish trade orientation", knownBrokers: ["Generic"] },
+  type: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Direction (Up/Down, Buy/Sell, Call/Put)", knownBrokers: ["Quotex", "MetaTrader", "Binance", "Groww", "Edelweiss"] },
+  side: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Trade side (BUY/SELL or LONG/SHORT)", knownBrokers: ["Upstox", "Bybit", "Webull", "Generic"] },
+  tradetype: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Bse/Nse Trade type indicator", knownBrokers: ["Zerodha", "Finvasia", "Shoonya"] },
+  buysell: { targetField: "side", contentType: "DIRECTION_ACTION", description: "B for Buy / S for Sell", knownBrokers: ["Upstox", "Angel One", "Kotak", "Motilal Oswal", "Geojit", "Sharekhan"] },
+  direction: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Bullish/Bearish trade orientation", knownBrokers: ["Generic", "cTrader"] },
+  openingdirection: { targetField: "side", contentType: "DIRECTION_ACTION", description: "cTrader position opening side", knownBrokers: ["cTrader"] },
+  action: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Trade action (Buy/Sell)", knownBrokers: ["Paytm Money", "ICICI Direct", "Anand Rathi"] },
+  txntype: { targetField: "side", contentType: "DIRECTION_ACTION", description: "SBI Securities transaction action", knownBrokers: ["SBI Securities"] },
+  transactiontype: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Transaction side", knownBrokers: ["HDFC Securities", "Coinbase"] },
 
   // 6. Execution Timestamps
-  opentime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Timestamp when contract was entered", knownBrokers: ["Quotex", "MetaTrader"] },
-  entrytime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Time of trade fill", knownBrokers: ["Generic"] },
-  tradedate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Exchange transaction date", knownBrokers: ["Zerodha", "Angel One"] },
-  orderdate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Order placement date and time", knownBrokers: ["Groww", "Upstox"] },
+  opentime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Timestamp when contract was entered", knownBrokers: ["Quotex", "MetaTrader", "cTrader"] },
+  openingtime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Opening time of trade", knownBrokers: ["cTrader"] },
+  openingtimeutc: { targetField: "entryTime", contentType: "DATE_TIME", description: "Opening timestamp UTC", knownBrokers: ["cTrader"] },
+  entrytime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Time of trade fill", knownBrokers: ["Generic", "cTrader"] },
+  tradedate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Exchange transaction date", knownBrokers: ["Zerodha", "Upstox", "Angel One", "Kotak", "5paisa", "Axis Direct", "IIFL", "Geojit"] },
+  tradetime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Confirmed fill time", knownBrokers: ["Upstox", "Kotak Neo", "Axis Direct", "Alice Blue"] },
+  orderdate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Order placement date and time", knownBrokers: ["Groww", "Upstox", "ICICI Direct", "HDFC Securities"] },
   executiontime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Confirmed exchange fill timestamp", knownBrokers: ["Zerodha"] },
   orderexecutiontime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Full execution timestamp with seconds", knownBrokers: ["Zerodha"] },
+  placedtime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Webull order placement time", knownBrokers: ["Webull"] },
+  filledtime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Webull fill confirmation time", knownBrokers: ["Webull"] },
+  datetime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Combined date and time timestamp", knownBrokers: ["Flattrade"] },
 
-  closetime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Timestamp when contract expired / closed", knownBrokers: ["Quotex", "MetaTrader"] },
-  exittime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Square-off confirmation timestamp", knownBrokers: ["Generic"] },
+  closetime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Timestamp when contract expired / closed", knownBrokers: ["Quotex", "MetaTrader", "cTrader"] },
+  closingtime: { targetField: "exitTime", contentType: "DATE_TIME", description: "cTrader closing position timestamp", knownBrokers: ["cTrader"] },
+  closingtimeutc: { targetField: "exitTime", contentType: "DATE_TIME", description: "cTrader closing timestamp UTC", knownBrokers: ["cTrader"] },
+  exittime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Square-off confirmation timestamp", knownBrokers: ["Generic", "cTrader"] },
   closedat: { targetField: "exitTime", contentType: "DATE_TIME", description: "Closed timestamp", knownBrokers: ["Generic"] },
   exitdate: { targetField: "exitTime", contentType: "DATE_TIME", description: "Settlement or exit date", knownBrokers: ["Zerodha", "Upstox"] },
 
   // 7. Binary Return & Net P&L
   income: { targetField: "income", contentType: "AMOUNT_NUMERIC", description: "Gross payout returned on expiry", knownBrokers: ["Quotex", "PocketOption", "OlympTrade"] },
   payout: { targetField: "income", contentType: "AMOUNT_NUMERIC", description: "Gross payout amount", knownBrokers: ["Binomo", "Deriv"] },
-  profit: { targetField: "profitOrPnl", contentType: "PERCENTAGE_OR_PNL", description: "Payout percentage (e.g. 80%) or Net P&L currency", knownBrokers: ["Quotex", "MetaTrader"] },
-  pnl: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Net realized profit and loss", knownBrokers: ["Generic", "TradingView"] },
-  realizedpnl: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Realized closed position P&L", knownBrokers: ["Interactive Brokers", "Zerodha"] },
-  netpnl: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Net profit after deducting brokerage/fees", knownBrokers: ["Zerodha", "Dhan"] },
+  profit: { targetField: "profitOrPnl", contentType: "PERCENTAGE_OR_PNL", description: "Gross Profit or payout percentage", knownBrokers: ["MetaTrader", "Quotex", "Generic"] },
+  pnl: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Profit and loss", knownBrokers: ["Generic", "TradingView"] },
+  grosspnl: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Gross realized P&L", knownBrokers: ["Tradovate", "NinjaTrader"] },
+  grossprofit: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Gross profit before commission/swap", knownBrokers: ["cTrader", "Generic"] },
+  net: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "True Net P&L after commission, fees, and swap", knownBrokers: ["Prop Firms", "MetaTrader", "Generic"] },
+  netpnl: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Net profit after deducting brokerage/fees", knownBrokers: ["Zerodha", "Dhan", "Tradovate", "cTrader"] },
+  netpl: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Net Profit / Loss", knownBrokers: ["NinjaTrader", "Apex", "Topstep"] },
+  netprofit: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Net Profit", knownBrokers: ["Generic"] },
+  realizedpnl: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Realized closed position Net P&L", knownBrokers: ["Interactive Brokers", "Zerodha"] },
+
+  // 7b. Prop Firm Account & Balance
+  account: { targetField: "account", contentType: "IDENTIFIER_STRING", description: "Account ID or prop firm account tag", knownBrokers: ["Prop Firms", "MT5", "Generic"] },
+  accountname: { targetField: "account", contentType: "IDENTIFIER_STRING", description: "Prop account nickname", knownBrokers: ["Prop Firms"] },
+  balance: { targetField: "balance", contentType: "AMOUNT_NUMERIC", description: "Account balance after trade settlement", knownBrokers: ["MetaTrader", "Prop Firms"] },
 
   // 8. Unique Broker Trade / Ticket ID (used for Trade Replay & Verification)
   id: { targetField: "brokerTradeId", contentType: "IDENTIFIER_STRING", description: "Unique broker trade ticket UUID or deal number", knownBrokers: ["Quotex", "PocketOption", "Generic"] },
@@ -124,9 +163,14 @@ export const HEADER_CONTENT_DICTIONARY: Record<string, HeaderDefinition> = {
   target: { targetField: "target", contentType: "PRICE_NUMERIC", description: "Take profit target price", knownBrokers: ["TradingView", "Generic"] },
   tp: { targetField: "target", contentType: "PRICE_NUMERIC", description: "Take profit limit level", knownBrokers: ["MetaTrader", "cTrader"] },
 
-  // 10. Fees & Taxes
+  // 10. Fees, Commission, Swap & Taxes
   fees: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Brokerage charges and regulatory taxes", knownBrokers: ["Binance", "Coinbase"] },
-  commission: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Broker fill commission", knownBrokers: ["MetaTrader", "Interactive Brokers"] },
+  fee: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Transaction fee", knownBrokers: ["Binance", "Tradovate"] },
+  commission: { targetField: "commission", contentType: "AMOUNT_NUMERIC", description: "Broker fill commission", knownBrokers: ["MetaTrader", "Interactive Brokers", "Prop Firms"] },
+  comm: { targetField: "commission", contentType: "AMOUNT_NUMERIC", description: "Commission charge", knownBrokers: ["Interactive Brokers", "NinjaTrader"] },
+  commissions: { targetField: "commission", contentType: "AMOUNT_NUMERIC", description: "Total commission charges", knownBrokers: ["Tradovate", "Topstep"] },
+  swap: { targetField: "swap", contentType: "AMOUNT_NUMERIC", description: "Overnight rollover swap credit or charge", knownBrokers: ["MetaTrader (MT4/MT5)", "cTrader", "Prop Firms"] },
+  rollover: { targetField: "swap", contentType: "AMOUNT_NUMERIC", description: "Financing rollover charge", knownBrokers: ["Forex Brokers"] },
   brokerage: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Brokerage fees", knownBrokers: ["Zerodha", "Angel One"] },
   taxes: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Exchange transaction taxes (STT/GST)", knownBrokers: ["Zerodha", "Angel One"] },
 };
@@ -141,6 +185,19 @@ export function detectBrokerFromHeadersAndSymbols(
 ): string {
   const normHeaders = headers.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
   const sampleSymbol = (symbols[0] || "").toUpperCase();
+
+  // 0. Prop Firm Account Detection (FundingPips, FTMO, FundedNext, The5%ers, Topstep, E8, MFFU, Apex, FXIFY, Fintokei)
+  const allText = (headers.join(" ") + " " + symbols.join(" ")).toUpperCase();
+  if (allText.includes("FUNDINGPIPS") || allText.includes("FUNDING PIPS")) return "FundingPips (MT5)";
+  if (allText.includes("FTMO")) return "FTMO";
+  if (allText.includes("FUNDEDNEXT") || allText.includes("FUNDED NEXT")) return "FundedNext";
+  if (allText.includes("THE5ERS") || allText.includes("THE 5%ERS") || allText.includes("5%ERS")) return "The 5%ers (MT5)";
+  if (allText.includes("TOPSTEP")) return "Topstep";
+  if (allText.includes("E8") || allText.includes("E8 MARKETS") || allText.includes("E8MARKETS")) return "E8 Markets";
+  if (allText.includes("MFFU") || allText.includes("MYFUNDEDFUTURES") || allText.includes("MY FUNDED FUTURES")) return "MyFundedFutures";
+  if (allText.includes("APEX") || allText.includes("APEX TRADER FUNDING")) return "Apex Trader Funding";
+  if (allText.includes("FXIFY")) return "FXIFY";
+  if (allText.includes("FINTOKEI")) return "Fintokei";
 
   // 1. Quotex / Binomo / PocketOption / OlympTrade
   const hasIncome = normHeaders.includes("income") || normHeaders.includes("payout");
@@ -253,6 +310,11 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     exitTime: new Array(rawHeaders.length).fill(0),
     income: new Array(rawHeaders.length).fill(0),
     profitOrPnl: new Array(rawHeaders.length).fill(0),
+    netPnl: new Array(rawHeaders.length).fill(0),
+    commission: new Array(rawHeaders.length).fill(0),
+    swap: new Array(rawHeaders.length).fill(0),
+    balance: new Array(rawHeaders.length).fill(0),
+    account: new Array(rawHeaders.length).fill(0),
     brokerTradeId: new Array(rawHeaders.length).fill(0),
     stopLoss: new Array(rawHeaders.length).fill(0),
     target: new Array(rawHeaders.length).fill(0),
@@ -270,8 +332,8 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
   const NON_SYMBOL_WORDS = [
     "price", "rate", "cost", "strike", "val", "value", "amt", "amount", "qty", "quantity", "size",
     "lot", "lots", "vol", "volume", "time", "date", "pnl", "profit", "loss", "income", "yield",
-    "return", "fee", "fees", "tax", "taxes", "comm", "commission", "id", "ticket", "order", "type",
-    "side", "status", "exec", "sl", "tp", "stop", "target", "action"
+    "return", "fee", "fees", "tax", "taxes", "comm", "commission", "swap", "id", "ticket", "order", "type",
+    "side", "status", "exec", "sl", "tp", "stop", "target", "action", "account", "net", "balance"
   ];
 
   for (let i = 0; i < rawHeaders.length; i++) {
@@ -291,79 +353,116 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 2. ENTRY_PRICE Scoring
-    if (compact === "openprice" || compact === "entryprice" || compact === "openingprice" || compact === "buyprice" || compact === "avgprice" || compact === "tradeprice") {
+    if (compact === "openprice" || compact === "entryprice" || compact === "openingprice" || compact === "buyprice" || compact === "avgprice" || compact === "tradeprice" || compact === "fillprice") {
       scores.entryPrice[i] += 100;
-    } else if (tokens.includes("open") && tokens.includes("price")) {
+    } else if ((tokens.includes("open") || tokens.includes("opening")) && tokens.includes("price")) {
       scores.entryPrice[i] += 95;
     } else if (tokens.includes("entry") && tokens.includes("price")) {
       scores.entryPrice[i] += 95;
-    } else if (tokens.includes("buy") && tokens.includes("price")) {
+    } else if (tokens.includes("buy") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("avg"))) {
       scores.entryPrice[i] += 95;
     } else if (compact === "open" || compact === "entry") {
       scores.entryPrice[i] += 70;
-    } else if ((compact === "price" || compact === "rate") && !tokens.includes("close") && !tokens.includes("exit")) {
+    } else if ((compact === "price" || compact === "rate") && !tokens.includes("close") && !tokens.includes("closing") && !tokens.includes("exit")) {
       scores.entryPrice[i] += 50;
     }
-    if (tokens.includes("close") || tokens.includes("exit") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
+    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
       scores.entryPrice[i] -= 1000;
     }
 
     // 3. EXIT_PRICE Scoring
     if (compact === "closeprice" || compact === "exitprice" || compact === "closingprice" || compact === "sellprice" || compact === "closedprice" || compact === "squareoffprice" || compact === "settleprice") {
       scores.exitPrice[i] += 100;
-    } else if (tokens.includes("close") && tokens.includes("price")) {
+    } else if ((tokens.includes("close") || tokens.includes("closing")) && tokens.includes("price")) {
       scores.exitPrice[i] += 95;
     } else if (tokens.includes("exit") && tokens.includes("price")) {
       scores.exitPrice[i] += 95;
-    } else if (tokens.includes("sell") && tokens.includes("price")) {
+    } else if (tokens.includes("sell") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("avg"))) {
       scores.exitPrice[i] += 95;
     } else if (compact === "close" || compact === "exit") {
       scores.exitPrice[i] += 70;
     }
-    if (tokens.includes("open") || tokens.includes("entry") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
+    if (tokens.includes("open") || tokens.includes("opening") || tokens.includes("entry") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
       scores.exitPrice[i] -= 1000;
     }
 
     // 4. ENTRY_TIME Scoring
-    if (compact === "opentime" || compact === "entrytime" || compact === "tradedate" || compact === "orderdate" || compact === "filltime" || compact === "executiontime" || compact === "timestamp" || compact === "orderexecutiontime") {
+    if (
+      compact === "opentime" ||
+      compact === "openingtime" ||
+      compact === "openingtimeutc" ||
+      compact === "entrytime" ||
+      compact === "tradedate" ||
+      compact === "orderdate" ||
+      compact === "filltime" ||
+      compact === "executiontime" ||
+      compact === "timestamp" ||
+      compact === "orderexecutiontime" ||
+      compact === "tradetime" ||
+      compact === "placedtime" ||
+      compact === "filledtime" ||
+      compact === "transactiondate"
+    ) {
       scores.entryTime[i] += 100;
-    } else if (tokens.includes("open") && (tokens.includes("time") || tokens.includes("date"))) {
+    } else if ((tokens.includes("open") || tokens.includes("opening")) && (tokens.includes("time") || tokens.includes("date") || tokens.includes("timestamp"))) {
       scores.entryTime[i] += 95;
-    } else if (tokens.includes("entry") && (tokens.includes("time") || tokens.includes("date"))) {
+    } else if ((tokens.includes("entry") || tokens.includes("placed") || tokens.includes("filled") || tokens.includes("execution")) && (tokens.includes("time") || tokens.includes("date") || tokens.includes("timestamp"))) {
       scores.entryTime[i] += 95;
-    } else if ((compact === "date" || compact === "time" || compact === "datetime") && !tokens.includes("close") && !tokens.includes("exit")) {
+    } else if ((compact === "date" || compact === "time" || compact === "datetime") && !tokens.includes("close") && !tokens.includes("closing") && !tokens.includes("exit")) {
       scores.entryTime[i] += 50;
     }
-    if (tokens.includes("close") || tokens.includes("exit") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
+    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
       scores.entryTime[i] -= 1000;
     }
 
     // 5. EXIT_TIME Scoring
-    if (compact === "closetime" || compact === "exittime" || compact === "closedat" || compact === "exitdate" || compact === "squareofftime" || compact === "closedtime") {
+    if (
+      compact === "closetime" ||
+      compact === "closingtime" ||
+      compact === "closingtimeutc" ||
+      compact === "exittime" ||
+      compact === "closedat" ||
+      compact === "exitdate" ||
+      compact === "squareofftime" ||
+      compact === "closedtime"
+    ) {
       scores.exitTime[i] += 100;
-    } else if (tokens.includes("close") && (tokens.includes("time") || tokens.includes("date"))) {
+    } else if ((tokens.includes("close") || tokens.includes("closing")) && (tokens.includes("time") || tokens.includes("date") || tokens.includes("timestamp"))) {
       scores.exitTime[i] += 95;
-    } else if (tokens.includes("exit") && (tokens.includes("time") || tokens.includes("date"))) {
+    } else if (tokens.includes("exit") && (tokens.includes("time") || tokens.includes("date") || tokens.includes("timestamp"))) {
       scores.exitTime[i] += 95;
     }
-    if (tokens.includes("open") || tokens.includes("entry") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
+    if (tokens.includes("open") || tokens.includes("opening") || tokens.includes("entry") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
       scores.exitTime[i] -= 1000;
     }
 
     // 6. SIZE (Quantity / Shares / Lots) Scoring
-    if (compact === "qty" || compact === "quantity" || compact === "size" || compact === "lots" || compact === "shares" || compact === "contracts" || compact === "volume" || compact === "units" || compact === "tradeqty" || compact === "executedqty") {
+    if (
+      compact === "qty" ||
+      compact === "quantity" ||
+      compact === "size" ||
+      compact === "lots" ||
+      compact === "shares" ||
+      compact === "contracts" ||
+      compact === "volume" ||
+      compact === "units" ||
+      compact === "tradeqty" ||
+      compact === "executedqty" ||
+      compact === "executed" ||
+      compact === "filled"
+    ) {
       scores.size[i] += 100;
-    } else if (tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("lots") || tokens.includes("shares") || tokens.includes("contracts")) {
+    } else if (tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("lots") || tokens.includes("shares") || tokens.includes("contracts") || tokens.includes("executed") || tokens.includes("filled")) {
       scores.size[i] += 90;
     }
-    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("id") || tokens.includes("income") || tokens.includes("amount") || tokens.includes("val") || tokens.includes("turnover")) {
+    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("id") || tokens.includes("income") || tokens.includes("val") || tokens.includes("turnover")) {
       scores.size[i] -= 1000;
     }
 
     // 6b. STAKE / INVESTMENT / TRADE AMOUNT (Monetary Capital) Scoring
-    if (compact === "amount" || compact === "stake" || compact === "investment" || compact === "tradeamount" || compact === "tradevalue" || compact === "turnover" || compact === "totalamount" || compact === "ordervalue") {
+    if (compact === "amount" || compact === "stake" || compact === "investment" || compact === "invest" || compact === "tradeamount" || compact === "tradevalue" || compact === "turnover" || compact === "totalamount" || compact === "ordervalue") {
       scores.stake[i] += 100;
-    } else if (tokens.includes("amount") || tokens.includes("stake") || tokens.includes("investment") || tokens.includes("turnover")) {
+    } else if (tokens.includes("amount") || tokens.includes("stake") || tokens.includes("investment") || tokens.includes("invest") || tokens.includes("turnover")) {
       scores.stake[i] += 90;
     }
     if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("id") || tokens.includes("income") || tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("shares") || tokens.includes("lots")) {
@@ -371,8 +470,12 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 7. SIDE / TYPE Scoring
-    if (compact === "type" || compact === "side" || compact === "direction" || compact === "buysell" || compact === "action" || compact === "tradetype" || compact === "orderside" || compact === "transactiontype") {
+    if (compact === "action" || compact === "transcode") {
+      scores.side[i] += 120; // Action (BUY_TO_OPEN / SELL_TO_CLOSE) takes precedence over generic Type
+    } else if (compact === "side" || compact === "direction" || compact === "buysell" || compact === "bs" || compact === "tradetype" || compact === "orderside" || compact === "transactiontype") {
       scores.side[i] += 100;
+    } else if (compact === "type" || compact === "trans") {
+      scores.side[i] += 80;
     }
     if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
       scores.side[i] -= 1000;
@@ -386,19 +489,58 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       scores.income[i] -= 1000;
     }
 
-    // 9. PROFIT / PNL Scoring
-    if (compact === "profit" || compact === "realizedpnl" || compact === "netpnl" || compact === "pnl" || compact === "netprofit" || compact === "grosspnl" || compact === "yield" || compact === "payoutpercent") {
+    // 9. NET PNL Scoring (Authoritative Net P&L: after commission, swap, fees)
+    if (
+      compact === "net" ||
+      compact === "netpnl" ||
+      compact === "netprofit" ||
+      compact === "netpl" ||
+      compact === "realizedpnl" ||
+      compact === "realizedprofit"
+    ) {
+      scores.netPnl[i] += 120;
+    } else if ((tokens.includes("net") || tokens.includes("realized")) && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl"))) {
+      scores.netPnl[i] += 110;
+    }
+    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
+      scores.netPnl[i] -= 1000;
+    }
+
+    // 9b. GROSS PROFIT / PNL Scoring
+    if (compact === "profit" || compact === "grosspnl" || compact === "grossprofit" || compact === "pnl" || compact === "yield" || compact === "payoutpercent") {
       scores.profitOrPnl[i] += 100;
     }
-    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("side") || tokens.includes("type")) {
+    if (tokens.includes("net") || tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("side") || tokens.includes("type")) {
       scores.profitOrPnl[i] -= 1000;
     }
 
-    // 10. BROKER_TRADE_ID Scoring (Ticket / Fill / Deal / Order ID for Trade Replay)
-    if (compact === "id" || compact === "ticket" || compact === "tradeid" || compact === "orderid" || compact === "dealid" || compact === "ticketid" || compact === "orderno" || compact === "tradeno") {
-      scores.brokerTradeId[i] += 100;
+    // 9c. COMMISSION Scoring
+    if (compact === "commission" || compact === "comm" || compact === "commissions" || compact === "totalcommission") {
+      scores.commission[i] += 110;
     }
-    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("income")) {
+
+    // 9d. SWAP / ROLLOVER Scoring
+    if (compact === "swap" || compact === "rollover" || compact === "interest" || compact === "financing") {
+      scores.swap[i] += 110;
+    }
+
+    // 9e. BALANCE Scoring
+    if (compact === "balance" || compact === "acctbalance" || compact === "equity") {
+      scores.balance[i] += 100;
+    }
+
+    // 9f. ACCOUNT Scoring
+    if (compact === "account" || compact === "accountid" || compact === "login" || compact === "loginid" || compact === "acct") {
+      scores.account[i] += 100;
+    }
+
+    // 10. BROKER_TRADE_ID Scoring (Ticket / Fill / Deal / Order ID for Trade Replay)
+    if (compact === "ticket" || compact === "tradeid" || compact === "dealid" || compact === "orderid" || compact === "position" || compact === "positionid" || compact === "ticketid" || compact === "orderno" || compact === "tradeno") {
+      scores.brokerTradeId[i] += 100;
+    } else if (compact === "id" && !tokens.includes("account")) {
+      scores.brokerTradeId[i] += 80;
+    }
+    if (tokens.includes("account") || compact === "account" || tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("income")) {
       scores.brokerTradeId[i] -= 1000;
     }
 
@@ -419,8 +561,24 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 13. FEES Scoring
-    if (compact === "fees" || compact === "fee" || compact === "commission" || compact === "comm" || compact === "brokerage" || compact === "charges" || compact === "taxes" || compact === "stt") {
+    if (
+      compact === "fees" ||
+      compact === "fee" ||
+      compact === "commission" ||
+      compact === "comm" ||
+      compact === "ibcommission" ||
+      compact === "execfee" ||
+      compact === "totalcharges" ||
+      compact === "feesandorspread" ||
+      compact === "feeinr" ||
+      compact === "brokerage" ||
+      compact === "charges" ||
+      compact === "taxes" ||
+      compact === "stt"
+    ) {
       scores.fees[i] += 100;
+    } else if (tokens.includes("fee") || tokens.includes("fees") || tokens.includes("commission") || tokens.includes("charges") || tokens.includes("brokerage")) {
+      scores.fees[i] += 95;
     }
 
     // 14. CURRENCY Scoring
@@ -487,6 +645,11 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     side: pickBest(scores.side),
     income: pickBest(scores.income),
     profitOrPnl: pickBest(scores.profitOrPnl),
+    netPnl: pickBest(scores.netPnl),
+    commission: pickBest(scores.commission),
+    swap: pickBest(scores.swap),
+    balance: pickBest(scores.balance),
+    account: pickBest(scores.account),
     brokerTradeId: pickBest(scores.brokerTradeId),
     stopLoss: pickBest(scores.stopLoss),
     target: pickBest(scores.target),

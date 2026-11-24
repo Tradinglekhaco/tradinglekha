@@ -1270,11 +1270,14 @@ function JournalContent() {
           <button
             type="button"
             disabled
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-60 cursor-not-allowed shadow-xs select-none"
-            title="Broker sync is currently paused"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-75 cursor-not-allowed shadow-xs select-none"
+            title="Broker Direct Sync is currently locked / coming soon in automated broker integrations"
           >
-            <Zap size={14} className="text-muted-foreground fill-muted-foreground/20" />
+            <Lock size={13} className="text-amber-500 shrink-0" />
             <span>Sync Broker</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 ml-0.5">
+              Locked
+            </span>
           </button>
 
           <div className="hidden sm:block">

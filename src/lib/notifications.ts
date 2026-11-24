@@ -10,7 +10,10 @@ export type NotificationType =
   | "playbook_added"
   | "playbook_deleted"
   | "rule_added"
-  | "rule_deleted";
+  | "rule_deleted"
+  | "blog"
+  | "announcement"
+  | "milestone";
 
 export interface AppNotification {
   id: string;
@@ -34,7 +37,19 @@ export function getNotifications(): AppNotification[] {
   if (!isClient()) return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return [
+        {
+          id: "notif_blog_welcome",
+          type: "blog",
+          title: "New Blog: Mastering Stop Loss & Risk Control",
+          message: "Learn how mechanical stop loss execution directly prevents account blowups. Tap to read.",
+          timestamp: Date.now() - 3600000 * 4,
+          read: false,
+          link: "https://tradinglekha.com/blog/stop-loss-discipline",
+        },
+      ];
+    }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
@@ -57,7 +72,12 @@ function saveNotifications(notifications: AppNotification[]): void {
 
 export function addNotification(
   item: Omit<AppNotification, "id" | "timestamp" | "read">
-): AppNotification {
+): AppNotification | null {
+  // Only allow major notifications: blogs, announcements, milestones, or batch imports
+  // Suppress spammy minor notifications like single trade deletion, single note creation, single manual trade entry
+  if (item.type === "trade_deleted") return null;
+  if (item.type === "trade_added" && (!item.meta?.batchCount || item.meta.batchCount < 5)) return null;
+
   const current = getNotifications();
   const newNotification: AppNotification = {
     id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,

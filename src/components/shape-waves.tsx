@@ -15,6 +15,8 @@ const footerLinks = {
   Company: [
     { label: "About", href: "/about" },
     { label: "Pricing", href: "/pricing" },
+    { label: "Community", href: "/#community" },
+    { label: "Reviews", href: "/#reviews" },
     { label: "Contact Us", href: "/contact" },
   ],
   Legal: [
@@ -100,9 +102,18 @@ export function ShapeWaves() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                      className="group inline-flex items-center text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors py-0.5"
                     >
-                      {link.label}
+                      {/* Desktop animated directional arrow */}
+                      <span className="hidden md:inline-block w-0 opacity-0 -translate-x-2 group-hover:w-3.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 ease-out text-emerald-500 font-bold text-xs select-none">
+                        →
+                      </span>
+
+                      {/* Text with animated underline & slight right shift on desktop */}
+                      <span className="relative transition-transform duration-200 ease-out md:group-hover:translate-x-1">
+                        {link.label}
+                        <span className="hidden md:block absolute bottom-0 left-0 w-0 h-[1.5px] bg-emerald-500 dark:bg-emerald-400 transition-all duration-300 ease-out group-hover:w-full" />
+                      </span>
                     </Link>
                   </li>
                 ))}

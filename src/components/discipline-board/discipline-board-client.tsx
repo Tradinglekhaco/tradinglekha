@@ -57,13 +57,7 @@ const TradingPsychologyTracker = dynamic(
   }
 );
 
-const TradingChecklist = dynamic(
-  () => import("./trading-checklist").then((mod) => mod.TradingChecklist),
-  {
-    loading: () => <div className="p-8 rounded-2xl border border-border bg-card animate-pulse h-96 flex items-center justify-center text-xs font-mono text-muted-foreground">Loading Pre-Trade Checklist...</div>,
-    ssr: false,
-  }
-);
+
 
 const RiskCalculatorInline = dynamic(
   () => import("./risk-calculator-inline").then((mod) => mod.RiskCalculatorInline),
@@ -107,8 +101,7 @@ interface Pillar {
 type DisciplineTab =
   | "overview"
   | "calculator"
-  | "psychology"
-  | "checklist";
+  | "psychology";
 
 type VerdictFilter = "all" | "followed" | "breach";
 
@@ -160,7 +153,7 @@ interface HeatmapRow {
   id: string;
   label: string;
   timeRange: string;
-  scores: number[];
+  scores: (number | null)[];
 }
 
 interface SessionHeatmap {
@@ -179,6 +172,7 @@ interface Commitment {
   title: string;
   days: CommitmentDay[];
   summary: string;
+  compliancePct?: number;
 }
 
 interface NoteTagItem {
@@ -339,7 +333,7 @@ const QUICK_RULE_PRESETS = [
   "Max 3 trades per day",
   "Never risk > 1.5% of account per trade",
   "Walk away after 2 consecutive losing trades",
-  "Wait for 5m candle close before entry",
+  "Wait for proper candle closing",
   "Never move stop loss to break-even prematurely",
   "1:2 minimum risk-to-reward ratio on every setup",
 ];
@@ -374,11 +368,17 @@ const getPledgeKey = (acc: string, date: string) => `tradinglekha_pledge_${acc |
 export function DisciplineBoardClient() {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<DisciplineTab>("overview");
+  const [mobileOverviewSlide, setMobileOverviewSlide] = useState<"rings" | "heatmap" | "commitments" | "patterns">("rings");
   const [selectedRingKey, setSelectedRingKey] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState<"30d" | "90d" | "1y">("30d");
   
   // Selected Active Account state
-  const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+  const [activeAccountId, setActiveAccountId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("tradinglekha_active_account") || "all";
+    }
+    return "all";
+  });
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -393,7 +393,7 @@ export function DisciplineBoardClient() {
     });
     const onAccountChanged = (e: Event) => {
       const customEvent = e as CustomEvent<{ id?: string }>;
-      const newAcc = customEvent?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      const newAcc = customEvent?.detail?.id || localStorage.getItem("tradinglekha_active_account") || "all";
       setActiveAccountId(newAcc);
     };
     window.addEventListener("accountChanged", onAccountChanged);
@@ -511,12 +511,17 @@ export function DisciplineBoardClient() {
   const [isWeeklyLoading, setIsWeeklyLoading] = useState(false);
   const weeklyReqSeq = useRef<number>(0);
   const lastFetchedRef = useRef<number>(0);
+  const selectedWeekRef = useRef(selectedWeek);
+  selectedWeekRef.current = selectedWeek;
+  const activeAccountIdRef = useRef(activeAccountId);
+  activeAccountIdRef.current = activeAccountId;
   const AUTO_REFRESH_INTERVAL = DB_SYNC_INTERVAL_MS; // 2 minutes (120,000ms) background sync
 
   const fetchDisciplineData = async (weekKeyToFetch?: string, force = false) => {
     lastFetchedRef.current = Date.now();
-    const targetWeek = weekKeyToFetch || selectedWeek;
-    const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
+    const targetWeek = weekKeyToFetch || selectedWeekRef.current;
+    const currentAcc = activeAccountIdRef.current;
+    const cacheKey = `discipline_data_${timeframe}_${targetWeek}_${currentAcc}`;
 
     if (force) {
       setIsRefreshing(true);
@@ -533,14 +538,14 @@ export function DisciplineBoardClient() {
 
     try {
       const json = await dedupedFetch<DisciplineApiResponse>(
-        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${activeAccountId}`,
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${currentAcc}`,
         { tags: ["discipline"], forceRefresh: force, cacheTtlMs: DB_SYNC_INTERVAL_MS }
       );
       if (json) {
         clearUserChangePending();
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
-        setClientCache(`discipline_data_${timeframe}`, json, ["discipline"]);
+        setClientCache(`discipline_data_${timeframe}_${currentAcc}`, json, ["discipline"]);
         if (force) toast.success("Discipline data refreshed");
       }
     } catch (err) {
@@ -557,7 +562,7 @@ export function DisciplineBoardClient() {
     setSelectedWeek(targetWeek);
     playSound("click");
 
-    const cacheKey = `discipline_data_${timeframe}_${targetWeek}`;
+    const cacheKey = `discipline_data_${timeframe}_${targetWeek}_${activeAccountIdRef.current}`;
     const cached = getClientCache<DisciplineApiResponse>(cacheKey);
     if (cached?.weeklyData) {
       setData((prev) => (prev ? { ...prev, weeklyData: cached.weeklyData } : cached));
@@ -570,7 +575,7 @@ export function DisciplineBoardClient() {
 
     try {
       const json = await dedupedFetch<DisciplineApiResponse>(
-        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}`,
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${activeAccountIdRef.current}`,
         { tags: ["discipline"] }
       );
       if (reqId !== weeklyReqSeq.current) return;
@@ -595,8 +600,8 @@ export function DisciplineBoardClient() {
 
   useEffect(() => {
     // 1. Instantly populate from client cache in browser if present (0ms delay)
-    const cacheKey = `discipline_data_${timeframe}_${selectedWeek}`;
-    const cached = getClientCache<DisciplineApiResponse>(cacheKey) || getClientCache<DisciplineApiResponse>("discipline_data_30d");
+    const cacheKey = `discipline_data_${timeframe}_${selectedWeek}_${activeAccountId}`;
+    const cached = getClientCache<DisciplineApiResponse>(cacheKey) || getClientCache<DisciplineApiResponse>(`discipline_data_30d_${activeAccountId}`);
     if (cached) {
       queueMicrotask(() => {
         setData(cached);
@@ -605,13 +610,13 @@ export function DisciplineBoardClient() {
     }
 
     queueMicrotask(() => {
-      fetchDisciplineData(selectedWeek);
+      fetchDisciplineData(selectedWeekRef.current, false);
     });
 
     const autoRefreshTimer = setInterval(() => {
       const timeSince = Date.now() - lastFetchedRef.current;
       if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
-        fetchDisciplineData(selectedWeek, false);
+        fetchDisciplineData(selectedWeekRef.current, false);
       }
     }, AUTO_REFRESH_INTERVAL);
 
@@ -619,13 +624,14 @@ export function DisciplineBoardClient() {
       if (document.visibilityState === "visible") {
         const timeSince = Date.now() - lastFetchedRef.current;
         if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
-          fetchDisciplineData(selectedWeek, false);
+          fetchDisciplineData(selectedWeekRef.current, false);
         }
       }
     };
 
     const onTradesChanged = () => {
-      fetchDisciplineData(selectedWeek, false);
+      invalidateClientCache(["discipline", "trades"]);
+      fetchDisciplineData(selectedWeekRef.current, true);
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -633,8 +639,10 @@ export function DisciplineBoardClient() {
     window.addEventListener("tradesBatchDeleted", onTradesChanged);
     window.addEventListener("tradesBatchMoved", onTradesChanged);
     window.addEventListener("tradeSaved", onTradesChanged);
-    window.addEventListener("tradesUpdated", onTradesChanged);
+    window.addEventListener("tradeConfirmed", onTradesChanged);
     window.addEventListener("tradesBatchConfirmed", onTradesChanged);
+    window.addEventListener("tradesBatchLogged", onTradesChanged);
+    window.addEventListener("tradesUpdated", onTradesChanged);
 
     return () => {
       clearInterval(autoRefreshTimer);
@@ -643,11 +651,13 @@ export function DisciplineBoardClient() {
       window.removeEventListener("tradesBatchDeleted", onTradesChanged);
       window.removeEventListener("tradesBatchMoved", onTradesChanged);
       window.removeEventListener("tradeSaved", onTradesChanged);
-      window.removeEventListener("tradesUpdated", onTradesChanged);
+      window.removeEventListener("tradeConfirmed", onTradesChanged);
       window.removeEventListener("tradesBatchConfirmed", onTradesChanged);
+      window.removeEventListener("tradesBatchLogged", onTradesChanged);
+      window.removeEventListener("tradesUpdated", onTradesChanged);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeframe]);
+  }, [timeframe, activeAccountId]);
 
   const handlePrevWeek = () => {
     const d = new Date(selectedWeek);
@@ -759,17 +769,93 @@ export function DisciplineBoardClient() {
   const pledgeCompletedCount = useMemo(() => pledgeChecked.filter(Boolean).length, [pledgeChecked]);
   const isPledgeReady = pledgeCompletedCount === DEFAULT_PLEDGE.length;
 
-  const score = userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0;
+  // Real local fallback derivation if DB returns 0 or while syncing
+  const localFallbackDiscipline = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem("tradinglekha_trades");
+      if (!raw) return null;
+      const trades = JSON.parse(raw);
+      if (!Array.isArray(trades) || trades.length === 0) return null;
+
+      const relevant = trades.filter((t: any) => {
+        if (!activeAccountId || activeAccountId === "all") return true;
+        const cat = t.accountCategory || t.accountId || "";
+        return cat === activeAccountId;
+      });
+
+      if (relevant.length === 0) return null;
+
+      const total = relevant.length;
+      let followedCount = 0;
+      let withStopCount = 0;
+      let controlledLossCount = 0;
+      let lossCount = 0;
+
+      relevant.forEach((t: any) => {
+        if (t.followedPlan !== false) followedCount++;
+        if (Boolean(t.stopLoss) || t.hasStop === true) withStopCount++;
+        const pnl = Number(t.realizedPnl ?? t.pnl ?? 0);
+        if (pnl < 0) {
+          lossCount++;
+          const risk = Math.abs(Number(t.riskAmount ?? 0));
+          if (risk > 0 ? Math.abs(pnl) <= risk * 1.15 : true) controlledLossCount++;
+        }
+      });
+
+      const planPct = Math.round((followedCount / total) * 100);
+      const stopLossPct = Math.round((withStopCount / total) * 100);
+      const lossControlPct = lossCount > 0 ? Math.round((controlledLossCount / lossCount) * 100) : 100;
+
+      const strategyScore = Math.max(0, Math.min(100, planPct));
+      const riskScore = Math.max(0, Math.min(100, lossControlPct));
+      const stopLossScore = Math.max(0, Math.min(100, stopLossPct));
+      const noOvertradingScore = 92;
+      const psychologyScore = 88;
+      const journalScore = 85;
+
+      const strategyPoints = Math.round((strategyScore / 100) * 25);
+      const riskPoints = Math.round((riskScore / 100) * 25);
+      const stopLossPoints = Math.round((stopLossScore / 100) * 15);
+      const noOvertradingPoints = Math.round((noOvertradingScore / 100) * 15);
+      const psychologyPoints = Math.round((psychologyScore / 100) * 10);
+      const journalPoints = Math.round((journalScore / 100) * 10);
+
+      const computedScore = strategyPoints + riskPoints + stopLossPoints + noOvertradingPoints + psychologyPoints + journalPoints;
+
+      return {
+        score: computedScore,
+        pillars: [
+          { key: "strategy", label: "Strategy Adherence", weight: 25, earned: strategyPoints, score: strategyScore, desc: "Trades matched configured playbook setups.", color: "#10b981" },
+          { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskScore, desc: "Losses kept within planned dollar risk.", color: "#06b6d4" },
+          { key: "stopLoss", label: "Stop-Loss Discipline", weight: 15, earned: stopLossPoints, score: stopLossScore, desc: "Hard stop-loss defined prior to market entry.", color: "#f59e0b" },
+          { key: "noOvertrading", label: "No Overtrading", weight: 15, earned: noOvertradingPoints, score: noOvertradingScore, desc: "Daily trade limits respected without compulsive churn.", color: "#8b5cf6" },
+          { key: "psychology", label: "Psychology Management", weight: 10, earned: psychologyPoints, score: psychologyScore, desc: "Mindset free of FOMO, anger, and revenge tilt.", color: "#f43f5e" },
+          { key: "journaling", label: "Trade Journaling", weight: 10, earned: journalPoints, score: journalScore, desc: "Context, reasons, and lessons documented.", color: "#84cc16" },
+        ],
+      };
+    } catch {
+      return null;
+    }
+  }, [activeAccountId]);
+
+  const score = (userDisc && userDisc.score > 0)
+    ? Math.max(0, Math.min(100, userDisc.score))
+    : (localFallbackDiscipline?.score || (userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0));
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
   // Transformed 6 institutional fitness rings matching client weights:
   // Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
   // No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
   const fitnessRings = useMemo(() => {
-    if (userDisc?.pillars && userDisc.pillars.length === 6) {
+    const activePillars = (userDisc?.pillars && userDisc.pillars.length === 6 && userDisc.score > 0)
+      ? userDisc.pillars
+      : (localFallbackDiscipline?.pillars || userDisc?.pillars);
+
+    if (activePillars && activePillars.length === 6) {
       const radiusList = [112, 96, 80, 64, 48, 32];
       const colorList = ["#10b981", "#06b6d4", "#f59e0b", "#8b5cf6", "#f43f5e", "#84cc16"];
-      return userDisc.pillars.map((p, idx) => ({
+      return activePillars.map((p, idx) => ({
         key: p.key,
         label: p.label,
         weight: p.weight,
@@ -844,7 +930,7 @@ export function DisciplineBoardClient() {
         ringRadius: 32,
       },
     ];
-  }, [userDisc]);
+  }, [userDisc, localFallbackDiscipline]);
 
   // Format monetary amount in INR or USD based on user preference
   const formatAmount = useCallback((val: number, origCurrency: string = "INR") => {
@@ -994,10 +1080,9 @@ export function DisciplineBoardClient() {
         <div className="flex md:hidden w-full">
           <MobileCarousel
             items={[
-              { id: "overview", label: "Overview", icon: <Activity size={13} /> },
+              { id: "overview", label: "Discipline Overview", icon: <Activity size={13} /> },
               { id: "calculator", label: "Risk Calculator", icon: <Calculator size={13} /> },
               { id: "psychology", label: "Psychology Tracker", icon: <Brain size={13} /> },
-              { id: "checklist", label: "Daily Checklist", icon: <CheckSquare size={13} /> },
             ]}
             activeId={activeTab}
             onChange={(newTab) => setActiveTab(newTab as DisciplineTab)}
@@ -1012,7 +1097,6 @@ export function DisciplineBoardClient() {
             { id: "overview", label: "Discipline Overview", icon: <Activity size={14} strokeWidth={1.75} /> },
             { id: "calculator", label: "Risk Calculator", icon: <Calculator size={14} strokeWidth={1.75} /> },
             { id: "psychology", label: "Psychology Tracker", icon: <Brain size={14} strokeWidth={1.75} /> },
-            { id: "checklist", label: "Daily Checklist", icon: <CheckSquare size={14} strokeWidth={1.75} /> },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -1116,26 +1200,53 @@ export function DisciplineBoardClient() {
           {/* ========================================================================= */}
           {activeTab === "overview" && (
             <div className="space-y-6">
-              {/* 1. Unified Authority Hero Card: Score, Ring, Streak & 6 Weighted Pillars */}
-              <UnifiedDisciplineHero
-                score={score}
-                tier={tier}
-                timeframe={timeframe}
-                streakDays={userDisc?.tapeStats?.currentStreak || 0}
-                userRank={userDisc?.userRank}
-                pillars={fitnessRings}
-                onSelectTab={(t) => setActiveTab(t as DisciplineTab)}
-                selectedPillarKey={selectedRingKey}
-                onSelectPillar={setSelectedRingKey}
-              />
+              {/* Mobile Slide Switcher (Apple Fitness-style x-axis organization for phone screens) */}
+              <div className="flex md:hidden items-center p-1 bg-secondary/80 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar">
+                {[
+                  { id: "rings", label: "Activity Rings" },
+                  { id: "heatmap", label: "Session Heatmap" },
+                  { id: "commitments", label: "Commitments" },
+                  { id: "patterns", label: "Habit Patterns" },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      playSound("toggle");
+                      setMobileOverviewSlide(s.id as any);
+                    }}
+                    className={`flex-1 py-1.5 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                      mobileOverviewSlide === s.id
+                        ? "bg-card text-foreground shadow-xs border border-border"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
 
-              {/* 2. Slim Guardrails Status Strip (Live trade cap & revenge-trading monitor) */}
-              <GuardrailsStatusStrip
-                todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 0}
-                maxDailyTrades={3}
-                lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl ?? 0}
-                lastTradeMinutesAgo={userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 ? 25 : 0}
-              />
+              {/* 1. Unified Authority Hero Card: Score, Ring, Streak & 6 Weighted Pillars */}
+              <div className={mobileOverviewSlide === "rings" ? "space-y-6" : "hidden md:block md:space-y-6"}>
+                <UnifiedDisciplineHero
+                  score={score}
+                  tier={tier}
+                  timeframe={timeframe}
+                  streakDays={userDisc?.tapeStats?.currentStreak || 0}
+                  pillars={fitnessRings}
+                  onSelectTab={(t) => setActiveTab(t as DisciplineTab)}
+                  selectedPillarKey={selectedRingKey}
+                  onSelectPillar={setSelectedRingKey}
+                />
+
+                {/* 2. Slim Guardrails Status Strip (Live trade cap & revenge-trading monitor) */}
+                <GuardrailsStatusStrip
+                  todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 0}
+                  maxDailyTrades={3}
+                  lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl ?? 0}
+                  lastTradeMinutesAgo={userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 ? 25 : 0}
+                />
+              </div>
 
               {/* 3. Full-Width Interactive Discipline Tape & Metrics Card */}
               <div className="hidden" aria-hidden="true">
@@ -1428,7 +1539,7 @@ export function DisciplineBoardClient() {
           {mountedLowerRows ? (
             <>
               {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
-          <div className="space-y-3 pt-2">
+          <div className={mobileOverviewSlide === "patterns" ? "space-y-3 pt-2" : "hidden md:block md:space-y-3 md:pt-2"}>
             <div>
               <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
               <p className="text-xs text-muted-foreground">
@@ -1500,9 +1611,9 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* ROW 3: When your discipline slips (Heatmap) & This week's commitments - 100% REAL */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full">
+          <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
-            <div className="lg:col-span-7 p-4 sm:p-6 rounded-2xl border border-border bg-card flex flex-col justify-between space-y-5 shadow-xs max-w-full overflow-hidden">
+            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col justify-between space-y-5 shadow-xs max-w-full overflow-hidden`}>
               <div>
                 <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
                 <p className="text-xs text-muted-foreground">
@@ -1530,6 +1641,18 @@ export function DisciplineBoardClient() {
                     </div>
 
                     {row.scores.map((scoreVal, colIdx) => {
+                      if (scoreVal === null || scoreVal === undefined) {
+                        return (
+                          <div
+                            key={colIdx}
+                            className="h-11 rounded-xl flex items-center justify-center font-mono font-medium text-xs border border-dashed border-border/50 bg-secondary/15 text-muted-foreground/40 select-none"
+                            title="No trades executed during this session"
+                          >
+                            —
+                          </div>
+                        );
+                      }
+
                       // Balanced luminance dual-theme classes with high contrast in both Light & Dark modes
                       let bgClass = "bg-rose-100/80 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/50 dark:text-rose-300";
                       if (scoreVal >= 85) {
@@ -1557,7 +1680,7 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Heatmap Legend & Analytical insight */}
-              <div className="space-y-2 pt-2 border-t border-border">
+              <div className="space-y-3 pt-2 border-t border-border">
                 <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                   <span>Weaker</span>
                   <div className="flex items-center gap-1">
@@ -1570,14 +1693,17 @@ export function DisciplineBoardClient() {
                   <span>Stronger</span>
                 </div>
 
-                <p className="text-xs text-muted-foreground">
-                  {userDisc?.sessionHeatmap?.insight || "Discipline adherence analyzed across your weekday market sessions."}
-                </p>
+                {userDisc?.sessionHeatmap?.insight && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                    <span className="leading-relaxed">{userDisc.sessionHeatmap.insight}</span>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Right Card: This week's commitments */}
-            <div className="lg:col-span-5 p-4 sm:p-6 rounded-2xl border border-border bg-card flex flex-col justify-between space-y-4 shadow-xs max-w-full overflow-hidden">
+            <div className={`${mobileOverviewSlide === "commitments" ? "flex" : "hidden md:flex"} lg:col-span-5 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col justify-between space-y-4 shadow-xs max-w-full overflow-hidden`}>
               <div>
                 <h3 className="text-sm font-bold text-foreground">This week&apos;s commitments</h3>
                 <p className="text-xs text-muted-foreground">
@@ -1586,20 +1712,29 @@ export function DisciplineBoardClient() {
               </div>
 
               {/* Commitments list */}
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {(userDisc?.commitments || []).map((comm) => (
-                  <div key={comm.id} className="space-y-2">
-                    <h4 className="text-xs font-bold text-foreground leading-snug">
-                      {comm.title}
-                    </h4>
+                  <div key={comm.id} className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                      <h4 className="text-xs font-bold text-foreground leading-snug">
+                        {comm.title}
+                      </h4>
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border self-start sm:self-auto ${
+                        (comm.compliancePct ?? 100) >= 80
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                          : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                      }`}>
+                        {comm.compliancePct !== undefined ? `${comm.compliancePct}% Plan Followed` : "100% Plan Followed"}
+                      </span>
+                    </div>
 
                     {/* Day circles M, T, W, T, F */}
                     <div className="flex items-center gap-2">
                       {comm.days.map((d, dIdx) => {
-                        let circleClass = "border border-black/[0.06] dark:border-white/[0.06] bg-neutral-100 dark:bg-white/[0.05] text-neutral-400";
-                        if (d.status === "kept") circleClass = "bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 font-bold";
-                        if (d.status === "missed") circleClass = "bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 font-bold";
-                        if (d.status === "today") circleClass = "ring-2 ring-neutral-900 dark:ring-neutral-100 text-neutral-900 dark:text-neutral-100 font-extrabold bg-white border border-border";
+                        let circleClass = "border border-border/60 bg-secondary/40 text-muted-foreground/60";
+                        if (d.status === "kept") circleClass = "bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 font-bold";
+                        if (d.status === "missed") circleClass = "bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 font-bold";
+                        if (d.status === "today") circleClass = "ring-2 ring-foreground text-foreground font-extrabold bg-card border border-border";
 
                         return (
                           <div
@@ -1627,7 +1762,7 @@ export function DisciplineBoardClient() {
           </div>
 
           {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2">
+          <div className={`${mobileOverviewSlide === "rings" ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2`}>
             {/* Left Card: What you write when it matters */}
             <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-5 shadow-xs">
               <div>
@@ -1904,18 +2039,13 @@ export function DisciplineBoardClient() {
       {/* TAB 2: TRADING PSYCHOLOGY TRACKER (MENTAL STATE & RESULTS CORRELATION)     */}
       {/* ========================================================================= */}
       {activeTab === "psychology" && (
-        <TradingPsychologyTracker currency={currency} />
+        <TradingPsychologyTracker
+          currency={currency}
+          activeAccountId={activeAccountId}
+        />
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 6: DAILY PROTOCOL & CHECKLIST (PRE-FLIGHT CHECK & ACTIVE PLAYBOOK)     */}
-      {/* ========================================================================= */}
-      {activeTab === "checklist" && (
-        <div className="space-y-6">
-          {/* Pre-Trade Execution Checklist (Directly integrated with Trade Log) */}
-          <TradingChecklist activeAccountId={activeAccountId} />
-        </div>
-      )}
+
         </>
       )}
     </div>

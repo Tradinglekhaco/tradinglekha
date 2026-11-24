@@ -55,16 +55,28 @@ export function generateTradeFingerprint(trade: CandidateTrade): string {
   const size = trade.size !== null && trade.size !== undefined ? Number(trade.size).toFixed(4) : "1";
 
   const rawTime = trade.entryTime || trade.openedAt;
-  let minuteStamp = "0";
+  let secondStamp = "0";
   if (rawTime) {
     const iso = safeParseDateToIso(rawTime);
     const d = new Date(iso);
     if (!isNaN(d.getTime())) {
-      minuteStamp = String(Math.floor(d.getTime() / 60000));
+      secondStamp = String(Math.floor(d.getTime() / 1000));
     }
   }
 
-  return `SIG:${sym}_${side}_${price}_${size}_${minuteStamp}`;
+  const exitRaw = trade.exitTime || trade.closedAt;
+  let exitStamp = "0";
+  if (exitRaw) {
+    const iso = safeParseDateToIso(exitRaw);
+    const d = new Date(iso);
+    if (!isNaN(d.getTime())) {
+      exitStamp = String(Math.floor(d.getTime() / 1000));
+    }
+  }
+
+  const pnl = trade.realizedPnl !== null && trade.realizedPnl !== undefined ? Number(trade.realizedPnl).toFixed(2) : "0";
+
+  return `SIG:${sym}_${side}_${price}_${size}_${secondStamp}_${exitStamp}_${pnl}`;
 }
 
 /**

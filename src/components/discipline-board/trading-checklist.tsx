@@ -60,7 +60,7 @@ export const DEFAULT_PRETRADE_CHECKLIST: ChecklistItem[] = [
 export const QUICK_RULE_PRESETS = [
   "Max 3 trades per day",
   "Never risk > 1.5% of account per trade",
-  "Wait for 5m candle close before entry",
+  "Wait for proper candle closing",
   "1:2 minimum risk-to-reward ratio on every setup",
   "Daily loss limit written down and respected",
   "Walk away after 2 consecutive losing trades",

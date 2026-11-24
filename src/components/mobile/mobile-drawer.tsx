@@ -341,18 +341,24 @@ export function MobileDrawer({
             className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
           >
             {/* Top Header: Hamburger Button + Logo matching MobileTopBar YouTube-style in exact position */}
-            <div className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center border-b border-border bg-card shrink-0">
+            <div 
+              onPointerDown={(e) => e.stopPropagation()} 
+              className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center border-b border-border bg-card shrink-0 select-none"
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
-                  onClick={() => {
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
                     playSound("drawer_close");
                     onClose();
                   }}
                   aria-label="Close navigation menu"
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
+                  className="w-11 h-11 -ml-1 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
                 >
-                  <X size={20} className="text-foreground" />
+                  <X size={22} className="text-foreground" />
                 </button>
 
                 <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 py-1" title="Tradinglekha Dashboard">

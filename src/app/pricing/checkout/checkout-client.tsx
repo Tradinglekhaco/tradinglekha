@@ -35,6 +35,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
   const [isMounted, setIsMounted] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<"pro" | "premium">("pro");
+  const [appliedCoupon, setAppliedCoupon] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [termsError, setTermsError] = useState(false);
@@ -57,6 +58,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       setSelectedPlan("pro");
     }
 
+    const initialCoupon = searchParams.get("coupon")?.toUpperCase();
+    if (initialCoupon) {
+      setAppliedCoupon(initialCoupon);
+    }
+
     return () => {
       if (typeof document !== "undefined") {
         document.body.style.overflow = "";
@@ -65,7 +71,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     };
   }, [searchParams]);
 
-  const price = selectedPlan === "pro" ? 199 : 1499;
+  const basePrice = selectedPlan === "pro" ? 199 : 1499;
+  const price = basePrice;
   const billingCycleText = selectedPlan === "pro" ? "Billed monthly" : "Billed yearly (Save 37%)";
 
   const handleOpenLegal = (tab: "terms" | "refund") => {
@@ -73,8 +80,21 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     setLegalDrawerOpen(true);
   };
 
-  const handleRazorpayCheckout = async () => {
-    if (!agreeTerms) {
+  // Auto-open Razorpay if redirected from checkout modal with autoOpen=true
+  useEffect(() => {
+    if (!isMounted) return;
+    const autoOpen = searchParams.get("autoOpen");
+    if (autoOpen === "true" || autoOpen === "1") {
+      setAgreeTerms(true);
+      const timer = setTimeout(() => {
+        handleRazorpayCheckout(true);
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  }, [isMounted, searchParams]);
+
+  const handleRazorpayCheckout = async (skipTermsCheck: boolean = false) => {
+    if (!agreeTerms && !skipTermsCheck) {
       setTermsError(true);
       toast.error("Please agree to the Terms of Service & Cancellation & No-Refund Policy to proceed.");
       return;
@@ -91,6 +111,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         body: JSON.stringify({
           plan: selectedPlan,
           billingCycle: selectedPlan === "premium" ? "yearly" : "monthly",
+          coupon: appliedCoupon,
         }),
       });
 
@@ -421,7 +442,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               {/* Razorpay CTA Button */}
               <button
                 type="button"
-                onClick={handleRazorpayCheckout}
+                onClick={() => handleRazorpayCheckout(false)}
                 disabled={isProcessing}
                 className="w-full py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -493,19 +514,18 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               <div className="space-y-2.5 pt-4 border-t border-border/60 text-xs">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
-                  <span className="font-mono font-medium text-foreground">₹{price.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>GST (18% Inclusive)</span>
-                  <span className="font-mono font-medium text-foreground">₹{Math.round(price * 0.18 / 1.18).toLocaleString()}</span>
+                  <span className="font-mono font-medium text-foreground">₹{basePrice.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Setup &amp; Processing Fee</span>
                   <span className="font-mono font-bold text-emerald-500">₹0 (Free)</span>
                 </div>
                 <div className="flex justify-between font-bold text-sm text-foreground pt-3 border-t border-border/60">
-                  <span>Total Due Today</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base">
+                  <div>
+                    <span>Total Due Today</span>
+                    <span className="block text-[10px] font-normal text-muted-foreground">All taxes included</span>
+                  </div>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-lg">
                     ₹{price.toLocaleString()}
                   </span>
                 </div>

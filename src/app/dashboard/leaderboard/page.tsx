@@ -178,15 +178,24 @@ export default function LeaderboardPage() {
     }
   }, [period, verifiedOnly]);
 
-  // Background Prefetcher: quietly warms up all 4 periods so toggling is 0ms instant
+  // Background Prefetcher: quietly warms up other periods without flooding network/mobile CPU
   const prefetchOtherPeriods = useCallback((activeP: string, activeV: boolean) => {
-    const allPeriods: ("daily" | "weekly" | "monthly" | "allTime")[] = ["monthly", "weekly", "daily", "allTime"];
-    allPeriods.forEach((p) => {
-      if (p !== activeP) {
-        const key = `${p}_${activeV}`;
-        if (!periodCacheRef.current.has(key)) {
+    // Optimization for mobile: disable background prefetch flood on small screens
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      return;
+    }
+
+    const otherPeriods: ("daily" | "weekly" | "monthly" | "allTime")[] = (
+      ["monthly", "weekly", "daily", "allTime"] as const
+    ).filter((p) => p !== activeP);
+
+    // Stagger sequential prefetching on desktop instead of flooding 3 parallel requests
+    otherPeriods.forEach((p, idx) => {
+      const key = `${p}_${activeV}`;
+      if (!periodCacheRef.current.has(key)) {
+        setTimeout(() => {
           dedupedFetch<any>(`/api/leaderboard?period=${p}&verified=${activeV}`, {
-            cacheTtlMs: 60000,
+            cacheTtlMs: 120000,
             tags: ["leaderboard"],
           })
             .then((res) => {
@@ -198,7 +207,7 @@ export default function LeaderboardPage() {
               }
             })
             .catch(() => {});
-        }
+        }, idx * 1200);
       }
     });
   }, []);

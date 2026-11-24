@@ -22,11 +22,48 @@ import {
   Calendar,
   TrendingUp,
   TrendingDown,
+  Upload,
+  Image as ImageIcon,
+  BookOpen,
+  Trash2,
+  Folder
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel } from '@/components/mobile/mobile-selectors';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
 import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
+import { toast } from 'sonner';
+
+export interface StudyScreenshot {
+  id: string;
+  itemType: "study";
+  title: string;
+  category: "study" | "setup" | "backtest" | "general";
+  notes?: string;
+  screenshotUrl: string;
+  date: string;
+  openedAt?: string;
+  createdAt: number;
+}
+
+function getLocalStudyScreenshots(accountId: string = "profile_1"): StudyScreenshot[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(`tradinglekha_study_screenshots_${accountId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+function saveLocalStudyScreenshots(list: StudyScreenshot[], accountId: string = "profile_1") {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(`tradinglekha_study_screenshots_${accountId}`, JSON.stringify(list));
+  } catch {}
+}
 
 // Real-world trade examples with TradingView terminal captures
 
@@ -78,7 +115,53 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
   dateFormatted: string;
   onSelect: (index: number) => void;
 }) {
+  const isStudy = t.itemType === "study";
   const isWin = Number(t.realizedPnl ?? 0) >= 0;
+
+  if (isStudy) {
+    return (
+      <div
+        onClick={() => onSelect(index)}
+        className="group bg-card border border-border rounded-xl overflow-hidden hover:border-border/80 transition-all cursor-pointer flex flex-col shadow-xs"
+      >
+        {/* Top Strip */}
+        <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40 gap-2">
+          <div className="flex items-center gap-2 truncate">
+            <span className="text-xs font-bold text-foreground truncate">
+              {t.title}
+            </span>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 shrink-0 capitalize">
+            {t.category || "Study"}
+          </span>
+        </div>
+
+        {/* Screenshot Frame */}
+        <div className="relative aspect-video w-full bg-muted overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={t.screenshotUrl}
+            alt={t.title}
+            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-card/95 text-foreground shadow-sm border border-border">
+              Inspect Study
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom Meta */}
+        <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
+          <span className="truncate max-w-[200px] text-[11px] text-muted-foreground">
+            {t.notes || "Personal research screenshot"}
+          </span>
+          <span className="font-mono text-[11px] shrink-0">{dateFormatted}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -156,6 +239,82 @@ export default function ScreenshotsPage() {
   const [displayCurrency, setDisplayCurrency] = useState<"NATIVE" | "INR" | "USD">("NATIVE");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+
+  // Study Screenshots Category & Upload State
+  const [activeTab, setActiveTab] = useState<"ALL" | "TRADES" | "STUDY">("ALL");
+  const [studyScreenshots, setStudyScreenshots] = useState<StudyScreenshot[]>([]);
+  const [isStudyModalOpen, setIsStudyModalOpen] = useState(false);
+  const [studyTitle, setStudyTitle] = useState("");
+  const [studyCategory, setStudyCategory] = useState<"study" | "setup" | "backtest" | "general">("study");
+  const [studyNotes, setStudyNotes] = useState("");
+  const [studyImageUrl, setStudyImageUrl] = useState("");
+  const [studyDate, setStudyDate] = useState(() => new Date().toISOString().split("T")[0]);
+
+  useEffect(() => {
+    setStudyScreenshots(getLocalStudyScreenshots(activeAccountId));
+  }, [activeAccountId]);
+
+  const handleSaveStudyScreenshot = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studyTitle.trim()) {
+      toast.error("Please enter a study title");
+      return;
+    }
+    if (!studyImageUrl.trim()) {
+      toast.error("Please provide an image URL or upload a file");
+      return;
+    }
+
+    const newStudy: StudyScreenshot = {
+      id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      itemType: "study",
+      title: studyTitle.trim(),
+      category: studyCategory,
+      notes: studyNotes.trim(),
+      screenshotUrl: studyImageUrl.trim(),
+      date: studyDate,
+      openedAt: studyDate,
+      createdAt: Date.now(),
+    };
+
+    const updated = [newStudy, ...studyScreenshots];
+    saveLocalStudyScreenshots(updated, activeAccountId);
+    setStudyScreenshots(updated);
+    toast.success("Study screenshot saved!");
+
+    setIsStudyModalOpen(false);
+    setStudyTitle("");
+    setStudyNotes("");
+    setStudyImageUrl("");
+    setActiveTab("STUDY");
+  };
+
+  const handleDeleteStudyScreenshot = (id: string) => {
+    if (confirm("Delete this personal study screenshot?")) {
+      const updated = studyScreenshots.filter((s) => s.id !== id);
+      saveLocalStudyScreenshots(updated, activeAccountId);
+      setStudyScreenshots(updated);
+      setSelectedIndex(null);
+      toast.info("Study screenshot deleted");
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size exceeds 5MB limit");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setStudyImageUrl(reader.result);
+        toast.success("Image loaded successfully");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -268,10 +427,35 @@ export default function ScreenshotsPage() {
     };
   }, [accountTrades]);
 
+  // Combined Trade & Study Screenshots with category filtering
+  const allScreenshots = useMemo(() => {
+    const tradeItems = accountTrades.map((t) => ({ ...t, itemType: "trade" as const }));
+    const studyItems = studyScreenshots.map((s) => ({ ...s, itemType: "study" as const, openedAt: s.date }));
+
+    if (activeTab === "TRADES") return tradeItems;
+    if (activeTab === "STUDY") return studyItems;
+
+    const list = [...tradeItems, ...studyItems];
+    list.sort((a, b) => {
+      const dateA = new Date(a.openedAt || (a as any).date || 0).getTime();
+      const dateB = new Date(b.openedAt || (b as any).date || 0).getTime();
+      return dateB - dateA;
+    });
+    return list;
+  }, [accountTrades, studyScreenshots, activeTab]);
+
+  const tabCounts = useMemo(() => {
+    return {
+      all: accountTrades.length + studyScreenshots.length,
+      trades: accountTrades.length,
+      study: studyScreenshots.length,
+    };
+  }, [accountTrades.length, studyScreenshots.length]);
+
   const filteredTrades = useMemo(() => {
-    return accountTrades.filter((t) => {
+    return allScreenshots.filter((t: any) => {
       // Date filter
-      const tradeDateStr = t.openedAt ? new Date(t.openedAt).toISOString().split("T")[0] : "";
+      const tradeDateStr = t.openedAt ? new Date(t.openedAt).toISOString().split("T")[0] : (t.date || "");
       if (selectedDate) {
         if (tradeDateStr !== selectedDate) return false;
       } else if (quickDateRange !== "all") {
@@ -294,26 +478,31 @@ export default function ScreenshotsPage() {
       // Query filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchSymbol = t.symbol.toLowerCase().includes(q);
+        const matchTitle = (t.title || "").toLowerCase().includes(q);
+        const matchSymbol = (t.symbol || "").toLowerCase().includes(q);
         const sName = (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || "";
         const matchSetup = typeof sName === "string" && sName.toLowerCase().includes(q);
-        const matchNotes = (t.entryReason || "").toLowerCase().includes(q);
-        if (!matchSymbol && !matchSetup && !matchNotes) return false;
+        const matchNotes = (t.entryReason || t.notes || "").toLowerCase().includes(q);
+        if (!matchTitle && !matchSymbol && !matchSetup && !matchNotes) return false;
       }
 
-      // Outcome filter
-      const pnl = Number(t.realizedPnl ?? 0);
-      if (activeOutcome === "WIN" && pnl <= 0) return false;
-      if (activeOutcome === "LOSS" && pnl >= 0) return false;
-      if (activeOutcome === "LONG" && t.side !== "LONG") return false;
-      if (activeOutcome === "SHORT" && t.side !== "SHORT") return false;
+      // Outcome filter for trade items
+      if (t.itemType === "trade") {
+        const pnl = Number(t.realizedPnl ?? 0);
+        if (activeOutcome === "WIN" && pnl <= 0) return false;
+        if (activeOutcome === "LOSS" && pnl >= 0) return false;
+        if (activeOutcome === "LONG" && t.side !== "LONG") return false;
+        if (activeOutcome === "SHORT" && t.side !== "SHORT") return false;
 
-      // Currency
-      if (displayCurrency !== "NATIVE" && t.currency !== displayCurrency) return false;
+        // Currency
+        if (displayCurrency !== "NATIVE" && t.currency !== displayCurrency) return false;
+      } else if (activeOutcome !== "ALL") {
+        return false;
+      }
 
       return true;
     });
-  }, [accountTrades, searchQuery, selectedDate, quickDateRange, activeOutcome, displayCurrency]);
+  }, [allScreenshots, searchQuery, selectedDate, quickDateRange, activeOutcome, displayCurrency]);
 
   const selectedTrade = selectedIndex !== null ? filteredTrades[selectedIndex] : null;
 
@@ -388,6 +577,46 @@ export default function ScreenshotsPage() {
             Visual trade archive and chart execution gallery.
           </p>
         </div>
+      </div>
+
+      {/* Category Switcher Tabs: All Screenshots vs Trades Screenshots vs Personal Study Screenshots */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar">
+          {[
+            { id: "ALL", label: `All Screenshots (${tabCounts.all})` },
+            { id: "TRADES", label: `Trades Screenshots (${tabCounts.trades})` },
+            { id: "STUDY", label: `Personal Study Screenshots (${tabCounts.study})` },
+          ].map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id as any);
+                  setSelectedIndex(null);
+                }}
+                className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-card text-foreground shadow-xs border border-border font-bold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Upload Study Screenshot Action Button */}
+        <button
+          type="button"
+          onClick={() => setIsStudyModalOpen(true)}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold text-xs transition-all shadow-xs cursor-pointer active:scale-95 shrink-0"
+        >
+          <Upload size={13} strokeWidth={2.5} />
+          <span>Upload Study Screenshot</span>
+        </button>
       </div>
 
       {/* Unified Compact Filter & Search Bar with Integrated Add Icon */}
@@ -762,21 +991,37 @@ export default function ScreenshotsPage() {
                 {/* Modal Header */}
                 <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="text-base font-bold text-foreground font-mono">
-                      {selectedTrade.symbol}
-                    </span>
-                    <span
-                      className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                        selectedTrade.side === "LONG"
-                          ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
-                          : "text-rose-500 bg-rose-500/10 border-rose-500/20"
-                      }`}
-                    >
-                      {selectedTrade.side}
-                    </span>
-                    <span className="text-xs text-muted-foreground hidden sm:inline">
-                      {formatDate(selectedTrade.openedAt)}
-                    </span>
+                    {selectedTrade.itemType === "study" ? (
+                      <>
+                        <span className="text-base font-bold text-foreground">
+                          {selectedTrade.title}
+                        </span>
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 capitalize">
+                          {selectedTrade.category || "Study"}
+                        </span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline font-mono">
+                          {selectedTrade.date || formatDate(selectedTrade.openedAt)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-base font-bold text-foreground font-mono">
+                          {selectedTrade.symbol}
+                        </span>
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                            selectedTrade.side === "LONG"
+                              ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
+                              : "text-rose-500 bg-rose-500/10 border-rose-500/20"
+                          }`}
+                        >
+                          {selectedTrade.side}
+                        </span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">
+                          {formatDate(selectedTrade.openedAt)}
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -835,7 +1080,7 @@ export default function ScreenshotsPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={selectedTrade.screenshotUrl}
-                      alt={selectedTrade.symbol}
+                      alt={selectedTrade.title || selectedTrade.symbol || "Screenshot"}
                       style={{
                         transform: `scale(${zoomLevel})`,
                         transition: "transform 0.15s ease-out",
@@ -847,7 +1092,7 @@ export default function ScreenshotsPage() {
                     <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-xs text-zinc-300">
                       <button
                         onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
-                        className="p-1 hover:text-white rounded"
+                        className="p-1 hover:text-white rounded cursor-pointer"
                         title="Zoom out"
                       >
                         <ZoomOut size={14} />
@@ -857,14 +1102,14 @@ export default function ScreenshotsPage() {
                       </span>
                       <button
                         onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
-                        className="p-1 hover:text-white rounded"
+                        className="p-1 hover:text-white rounded cursor-pointer"
                         title="Zoom in"
                       >
                         <ZoomIn size={14} />
                       </button>
                       <button
                         onClick={() => setZoomLevel(1)}
-                        className="p-1 hover:text-white rounded ml-1"
+                        className="p-1 hover:text-white rounded ml-1 cursor-pointer"
                         title="Reset zoom"
                       >
                         <RotateCcw size={13} />
@@ -873,114 +1118,302 @@ export default function ScreenshotsPage() {
                   </div>
                 </div>
 
-                {/* Telemetry Metrics Bar */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
-                    <span
-                      className={`text-sm font-bold font-mono whitespace-nowrap ${
-                        Number(selectedTrade.realizedPnl ?? 0) >= 0
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-rose-600 dark:text-rose-400"
-                      }`}
-                    >
-                      <span className="inline-block whitespace-nowrap">{formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}</span>
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Entry Price</span>
-                    <span className="text-sm font-bold font-mono text-foreground">
-                      {selectedTrade.currency === "INR" ? "₹" : "$"}
-                      {Number(selectedTrade.entryPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Exit Price</span>
-                    <span className="text-sm font-bold font-mono text-foreground">
-                      {selectedTrade.currency === "INR" ? "₹" : "$"}
-                      {Number(selectedTrade.exitPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Position Size</span>
-                    <span className="text-sm font-bold font-mono text-foreground">
-                      {selectedTrade.size}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Realized R:R</span>
-                    <span className="text-sm font-bold font-mono text-foreground">
-                      {selectedTrade.riskReward ? `1 : ${selectedTrade.riskReward}` : "-"}
-                    </span>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                    <span className="text-[11px] text-muted-foreground block">Hold Duration</span>
-                    <span className="text-sm font-bold font-mono text-foreground">
-                      {selectedTrade.holdMinutes ? `${selectedTrade.holdMinutes}m` : "-"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Structured Notes & Setup Details */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  <div className="p-4 rounded-xl border border-border bg-card space-y-2">
-                    <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                      <span className="font-semibold text-foreground">Strategy & Thesis</span>
-                      <span className="font-mono text-muted-foreground">
-                        {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
-                      </span>
+                {selectedTrade.itemType === "study" ? (
+                  /* Personal Study Screenshot Details */
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl border border-border bg-card space-y-3">
+                      <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                            {selectedTrade.category || "Study"}
+                          </span>
+                          <span className="text-xs text-muted-foreground font-mono">
+                            {selectedTrade.date || selectedTrade.openedAt?.split("T")[0]}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudyScreenshot(selectedTrade.id)}
+                          className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-rose-500/20 cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                          <span>Delete Screenshot</span>
+                        </button>
+                      </div>
+                      <div className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
+                        {selectedTrade.notes || "No notes recorded for this study screenshot."}
+                      </div>
                     </div>
-                    <p className="text-muted-foreground leading-relaxed">
-                      {selectedTrade.entryReason || "No entry notes recorded for this execution."}
-                    </p>
                   </div>
+                ) : (
+                  <>
+                    {/* Telemetry Metrics Bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
+                        <span
+                          className={`text-sm font-bold font-mono whitespace-nowrap ${
+                            Number(selectedTrade.realizedPnl ?? 0) >= 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          <span className="inline-block whitespace-nowrap">{formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}</span>
+                        </span>
+                      </div>
 
-                  <div className="p-4 rounded-xl border border-border bg-card space-y-2">
-                    <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                      <span className="font-semibold text-foreground">Execution & Discipline</span>
-                      {selectedTrade.followedPlan ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                          <CheckCircle2 size={13} /> Followed Plan
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Entry Price</span>
+                        <span className="text-sm font-bold font-mono text-foreground">
+                          {selectedTrade.currency === "INR" ? "₹" : "$"}
+                          {Number(selectedTrade.entryPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
                         </span>
-                      ) : (
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
-                          <AlertCircle size={13} /> Off-Plan Action
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Exit Price</span>
+                        <span className="text-sm font-bold font-mono text-foreground">
+                          {selectedTrade.currency === "INR" ? "₹" : "$"}
+                          {Number(selectedTrade.exitPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
                         </span>
-                      )}
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Position Size</span>
+                        <span className="text-sm font-bold font-mono text-foreground">
+                          {selectedTrade.size}
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Realized R:R</span>
+                        <span className="text-sm font-bold font-mono text-foreground">
+                          {selectedTrade.riskReward ? `1 : ${selectedTrade.riskReward}` : "-"}
+                        </span>
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                        <span className="text-[11px] text-muted-foreground block">Hold Duration</span>
+                        <span className="text-sm font-bold font-mono text-foreground">
+                          {selectedTrade.holdMinutes ? `${selectedTrade.holdMinutes}m` : "-"}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-muted-foreground leading-relaxed">
-                      {selectedTrade.exitReason || "Trade closed according to parameters."}
-                    </p>
-                    {selectedTrade.lessonLearned && (
-                      <p className="text-foreground pt-1 border-t border-border/40 font-medium">
-                        Takeaway: {selectedTrade.lessonLearned}
-                      </p>
-                    )}
-                  </div>
-                </div>
+
+                    {/* Structured Notes & Setup Details */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                      <div className="p-4 rounded-xl border border-border bg-card space-y-2">
+                        <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                          <span className="font-semibold text-foreground">Strategy & Thesis</span>
+                          <span className="font-mono text-muted-foreground">
+                            {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          {selectedTrade.entryReason || "No entry notes recorded for this execution."}
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-xl border border-border bg-card space-y-2">
+                        <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                          <span className="font-semibold text-foreground">Execution & Discipline</span>
+                          {selectedTrade.followedPlan ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                              <CheckCircle2 size={13} /> Followed Plan
+                            </span>
+                          ) : (
+                            <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
+                              <AlertCircle size={13} /> Off-Plan Action
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          {selectedTrade.exitReason || "Trade closed according to parameters."}
+                        </p>
+                        {selectedTrade.lessonLearned && (
+                          <p className="text-foreground pt-1 border-t border-border/40 font-medium">
+                            Takeaway: {selectedTrade.lessonLearned}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Modal Footer */}
               <div className="px-5 py-3 border-t border-border bg-card flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
-                  Trade ID: <code className="font-mono">{selectedTrade.id}</code>
+                  {selectedTrade.itemType === "study" ? (
+                    <span>Study ID: <code className="font-mono">{selectedTrade.id}</code></span>
+                  ) : (
+                    <span>Trade ID: <code className="font-mono">{selectedTrade.id}</code></span>
+                  )}
                 </span>
 
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountId || activeAccountId}`}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors"
-                  >
-                    <span>View in Trade Logs</span>
-                    <ArrowUpRight size={13} />
-                  </Link>
+                  {selectedTrade.itemType === "study" ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIndex(null)}
+                      className="px-3.5 py-1.5 rounded-lg bg-secondary text-foreground font-semibold text-xs hover:bg-secondary/80 transition-colors cursor-pointer"
+                    >
+                      Close Viewer
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountId || activeAccountId}`}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors"
+                    >
+                      <span>View in Trade Logs</span>
+                      <ArrowUpRight size={13} />
+                    </Link>
+                  )}
                 </div>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>,
+      document.body
+    )}
+
+    {/* Study Screenshot Upload / Add Modal */}
+    {mounted && createPortal(
+      <AnimatePresence>
+        {isStudyModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                    <BookOpen size={16} />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-sm text-foreground">Add Study Screenshot</h3>
+                    <p className="text-[11px] text-muted-foreground">Upload chart analysis, pattern studies, or research</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsStudyModalOpen(false)}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveStudyScreenshot} className="p-5 space-y-4 overflow-y-auto">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Study Title *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. BankNifty 15m Liquidity Sweep Analysis"
+                    value={studyTitle}
+                    onChange={(e) => setStudyTitle(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground">Category</label>
+                    <select
+                      value={studyCategory}
+                      onChange={(e: any) => setStudyCategory(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="study">Chart Study</option>
+                      <option value="setup">Setup Pattern</option>
+                      <option value="backtest">Backtest Sample</option>
+                      <option value="general">General Research</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground">Date</label>
+                    <input
+                      type="date"
+                      value={studyDate}
+                      onChange={(e) => setStudyDate(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Chart Image *</label>
+                  <div className="space-y-2">
+                    <input
+                      type="url"
+                      placeholder="Paste image URL (https://...) or upload below"
+                      value={studyImageUrl}
+                      onChange={(e) => setStudyImageUrl(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono text-[11px]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <label className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed border-border hover:bg-secondary/40 cursor-pointer text-xs text-muted-foreground transition-colors">
+                        <Upload size={14} />
+                        <span>Select file from computer</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onload = (event) => {
+                                setStudyImageUrl(event.target?.result as string);
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  {studyImageUrl && (
+                    <div className="mt-2 relative rounded-lg border border-border overflow-hidden max-h-36 bg-black flex items-center justify-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={studyImageUrl} alt="Preview" className="max-h-36 object-contain" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Observations & Learning Notes</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Key observations, orderflow traits, market structure takeaways..."
+                    value={studyNotes}
+                    onChange={(e) => setStudyNotes(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setIsStudyModalOpen(false)}
+                    className="px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                  >
+                    Save Study Screenshot
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

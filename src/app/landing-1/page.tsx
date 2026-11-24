@@ -10,6 +10,7 @@ import { ComparisonSection } from "@/components/comparison-section";
 import { BentoFeatures } from "@/components/bento-features";
 import { UseCasesTabs } from "@/components/use-cases-tabs";
 import { AiAnalyzerFlow } from "@/components/ai-analyzer-flow";
+import { AnimatedNavLinks } from "@/components/animated-nav";
 import { ChevronRight, ChevronDown, BarChart3, LineChart, Target, Search, Bell, Settings, LayoutDashboard, BookOpen, Presentation, Calendar, Home, ArrowUpRight, Sparkles, Activity, CheckCircle2, Bot, Layers, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -41,12 +42,14 @@ export default function LandingPage() {
       {/* Top Navbar */}
       <header className="w-full flex items-center justify-between px-6 py-6 md:px-12 max-w-[1400px] mx-auto sticky top-0 z-50 bg-background/80 backdrop-blur-md">
         <LogoLink />
-        <nav className="hidden md:flex items-center gap-8 text-[15px] font-medium text-muted-foreground">
-          <Link href="#" className="hover:text-foreground transition-colors">Product</Link>
-          <Link href="#" className="hover:text-foreground transition-colors">Integrations</Link>
-          <Link href="#" className="hover:text-foreground transition-colors">Customers</Link>
-          <Link href="#" className="hover:text-foreground transition-colors">Pricing</Link>
-        </nav>
+        <AnimatedNavLinks
+          links={[
+            { label: "Product", href: "#" },
+            { label: "Integrations", href: "#" },
+            { label: "Customers", href: "#" },
+            { label: "Pricing", href: "#" },
+          ]}
+        />
         <div className="flex items-center gap-4 md:gap-6">
             <ThemeToggle />
           <Link href="/auth/login" className="text-[15px] font-medium text-muted-foreground hover:text-foreground transition-colors hidden sm:block">Sign In</Link>
@@ -305,31 +308,53 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 flex-1">
-            <div className="flex flex-col gap-4">
-              <h4 className="font-medium text-foreground mb-2">Product</h4>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Features</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Use Cases</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Integrations</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Pricing</Link>
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold text-foreground mb-1 text-sm">Product</h4>
+              {["Features", "Use Cases", "Integrations", "Pricing"].map((item) => (
+                <Link key={item} href="#" className="group inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors py-0.5">
+                  <span className="hidden md:inline-block w-0 opacity-0 -translate-x-2 group-hover:w-3.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 ease-out text-emerald-500 font-bold text-xs select-none">→</span>
+                  <span className="relative transition-transform duration-200 ease-out md:group-hover:translate-x-1">
+                    {item}
+                    <span className="hidden md:block absolute bottom-0 left-0 w-0 h-[1.5px] bg-emerald-500 transition-all duration-300 ease-out group-hover:w-full" />
+                  </span>
+                </Link>
+              ))}
             </div>
-            <div className="flex flex-col gap-4">
-              <h4 className="font-medium text-foreground mb-2">Company</h4>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">About</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Customers</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Careers</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Blog</Link>
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold text-foreground mb-1 text-sm">Company</h4>
+              {["About", "Customers", "Careers", "Blog"].map((item) => (
+                <Link key={item} href="#" className="group inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors py-0.5">
+                  <span className="hidden md:inline-block w-0 opacity-0 -translate-x-2 group-hover:w-3.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 ease-out text-emerald-500 font-bold text-xs select-none">→</span>
+                  <span className="relative transition-transform duration-200 ease-out md:group-hover:translate-x-1">
+                    {item}
+                    <span className="hidden md:block absolute bottom-0 left-0 w-0 h-[1.5px] bg-emerald-500 transition-all duration-300 ease-out group-hover:w-full" />
+                  </span>
+                </Link>
+              ))}
             </div>
-            <div className="flex flex-col gap-4">
-              <h4 className="font-medium text-foreground mb-2">Resources</h4>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Updates</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">FAQ</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Contact</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">404</Link>
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold text-foreground mb-1 text-sm">Resources</h4>
+              {["Updates", "FAQ", "Contact", "Documentation"].map((item) => (
+                <Link key={item} href="#" className="group inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors py-0.5">
+                  <span className="hidden md:inline-block w-0 opacity-0 -translate-x-2 group-hover:w-3.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 ease-out text-emerald-500 font-bold text-xs select-none">→</span>
+                  <span className="relative transition-transform duration-200 ease-out md:group-hover:translate-x-1">
+                    {item}
+                    <span className="hidden md:block absolute bottom-0 left-0 w-0 h-[1.5px] bg-emerald-500 transition-all duration-300 ease-out group-hover:w-full" />
+                  </span>
+                </Link>
+              ))}
             </div>
-            <div className="flex flex-col gap-4">
-              <h4 className="font-medium text-foreground mb-2">Legal</h4>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Privacy Policy</Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Terms of Service</Link>
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold text-foreground mb-1 text-sm">Legal</h4>
+              {["Privacy Policy", "Terms of Service"].map((item) => (
+                <Link key={item} href="#" className="group inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors py-0.5">
+                  <span className="hidden md:inline-block w-0 opacity-0 -translate-x-2 group-hover:w-3.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 ease-out text-emerald-500 font-bold text-xs select-none">→</span>
+                  <span className="relative transition-transform duration-200 ease-out md:group-hover:translate-x-1">
+                    {item}
+                    <span className="hidden md:block absolute bottom-0 left-0 w-0 h-[1.5px] bg-emerald-500 transition-all duration-300 ease-out group-hover:w-full" />
+                  </span>
+                </Link>
+              ))}
             </div>
           </div>
         </div>

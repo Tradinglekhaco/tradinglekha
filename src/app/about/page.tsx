@@ -4,6 +4,7 @@ import { Logo } from "@/components/logo";
 import { PublicNavAuth } from "@/components/public-nav-auth";
 import { FinalCta } from "@/components/final-cta";
 import { ShapeWaves } from "@/components/shape-waves";
+import { AnimatedNavLinks } from "@/components/animated-nav";
 import { 
   ArrowRight, 
   BrainCircuit, 
@@ -47,12 +48,16 @@ export default function AboutPage() {
         <Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 block scale-[1.35] origin-left ml-2 w-max">
           <Logo className="h-7 md:h-9 w-auto" />
         </Link>
-        <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-zinc-500 dark:text-zinc-400">
-          <Link href="/#features" className="hover:text-foreground transition-colors">Features</Link>
-          <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
-          <Link href="/about" className="text-foreground transition-colors">About</Link>
-          <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
-        </nav>
+        <AnimatedNavLinks
+          links={[
+            { label: "Features", href: "/#features" },
+            { label: "Community", href: "/#community" },
+            { label: "Reviews", href: "/#reviews" },
+            { label: "Pricing", href: "/pricing" },
+            { label: "About", href: "/about" },
+            { label: "Contact", href: "/contact" },
+          ]}
+        />
         <div className="flex items-center gap-4 shrink-0">
           <ThemeToggle />
           <PublicNavAuth />
