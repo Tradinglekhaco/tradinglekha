@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo } from "react";
-import { Share2, Download, Eye, EyeOff, X, CheckCircle2 } from "lucide-react";
+import React, { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { Share2, Download, Eye, EyeOff, X, ShieldCheck } from "lucide-react";
 import { getStoredTrades } from "@/lib/client-cache";
 import { formatSmartCompactPnl } from "@/lib/utils";
 import { toast } from "sonner";
@@ -9,6 +10,11 @@ import { toast } from "sonner";
 export function ShareStatsCardButton({ user }: { user: any }) {
   const [isOpen, setIsOpen] = useState(false);
   const [hidePnl, setHidePnl] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const stats = useMemo(() => {
     if (!isOpen || typeof window === "undefined") {
@@ -47,17 +53,32 @@ export function ShareStatsCardButton({ user }: { user: any }) {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      // Background gradient
-      const grad = ctx.createLinearGradient(0, 0, 1200, 675);
-      grad.addColorStop(0, "#09090b");
-      grad.addColorStop(1, "#064e3b");
-      ctx.fillStyle = grad;
+      const isPositive = stats.netPnl >= 0;
+
+      // Obsidian base background
+      ctx.fillStyle = "#09090b";
       ctx.fillRect(0, 0, 1200, 675);
 
-      // Border frame
-      ctx.strokeStyle = "rgba(16, 185, 129, 0.35)";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(24, 24, 1152, 627);
+      // Subtle ambient radial glow (top-right)
+      const glow = ctx.createRadialGradient(980, 120, 20, 980, 120, 560);
+      glow.addColorStop(
+        0,
+        hidePnl
+          ? "rgba(161, 161, 170, 0.14)"
+          : isPositive
+          ? "rgba(16, 185, 129, 0.22)"
+          : "rgba(244, 63, 94, 0.22)"
+      );
+      glow.addColorStop(1, "rgba(9, 9, 11, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 1200, 675);
+
+      // Subtle inner hairline frame
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(28, 28, 1144, 619, 28);
+      ctx.stroke();
 
       // Load logo1.png
       const logoImg = new Image();
@@ -68,55 +89,80 @@ export function ShareStatsCardButton({ user }: { user: any }) {
         logoImg.src = "/images/logo1.png";
       });
       if (logoImg.width > 0) {
-        const h = 46;
+        const h = 40;
         const w = (logoImg.width / logoImg.height) * h;
-        ctx.drawImage(logoImg, 64, 60, w, h);
+        ctx.drawImage(logoImg, 72, 68, w, h);
       } else {
         ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 34px sans-serif";
-        ctx.fillText("Trading Lekha", 64, 96);
+        ctx.font = "bold 30px sans-serif";
+        ctx.fillText("Trading Lekha", 72, 98);
       }
 
-      // Trader info
-      ctx.fillStyle = "#a1a1aa";
-      ctx.font = "600 22px sans-serif";
-      ctx.fillText(user?.fullName || "Verified Trader", 64, 155);
+      // Top-right verified badge
+      ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.beginPath();
+      ctx.roundRect(920, 68, 208, 38, 19);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#d4d4d8";
+      ctx.font = "600 15px sans-serif";
+      ctx.fillText("VERIFIED TELEMETRY", 944, 92);
 
-      // Net P&L Hero
+      // Trader label
       ctx.fillStyle = "#a1a1aa";
       ctx.font = "600 20px sans-serif";
-      ctx.fillText("NET P&L", 64, 245);
+      ctx.fillText(`${user?.fullName || "Trader"}  •  ${stats.totalTrades} Trades`, 72, 185);
 
+      // Net P&L Hero
       const pnlText = hidePnl
         ? "••••••••"
         : formatSmartCompactPnl(stats.netPnl, stats.currency, false);
-      ctx.fillStyle = hidePnl ? "#e4e4e7" : stats.netPnl >= 0 ? "#10b981" : "#f43f5e";
-      ctx.font = "bold 76px monospace";
-      ctx.fillText(pnlText, 64, 330);
+      ctx.fillStyle = hidePnl ? "#e4e4e7" : isPositive ? "#34d399" : "#fb7185";
+      ctx.font = "bold 88px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(pnlText, 72, 286);
 
-      // Metrics row
+      // Horizontal hairline divider
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(72, 368);
+      ctx.lineTo(1128, 368);
+      ctx.stroke();
+
+      // Clean 3-column metrics strip with vertical dividers
       const metrics = [
         { label: "WIN RATE", value: `${stats.winRate}%` },
         { label: "PROFIT FACTOR", value: `${stats.profitFactor}x` },
-        { label: "TRADES LOGGED", value: `${stats.totalTrades}` },
-        { label: "DISCIPLINE", value: `${user?.disciplineScore ?? 50}/100` },
+        { label: "DISCIPLINE SCORE", value: `${user?.disciplineScore ?? 50}/100` },
       ];
 
       metrics.forEach((m, idx) => {
-        const x = 64 + idx * 275;
-        ctx.fillStyle = "rgba(255,255,255,0.06)";
-        ctx.fillRect(x, 420, 250, 140);
-        ctx.fillStyle = "#a1a1aa";
-        ctx.font = "600 16px sans-serif";
-        ctx.fillText(m.label, x + 22, 462);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 36px monospace";
-        ctx.fillText(m.value, x + 22, 520);
+        const x = 72 + idx * 352;
+        if (idx > 0) {
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x - 32, 405);
+          ctx.lineTo(x - 32, 515);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#71717a";
+        ctx.font = "600 15px sans-serif";
+        ctx.fillText(m.label, x, 434);
+        ctx.fillStyle = "#fafafa";
+        ctx.font = "bold 46px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillText(m.value, x, 498);
       });
 
-      ctx.fillStyle = "#71717a";
-      ctx.font = "500 18px sans-serif";
-      ctx.fillText("tradinglekha.com • Verified Execution Telemetry", 64, 616);
+      // Editorial Footer
+      ctx.fillStyle = "#52525b";
+      ctx.font = "500 16px sans-serif";
+      ctx.fillText("tradinglekha.com", 72, 600);
+      ctx.textAlign = "right";
+      ctx.fillText(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }), 1128, 600);
+      ctx.textAlign = "left";
 
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -128,6 +174,8 @@ export function ShareStatsCardButton({ user }: { user: any }) {
       toast.error("Could not generate PNG image.");
     }
   };
+
+  const isPositive = stats.netPnl >= 0;
 
   return (
     <>
@@ -141,61 +189,81 @@ export function ShareStatsCardButton({ user }: { user: any }) {
         <span className="hidden sm:inline">Share Stats</span>
       </button>
 
-      {isOpen && (
+      {isOpen && mounted && createPortal(
         <div
-          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-150"
           onClick={() => setIsOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-5"
+            className="w-full max-w-lg rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-foreground">Shareable Performance Card</h3>
+              <h3 className="text-sm font-bold text-foreground tracking-tight">Performance Card</h3>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer"
+                className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Live Card Preview */}
-            <div className="rounded-2xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-emerald-950 border border-emerald-500/30 p-6 text-white space-y-5 shadow-xl">
-              <div className="flex items-center justify-between">
-                <img src="/images/logo1.png" alt="Trading Lekha" className="h-7 w-auto object-contain" />
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  <CheckCircle2 size={11} />
-                  Verified Log
-                </span>
-              </div>
+            {/* Editorial Obsidian Live Card Preview */}
+            <div className="relative overflow-hidden rounded-2xl bg-[#09090b] border border-white/10 p-6 text-white shadow-2xl">
+              {/* Subtle ambient radial glow */}
+              <div
+                className={`pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full blur-3xl opacity-25 ${
+                  hidePnl ? "bg-zinc-400" : isPositive ? "bg-emerald-500" : "bg-rose-500"
+                }`}
+              />
 
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                  {user?.fullName || "Trader"} • Net P&amp;L
+              <div className="relative z-10 space-y-6">
+                {/* Top bar */}
+                <div className="flex items-center justify-between gap-2">
+                  <img src="/images/logo1.png" alt="Trading Lekha" className="h-6 w-auto object-contain" />
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase px-2.5 py-1 rounded-full bg-white/[0.06] text-zinc-300 border border-white/10">
+                    <ShieldCheck size={11} className="text-emerald-400" />
+                    Verified
+                  </span>
                 </div>
-                <div
-                  className={`text-3xl sm:text-4xl font-extrabold font-mono mt-1 ${
-                    hidePnl ? "text-zinc-300" : stats.netPnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                  }`}
-                >
-                  {hidePnl ? "••••••" : formatSmartCompactPnl(stats.netPnl, stats.currency, false)}
-                </div>
-              </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <div className="text-[10px] text-zinc-400 uppercase">Win Rate</div>
-                  <div className="text-lg font-bold font-mono">{stats.winRate}%</div>
+                {/* Hero Net P&L */}
+                <div className="space-y-1">
+                  <div className="text-xs text-zinc-400 font-medium flex items-center gap-2">
+                    <span>{user?.fullName || "Trader"}</span>
+                    <span className="text-zinc-600">•</span>
+                    <span className="font-mono text-zinc-400">{stats.totalTrades} trades</span>
+                  </div>
+                  <div
+                    className={`text-3xl sm:text-4xl font-extrabold font-mono tracking-tight tabular-nums ${
+                      hidePnl ? "text-zinc-300" : isPositive ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {hidePnl ? "••••••" : formatSmartCompactPnl(stats.netPnl, stats.currency, false)}
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <div className="text-[10px] text-zinc-400 uppercase">Profit Factor</div>
-                  <div className="text-lg font-bold font-mono">{stats.profitFactor}x</div>
+
+                {/* Hairline Metrics Strip */}
+                <div className="grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-4">
+                  <div className="pr-3">
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Win Rate</div>
+                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.winRate}%</div>
+                  </div>
+                  <div className="px-3">
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Profit Factor</div>
+                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.profitFactor}x</div>
+                  </div>
+                  <div className="pl-3">
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Discipline</div>
+                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{user?.disciplineScore ?? 50}/100</div>
+                  </div>
                 </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <div className="text-[10px] text-zinc-400 uppercase">Discipline</div>
-                  <div className="text-lg font-bold font-mono">{user?.disciplineScore ?? 50}/100</div>
+
+                {/* Subtle Footer */}
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono pt-1">
+                  <span>tradinglekha.com</span>
+                  <span>{new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
                 </div>
               </div>
             </div>
@@ -204,7 +272,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
               <button
                 type="button"
                 onClick={() => setHidePnl((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary text-xs font-semibold text-foreground cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
               >
                 {hidePnl ? <Eye size={14} /> : <EyeOff size={14} />}
                 {hidePnl ? "Show P&L" : "Hide P&L"}
@@ -213,14 +281,15 @@ export function ShareStatsCardButton({ user }: { user: any }) {
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-md cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-foreground text-background hover:opacity-90 text-xs font-bold shadow-sm transition-opacity cursor-pointer"
               >
                 <Download size={14} />
-                Download PNG Card
+                Download PNG
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
