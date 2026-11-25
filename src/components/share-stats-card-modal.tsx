@@ -55,29 +55,15 @@ export function ShareStatsCardButton({ user }: { user: any }) {
 
       const isPositive = stats.netPnl >= 0;
 
-      // Obsidian base background
-      ctx.fillStyle = "#09090b";
-      ctx.fillRect(0, 0, 1200, 675);
-
-      // Subtle ambient radial glow (top-right)
-      const glow = ctx.createRadialGradient(980, 120, 20, 980, 120, 560);
-      glow.addColorStop(
-        0,
-        hidePnl
-          ? "rgba(161, 161, 170, 0.14)"
-          : isPositive
-          ? "rgba(16, 185, 129, 0.22)"
-          : "rgba(244, 63, 94, 0.22)"
-      );
-      glow.addColorStop(1, "rgba(9, 9, 11, 0)");
-      ctx.fillStyle = glow;
+      // Flat minimalist matte charcoal background (no gradients)
+      ctx.fillStyle = "#111113";
       ctx.fillRect(0, 0, 1200, 675);
 
       // Subtle inner hairline frame
       ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(28, 28, 1144, 619, 28);
+      ctx.roundRect(28, 28, 1144, 619, 24);
       ctx.stroke();
 
       // Load logo1.png
@@ -209,21 +195,14 @@ export function ShareStatsCardButton({ user }: { user: any }) {
               </button>
             </div>
 
-            {/* Editorial Obsidian Live Card Preview */}
-            <div className="relative overflow-hidden rounded-2xl bg-[#09090b] border border-white/10 p-6 text-white shadow-2xl">
-              {/* Subtle ambient radial glow */}
-              <div
-                className={`pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full blur-3xl opacity-25 ${
-                  hidePnl ? "bg-zinc-400" : isPositive ? "bg-emerald-500" : "bg-rose-500"
-                }`}
-              />
-
-              <div className="relative z-10 space-y-6">
+            {/* Flat Minimalist Editorial Card Preview (Zero Gradients) */}
+            <div className="rounded-2xl bg-[#111113] border border-white/10 p-6 text-white shadow-sm">
+              <div className="space-y-6">
                 {/* Top bar */}
                 <div className="flex items-center justify-between gap-2">
                   <img src="/images/logo1.png" alt="Trading Lekha" className="h-6 w-auto object-contain" />
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase px-2.5 py-1 rounded-full bg-white/[0.06] text-zinc-300 border border-white/10">
-                    <ShieldCheck size={11} className="text-emerald-400" />
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-medium tracking-wider uppercase text-zinc-400">
+                    <ShieldCheck size={12} className="text-emerald-500" />
                     Verified
                   </span>
                 </div>
@@ -232,11 +211,11 @@ export function ShareStatsCardButton({ user }: { user: any }) {
                 <div className="space-y-1">
                   <div className="text-xs text-zinc-400 font-medium flex items-center gap-2">
                     <span>{user?.fullName || "Trader"}</span>
-                    <span className="text-zinc-600">•</span>
+                    <span className="text-zinc-600">·</span>
                     <span className="font-mono text-zinc-400">{stats.totalTrades} trades</span>
                   </div>
                   <div
-                    className={`text-3xl sm:text-4xl font-extrabold font-mono tracking-tight tabular-nums ${
+                    className={`text-3xl sm:text-4xl font-bold font-mono tracking-tight tabular-nums ${
                       hidePnl ? "text-zinc-300" : isPositive ? "text-emerald-400" : "text-rose-400"
                     }`}
                   >
@@ -247,21 +226,21 @@ export function ShareStatsCardButton({ user }: { user: any }) {
                 {/* Hairline Metrics Strip */}
                 <div className="grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-4">
                   <div className="pr-3">
-                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Win Rate</div>
-                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.winRate}%</div>
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-medium">Win Rate</div>
+                    <div className="text-lg font-semibold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.winRate}%</div>
                   </div>
                   <div className="px-3">
-                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Profit Factor</div>
-                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.profitFactor}x</div>
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-medium">Profit Factor</div>
+                    <div className="text-lg font-semibold font-mono tabular-nums text-zinc-100 mt-0.5">{stats.profitFactor}x</div>
                   </div>
                   <div className="pl-3">
-                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-semibold">Discipline</div>
-                    <div className="text-lg font-bold font-mono tabular-nums text-zinc-100 mt-0.5">{user?.disciplineScore ?? 50}/100</div>
+                    <div className="text-[10px] tracking-wider text-zinc-500 uppercase font-medium">Discipline</div>
+                    <div className="text-lg font-semibold font-mono tabular-nums text-zinc-100 mt-0.5">{user?.disciplineScore ?? 50}/100</div>
                   </div>
                 </div>
 
-                {/* Subtle Footer */}
-                <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono pt-1">
+                {/* Minimal Footer */}
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono border-t border-white/[0.06] pt-3">
                   <span>tradinglekha.com</span>
                   <span>{new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
                 </div>
