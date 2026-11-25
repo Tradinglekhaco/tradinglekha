@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
+import { SiteConfirmModal } from '@/components/ui/site-confirm-modal';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades } from '@/lib/client-cache';
 import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
 import { toast } from 'sonner';
@@ -292,14 +293,20 @@ export default function ScreenshotsPage() {
     setActiveTab("STUDY");
   };
 
+  const [pendingDeleteStudyId, setPendingDeleteStudyId] = useState<string | null>(null);
+
   const handleDeleteStudyScreenshot = (id: string) => {
-    if (confirm("Delete this personal study screenshot?")) {
-      const updated = studyScreenshots.filter((s) => s.id !== id);
-      saveLocalStudyScreenshots(updated, activeAccountId);
-      setStudyScreenshots(updated);
-      setSelectedIndex(null);
-      toast.info("Study screenshot deleted");
-    }
+    setPendingDeleteStudyId(id);
+  };
+
+  const confirmDeleteStudyScreenshot = () => {
+    if (!pendingDeleteStudyId) return;
+    const updated = studyScreenshots.filter((s) => s.id !== pendingDeleteStudyId);
+    saveLocalStudyScreenshots(updated, activeAccountId);
+    setStudyScreenshots(updated);
+    setSelectedIndex(null);
+    setPendingDeleteStudyId(null);
+    toast.info("Study screenshot deleted");
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1358,6 +1365,16 @@ export default function ScreenshotsPage() {
       </AnimatePresence>,
       document.body
     )}
+
+    <SiteConfirmModal
+      open={Boolean(pendingDeleteStudyId)}
+      title="Delete Study Screenshot?"
+      description="This personal study screenshot will be permanently removed from your gallery."
+      confirmLabel="Delete Screenshot"
+      tone="danger"
+      onConfirm={confirmDeleteStudyScreenshot}
+      onCancel={() => setPendingDeleteStudyId(null)}
+    />
     </div>
   );
 }

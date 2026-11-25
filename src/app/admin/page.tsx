@@ -20,6 +20,7 @@ import {
   Trophy,
   MessageSquareQuote,
   Link2,
+  Bell,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -187,6 +188,13 @@ export default function AdminOverviewPage() {
             {refreshing ? "Syncing..." : "Refresh"}
           </button>
           <Link
+            href="/admin/notifications"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/25 transition-colors"
+          >
+            <Bell size={13} />
+            Push Notification
+          </Link>
+          <Link
             href="/admin/users"
             className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-secondary/80 border border-border text-foreground hover:bg-secondary transition-colors"
           >
@@ -199,6 +207,32 @@ export default function AdminOverviewPage() {
             Billing &amp; Revenue
           </Link>
         </div>
+      </div>
+
+      {/* Admin Quick Control Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { href: "/admin/notifications", label: "Push Notifications", desc: "Broadcast alerts", icon: <Bell size={15} className="text-emerald-500" /> },
+          { href: "/admin/users", label: "Users & Access", desc: `${kpis?.totalUsers ?? 0} traders`, icon: <Users size={15} className="text-blue-500" /> },
+          { href: "/admin/subscriptions", label: "Subscriptions", desc: `${kpis?.paidUsers ?? 0} paid`, icon: <Receipt size={15} className="text-emerald-500" /> },
+          { href: "/admin/flagged", label: "Flagged Trades", desc: "Moderation queue", icon: <Flag size={15} className="text-rose-500" /> },
+          { href: "/admin/leaderboard", label: "Leaderboard", desc: "Rankings & scoring", icon: <Trophy size={15} className="text-amber-500" /> },
+          { href: "/admin/testimonials", label: "Testimonials", desc: "Wall of Love", icon: <MessageSquareQuote size={15} className="text-purple-500" /> },
+        ].map((ctrl) => (
+          <Link
+            key={ctrl.href}
+            href={ctrl.href}
+            className="group p-3.5 rounded-2xl border border-border/70 bg-card/80 hover:border-foreground/30 hover:bg-secondary/40 transition-all flex items-center gap-3"
+          >
+            <div className="w-8 h-8 rounded-xl bg-secondary border border-border flex items-center justify-center shrink-0">
+              {ctrl.icon}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-foreground truncate">{ctrl.label}</div>
+              <div className="text-[10px] text-muted-foreground truncate">{ctrl.desc}</div>
+            </div>
+          </Link>
+        ))}
       </div>
 
       {error && (

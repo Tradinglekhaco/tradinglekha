@@ -16,6 +16,7 @@ import {
   MessageSquareQuote,
   LogOut,
   ChevronRight,
+  Bell,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -51,6 +52,7 @@ export function AdminClientLayout({
         { href: "/admin/flagged", icon: <Flag size={16} />, label: "Flagged Trades" },
         { href: "/admin/leaderboard", icon: <Trophy size={16} />, label: "Leaderboard & Scoring" },
         { href: "/admin/testimonials", icon: <MessageSquareQuote size={16} />, label: "Testimonials" },
+        { href: "/admin/notifications", icon: <Bell size={16} />, label: "Push Notifications" },
       ],
     },
   ];

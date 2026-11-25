@@ -23,6 +23,7 @@ import {
   Lock
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/base/buttons/button";
 import { motion, AnimatePresence } from "framer-motion";
 import { MobileCarousel } from "@/components/mobile/mobile-selectors";
@@ -275,7 +276,10 @@ export default function SupportPage() {
   }, [searchQuery, selectedCategory]);
 
   const submitTicket = async () => {
-    if (!subject || !description) return alert("Please fill in both the subject and description.");
+    if (!subject || !description) {
+      toast.error("Please fill in both the subject and description.");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/support", {
@@ -291,8 +295,9 @@ export default function SupportPage() {
         setSubmittedTicketId(ticketId);
         setSubject("");
         setDescription("");
+        toast.success("Support ticket submitted!");
       } else {
-        alert("Failed to submit ticket. Please try again.");
+        toast.error("Failed to submit ticket. Please try again.");
       }
     } finally {
       setSubmitting(false);

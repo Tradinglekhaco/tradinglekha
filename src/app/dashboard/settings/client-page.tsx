@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { 
   RefreshCw, 
   CheckCircle2, 
@@ -523,10 +524,18 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     }
   };
 
-  const handleDisconnectBroker = async () => {
+  const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
+
+  const handleDisconnectBroker = () => {
     const conn = brokerConnections[selectedAccountSlot];
     if (!conn) return;
-    if (!confirm(`Are you sure you want to disconnect ${conn.brokerName}? Existing trade logs will remain in your journal.`)) return;
+    setShowDisconnectConfirm(true);
+  };
+
+  const confirmDisconnectBroker = async () => {
+    const conn = brokerConnections[selectedAccountSlot];
+    setShowDisconnectConfirm(false);
+    if (!conn) return;
 
     try {
       if (conn.id && !conn.id.startsWith("conn_")) {
@@ -2752,6 +2761,16 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         onClose={() => setIsCheckoutModalOpen(false)}
         initialPlan={checkoutModalPlan}
         user={user}
+      />
+
+      <SiteConfirmModal
+        open={showDisconnectConfirm}
+        title={`Disconnect ${brokerConnections[selectedAccountSlot]?.brokerName || "Broker"}?`}
+        description="Existing trade logs will remain safely in your journal, and you can reconnect anytime."
+        confirmLabel="Disconnect"
+        tone="danger"
+        onConfirm={confirmDisconnectBroker}
+        onCancel={() => setShowDisconnectConfirm(false)}
       />
 
     </div>

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { toast } from "sonner";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -68,6 +69,74 @@ export function DashboardClientLayout({
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
+  const [broadcasts, setBroadcasts] = useState<any[]>([]);
+  const [showBellPointer, setShowBellPointer] = useState(false);
+  const seenBroadcastIdsRef = useRef<Set<string>>(new Set());
+  const initialBroadcastLoadRef = useRef(false);
+
+  const fetchBroadcastNotifications = useCallback(async () => {
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      const rows = Array.isArray(json.notifications) ? json.notifications : [];
+      setBroadcasts(rows);
+
+      const unreadRows = rows.filter((r: any) => !r.read);
+      if (!initialBroadcastLoadRef.current) {
+        initialBroadcastLoadRef.current = true;
+        rows.forEach((r: any) => seenBroadcastIdsRef.current.add(r.id));
+        if (unreadRows.length > 0) {
+          setShowBellPointer(true);
+        }
+      } else {
+        unreadRows.forEach((r: any) => {
+          if (!seenBroadcastIdsRef.current.has(r.id)) {
+            seenBroadcastIdsRef.current.add(r.id);
+            setShowBellPointer(true);
+            toast.info(r.title, { description: r.message });
+          }
+        });
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    fetchBroadcastNotifications();
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchBroadcastNotifications();
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [user?.id, fetchBroadcastNotifications]);
+
+  const handleMarkAllNotificationsRead = async () => {
+    markAllAsRead();
+    setShowBellPointer(false);
+    const unreadIds = broadcasts.filter((b) => !b.read).map((b) => b.id);
+    if (unreadIds.length > 0) {
+      setBroadcasts((prev) => prev.map((b) => ({ ...b, read: true })));
+      try {
+        await fetch("/api/notifications/read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: unreadIds }),
+        });
+      } catch {}
+    }
+  };
+
+  const mergedNotifications = useMemo(() => {
+    return [...broadcasts, ...notifications].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  }, [broadcasts, notifications]);
+
+  const unreadBroadcastCount = useMemo(
+    () => broadcasts.filter((b) => !b.read).length,
+    [broadcasts]
+  );
+  const totalUnreadCount = unreadCount + unreadBroadcastCount;
 
   useEffect(() => {
     setOptimisticPath(null);
@@ -361,107 +430,139 @@ export function DashboardClientLayout({
 
                 <ThemeToggle />
 
-                {/* Real Action-Driven Notifications */}
-                <Dropdown.Root>
-                  <Button className="relative p-1 text-muted-foreground hover:text-foreground transition-colors outline-none cursor-pointer bg-transparent border-none">
-                    <Bell size={18} />
-                    {unreadCount > 0 && (
-                      <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-rose-500 rounded-full border border-card" />
-                    )}
-                  </Button>
-                  <Dropdown.Popover className="w-80 p-0 bg-card rounded-xl shadow-lg border border-border z-50">
-                    <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-xl">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-foreground">
-                          Notifications
+                {/* Real Action-Driven & Admin Broadcast Notifications */}
+                <div className="relative">
+                  <Dropdown.Root>
+                    <Button
+                      onClick={() => {
+                        if (showBellPointer) setShowBellPointer(false);
+                      }}
+                      className={`relative p-1.5 rounded-xl transition-all outline-none cursor-pointer border ${
+                        totalUnreadCount > 0
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-500 ring-2 ring-emerald-500/30 shadow-[0_0_14px_rgba(16,185,129,0.45)] animate-pulse"
+                          : "bg-transparent border-transparent text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Bell size={18} />
+                      {totalUnreadCount > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-bold rounded-full border border-card flex items-center justify-center">
+                          {totalUnreadCount > 9 ? "9+" : totalUnreadCount}
                         </span>
-                        {unreadCount > 0 && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 bg-primary/10 text-primary rounded-full">
-                            {unreadCount} new
+                      )}
+                    </Button>
+                    <Dropdown.Popover className="w-80 p-0 bg-card rounded-xl shadow-lg border border-border z-50">
+                      <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-xl">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">
+                            Notifications
                           </span>
+                          {totalUnreadCount > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-primary/10 text-primary rounded-full">
+                              {totalUnreadCount} new
+                            </span>
+                          )}
+                        </div>
+                        {mergedNotifications.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleMarkAllNotificationsRead}
+                              className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
+                            >
+                              Mark read
+                            </button>
+                            <span className="text-muted-foreground/40">•</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clearAll();
+                                handleMarkAllNotificationsRead();
+                              }}
+                              className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
+                            >
+                              Clear
+                            </button>
+                          </div>
                         )}
                       </div>
-                      {notifications.length > 0 && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => markAllAsRead()}
-                            className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
-                          >
-                            Mark read
-                          </button>
-                          <span className="text-muted-foreground/40">•</span>
-                          <button
-                            type="button"
-                            onClick={() => clearAll()}
-                            className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <div
-                      className="p-2 bg-card rounded-b-xl max-h-72 overflow-y-auto custom-scrollbar space-y-1"
-                      data-lenis-prevent="true"
-                    >
-                      {notifications.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-muted-foreground">
-                          No notifications yet
-                        </div>
-                      ) : (
-                        notifications.slice(0, 15).map((n) => {
-                          const content = (
-                            <div
-                              key={n.id}
-                              className={`p-2.5 rounded-lg border transition-colors ${
-                                n.read
-                                  ? "bg-transparent border-transparent hover:bg-secondary/40"
-                                  : "bg-primary/[0.04] border-primary/20 hover:bg-primary/[0.08]"
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-xs font-semibold text-foreground leading-tight flex items-center gap-1.5">
-                                  {n.type === "blog" && (
-                                    <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                                      Blog
-                                    </span>
-                                  )}
-                                  {n.title}
+                      <div
+                        className="p-2 bg-card rounded-b-xl max-h-72 overflow-y-auto custom-scrollbar space-y-1"
+                        data-lenis-prevent="true"
+                      >
+                        {mergedNotifications.length === 0 ? (
+                          <div className="py-8 text-center text-xs text-muted-foreground">
+                            No notifications yet
+                          </div>
+                        ) : (
+                          mergedNotifications.slice(0, 15).map((n) => {
+                            const content = (
+                              <div
+                                key={n.id}
+                                className={`p-2.5 rounded-lg border transition-colors ${
+                                  n.read
+                                    ? "bg-transparent border-transparent hover:bg-secondary/40"
+                                    : "bg-primary/[0.04] border-primary/20 hover:bg-primary/[0.08]"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="text-xs font-semibold text-foreground leading-tight flex items-center gap-1.5">
+                                    {(n.type === "blog" || n.type === "announcement") && (
+                                      <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                                        {n.type === "blog" ? "Blog" : "New"}
+                                      </span>
+                                    )}
+                                    {n.title}
+                                  </p>
+                                  <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0 font-mono">
+                                    {formatRelativeTime(n.timestamp)}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                                  {n.message}
                                 </p>
-                                <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0 font-mono">
-                                  {formatRelativeTime(n.timestamp)}
-                                </span>
+                                {n.link && (
+                                  <span className="text-[10px] font-semibold text-primary inline-flex items-center gap-1 mt-1 hover:underline">
+                                    View details →
+                                  </span>
+                                )}
                               </div>
-                              <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                                {n.message}
-                              </p>
-                              {n.link && (
-                                <span className="text-[10px] font-semibold text-primary inline-flex items-center gap-1 mt-1 hover:underline">
-                                  Read Article →
-                                </span>
-                              )}
-                            </div>
-                          );
+                            );
 
-                          return n.link ? (
-                            <a
-                              key={n.id}
-                              href={n.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block no-underline"
-                            >
-                              {content}
-                            </a>
-                          ) : (
-                            <div key={n.id}>{content}</div>
-                          );
-                        })
-                      )}
+                            return n.link ? (
+                              <a
+                                key={n.id}
+                                href={n.link}
+                                target={n.link.startsWith("http") ? "_blank" : undefined}
+                                rel={n.link.startsWith("http") ? "noopener noreferrer" : undefined}
+                                className="block no-underline"
+                              >
+                                {content}
+                              </a>
+                            ) : (
+                              <div key={n.id}>{content}</div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </Dropdown.Popover>
+                  </Dropdown.Root>
+
+                  {/* Instagram-style Pointer Badge on New Login / Unread Broadcast */}
+                  {showBellPointer && unreadBroadcastCount > 0 && (
+                    <div
+                      onClick={() => setShowBellPointer(false)}
+                      className="absolute right-0 top-full mt-2 z-50 cursor-pointer animate-in fade-in slide-in-from-top-1 duration-200"
+                    >
+                      <div className="relative bg-rose-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-lg whitespace-nowrap flex items-center gap-1.5">
+                        <span className="absolute -top-1 right-2.5 w-2.5 h-2.5 bg-rose-500 rotate-45 rounded-[1px]" />
+                        <Bell size={11} className="fill-white" />
+                        <span>
+                          {unreadBroadcastCount} new {unreadBroadcastCount === 1 ? "alert" : "alerts"}
+                        </span>
+                      </div>
                     </div>
-                  </Dropdown.Popover>
-                </Dropdown.Root>
+                  )}
+                </div>
 
                 {/* Profile */}
                 <Dropdown.Root>

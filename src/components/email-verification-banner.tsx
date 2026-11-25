@@ -114,11 +114,12 @@ export function EmailVerificationBanner({
 
   return (
     <>
-      <div className="w-full bg-amber-500/10 border-b border-amber-500/25 px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-medium">
+      <div className="w-full bg-amber-500/10 border-b border-amber-500/25 px-3 sm:px-4 md:px-8 py-2 flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-medium min-w-0">
           <AlertTriangle size={14} className="shrink-0 text-amber-500" />
-          <span>
-            Your email (<span className="font-semibold">{email}</span>) is not verified yet. Verify when OTP emails are available to secure your account.
+          <span className="sm:hidden truncate">Email not verified</span>
+          <span className="hidden sm:inline truncate">
+            Your email (<span className="font-semibold">{email}</span>) is not verified yet. Verify to secure your account.
           </span>
         </div>
         <button
@@ -126,7 +127,7 @@ export function EmailVerificationBanner({
           onClick={handleOpenVerify}
           className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] transition-colors cursor-pointer shrink-0"
         >
-          Verify Email Now
+          Verify
         </button>
       </div>
 

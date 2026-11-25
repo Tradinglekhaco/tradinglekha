@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
+import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import {
   ResponsiveContainer,
   RadarChart,
@@ -52,6 +53,8 @@ import {
   PlayCircle,
   Archive,
   Eye,
+  Zap,
+  GitCommitHorizontal,
   Lock,
   Share2,
   Clock,
@@ -84,6 +87,18 @@ export interface PlaybookRuleGroup {
   id: string;
   title: string;
   rules: string[];
+}
+
+function renderStrategyIcon(name: string, id?: string, size = 16) {
+  const key = `${id || ""} ${name || ""}`.toLowerCase();
+  if (key.includes("breakdown") || key.includes("short")) return <TrendingDown size={size} strokeWidth={1.75} />;
+  if (key.includes("breakout")) return <TrendingUp size={size} strokeWidth={1.75} />;
+  if (key.includes("pullback") || key.includes("retest")) return <GitCommitHorizontal size={size} strokeWidth={1.75} />;
+  if (key.includes("reversal") || key.includes("fade")) return <RefreshCw size={size} strokeWidth={1.75} />;
+  if (key.includes("scalp") || key.includes("orb") || key.includes("opening")) return <Zap size={size} strokeWidth={1.75} />;
+  if (key.includes("gap") || key.includes("vwap")) return <Layers size={size} strokeWidth={1.75} />;
+  if (key.includes("range") || key.includes("mean")) return <Sliders size={size} strokeWidth={1.75} />;
+  return <Crosshair size={size} strokeWidth={1.75} />;
 }
 
 export interface PlaybookStrategy {
@@ -908,21 +923,27 @@ export function PlaybookClientPage() {
   };
 
   // Delete Setup
+  const [pendingDeleteStratId, setPendingDeleteStratId] = useState<string | null>(null);
+
   const handleDeleteSetup = (stratId: string) => {
-    const stratToDelete = strategies.find((s) => s.id === stratId);
-    if (confirm("Are you sure you want to delete this setup?")) {
-      const updated = strategies.filter((s) => s.id !== stratId);
-      saveStrategies(updated);
-      if (selectedStrategyId === stratId) {
-        setSelectedStrategyId(null);
-      }
-      addNotification({
-        type: "playbook_deleted",
-        title: "Playbook Deleted",
-        message: `Setup "${stratToDelete?.name || stratId}" was removed.`,
-      });
-      toast.info("Setup removed");
+    setPendingDeleteStratId(stratId);
+  };
+
+  const confirmDeleteSetup = () => {
+    if (!pendingDeleteStratId) return;
+    const stratToDelete = strategies.find((s) => s.id === pendingDeleteStratId);
+    const updated = strategies.filter((s) => s.id !== pendingDeleteStratId);
+    saveStrategies(updated);
+    if (selectedStrategyId === pendingDeleteStratId) {
+      setSelectedStrategyId(null);
     }
+    addNotification({
+      type: "playbook_deleted",
+      title: "Playbook Deleted",
+      message: `Setup "${stratToDelete?.name || pendingDeleteStratId}" was removed.`,
+    });
+    setPendingDeleteStratId(null);
+    toast.info("Setup removed");
   };
 
   // Log Missed Trade Submission
@@ -1105,9 +1126,9 @@ export function PlaybookClientPage() {
             </button>
             <div className="flex items-center gap-2.5">
               <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
+                className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
               >
-                {strat.avatarInitial}
+                {renderStrategyIcon(strat.name, strat.id, 16)}
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -1770,9 +1791,9 @@ export function PlaybookClientPage() {
                         <div className="flex items-start gap-3 min-w-0">
                           {/* Square Letter Initial Avatar */}
                           <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
                           >
-                            {strat.avatarInitial}
+                            {renderStrategyIcon(strat.name, strat.id, 16)}
                           </div>
 
                           <div className="min-w-0">
@@ -1995,9 +2016,9 @@ export function PlaybookClientPage() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold font-mono text-xs border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
                           >
-                            {strat.avatarInitial}
+                            {renderStrategyIcon(strat.name, strat.id, 14)}
                           </div>
                           <div>
                             <span className="font-bold text-foreground text-xs block group-hover:underline">
@@ -2183,7 +2204,7 @@ export function PlaybookClientPage() {
                         COLOR_MAP[formColor].bg
                       } ${COLOR_MAP[formColor].text} ${COLOR_MAP[formColor].border}`}
                     >
-                      {formInitial || formName.charAt(0).toUpperCase() || "S"}
+                      {renderStrategyIcon(formName, undefined, 16)}
                     </div>
 
                     {/* Color Swatches */}
@@ -2563,7 +2584,7 @@ export function PlaybookClientPage() {
                       COLOR_MAP[currentStrategy.avatarColor]?.border
                     }`}
                   >
-                    {currentStrategy.avatarInitial}
+                    {renderStrategyIcon(currentStrategy.name, currentStrategy.id, 16)}
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-foreground">
@@ -2716,6 +2737,16 @@ export function PlaybookClientPage() {
       </AnimatePresence>,
       document.body
     )}
+
+    <SiteConfirmModal
+      open={Boolean(pendingDeleteStratId)}
+      title="Delete Playbook Setup?"
+      description="This setup and its rules will be permanently removed from your Playbook."
+      confirmLabel="Delete Setup"
+      tone="danger"
+      onConfirm={confirmDeleteSetup}
+      onCancel={() => setPendingDeleteStratId(null)}
+    />
     </div>
   );
 }

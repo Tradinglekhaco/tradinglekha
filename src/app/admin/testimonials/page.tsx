@@ -19,6 +19,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { toast } from "sonner";
+import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 
 interface TestimonialItem {
   id: string;
@@ -249,10 +250,16 @@ export default function AdminTestimonialsPage() {
   };
 
   // Delete Testimonial
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to permanently delete the testimonial from "${name}"?`)) {
-      return;
-    }
+  const [pendingDeleteTestimonial, setPendingDeleteTestimonial] = useState<{ id: string; name: string } | null>(null);
+
+  const handleDelete = (id: string, name: string) => {
+    setPendingDeleteTestimonial({ id, name });
+  };
+
+  const confirmDeleteTestimonial = async () => {
+    if (!pendingDeleteTestimonial) return;
+    const { id, name } = pendingDeleteTestimonial;
+    setPendingDeleteTestimonial(null);
 
     try {
       setDeletingId(id);
@@ -764,6 +771,16 @@ export default function AdminTestimonialsPage() {
           </div>
         </div>
       )}
+
+      <SiteConfirmModal
+        open={Boolean(pendingDeleteTestimonial)}
+        title="Delete Testimonial?"
+        description={`Are you sure you want to permanently delete the testimonial from "${pendingDeleteTestimonial?.name || ""}"?`}
+        confirmLabel="Delete Testimonial"
+        tone="danger"
+        onConfirm={confirmDeleteTestimonial}
+        onCancel={() => setPendingDeleteTestimonial(null)}
+      />
     </div>
   );
 }

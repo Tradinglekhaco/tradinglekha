@@ -35,6 +35,7 @@ import { formatNetPnl } from "@/lib/utils";
 import { addNotification } from "@/lib/notifications";
 import { filterTradesByAccount, getAccountName, getUserProfiles } from "@/lib/trade-accounts";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
+import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 
 export type NoteSentiment = "positive" | "negative" | "general";
 export type NoteSource = "all" | "trade" | "personal";
@@ -512,27 +513,42 @@ export default function NotesPage() {
     setFolderNameInput("");
   };
 
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({ open: false, title: "", description: "", confirmLabel: "Delete", onConfirm: () => {} });
+
   const handleDeleteFolder = (folderId: string, folderName: string) => {
     if (folderId === "general") {
       toast.error("Default folder cannot be deleted");
       return;
     }
-    if (confirm(`Delete folder "${folderName}"? Notes in this folder will move to General Study.`)) {
-      const updatedFolders = folders.filter((f) => f.id !== folderId);
-      saveLocalNoteFolders(updatedFolders, activeAccountId);
-      setFolders(updatedFolders);
+    setConfirmState({
+      open: true,
+      title: `Delete "${folderName}"?`,
+      description: `Notes inside "${folderName}" will be safely moved to General Study.`,
+      confirmLabel: "Delete Folder",
+      onConfirm: () => {
+        const updatedFolders = folders.filter((f) => f.id !== folderId);
+        saveLocalNoteFolders(updatedFolders, activeAccountId);
+        setFolders(updatedFolders);
 
-      const updatedNotes = personalNotes.map((n) =>
-        (n.folderId || "general") === folderId ? { ...n, folderId: "general" } : n
-      );
-      saveLocalPersonalNotes(updatedNotes, activeAccountId);
-      setPersonalNotes(updatedNotes);
+        const updatedNotes = personalNotes.map((n) =>
+          (n.folderId || "general") === folderId ? { ...n, folderId: "general" } : n
+        );
+        saveLocalPersonalNotes(updatedNotes, activeAccountId);
+        setPersonalNotes(updatedNotes);
 
-      if (selectedFolderId === folderId) {
-        setSelectedFolderId("all");
-      }
-      toast.info(`Folder "${folderName}" deleted`);
-    }
+        if (selectedFolderId === folderId) {
+          setSelectedFolderId("all");
+        }
+        toast.info(`Folder "${folderName}" deleted`);
+        setConfirmState((prev) => ({ ...prev, open: false }));
+      },
+    });
   };
 
   const handleSaveNote = (e: React.FormEvent) => {
@@ -646,12 +662,19 @@ export default function NotesPage() {
   };
 
   const handleDeletePersonalNote = (id: string) => {
-    if (confirm("Are you sure you want to delete this study note?")) {
-      const updated = personalNotes.filter((pn) => pn.id !== id);
-      saveLocalPersonalNotes(updated, activeAccountId);
-      setPersonalNotes(updated);
-      toast.info("Study note deleted");
-    }
+    setConfirmState({
+      open: true,
+      title: "Delete Study Note?",
+      description: "This study note will be permanently removed from your notebook.",
+      confirmLabel: "Delete Note",
+      onConfirm: () => {
+        const updated = personalNotes.filter((pn) => pn.id !== id);
+        saveLocalPersonalNotes(updated, activeAccountId);
+        setPersonalNotes(updated);
+        toast.info("Study note deleted");
+        setConfirmState((prev) => ({ ...prev, open: false }));
+      },
+    });
   };
 
   return (
@@ -660,25 +683,35 @@ export default function NotesPage() {
       {/* HEADER: TITLE, SUBTITLE & "+ NEW STUDY NOTE" BUTTON                       */}
       {/* ========================================================================= */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/80">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Study
             </h1>
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+            <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>{getAccountName(activeAccountId)}</span>
             </span>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-secondary border border-border text-foreground font-mono">
+            <span className="text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-secondary border border-border text-foreground font-mono">
               {filteredNotes.length} {filteredNotes.length === 1 ? "note" : "notes"}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleOpenAddNote}
+            aria-label="New study note"
+            title="New study note"
+            className="sm:hidden inline-flex items-center justify-center w-8 h-8 rounded-xl bg-foreground text-background hover:bg-foreground/90 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+          </button>
         </div>
 
         <button
           type="button"
           onClick={handleOpenAddNote}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 w-full sm:w-auto shrink-0"
+          className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
         >
           <Plus size={15} strokeWidth={2.5} />
           <span>New study note</span>
@@ -686,27 +719,27 @@ export default function NotesPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* FOLDERS TOP SHELF (Matching Study Reference UI)                          */}
+      {/* FOLDERS TOP SHELF                                                         */}
       {/* ========================================================================= */}
-      <div className="flex items-center gap-6 overflow-x-auto no-scrollbar py-2 px-1 border-b border-border/70">
+      <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto no-scrollbar py-2 px-1 border-b border-border/70">
         {/* All Folders */}
         <button
           type="button"
           onClick={() => setSelectedFolderId("all")}
-          className={`group flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all cursor-pointer min-w-[76px] ${
+          className={`group flex flex-col items-center gap-1 p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer min-w-[56px] sm:min-w-[76px] ${
             selectedFolderId === "all" ? "scale-105" : "opacity-70 hover:opacity-100"
           }`}
         >
           <div
-            className={`w-14 h-12 rounded-xl flex items-center justify-center transition-all ${
+            className={`w-10 h-9 sm:w-14 sm:h-12 rounded-xl flex items-center justify-center transition-all ${
               selectedFolderId === "all"
                 ? "bg-foreground text-background shadow-md ring-2 ring-foreground/20"
                 : "bg-secondary text-muted-foreground group-hover:bg-secondary/80 border border-border"
             }`}
           >
-            <FolderOpen size={22} />
+            <FolderOpen size={17} className="sm:w-[22px] sm:h-[22px]" />
           </div>
-          <span className={`text-xs font-semibold text-center ${selectedFolderId === "all" ? "text-foreground font-bold" : "text-muted-foreground group-hover:text-foreground"}`}>
+          <span className={`text-[10px] sm:text-xs font-semibold text-center ${selectedFolderId === "all" ? "text-foreground font-bold" : "text-muted-foreground group-hover:text-foreground"}`}>
             All notes
           </span>
         </button>
@@ -719,23 +752,21 @@ export default function NotesPage() {
               <button
                 type="button"
                 onClick={() => setSelectedFolderId(f.id)}
-                className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all cursor-pointer min-w-[76px] ${
+                className={`flex flex-col items-center gap-1 p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer min-w-[56px] sm:min-w-[76px] ${
                   isSelected ? "scale-105" : "opacity-70 hover:opacity-100"
                 }`}
               >
-                {/* Visual Mac-style folder icon matching reference image */}
                 <div
-                  className={`w-14 h-12 rounded-xl flex items-center justify-center transition-all relative overflow-hidden ${
+                  className={`w-10 h-9 sm:w-14 sm:h-12 rounded-xl flex items-center justify-center transition-all relative overflow-hidden ${
                     isSelected
                       ? "bg-foreground text-background shadow-md ring-2 ring-foreground/20"
                       : "bg-zinc-800 text-zinc-100 dark:bg-zinc-800 dark:text-zinc-100 group-hover:bg-zinc-700 border border-zinc-700/60 shadow-xs"
                   }`}
                 >
-                  <Folder size={24} className="fill-current" />
-                  {/* Subtle document paper sheet peeking out */}
-                  <div className="absolute top-1 right-2.5 w-3 h-2 bg-background/80 rounded-t-xs -rotate-6 pointer-events-none" />
+                  <Folder size={18} className="fill-current sm:w-[24px] sm:h-[24px]" />
+                  <div className="absolute top-1 right-2 w-2.5 h-1.5 sm:w-3 sm:h-2 bg-background/80 rounded-t-xs -rotate-6 pointer-events-none" />
                 </div>
-                <span className={`text-xs font-semibold text-center truncate max-w-[95px] ${
+                <span className={`text-[10px] sm:text-xs font-semibold text-center truncate max-w-[68px] sm:max-w-[95px] ${
                   isSelected ? "text-foreground font-bold" : "text-muted-foreground group-hover:text-foreground"
                 }`}>
                   {f.name}
@@ -1319,6 +1350,16 @@ export default function NotesPage() {
           </div>
         </div>
       )}
+
+      <SiteConfirmModal
+        open={confirmState.open}
+        title={confirmState.title}
+        description={confirmState.description}
+        confirmLabel={confirmState.confirmLabel}
+        tone="danger"
+        onConfirm={confirmState.onConfirm}
+        onCancel={() => setConfirmState((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

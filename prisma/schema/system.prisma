@@ -51,3 +51,17 @@ model Testimonial {
   @@map("testimonials")
 }
 
+model BroadcastNotification {
+  id            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  title         String   @db.VarChar(200)
+  message       String   @db.Text
+  type          String   @default("announcement") @db.VarChar(50)
+  audience      String   @default("ALL") @db.VarChar(30)
+  link          String?  @db.VarChar(500)
+  createdBy     String?  @map("created_by") @db.VarChar(150)
+  readByUserIds String[] @default([]) @map("read_by_user_ids")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("broadcast_notifications")
+}
+

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
+import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import {
   Plus,
   ChevronDown,
@@ -2760,11 +2761,12 @@ export function LogTradeModal({
   };
 
   // Check if form has unsaved changes before closing
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const isDirty = Boolean(symbol || entryPrice || exitPrice || size || notes);
   const handleSafeClose = () => {
     if (isDirty && typeof window !== "undefined" && !existingTrade) {
-      const confirmDiscard = window.confirm("You have unsaved changes. Discard them?");
-      if (!confirmDiscard) return;
+      setShowDiscardConfirm(true);
+      return;
     }
     setIsOpen(false);
   };
@@ -5071,6 +5073,20 @@ export function LogTradeModal({
           </div>,
           document.body
         )}
+
+      <SiteConfirmModal
+        open={showDiscardConfirm}
+        title="Discard Unsaved Trade?"
+        description="You have unsaved trade details entered. Are you sure you want to discard them and close this form?"
+        confirmLabel="Discard Changes"
+        cancelLabel="Keep Editing"
+        tone="warning"
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          setIsOpen(false);
+        }}
+        onCancel={() => setShowDiscardConfirm(false)}
+      />
     </>
   );
 }
