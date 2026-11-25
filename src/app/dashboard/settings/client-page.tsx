@@ -1092,7 +1092,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     />
                     <div className="sm:col-span-2">
                       <Input 
-                        label="Unique Username (tradinglekha.com/@username)" 
+                        label={`Unique Username (${typeof window !== "undefined" ? window.location.host : "domain"}/@username)`} 
                         type="text" 
                         value={username}
                         onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
@@ -1136,7 +1136,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         </span>
                       </h3>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Your public link: <span className="font-mono text-foreground">tradinglekha.com/@{username || "username"}</span>
+                        Your public link: <span className="font-mono text-foreground">{typeof window !== "undefined" ? window.location.host : ""}/@{username || "username"}</span>
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

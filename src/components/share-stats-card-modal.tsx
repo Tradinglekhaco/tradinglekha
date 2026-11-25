@@ -264,6 +264,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
   };
 
   const buildShareText = () => {
+    const shareUrl = getProfileShareUrl();
     const parts: string[] = [];
     if (config.visible.netPnl && !hidePnl) {
       parts.push(`Net P&L: ${formatSmartCompactPnl(stats.netPnl, stats.currency, false)}`);
@@ -272,7 +273,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
     if (config.visible.profitFactor) parts.push(`Profit Factor: ${stats.profitFactor}x`);
     if (config.visible.discipline) parts.push(`Discipline: ${user?.disciplineScore ?? 50}/100`);
     const summary = parts.length > 0 ? parts.join(" • ") : "Verified Trading Telemetry";
-    return `${summary}\n\nTracked on TradingLekha — Institutional Trading Journal & Behavioral Analytics\nhttps://tradinglekha.com\n#TradingLekha #TradingJournal #PriceAction`;
+    return `${summary}\n\nTracked on TradingLekha — Institutional Trading Journal & Behavioral Analytics\n${shareUrl}\n#TradingLekha #TradingJournal #PriceAction`;
   };
 
   const generatePngDataUrl = async (): Promise<string | null> => {
@@ -466,7 +467,8 @@ export function ShareStatsCardButton({ user }: { user: any }) {
 
         ctx.fillStyle = mutedColor;
         ctx.font = "500 16px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.fillText("tradinglekha.com  •  Institutional Trading Journal", 72, footerY);
+        const hostLabel = typeof window !== "undefined" ? window.location.host : "tradinglekha.com";
+        ctx.fillText(user?.username ? `${hostLabel}/@${user.username}` : hostLabel, 72, footerY);
         ctx.textAlign = "right";
         ctx.fillText(
           new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
@@ -724,7 +726,10 @@ export function ShareStatsCardButton({ user }: { user: any }) {
         className="flex items-center justify-between text-[10px] font-mono border-t pt-2.5"
         style={{ borderColor, color: mutedColor }}
       >
-        <span>tradinglekha.com</span>
+        <span>
+          {typeof window !== "undefined" ? window.location.host : ""}
+          {user?.username ? `/@${user.username}` : ""}
+        </span>
         <span>{new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
       </div>
     );

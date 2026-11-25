@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
@@ -81,6 +82,9 @@ export default async function PublicTraderProfilePage({
   const { handle } = await params;
   const username = parseHandle(handle);
   if (!username) notFound();
+
+  const reqHeaders = await headers();
+  const currentHost = reqHeaders.get("x-forwarded-host") || reqHeaders.get("host") || "tradinglekha.com";
 
   const isDemo = username === "demo_trader";
 
@@ -282,7 +286,7 @@ export default async function PublicTraderProfilePage({
                   </span>
                 </div>
                 <div className={`text-xs font-mono ${isLight ? "text-slate-500" : "text-zinc-400"}`}>
-                  tradinglekha.com/@{username}
+                  {currentHost}/@{username}
                 </div>
                 <p className={`text-xs sm:text-sm font-medium pt-0.5 ${isLight ? "text-slate-700" : "text-zinc-300"}`}>
                   {headline}
