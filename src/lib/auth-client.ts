@@ -1,6 +1,7 @@
 /**
  * Client-side Authentication and Logout Utilities
  */
+import { resetAllClientCaches } from "@/lib/client-cache";
 
 export async function performLogout(redirectTo: string = "/"): Promise<void> {
   try {
@@ -20,6 +21,7 @@ export async function performLogout(redirectTo: string = "/"): Promise<void> {
         "tradle_session",
         "auth-token",
         "mock_tier",
+        "mock_pro",
         "tradle_user",
       ];
       cookiesToClear.forEach((name) => {
@@ -27,14 +29,10 @@ export async function performLogout(redirectTo: string = "/"): Promise<void> {
       });
     }
 
-    // 3. Clear client-side storage
+    // 3. Purge ALL client-side memory, sessionStorage, and localStorage caches
     if (typeof window !== "undefined") {
       try {
-        localStorage.removeItem("tradinglekha_user");
-        localStorage.removeItem("tradinglekha_token");
-        localStorage.removeItem("tradinglekha_tier");
-        localStorage.removeItem("tradinglekha_active_account");
-        sessionStorage.clear();
+        resetAllClientCaches();
       } catch (err) {
         console.warn("Storage clearance error:", err);
       }

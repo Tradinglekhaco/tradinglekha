@@ -136,8 +136,13 @@ function ReviewCard({ review }: { review: Review }) {
       </div>
 
       <div className="flex items-center gap-3 pt-3 border-t border-black/5 dark:border-white/5">
-        <div className="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-black text-xs flex items-center justify-center shrink-0">
-          {review.name.charAt(0)}
+        <div className="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 overflow-hidden flex items-center justify-center shrink-0">
+          <img
+            src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(review.avatarSeed || review.name)}&backgroundColor=transparent`}
+            alt={review.name}
+            className="w-full h-full object-cover"
+            loading="lazy"
+          />
         </div>
         <div className="truncate">
           <div className="flex items-center gap-1.5">

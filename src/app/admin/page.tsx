@@ -1,247 +1,632 @@
 'use client';
 
-import React from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { 
-  Users, 
-  TrendingUp, 
-  Activity, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ShieldCheck, 
-  ArrowUpRight, 
-  Clock, 
-  Database, 
-  Zap, 
+import {
+  Users,
+  TrendingUp,
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ShieldCheck,
+  ArrowUpRight,
+  Clock,
+  Database,
   RefreshCw,
-  FileSpreadsheet
+  IndianRupee,
+  LifeBuoy,
+  Flag,
+  Receipt,
+  Trophy,
+  MessageSquareQuote,
+  Link2,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+import { MagicCard } from "@/components/ui/magic-card";
+
+interface AdminOverviewData {
+  kpis: {
+    totalUsers: number;
+    newUsers7d: number;
+    newUsers30d: number;
+    verifiedUsers: number;
+    bannedUsers: number;
+    totalTrades: number;
+    tradesToday: number;
+    tradesLast30d: number;
+    paidUsers: number;
+    proUsers: number;
+    premiumUsers: number;
+    basicUsers: number;
+    totalRevenueInr: number;
+    revenue30dInr: number;
+    revenue7dInr: number;
+    pendingActions: number;
+    pendingRefunds: number;
+    openTickets: number;
+    flaggedUsersCount: number;
+    waitlistCount: number;
+    brokerConnectionsCount: number;
+  };
+  dailySeries: {
+    date: string;
+    label: string;
+    users: number;
+    trades: number;
+    revenue: number;
+  }[];
+  tierDistribution: { name: string; value: number; color: string }[];
+  ingestionBreakdown: { name: string; value: number; color: string }[];
+  activityStream: {
+    id: string;
+    user: string;
+    email: string;
+    event: string;
+    createdAt: string;
+    type: "success" | "info" | "warn" | "neutral";
+  }[];
+  systemHealth: {
+    dbLatencyMs: number;
+    services: { name: string; configured: boolean; detail: string }[];
+  };
+}
+
+function formatRelative(iso: string) {
+  const diffSec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const min = Math.floor(diffSec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}
 
 export default function AdminOverviewPage() {
-  const stats = [
-    {
-      label: "Total Registered Traders",
-      value: "2,492",
-      change: "+128 this week",
-      isPositive: true,
-      sub: "78% 30d retention",
-      icon: <Users size={18} className="text-primary" />,
-    },
-    {
-      label: "Monthly Run-Rate (MRR)",
-      value: "₹4,82,450",
-      change: "+14.2% MoM",
-      isPositive: true,
-      sub: "≈ $5,810 USD",
-      icon: <TrendingUp size={18} className="text-emerald-500" />,
-    },
-    {
-      label: "Trades Ingested Today",
-      value: "3,842",
-      change: "412/hr peak",
-      isPositive: true,
-      sub: "74% manual, 26% OCR slips",
-      icon: <Activity size={18} className="text-blue-500" />,
-    },
-    {
-      label: "Flagged Exception Queue",
-      value: "3",
-      change: "2 new alerts",
-      isPositive: false,
-      sub: "Requires moderator review",
-      icon: <AlertTriangle size={18} className="text-amber-500" />,
-    },
-  ];
+  const [data, setData] = useState<AdminOverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [chartMetric, setChartMetric] = useState<"trades" | "users" | "revenue">("trades");
 
-  const recentEvents = [
-    {
-      id: "ev-1",
-      user: "Trader Alpha (alpha@gmail.com)",
-      event: "Upgraded subscription to Pro Tier (₹199/mo)",
-      time: "4 mins ago",
-      type: "success",
-    },
-    {
-      id: "ev-2",
-      user: "Vikram S. (vikram@outlook.com)",
-      event: "Uploaded Zerodha terminal slip via AI Vision (OCR success)",
-      time: "12 mins ago",
-      type: "info",
-    },
-    {
-      id: "ev-3",
-      user: "ApexTrader99 (apex@yahoo.com)",
-      event: "Discipline Alert: Max daily loss limit hit (-₹15,000)",
-      time: "28 mins ago",
-      type: "warn",
-    },
-    {
-      id: "ev-4",
-      user: "Rohit K. (rohit@tradelog.in)",
-      event: "Generated CA Audit Pack for FY 2025-26",
-      time: "42 mins ago",
-      type: "neutral",
-    },
-    {
-      id: "ev-5",
-      user: "Kiran Patel (kiran@growwtraders.com)",
-      event: "New account registered & completed Onboarding Stage 2",
-      time: "1 hour ago",
-      type: "info",
-    },
-  ];
+  const fetchOverview = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const json = await res.json();
+      setData(json);
+    } catch (err: any) {
+      setError(err?.message || "Failed to load admin overview");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-  const systemServices = [
-    { name: "PostgreSQL Database Pool", status: "Operational", latency: "14ms", uptime: "99.99%" },
-    { name: "Gemini Vision AI (OCR Cluster)", status: "Operational", latency: "640ms", uptime: "99.94%" },
-    { name: "Razorpay / Stripe Webhook Gateway", status: "Operational", latency: "42ms", uptime: "100%" },
-    { name: "Auth & Session JWT Validator", status: "Operational", latency: "8ms", uptime: "100%" },
-  ];
+  useEffect(() => {
+    fetchOverview();
+  }, [fetchOverview]);
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="h-14 bg-card rounded-2xl border border-border" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-32 bg-card rounded-2xl border border-border" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-8 h-80 bg-card rounded-2xl border border-border" />
+          <div className="lg:col-span-4 h-80 bg-card rounded-2xl border border-border" />
+        </div>
+      </div>
+    );
+  }
+
+  const kpis = data?.kpis;
+  const conversionRate =
+    kpis && kpis.totalUsers > 0 ? ((kpis.paidUsers / kpis.totalUsers) * 100).toFixed(1) : "0.0";
+
+  const metricConfig = {
+    trades: {
+      label: "Trades Logged",
+      color: "#10b981",
+      formatter: (v: number) => `${v} trades`,
+    },
+    users: {
+      label: "New Signups",
+      color: "#3b82f6",
+      formatter: (v: number) => `${v} users`,
+    },
+    revenue: {
+      label: "Daily Revenue",
+      color: "#a855f7",
+      formatter: (v: number) => `₹${v.toLocaleString("en-IN")}`,
+    },
+  }[chartMetric];
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Admin Overview</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Platform health, revenue telemetry, user access, and active exceptions.
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            Admin Command Center
+          </h1>
+          <p className="text-muted-foreground text-xs sm:text-sm mt-1">
+            Live platform telemetry, user growth, revenue analytics, and moderation queues.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin/testimonials"
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => fetchOverview(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-secondary/80 border border-border text-foreground hover:bg-secondary transition-colors cursor-pointer disabled:opacity-50"
           >
-            Testimonials
-          </Link>
+            <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            {refreshing ? "Syncing..." : "Refresh"}
+          </button>
           <Link
             href="/admin/users"
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors"
+            className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-secondary/80 border border-border text-foreground hover:bg-secondary transition-colors"
           >
             Manage Users
           </Link>
           <Link
             href="/admin/subscriptions"
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+            className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition-colors shadow-xs"
           >
-            Billing & Invoices
+            Billing &amp; Revenue
           </Link>
         </div>
       </div>
 
-      {/* Top 4 KPI Metrics Grid */}
+      {error && (
+        <div className="p-4 rounded-2xl border border-red-500/30 bg-red-500/10 text-red-500 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {/* Top 4 Live KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((s, i) => (
-          <div key={i} className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-xs font-medium">{s.label}</span>
-              {s.icon}
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-2xl font-bold font-mono text-foreground tracking-tight">{s.value}</span>
-              <span
-                className={`text-xs font-bold font-mono ${
-                  s.isPositive ? "text-emerald-500" : "text-amber-500"
-                }`}
-              >
-                {s.change}
-              </span>
-            </div>
-            <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-              {s.sub}
+        <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
+          <div className="flex items-center justify-between text-muted-foreground mb-3">
+            <span className="text-xs font-semibold">Registered Traders</span>
+            <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
+              <Users size={16} />
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Operational 2-Column Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Live Event Stream (7 Cols) */}
-        <div className="lg:col-span-7 bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border/60 pb-3">
-            <div className="flex items-center gap-2">
-              <Activity size={16} className="text-primary" />
-              <h3 className="text-sm font-bold text-foreground">Real-Time Ingestion & Event Stream</h3>
-            </div>
-            <span className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-500 font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live WebSocket
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-foreground">
+              {(kpis?.totalUsers ?? 0).toLocaleString("en-IN")}
+            </span>
+            <span className="text-xs font-semibold text-emerald-500 font-mono">
+              +{kpis?.newUsers7d ?? 0} (7d)
             </span>
           </div>
-
-          <div className="divide-y divide-border/40">
-            {recentEvents.map((ev) => (
-              <div key={ev.id} className="py-3 flex items-start justify-between gap-3 text-xs">
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-foreground">{ev.user}</div>
-                  <div className="text-muted-foreground">{ev.event}</div>
-                </div>
-                <span className="text-[11px] font-mono text-muted-foreground whitespace-nowrap">
-                  {ev.time}
-                </span>
-              </div>
-            ))}
+          <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>{kpis?.verifiedUsers ?? 0} verified</span>
+            <span>{kpis?.bannedUsers ?? 0} banned</span>
           </div>
+        </MagicCard>
 
-          <div className="pt-2 text-center">
-            <Link
-              href="/admin/flagged"
-              className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
-            >
-              <span>View full moderation audit queue</span>
-              <ArrowUpRight size={13} />
-            </Link>
+        <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
+          <div className="flex items-center justify-between text-muted-foreground mb-3">
+            <span className="text-xs font-semibold">Captured Revenue</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+              <IndianRupee size={16} />
+            </div>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-foreground">
+              ₹{(kpis?.totalRevenueInr ?? 0).toLocaleString("en-IN")}
+            </span>
+            <span className="text-xs font-semibold text-emerald-500 font-mono">
+              ₹{(kpis?.revenue30dInr ?? 0).toLocaleString("en-IN")} (30d)
+            </span>
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>{kpis?.paidUsers ?? 0} active paid</span>
+            <span>{conversionRate}% conversion</span>
+          </div>
+        </MagicCard>
 
-        {/* Right Column: Platform Services Status & Actions (5 Cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Services Card */}
-          <div className="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2">
-                <Database size={16} className="text-primary" />
-                <h3 className="text-sm font-bold text-foreground">Microservices Telemetry</h3>
-              </div>
-              <span className="text-[11px] font-mono text-muted-foreground">All Healthy</span>
+        <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
+          <div className="flex items-center justify-between text-muted-foreground mb-3">
+            <span className="text-xs font-semibold">Total Trades Logged</span>
+            <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center">
+              <Activity size={16} />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-foreground">
+              {(kpis?.totalTrades ?? 0).toLocaleString("en-IN")}
+            </span>
+            <span className="text-xs font-semibold text-emerald-500 font-mono">
+              +{kpis?.tradesToday ?? 0} today
+            </span>
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>{kpis?.tradesLast30d ?? 0} in 30d</span>
+            <span>{kpis?.brokerConnectionsCount ?? 0} live brokers</span>
+          </div>
+        </MagicCard>
+
+        <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
+          <div className="flex items-center justify-between text-muted-foreground mb-3">
+            <span className="text-xs font-semibold">Moderation &amp; Support</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <AlertTriangle size={16} />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-foreground">
+              {kpis?.pendingActions ?? 0}
+            </span>
+            <span className="text-xs font-semibold text-amber-500 font-mono">
+              {kpis?.pendingRefunds ?? 0} refunds
+            </span>
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>{kpis?.openTickets ?? 0} open tickets</span>
+            <span>{kpis?.flaggedUsersCount ?? 0} flagged</span>
+          </div>
+        </MagicCard>
+      </div>
+
+      {/* Analytics Graphs Row: 30-Day Growth AreaChart + Tier Donut */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs flex flex-col">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <TrendingUp size={16} className="text-emerald-500" />
+                30-Day Platform Trajectory
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Daily {metricConfig.label.toLowerCase()} across Trading Lekha
+              </p>
             </div>
 
-            <div className="space-y-3">
-              {systemServices.map((srv, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-secondary/40 border border-border/50 text-xs flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <div className="font-semibold text-foreground">{srv.name}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">
-                      Latency: <span className="text-foreground">{srv.latency}</span> • Uptime: {srv.uptime}
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                    {srv.status}
-                  </span>
-                </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/80 border border-border/60 w-fit">
+              {(["trades", "users", "revenue"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setChartMetric(m)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer capitalize ${
+                    chartMetric === m
+                      ? "bg-card text-foreground shadow-xs border border-border/50"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {m}
+                </button>
               ))}
             </div>
           </div>
 
-          {/* Quick Operations Strip */}
-          <div className="bg-card border border-border rounded-xl p-5 shadow-xs space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Administrative Operations</h4>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <Link
-                href="/admin/users"
-                className="p-2.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground font-medium text-center border border-border transition-colors"
-              >
-                Inspect Users
-              </Link>
-              <Link
-                href="/admin/subscriptions"
-                className="p-2.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground font-medium text-center border border-border transition-colors"
-              >
-                Dispute Resolver
-              </Link>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={data?.dailySeries || []} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="adminMetricGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={metricConfig.color} stopOpacity={0.35} />
+                    <stop offset="95%" stopColor={metricConfig.color} stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  className="text-muted-foreground"
+                  tickLine={false}
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                  minTickGap={24}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "currentColor" }}
+                  className="text-muted-foreground"
+                  tickLine={false}
+                  axisLine={false}
+                  allowDecimals={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "hsl(var(--card))",
+                    borderColor: "hsl(var(--border))",
+                    borderRadius: "12px",
+                    fontSize: "12px",
+                  }}
+                  formatter={(value: any) => [metricConfig.formatter(Number(value || 0)), metricConfig.label]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey={chartMetric}
+                  stroke={metricConfig.color}
+                  strokeWidth={2.2}
+                  fill="url(#adminMetricGrad)"
+                  activeDot={{ r: 5 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Tier Distribution Donut */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">Subscription Tier Mix</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Active user distribution across plans
+            </p>
+          </div>
+
+          <div className="h-48 w-full my-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={data?.tierDistribution || []}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={52}
+                  outerRadius={76}
+                  paddingAngle={4}
+                >
+                  {(data?.tierDistribution || []).map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} stroke="transparent" />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "hsl(var(--card))",
+                    borderColor: "hsl(var(--border))",
+                    borderRadius: "12px",
+                    fontSize: "12px",
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-border/50">
+            {(data?.tierDistribution || []).map((item) => (
+              <div key={item.name} className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-2 text-muted-foreground font-medium">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                  {item.name}
+                </span>
+                <span className="font-mono font-bold text-foreground">{item.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Second Row: Trade Ingestion BarChart + Action Queues */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-5 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs">
+          <div className="mb-4">
+            <h2 className="text-sm font-bold text-foreground">Trade Ingestion Channels (30d)</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              How traders are logging positions
+            </p>
+          </div>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data?.ingestionBreakdown || []} layout="vertical" margin={{ top: 0, right: 16, left: 10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={84} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "hsl(var(--card))",
+                    borderColor: "hsl(var(--border))",
+                    borderRadius: "12px",
+                    fontSize: "12px",
+                  }}
+                />
+                <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={20}>
+                  {(data?.ingestionBreakdown || []).map((entry, idx) => (
+                    <Cell key={idx} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Quick Admin Action Queues */}
+        <div className="lg:col-span-7 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="mb-4">
+            <h2 className="text-sm font-bold text-foreground">Quick Admin Modules &amp; Queues</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Jump directly into moderation, billing, and user controls
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Link
+              href="/admin/subscriptions"
+              className="p-3.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/60 transition-colors flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                  <Receipt size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-foreground">Refunds &amp; Billing</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {kpis?.pendingRefunds ?? 0} pending review
+                  </div>
+                </div>
+              </div>
+              <ArrowUpRight size={15} className="text-muted-foreground group-hover:text-foreground transition-colors" />
+            </Link>
+
+            <Link
+              href="/admin/flagged"
+              className="p-3.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/60 transition-colors flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center">
+                  <Flag size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-foreground">Flagged Anomalies</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {kpis?.flaggedUsersCount ?? 0} flagged accounts
+                  </div>
+                </div>
+              </div>
+              <ArrowUpRight size={15} className="text-muted-foreground group-hover:text-foreground transition-colors" />
+            </Link>
+
+            <Link
+              href="/admin/leaderboard"
+              className="p-3.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/60 transition-colors flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                  <Trophy size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-foreground">Leaderboard Verification</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {kpis?.verifiedUsers ?? 0} verified traders
+                  </div>
+                </div>
+              </div>
+              <ArrowUpRight size={15} className="text-muted-foreground group-hover:text-foreground transition-colors" />
+            </Link>
+
+            <Link
+              href="/admin/testimonials"
+              className="p-3.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/60 transition-colors flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                  <MessageSquareQuote size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-foreground">Testimonials &amp; Waitlist</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {kpis?.waitlistCount ?? 0} waitlist signups
+                  </div>
+                </div>
+              </div>
+              <ArrowUpRight size={15} className="text-muted-foreground group-hover:text-foreground transition-colors" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Row: Live Activity Stream + System & Integration Health */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <LifeBuoy size={16} className="text-emerald-500" />
+              <h3 className="text-sm font-bold text-foreground">Recent Platform Activity</h3>
             </div>
+            <span className="text-[11px] font-mono text-muted-foreground">Live Postgres Feed</span>
+          </div>
+
+          <div className="divide-y divide-border/40">
+            {(data?.activityStream || []).length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No recent platform events recorded yet.
+              </div>
+            ) : (
+              (data?.activityStream || []).map((ev) => (
+                <div key={ev.id} className="py-3 flex items-start justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="font-semibold text-foreground truncate">
+                      {ev.user}{" "}
+                      {ev.email && <span className="text-muted-foreground font-normal">({ev.email})</span>}
+                    </div>
+                    <div className="text-muted-foreground truncate">{ev.event}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-muted-foreground flex items-center gap-1">
+                      <Clock size={11} />
+                      {formatRelative(ev.createdAt)}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        ev.type === "success"
+                          ? "bg-emerald-500"
+                          : ev.type === "warn"
+                          ? "bg-amber-500"
+                          : ev.type === "info"
+                          ? "bg-blue-500"
+                          : "bg-zinc-400"
+                      }`}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 rounded-2xl border border-border/70 bg-card/80 p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <Database size={16} className="text-emerald-500" />
+              <h3 className="text-sm font-bold text-foreground">System &amp; Integration Health</h3>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-500 font-semibold">
+              <ShieldCheck size={13} />
+              {data?.systemHealth.dbLatencyMs ?? 0}ms DB
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {(data?.systemHealth.services || []).map((srv) => (
+              <div
+                key={srv.name}
+                className="flex items-center justify-between p-3 rounded-xl bg-secondary/40 border border-border/50"
+              >
+                <div className="flex items-center gap-2.5">
+                  {srv.configured ? (
+                    <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+                  ) : (
+                    <Link2 size={15} className="text-amber-500 shrink-0" />
+                  )}
+                  <span className="text-xs font-semibold text-foreground">{srv.name}</span>
+                </div>
+                <span
+                  className={`text-[11px] font-mono font-semibold ${
+                    srv.configured ? "text-emerald-500" : "text-amber-500"
+                  }`}
+                >
+                  {srv.detail}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

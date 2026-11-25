@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Logo } from "@/components/logo";
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { resetAllClientCaches, setCacheUserId } from '@/lib/client-cache';
 import { toast } from 'sonner';
 import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
 import { playSound } from "@/lib/sound";
@@ -25,9 +26,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
   
-  // OTP state via Supabase
-  const [isOtpMode, setIsOtpMode] = useState(false);
+  // OTP state via Supabase (required for custom email/password Login and Signup, with graceful fallback)
   const [otpSent, setOtpSent] = useState(false);
+  const [otpUnavailable, setOtpUnavailable] = useState(false);
+  const [otpUnavailableReason, setOtpUnavailableReason] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isOtpSuccess, setIsOtpSuccess] = useState(false);
@@ -71,15 +73,23 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     e.preventDefault();
     setIsLoading(true);
     setError('');
+    setOtpUnavailable(false);
+    setOtpUnavailableReason('');
 
+    const normalizedEmail = email.trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(normalizedEmail)) {
       setError('Please enter a valid email address.');
       setIsLoading(false);
       return;
     }
 
     if (mode === 'signup') {
+      if (!fullName.trim()) {
+        setError('Please enter your full name.');
+        setIsLoading(false);
+        return;
+      }
       if (!agreeTerms) {
         setError('You must agree to the Terms of Service and Privacy Policy to create an account.');
         setIsLoading(false);
@@ -94,10 +104,11 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
 
     try {
+      // 1. Validate credentials (login) or create account (signup) without issuing session yet
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
-      const body = mode === 'login' 
-        ? { email, password, rememberMe } 
-        : { email, password, fullName };
+      const body = mode === 'login'
+        ? { email: normalizedEmail, password, rememberMe, verifyOnly: true }
+        : { email: normalizedEmail, password, fullName: fullName.trim(), verifyOnly: true };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -106,14 +117,74 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       });
 
       const data = await res.json();
-
       if (!res.ok) {
         throw new Error(data.error || 'Something went wrong');
       }
 
-      router.push(mode === 'signup' ? '/onboarding/congrats' : '/dashboard');
+      // 2. Send 6-digit OTP via Supabase + Brevo SMTP
+      if (supabase && isSupabaseConfigured) {
+        const { error: otpErr } = await supabase.auth.signInWithOtp({
+          email: normalizedEmail,
+          options: {
+            shouldCreateUser: true,
+            data: mode === 'signup' ? { full_name: fullName.trim() } : undefined,
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
+        });
+
+        if (otpErr) {
+          // Daily Brevo quota (300/day) or SMTP failure: let user skip and verify later
+          setOtpUnavailable(true);
+          setOtpUnavailableReason(
+            otpErr.message || 'Unable to send OTP email right now (daily email limit may be reached).'
+          );
+          return;
+        }
+
+        setOtpSent(true);
+        setResendCountdown(30);
+        playSound('click');
+        toast.success(`Verification OTP sent to ${normalizedEmail}!`);
+      } else {
+        setOtpUnavailable(true);
+        setOtpUnavailableReason('OTP email service is temporarily unavailable.');
+      }
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Fallback when OTP email cannot be sent (e.g. Brevo 300/day quota exhausted)
+  const handleSkipOtpAndContinue = async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
+      resetAllClientCaches();
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          password,
+          rememberMe,
+          emailVerified: false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to sign in');
+      }
+      if (data.userId) {
+        setCacheUserId(data.userId);
+      }
+      playSound('success_save');
+      router.push(mode === 'signup' ? '/onboarding/congrats' : '/dashboard');
+    } catch (err: any) {
+      setError(err.message || 'Unable to complete sign in');
     } finally {
       setIsLoading(false);
     }
@@ -125,6 +196,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setError('');
     try {
       if (supabase && isSupabaseConfigured) {
+        resetAllClientCaches();
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
           options: {
@@ -137,7 +209,6 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         });
         if (error) throw error;
       } else {
-        // Helpful message if Supabase Anon Key is pending in .env
         setError('Supabase is connected to Postgres, but NEXT_PUBLIC_SUPABASE_ANON_KEY needs to be added in .env to initiate Google OAuth.');
       }
     } catch (err: any) {
@@ -147,28 +218,49 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
   };
 
-  // Supabase Email OTP: Send code
+  // Supabase Email OTP: Send 6-digit verification code (required for both Login & Signup)
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !email.includes('@')) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!normalizedEmail || !emailRegex.test(normalizedEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
+
+    if (mode === 'signup') {
+      if (!fullName.trim()) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (!agreeTerms) {
+        setError('You must agree to the Terms of Service and Cancellation Policy to create an account.');
+        return;
+      }
+    }
+
     setIsSendingOtp(true);
     setError('');
     try {
       if (supabase && isSupabaseConfigured) {
         const { error } = await supabase.auth.signInWithOtp({
-          email,
+          email: normalizedEmail,
           options: {
+            shouldCreateUser: mode === 'signup',
+            data: mode === 'signup' ? { full_name: fullName.trim() } : undefined,
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });
-        if (error) throw error;
+        if (error) {
+          if (error.message?.toLowerCase().includes('signups not allowed')) {
+            throw new Error('No account found for this email. Please switch to Sign Up to create one.');
+          }
+          throw error;
+        }
         setOtpSent(true);
         setResendCountdown(30);
         playSound("click");
-        toast.success(`OTP email sent to ${email} via Supabase!`);
+        toast.success(`Verification OTP sent to ${normalizedEmail}!`);
       } else {
         setError('Please set NEXT_PUBLIC_SUPABASE_ANON_KEY in .env to send OTP emails through Supabase.');
       }
@@ -182,6 +274,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   // Supabase Email OTP: Verify 6-digit code
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
     if (!otpCode.trim()) {
       setError('Please enter the 6-digit OTP code sent to your email.');
       return;
@@ -190,23 +283,45 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setError('');
     try {
       if (supabase) {
-        const { error } = await supabase.auth.verifyOtp({
-          email,
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: normalizedEmail,
           token: otpCode.trim(),
           type: 'email',
         });
         if (error) throw error;
 
-        // Synchronize with database and set session
+        const accessToken = data?.session?.access_token;
+        if (!accessToken) {
+          throw new Error('Verification succeeded, but no session token was returned. Please try again.');
+        }
+
+        // Purge any previous account's client caches before binding the new session
+        resetAllClientCaches();
+
+        // Synchronize with database and set verified session cookie
         const res = await fetch('/api/auth/supabase-sync', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, rememberMe }),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            accessToken,
+            fullName: mode === 'signup' ? fullName.trim() : undefined,
+            rememberMe,
+          }),
         });
         const syncData = await res.json();
+        if (!res.ok) {
+          throw new Error(syncData.error || 'Failed to finalize session');
+        }
+        if (syncData.userId) {
+          setCacheUserId(syncData.userId);
+        }
+
         playSound("success_save");
         setIsOtpSuccess(true);
-        router.push(syncData.redirectTo || '/dashboard');
+        router.push(syncData.redirectTo || (mode === 'signup' ? '/onboarding/congrats' : '/dashboard'));
       }
     } catch (err: any) {
       playSound("error");
@@ -265,31 +380,31 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         </motion.div>
 
         <motion.h1 layout className="text-2xl font-semibold text-foreground mb-2 text-center">
-          {isOtpMode
-            ? (otpSent ? 'Enter OTP Code' : 'Sign in with OTP')
+          {otpSent
+            ? 'Enter Verification Code'
             : (mode === 'login' ? 'Sign in with email' : 'Create an account')}
         </motion.h1>
         <motion.p layout className="text-sm text-muted-foreground text-center mb-6 max-w-[280px]">
-          {isOtpMode
-            ? (otpSent ? `We sent a 6-digit OTP code to ${email}` : 'Enter your email to receive an instant verification code.')
-            : (mode === 'login' 
-              ? 'Log your trades, analyze your behavior, and find your edge. For free.'
-              : 'Start logging your trades and discover your edge today. For free.')}
+          {otpSent
+            ? `We sent a 6-digit OTP code to ${email.trim().toLowerCase()}`
+            : (mode === 'login'
+              ? 'Enter your email to receive a 6-digit login OTP code.'
+              : 'Verify your email with a 6-digit OTP to create your account.')}
         </motion.p>
 
         {/* Pill Toggle (Login / Signup) */}
-        {!isOtpMode && (
+        {!otpSent && !otpUnavailable && (
           <motion.div layout className="flex p-1 bg-zinc-200/50 dark:bg-zinc-800/80 rounded-full mb-8 relative w-full max-w-[240px] z-50 pointer-events-auto">
             <div 
               className="flex-1 relative z-10 text-center py-2 text-sm font-medium cursor-pointer transition-colors"
-              onClick={() => setMode('login')}
+              onClick={() => { setMode('login'); setError(''); setOtpCode(''); setOtpUnavailable(false); }}
               style={{ color: mode === 'login' ? 'var(--fg-active)' : 'var(--fg-muted)' }}
             >
               Log In
             </div>
             <div 
               className="flex-1 relative z-10 text-center py-2 text-sm font-medium cursor-pointer transition-colors"
-              onClick={() => setMode('signup')}
+              onClick={() => { setMode('signup'); setError(''); setOtpCode(''); setOtpUnavailable(false); }}
               style={{ color: mode === 'signup' ? 'var(--fg-active)' : 'var(--fg-muted)' }}
             >
               Sign Up
@@ -303,180 +418,105 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           </motion.div>
         )}
 
-        {/* Standard Password Form */}
-        {!isOtpMode ? (
-          <form className="w-full flex flex-col gap-3 relative z-50 pointer-events-auto" onSubmit={handleSubmit}>
-            {/* Name Input */}
-            {mode === 'signup' && (
-              <div className="relative flex items-center w-full">
-                <User className="absolute left-4 w-4 h-4 text-muted-foreground" />
-                <input 
-                  type="text" 
-                  autoComplete="name"
-                  placeholder="Full Name" 
-                  value={fullName} 
-                  onChange={(e) => setFullName(e.target.value)} 
-                  required={mode === "signup"} 
-                  className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
-                />
+        {/* Custom Email + Password + OTP Verification Flow (with graceful Skip-OTP fallback) */}
+        <div className="w-full flex flex-col gap-3 relative z-50 pointer-events-auto">
+          {otpUnavailable ? (
+            <div className="w-full flex flex-col gap-3 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-left">
+              <div className="text-sm font-semibold text-foreground">
+                Unable to send OTP right now
               </div>
-            )}
-
-            {/* Email Input */}
-            <div className="relative flex items-center w-full">
-              <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
-              <input 
-                type="email" 
-                autoComplete="email"
-                placeholder="Email address" 
-                value={email} 
-                onChange={(e) => setEmail(e.target.value)} 
-                required
-                className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
-              />
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {otpUnavailableReason || "Our daily OTP email limit was reached. You can skip verification for now and verify your email later from your dashboard."}
+              </p>
+              {error && (
+                <div className="text-xs text-red-500 font-medium">{error}</div>
+              )}
+              <button
+                type="button"
+                onClick={handleSkipOtpAndContinue}
+                disabled={isLoading}
+                className="w-full h-11 mt-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+              >
+                {isLoading ? "Signing you in..." : "Skip Verification & Continue"}
+                <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpUnavailable(false);
+                  setError('');
+                }}
+                className="text-xs text-muted-foreground hover:text-foreground text-center cursor-pointer py-1"
+              >
+                Back to {mode === 'login' ? 'Log In' : 'Sign Up'}
+              </button>
             </div>
-
-            {/* Password Input & Generator */}
-            <div className="w-full flex flex-col gap-1">
-              <div className="relative flex items-center w-full">
-                <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
-                <input 
-                  type={showPassword ? "text" : "password"} 
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  placeholder="Password" 
-                  value={password} 
-                  onChange={(e) => setPassword(e.target.value)} 
-                  required
-                  className="w-full h-12 pl-11 pr-11 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
-                />
-                <button 
-                  type="button" 
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 text-muted-foreground hover:text-foreground dark:hover:text-zinc-300"
-                >
-                  {showPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </button>
-              </div>
-              
+          ) : !otpSent ? (
+            <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3">
               {mode === 'signup' && (
-                <div className="flex w-full justify-end px-1 mt-1">
-                  <button 
-                    type="button" 
-                    onClick={generateStrongPassword}
-                    className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-                  >
-                    Suggest strong password
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Login: Remember Me & OTP Switcher | Signup: Terms & Privacy Agreement */}
-            <div className="w-full flex items-center justify-between px-1 py-1 mt-1">
-              {mode === 'login' ? (
-                <>
-                  <div
-                    className="flex items-center gap-2.5 cursor-pointer select-none group"
-                    onClick={() => setRememberMe(!rememberMe)}
-                  >
-                    <div
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
-                        rememberMe ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
-                      }`}
-                    >
-                      <motion.div
-                        layout
-                        transition={{ type: "spring", stiffness: 600, damping: 30 }}
-                        className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
-                          rememberMe ? 'ml-auto' : 'mr-auto'
-                        }`}
-                      />
-                    </div>
-                    <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                      Remember me
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsOtpMode(true)}
-                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                  >
-                    Sign in with OTP
-                  </button>
-                </>
-              ) : (
-                <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer select-none py-1">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={agreeTerms}
-                    onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="rounded border-border text-emerald-500 focus:ring-emerald-500 w-4 h-4 cursor-pointer accent-emerald-500"
-                  />
-                  <span>
-                    I agree to the{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setLegalTab("terms");
-                        setLegalOpen(true);
-                      }}
-                      className="text-foreground underline font-medium hover:text-emerald-500 transition-colors cursor-pointer"
-                    >
-                      Terms of Service
-                    </button>
-                    {" "}and{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setLegalTab("refund");
-                        setLegalOpen(true);
-                      }}
-                      className="text-foreground underline font-medium hover:text-emerald-500 transition-colors cursor-pointer"
-                    >
-                      Cancellation &amp; No-Refund Policy
-                    </button>
-                  </span>
-                </label>
-              )}
-            </div>
-
-            {error && (
-              <div className="text-sm text-red-500 text-center w-full py-1">
-                {error}
-              </div>
-            )}
-
-            <button 
-              type="submit" 
-              disabled={isLoading} 
-              className="w-full h-12 mt-2 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
-            >
-              {isLoading ? 'Processing...' : (mode === 'login' ? 'Sign In' : 'Create Account')}
-            </button>
-          </form>
-        ) : (
-          /* Supabase Email OTP Mode */
-          <div className="w-full flex flex-col gap-3 relative z-50 pointer-events-auto">
-            {!otpSent ? (
-              <form onSubmit={handleSendOtp} className="w-full flex flex-col gap-3">
                 <div className="relative flex items-center w-full">
-                  <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                  <User className="absolute left-4 w-4 h-4 text-muted-foreground" />
                   <input 
-                    type="email" 
-                    autoComplete="email"
-                    placeholder="Enter your email" 
-                    value={email} 
-                    onChange={(e) => setEmail(e.target.value)} 
+                    type="text" 
+                    autoComplete="name"
+                    placeholder="Full Name" 
+                    value={fullName} 
+                    onChange={(e) => setFullName(e.target.value)} 
                     required
                     className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
                   />
                 </div>
+              )}
 
-                <div className="w-full flex items-center justify-between px-1 py-1">
+              <div className="relative flex items-center w-full">
+                <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                <input 
+                  type="email" 
+                  autoComplete="email"
+                  placeholder="Email address" 
+                  value={email} 
+                  onChange={(e) => setEmail(e.target.value)} 
+                  required
+                  className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                />
+              </div>
+
+              <div className="w-full flex flex-col gap-1">
+                <div className="relative flex items-center w-full">
+                  <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                  <input 
+                    type={showPassword ? "text" : "password"} 
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    placeholder="Password" 
+                    value={password} 
+                    onChange={(e) => setPassword(e.target.value)} 
+                    required
+                    className="w-full h-12 pl-11 pr-11 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                  />
+                  <button 
+                    type="button" 
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-4 text-muted-foreground hover:text-foreground dark:hover:text-zinc-300"
+                  >
+                    {showPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {mode === 'signup' && (
+                  <div className="flex w-full justify-end px-1 mt-1">
+                    <button 
+                      type="button" 
+                      onClick={generateStrongPassword}
+                      className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Suggest strong password
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="w-full flex items-center justify-between px-1 py-1">
+                {mode === 'login' ? (
                   <div
                     className="flex items-center gap-2.5 cursor-pointer select-none group"
                     onClick={() => setRememberMe(!rememberMe)}
@@ -498,103 +538,115 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                       Remember me
                     </span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOtpMode(false);
-                      setOtpSent(false);
-                      setError('');
-                    }}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Use password instead
-                  </button>
-                </div>
-
-                {error && (
-                  <div className="text-sm text-red-500 text-center w-full py-1">
-                    {error}
-                  </div>
+                ) : (
+                  <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer select-none py-1">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={agreeTerms}
+                      onChange={(e) => setAgreeTerms(e.target.checked)}
+                      className="rounded border-border text-emerald-500 focus:ring-emerald-500 w-4 h-4 cursor-pointer accent-emerald-500"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setLegalTab("terms");
+                          setLegalOpen(true);
+                        }}
+                        className="text-foreground underline font-medium hover:text-emerald-500 transition-colors cursor-pointer"
+                      >
+                        Terms of Service &amp; Privacy Policy
+                      </button>
+                    </span>
+                  </label>
                 )}
+              </div>
 
-                <button 
-                  type="submit" 
-                  disabled={isSendingOtp} 
-                  className="w-full h-12 mt-2 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm flex items-center justify-center gap-2"
-                >
-                  {isSendingOtp ? (
-                    <>
-                      <RefreshCw size={16} className="animate-spin" />
-                      <span>Sending OTP...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Send OTP Code via Supabase</span>
-                      <ArrowRight size={16} />
-                    </>
-                  )}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyOtp} className="w-full flex flex-col gap-3">
-                <div className="py-2">
-                  <MobileOtpInput
-                    value={otpCode}
-                    onChange={(val) => {
-                      setOtpCode(val);
-                      if (error) setError('');
-                    }}
-                    onComplete={(code) => {
-                      if (!isLoading && code.length === 6) {
-                        handleVerifyOtp({ preventDefault: () => {} } as any);
-                      }
-                    }}
-                    hasError={Boolean(error)}
-                    isSuccess={isOtpSuccess}
-                    disabled={isLoading}
-                  />
+              {error && (
+                <div className="text-sm text-red-500 text-center w-full py-1">
+                  {error}
                 </div>
+              )}
 
-                <div className="flex items-center justify-between px-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpSent(false);
-                      setOtpCode('');
-                      setError('');
-                    }}
-                    className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Change email
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={isSendingOtp || resendCountdown > 0}
-                    className="text-xs text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
-                  >
-                    {resendCountdown > 0 ? `Resend code (${resendCountdown}s)` : "Resend code"}
-                  </button>
-                </div>
-
-                {error && (
-                  <div className="text-sm text-red-500 text-center w-full py-1">
-                    {error}
-                  </div>
+              <button 
+                type="submit" 
+                disabled={isLoading} 
+                className="w-full h-12 mt-2 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm flex items-center justify-center gap-2"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    <span>Sending Verification OTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{mode === 'login' ? 'Sign In & Verify OTP' : 'Create Account & Verify OTP'}</span>
+                    <ArrowRight size={16} />
+                  </>
                 )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="w-full flex flex-col gap-3">
+              <div className="py-2">
+                <MobileOtpInput
+                  value={otpCode}
+                  onChange={(val) => {
+                    setOtpCode(val);
+                    if (error) setError('');
+                  }}
+                  onComplete={(code) => {
+                    if (!isLoading && code.length === 6) {
+                      handleVerifyOtp({ preventDefault: () => {} } as any);
+                    }
+                  }}
+                  hasError={Boolean(error)}
+                  isSuccess={isOtpSuccess}
+                  disabled={isLoading}
+                />
+              </div>
 
-                <button 
-                  type="submit" 
-                  disabled={isLoading} 
-                  className="w-full h-12 mt-2 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
+              <div className="flex items-center justify-between px-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtpCode('');
+                    setError('');
+                  }}
+                  className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                 >
-                  {isLoading ? 'Verifying OTP...' : 'Confirm & Sign In'}
+                  Change email
                 </button>
-              </form>
-            )}
-          </div>
-        )}
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={isSendingOtp || resendCountdown > 0}
+                  className="text-xs text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+                >
+                  {resendCountdown > 0 ? `Resend code (${resendCountdown}s)` : "Resend code"}
+                </button>
+              </div>
+
+              {error && (
+                <div className="text-sm text-red-500 text-center w-full py-1">
+                  {error}
+                </div>
+              )}
+
+              <button 
+                type="submit" 
+                disabled={isLoading} 
+                className="w-full h-12 mt-2 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
+              >
+                {isLoading ? 'Verifying OTP...' : (mode === 'login' ? 'Verify & Sign In' : 'Verify & Create Account')}
+              </button>
+            </form>
+          )}
+        </div>
 
         <motion.div layout className="w-full flex items-center justify-between gap-3 my-6">
           <div className="h-px flex-1 bg-gradient-to-r from-transparent to-zinc-200 dark:to-zinc-700" />
@@ -627,8 +679,6 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           <Link href="/terms" className="hover:text-foreground underline">Terms</Link>
           <span>•</span>
           <Link href="/privacy" className="hover:text-foreground underline">Privacy</Link>
-          <span>•</span>
-          <Link href="/refund" className="hover:text-foreground underline">Cancellation &amp; No-Refunds</Link>
           <span>•</span>
           <Link href="/contact" className="hover:text-foreground underline">Contact</Link>
         </div>

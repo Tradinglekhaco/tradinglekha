@@ -233,6 +233,35 @@ const FAQS: FAQItem[] = [
     ),
   },
   {
+    id: "psychology-engine",
+    category: "general",
+    question: "How does the Automated Psychology Engine work?",
+    shortSummary: "Combines your Calm-to-Revenge mood check-ins with order timestamps, 30-minute revenge decay, lot-size variance, and stop-loss adherence.",
+    tags: ["psychology", "cognitive", "radar", "revenge", "sizing drift", "mood", "discipline"],
+    answer: (
+      <div id="psychology-engine" className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed text-muted-foreground">
+        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
+          <strong className="text-foreground block">1. Mood + Order Telemetry</strong>
+          <p>
+            Combines your daily and post-trade Calm-to-Revenge check-ins with real order timestamps, lot sizing variance, and stop-loss presence.
+          </p>
+        </div>
+        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
+          <strong className="text-foreground block">2. 30-Minute Revenge Decay</strong>
+          <p>
+            Re-entering within 30 minutes of a losing trade is flagged as emotional tilt rather than planned execution.
+          </p>
+        </div>
+        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
+          <strong className="text-foreground block">3. Sizing Drift &amp; Risk Guard</strong>
+          <p>
+            Detects sudden position size spikes (&gt;1.6x your baseline) caused by euphoria after wins or desperation after losses.
+          </p>
+        </div>
+      </div>
+    ),
+  },
+  {
     id: "billing-no-refund-policy",
     category: "billing",
     question: "What is Tradinglekha's cancellation and refund policy?",
@@ -320,9 +349,6 @@ export default function SupportPage() {
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           Help & Support
         </h1>
-        <p className="text-muted-foreground text-sm max-w-2xl leading-relaxed">
-          Quickly resolve common questions regarding data retention policies, 14-day grace periods, AI scan limits, broker verification, or submit a direct inquiry.
-        </p>
       </div>
 
       {/* TOP SECTION: MOST FREQUENTLY ASKED QUESTIONS (Common Questions Grid) */}

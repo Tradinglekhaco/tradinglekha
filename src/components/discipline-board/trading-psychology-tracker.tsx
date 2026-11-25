@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
+import {
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  Tooltip as RechartsTooltip,
+} from "recharts";
 import {
   Brain,
   Target,
@@ -175,34 +185,27 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   // Load user trades dynamically from API with live cache-busting
   const fetchTrades = React.useCallback(async () => {
     try {
+      const { getStoredTrades, setStoredTrades } = await import("@/lib/client-cache");
       const res = await fetch("/api/trades?status=CLOSED", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setInternalTrades(data);
-          try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(data));
-          } catch {}
+          setStoredTrades(data);
           return;
         }
       }
-      // Fallback if API returned empty array (e.g. offline or demo trades in localStorage)
-      const local = localStorage.getItem("tradinglekha_trades");
-      if (local) {
-        const parsed = JSON.parse(local);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setInternalTrades(parsed);
-        }
+      const local = getStoredTrades();
+      if (Array.isArray(local) && local.length > 0) {
+        setInternalTrades(local);
       }
     } catch (e) {
       console.error("Failed to load trades for psychology tracker", e);
       try {
-        const local = localStorage.getItem("tradinglekha_trades");
-        if (local) {
-          const parsed = JSON.parse(local);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setInternalTrades(parsed);
-          }
+        const { getStoredTrades } = await import("@/lib/client-cache");
+        const local = getStoredTrades();
+        if (Array.isArray(local) && local.length > 0) {
+          setInternalTrades(local);
         }
       } catch {}
     }
@@ -769,8 +772,62 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
         Psychology
       </div>
 
+      {/* Plain-English Visual Mindset Summary */}
+      {(() => {
+        const allEmos = [...positiveEmotionsGap, ...negativeEmotionsGap].filter((e) => e.trades > 0);
+        const bestEmo = [...positiveEmotionsGap].filter((e) => e.trades > 0).sort((a, b) => b.withWr - a.withWr)[0];
+        const worstEmo = [...negativeEmotionsGap].filter((e) => e.trades > 0).sort((a, b) => a.withWr - b.withWr)[0];
+        const gapDiff = bestEmo && worstEmo ? bestEmo.withWr - worstEmo.withWr : null;
+
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-5 space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
+                Your Best Mindset
+              </div>
+              <div className="text-xl font-bold text-foreground">
+                {bestEmo ? bestEmo.name : "Calm & Focused"}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {bestEmo
+                  ? `${bestEmo.withWr}% win rate across ${bestEmo.trades} trades (vs ${bestEmo.withoutWr}% otherwise).`
+                  : "Log trades with Calm or Focused tags to measure your peak state."}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-5 space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-500">
+                Highest Risk Mindset
+              </div>
+              <div className="text-xl font-bold text-foreground">
+                {worstEmo ? worstEmo.name : "No Tilt Detected"}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {worstEmo
+                  ? `${worstEmo.withWr}% win rate across ${worstEmo.trades} trades — avoid entering when feeling ${worstEmo.name.toLowerCase()}.`
+                  : "Great job! No FOMO, Fearful, or Revenge-tagged trades found."}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-500">
+                Mindset Advantage
+              </div>
+              <div className="text-xl font-bold text-foreground font-mono">
+                {gapDiff !== null ? `${gapDiff >= 0 ? "+" : ""}${gapDiff}% Win Rate` : `${allEmos.length} States`}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {gapDiff !== null
+                  ? `Trading in your best state outperforms your worst state by ${Math.abs(gapDiff)} percentage points.`
+                  : "Use the Mood Check-In slider to track how emotions affect your win rate."}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ========================================================================= */}
-      {/* 0. VISUAL EMOTION GAP & LIFE TRACKER (Matching Reference Images 11 & 12)  */}
+      {/* 0. VISUAL EMOTION GAP & LIFE TRACKER                                      */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Negative Emotions Card */}
@@ -778,17 +835,11 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           <div className="mb-4">
             <h3 className="text-base font-bold text-foreground">Negative emotions</h3>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Your win rate on trades with that feeling, next to your win rate without it. The bar shows the gap.
+              Win rate when trading under tilt or anxiety compared to your baseline average.
             </p>
           </div>
 
           <div className="space-y-4">
-            {/* Headers matching Screenshot 1 */}
-            <div className="flex items-center justify-end gap-3 sm:gap-6 text-xs text-muted-foreground font-normal pb-1">
-              <span className="w-12 text-right">With</span>
-              <span className="w-12 text-right">Without</span>
-              <span className="w-10 text-right">Trades</span>
-            </div>
 
             {negativeEmotionsGap.map((emo) => {
               const gap = emo.withWr - emo.withoutWr;
@@ -796,44 +847,34 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
               const barWidthPct = Math.min(48, Math.max(6, Math.round((Math.abs(gap) / 100) * 100)));
 
               return (
-                <div key={emo.name} className="flex items-center justify-between gap-2 sm:gap-4 py-1.5">
-                  {/* Emotion Label */}
-                  <span className="font-medium text-foreground text-sm w-24 sm:w-28 shrink-0 truncate">
-                    {emo.name}
-                  </span>
-
-                  {/* Visual Gap Bar matching Screenshot 1 */}
-                  <div className="flex-1 max-w-[130px] sm:max-w-[150px] relative h-2.5 bg-neutral-100 dark:bg-white/[0.06] rounded-full flex items-center mx-1 sm:mx-2 overflow-hidden">
-                    {/* Center Reference Tick */}
-                    <div className="absolute left-1/2 top-0 bottom-0 w-[1.5px] bg-neutral-300 dark:bg-neutral-600 -translate-x-1/2 z-10" />
-
-                    {/* Filled Bar extending from center */}
-                    {emo.trades > 0 && Math.abs(gap) > 0 && (
-                      <div
-                        className={`absolute h-2.5 rounded-full transition-all duration-300 ${
-                          gap < 0 ? "bg-rose-500" : "bg-neutral-900 dark:bg-white"
-                        }`}
-                        style={
-                          isPositive
-                            ? { left: "50%", width: `${barWidthPct}%` }
-                            : { right: "50%", width: `${barWidthPct}%` }
-                        }
-                        title={`Gap: ${gap > 0 ? `+${gap}%` : `${gap}%`} win rate`}
-                      />
-                    )}
+                <div key={emo.name} className="space-y-1.5 py-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground text-sm">{emo.name}</span>
+                      <span className="text-[11px] text-muted-foreground">({emo.trades} trades)</span>
+                    </div>
+                    <div className="flex items-center gap-2 font-mono">
+                      <span className="font-bold text-rose-500">
+                        {emo.trades > 0 ? `${emo.withWr}% WR` : "No data"}
+                      </span>
+                      {emo.trades > 0 && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            gap < 0
+                              ? "bg-rose-500/15 text-rose-500"
+                              : "bg-emerald-500/15 text-emerald-500"
+                          }`}
+                        >
+                          {gap >= 0 ? `+${gap}%` : `${gap}%`} vs avg
+                        </span>
+                      )}
+                    </div>
                   </div>
-
-                  {/* 3 Value Columns */}
-                  <div className="flex items-center justify-end gap-3 sm:gap-6 shrink-0 text-right">
-                    <span className="w-12 text-right font-bold text-base sm:text-lg text-rose-500 font-sans">
-                      {emo.trades > 0 ? `${emo.withWr}%` : "—"}
-                    </span>
-                    <span className="w-12 text-right text-xs sm:text-sm text-muted-foreground font-sans">
-                      {emo.withoutWr}%
-                    </span>
-                    <span className="w-10 text-right text-xs sm:text-sm text-muted-foreground font-sans">
-                      {emo.trades}
-                    </span>
+                  <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-rose-500 transition-all duration-500"
+                      style={{ width: `${emo.trades > 0 ? emo.withWr : 0}%` }}
+                    />
                   </div>
                 </div>
               );
@@ -846,60 +887,43 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           <div className="mb-4">
             <h3 className="text-base font-bold text-foreground">Positive emotions</h3>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Your win rate on trades with that feeling, next to your win rate without it. The bar shows the gap.
+              Win rate when trading calm, focused, or confident compared to your baseline average.
             </p>
           </div>
 
           <div className="space-y-4">
-            {/* Headers exactly matching Screenshot 1 */}
-            <div className="flex items-center justify-end gap-3 sm:gap-6 text-xs text-muted-foreground font-normal pb-1">
-              <span className="w-12 text-right">With</span>
-              <span className="w-12 text-right">Without</span>
-              <span className="w-10 text-right">Trades</span>
-            </div>
-
             {positiveEmotionsGap.map((emo) => {
               const gap = emo.withWr - emo.withoutWr;
-              const isPositive = gap >= 0;
-              const barWidthPct = Math.min(48, Math.max(6, Math.round((Math.abs(gap) / 100) * 100)));
 
               return (
-                <div key={emo.name} className="flex items-center justify-between gap-2 sm:gap-4 py-1.5">
-                  {/* Emotion Label */}
-                  <span className="font-medium text-foreground text-sm w-24 sm:w-28 shrink-0 truncate">
-                    {emo.name}
-                  </span>
-
-                  {/* Visual Gap Bar exactly matching Screenshot 1 */}
-                  <div className="flex-1 max-w-[130px] sm:max-w-[150px] relative h-2.5 bg-neutral-100 dark:bg-white/[0.06] rounded-full flex items-center mx-1 sm:mx-2 overflow-hidden">
-                    {/* Center Reference Tick */}
-                    <div className="absolute left-1/2 top-0 bottom-0 w-[1.5px] bg-neutral-300 dark:bg-neutral-600 -translate-x-1/2 z-10" />
-
-                    {/* Filled Bar extending from center */}
-                    {emo.trades > 0 && Math.abs(gap) > 0 && (
-                      <div
-                        className="absolute h-2.5 rounded-full bg-neutral-900 dark:bg-white transition-all duration-300"
-                        style={
-                          isPositive
-                            ? { left: "50%", width: `${barWidthPct}%` }
-                            : { right: "50%", width: `${barWidthPct}%` }
-                        }
-                        title={`Gap: ${gap > 0 ? `+${gap}%` : `${gap}%`} win rate`}
-                      />
-                    )}
+                <div key={emo.name} className="space-y-1.5 py-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground text-sm">{emo.name}</span>
+                      <span className="text-[11px] text-muted-foreground">({emo.trades} trades)</span>
+                    </div>
+                    <div className="flex items-center gap-2 font-mono">
+                      <span className="font-bold text-emerald-500">
+                        {emo.trades > 0 ? `${emo.withWr}% WR` : "No data"}
+                      </span>
+                      {emo.trades > 0 && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            gap >= 0
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : "bg-amber-500/15 text-amber-500"
+                          }`}
+                        >
+                          {gap >= 0 ? `+${gap}%` : `${gap}%`} vs avg
+                        </span>
+                      )}
+                    </div>
                   </div>
-
-                  {/* 3 Value Columns */}
-                  <div className="flex items-center justify-end gap-3 sm:gap-6 shrink-0 text-right">
-                    <span className="w-12 text-right font-bold text-base sm:text-lg text-foreground font-sans">
-                      {emo.trades > 0 ? `${emo.withWr}%` : "—"}
-                    </span>
-                    <span className="w-12 text-right text-xs sm:text-sm text-muted-foreground font-sans">
-                      {emo.withoutWr}%
-                    </span>
-                    <span className="w-10 text-right text-xs sm:text-sm text-muted-foreground font-sans">
-                      {emo.trades}
-                    </span>
+                  <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${emo.trades > 0 ? emo.withWr : 0}%` }}
+                    />
                   </div>
                 </div>
               );
@@ -1030,224 +1054,111 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           {telemetry.description}
         </p>
 
-        {/* 4 Real-time Telemetry Grid Tiles */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Tile 1: Revenge Trade Guard */}
-          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <Clock size={13} className="text-primary" />
-                Revenge Guard
-              </span>
-              <span className="text-[10px] font-mono text-muted-foreground">&le; 30m window</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className={`text-base font-bold font-mono ${
-                telemetry.revengeCount === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-              }`}>
-                {telemetry.revengeCount === 0 ? "0 Detected" : `${telemetry.revengeCount} Breaches`}
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                telemetry.revengeCount === 0
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-              }`}>
-                {telemetry.revengeCount === 0 ? "SECURE" : "TILT"}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-tight">
-              Rapid re-entries after a loss indicate emotional frustration and loss chasing.
-            </p>
-          </div>
+        {/* Visual Cognitive Radar Chart + Live Progress Bars */}
+        {(() => {
+          const revengeScore = Math.max(0, 100 - telemetry.revengeCount * 22);
+          const sizingScore = Math.max(0, 100 - telemetry.sizingDriftCount * 20);
+          const slScore = Math.max(0, Math.min(100, telemetry.compliancePct));
+          const cadenceScore = Math.max(0, 100 - telemetry.rapidTradeCount * 18);
+          const composureScore = Math.max(0, Math.min(100, telemetry.score));
 
-          {/* Tile 2: Position Sizing Drift */}
-          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <TrendingUp size={13} className="text-primary" />
-                Sizing Drift
-              </span>
-              <span className="text-[10px] font-mono text-muted-foreground">&gt; 1.6x avg</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className={`text-base font-bold font-mono ${
-                telemetry.sizingDriftCount === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-              }`}>
-                {telemetry.sizingDriftCount === 0 ? "Controlled" : `${telemetry.sizingDriftCount} Spikes`}
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                telemetry.sizingDriftCount === 0
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-              }`}>
-                {telemetry.sizingDriftCount === 0 ? "STABLE" : "ELEVATED"}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-tight">
-              Sudden size spikes reveal overconfidence after wins or desperation after losses.
-            </p>
-          </div>
+          const radarData = [
+            { axis: "Composure", value: composureScore },
+            { axis: "Revenge Guard", value: revengeScore },
+            { axis: "Sizing Control", value: sizingScore },
+            { axis: "Stop Integrity", value: slScore },
+            { axis: "Trade Cadence", value: cadenceScore },
+          ];
 
-          {/* Tile 3: Stop-Loss Integrity */}
-          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <ShieldCheck size={13} className="text-primary" />
-                Loss Aversion
-              </span>
-              <span className="text-[10px] font-mono text-muted-foreground">Safety rule</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className={`text-base font-bold font-mono ${
-                telemetry.compliancePct >= 90 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-              }`}>
-                {telemetry.compliancePct}% Defined
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                telemetry.compliancePct >= 90
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-              }`}>
-                {telemetry.unprotectedCount === 0 ? "100% SL" : `${telemetry.unprotectedCount} Missing`}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-tight">
-              Entering without a stop loss signals subconscious fear of accepting a loss.
-            </p>
-          </div>
+          const visualBars = [
+            {
+              label: "Revenge Guard",
+              score: revengeScore,
+              detail: telemetry.revengeCount === 0 ? "0 breaches" : `${telemetry.revengeCount} breaches`,
+              color: revengeScore >= 75 ? "bg-emerald-500" : "bg-rose-500",
+            },
+            {
+              label: "Sizing Control",
+              score: sizingScore,
+              detail: telemetry.sizingDriftCount === 0 ? "Controlled" : `${telemetry.sizingDriftCount} spikes`,
+              color: sizingScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
+            },
+            {
+              label: "Stop-Loss Integrity",
+              score: slScore,
+              detail: `${telemetry.compliancePct}% defined`,
+              color: slScore >= 85 ? "bg-emerald-500" : "bg-rose-500",
+            },
+            {
+              label: "Trade Cadence",
+              score: cadenceScore,
+              detail: telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m gap` : "Measured",
+              color: cadenceScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
+            },
+          ];
 
-          {/* Tile 4: Execution Cadence */}
-          <div className="p-4 rounded-xl border border-border bg-secondary/30 space-y-2">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                <Activity size={13} className="text-primary" />
-                Trade Cadence
-              </span>
-              <span className="text-[10px] font-mono text-muted-foreground">Spacing</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className={`text-base font-bold font-mono ${
-                telemetry.rapidTradeCount === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-              }`}>
-                {telemetry.rapidTradeCount === 0 ? "Measured" : `${telemetry.rapidTradeCount} Clustered`}
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                telemetry.rapidTradeCount === 0
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-              }`}>
-                {telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m` : "Paced"}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-tight">
-              Rapid clustering of trades indicates impulsive execution and overtrading.
-            </p>
-          </div>
-        </div>
-      </div>
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pt-2">
+              <div className="lg:col-span-6 h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadarChart cx="50%" cy="50%" outerRadius="72%" data={radarData}>
+                    <PolarGrid stroke="currentColor" className="text-border" />
+                    <PolarAngleAxis dataKey="axis" tick={{ fontSize: 11, fill: "currentColor" }} className="text-muted-foreground" />
+                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
+                    <RechartsTooltip
+                      contentStyle={{
+                        backgroundColor: "hsl(var(--card))",
+                        borderColor: "hsl(var(--border))",
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Radar
+                      name="Cognitive Score"
+                      dataKey="value"
+                      stroke="#10b981"
+                      strokeWidth={2}
+                      fill="#10b981"
+                      fillOpacity={0.25}
+                    />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
 
-      {/* ========================================================================= */}
-      {/* 2. IN-PAGE GUIDE: HOW THE AUTOMATED PSYCHOLOGY ENGINE WORKS               */}
-      {/* ========================================================================= */}
-      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-        <div className="flex items-center gap-2 border-b border-border pb-3">
-          <HelpCircle size={16} className="text-primary shrink-0" />
-          <h4 className="text-sm font-bold text-foreground">
-            How the Automated Psychology Engine Works
-          </h4>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground ml-auto">
-            Algorithm Architecture
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2">
-            <span className="font-bold text-foreground block text-sm">
-              1. Zero Manual Overhead
-            </span>
-            <p className="text-muted-foreground leading-relaxed">
-              Traditional trading journals force users to self-report moods, which suffers from denial and cognitive bias. TradingLekha extracts mental state directly from your real orders: entry timestamps, lot sizing variance, and stop-loss presence.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2">
-            <span className="font-bold text-foreground block text-sm">
-              2. 30-Minute Revenge Decay
-            </span>
-            <p className="text-muted-foreground leading-relaxed">
-              Neuroscience confirms cortisol and dopamine spikes following a loss take approximately 20 to 30 minutes to reset. When an order is placed within 30 minutes of a red trade, the engine flags it as emotional tilt rather than planned execution.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2">
-            <span className="font-bold text-foreground block text-sm">
-              3. Sizing Drift &amp; Risk Guard
-            </span>
-            <p className="text-muted-foreground leading-relaxed">
-              When traders experience euphoria after a win streak, position size expands rapidly. Conversely, after deep drawdowns, lot sizes often spike in an attempt to break even. The telemetry tracks lot variance against your historical baseline to catch both traps.
-            </p>
-          </div>
-        </div>
-      </div>
-
-
-
-      {/* Relationship Analysis: Emotions vs Trading Results */}
-      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3.5">
-          <div className="space-y-0.5">
-            <h4 className="text-base font-semibold text-foreground">
-              Emotion vs Trading Results Analysis
-            </h4>
-            <p className="text-xs text-muted-foreground">
-              Quantify the statistical correlation between logged emotional states and trade expectancy.
-            </p>
-          </div>
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-secondary/60 text-muted-foreground border border-border self-start sm:self-auto">
-            Correlated with {totalTradesCount} Closed Trades
-          </span>
-        </div>
-
-        {/* Performance Correlation Table */}
-        <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-xs text-left">
-            <thead>
-              <tr className="bg-secondary/70 border-b border-border text-muted-foreground text-[10px] font-mono uppercase tracking-wider">
-                <th className="py-2.5 px-3">Logged Mental State</th>
-                <th className="py-2.5 px-3">Sample Trades</th>
-                <th className="py-2.5 px-3">Win Rate</th>
-                <th className="py-2.5 px-3">Net Realized PnL</th>
-                <th className="py-2.5 px-3">Discipline Verdict</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {emotionStats.map((row) => (
-                <tr key={row.mood} className="border-b border-border/50 hover:bg-secondary/30 dark:hover:bg-white/[0.03] transition-colors duration-150">
-                  <td className="py-3 px-3 font-semibold text-foreground">
-                    <div className="flex items-center gap-2">
-                      <span className="p-1 rounded-lg bg-secondary/50 border border-border text-muted-foreground">
-                        {row.icon}
+              <div className="lg:col-span-6 space-y-3.5">
+                {visualBars.map((bar) => (
+                  <div key={bar.label} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-foreground">{bar.label}</span>
+                      <span className="font-mono text-muted-foreground">
+                        {bar.detail} • <strong className="text-foreground">{bar.score}/100</strong>
                       </span>
-                      <span>{row.mood}</span>
                     </div>
-                  </td>
-                  <td className="py-3 px-3 font-mono text-muted-foreground">{row.trades} trades</td>
-                  <td className="py-3 px-3 font-mono font-semibold text-foreground">{row.winRate}%</td>
-                  <td className="py-3 px-3 font-mono font-semibold">
-                    <span className={row.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
-                      {formatNetPnl(row.pnl, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${row.verdictClass}`}>
-                      {row.verdict}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${bar.color}`}
+                        style={{ width: `${bar.score}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+
+                <div className="pt-2 flex items-center justify-between border-t border-border/50">
+                  <span className="text-[11px] text-muted-foreground">
+                    Computed automatically from your real trade cadence &amp; sizing.
+                  </span>
+                  <Link
+                    href="/dashboard/support#psychology-engine"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-500 hover:underline shrink-0"
+                  >
+                    <span>See how it works</span>
+                    <ArrowRight size={12} />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

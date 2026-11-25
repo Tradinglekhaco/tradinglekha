@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { motion } from "framer-motion";
+import { formatSmartCompactPnl } from "@/lib/utils";
 import {
   TrendingUp,
   TrendingDown,
@@ -585,36 +586,36 @@ export function TabOverview({
           </div>
 
           {/* Key Metric Strip underneath Spider Web */}
-          <div className="grid grid-cols-4 gap-2 pt-3 border-t border-border/50 text-center font-mono">
-            <div>
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 pt-3 border-t border-border/50 text-center font-mono">
+            <div className="min-w-0">
               <span className="text-[9px] uppercase tracking-wider text-muted-foreground block font-sans">
                 Max DD
               </span>
-              <span className="text-xs font-bold text-rose-500">
-                {displayMoney(-radarMetrics.maxDD)}
+              <span className="text-[11px] sm:text-xs font-bold text-rose-500 whitespace-nowrap block truncate" title={displayMoney(-radarMetrics.maxDD)}>
+                {hidePnl ? "••••••" : formatSmartCompactPnl(-radarMetrics.maxDD, currencySymbol === "₹" ? "INR" : "USD", true)}
               </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[9px] uppercase tracking-wider text-muted-foreground block font-sans">
                 Avg Win
               </span>
-              <span className="text-xs font-bold text-emerald-500">
-                {displayMoney(radarMetrics.avgWin)}
+              <span className="text-[11px] sm:text-xs font-bold text-emerald-500 whitespace-nowrap block truncate" title={displayMoney(radarMetrics.avgWin)}>
+                {hidePnl ? "••••••" : formatSmartCompactPnl(radarMetrics.avgWin, currencySymbol === "₹" ? "INR" : "USD", true)}
               </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[9px] uppercase tracking-wider text-muted-foreground block font-sans">
                 Avg Loss
               </span>
-              <span className="text-xs font-bold text-rose-500">
-                {displayMoney(-radarMetrics.avgLoss)}
+              <span className="text-[11px] sm:text-xs font-bold text-rose-500 whitespace-nowrap block truncate" title={displayMoney(-radarMetrics.avgLoss)}>
+                {hidePnl ? "••••••" : formatSmartCompactPnl(-radarMetrics.avgLoss, currencySymbol === "₹" ? "INR" : "USD", true)}
               </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[9px] uppercase tracking-wider text-muted-foreground block font-sans">
                 Win/Loss
               </span>
-              <span className="text-xs font-bold text-foreground">
+              <span className="text-[11px] sm:text-xs font-bold text-foreground whitespace-nowrap block">
                 {radarMetrics.winLossRatio.toFixed(2)}x
               </span>
             </div>

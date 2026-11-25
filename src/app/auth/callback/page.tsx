@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { resetAllClientCaches, setCacheUserId } from "@/lib/client-cache";
 import { RefreshCw } from "lucide-react";
 
 export default function AuthCallbackPage() {
@@ -29,13 +30,29 @@ export default function AuthCallbackPage() {
             email.split("@")[0];
           const avatarUrl = user.user_metadata?.avatar_url || user.user_metadata?.picture;
 
+          resetAllClientCaches();
+
           const res = await fetch("/api/auth/supabase-sync", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, fullName, avatarUrl, rememberMe: true }),
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+              accessToken: session.access_token,
+              fullName,
+              avatarUrl,
+              rememberMe: true,
+            }),
           });
 
           const syncData = await res.json();
+          if (!res.ok) {
+            throw new Error(syncData.error || "Failed to synchronize session");
+          }
+          if (syncData.userId) {
+            setCacheUserId(syncData.userId);
+          }
           if (syncData.redirectTo) {
             router.replace(syncData.redirectTo);
             return;

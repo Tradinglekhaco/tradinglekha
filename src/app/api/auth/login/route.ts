@@ -5,7 +5,8 @@ import { setSession } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { email, password, rememberMe } = await req.json();
+    const { email: rawEmail, password, rememberMe, verifyOnly, emailVerified } = await req.json();
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
@@ -15,7 +16,6 @@ export async function POST(req: Request) {
     if (!email || !emailRegex.test(email)) {
       return NextResponse.json({ error: "Please provide a valid email address." }, { status: 400 });
     }
-
 
     const user = await prisma.user.findUnique({ where: { email } });
     
@@ -29,8 +29,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    // Set JWT Session (respecting rememberMe toggle)
-    await setSession(user.id, !!rememberMe);
+    if (verifyOnly) {
+      return NextResponse.json({ success: true, verifiedCredentials: true, userId: user.id }, { status: 200 });
+    }
+
+    // Set JWT Session (mark emailVerified=false when OTP was skipped due to provider outage/quota)
+    await setSession(user.id, !!rememberMe, emailVerified === true);
     return NextResponse.json({ success: true, message: "Logged in successfully", userId: user.id }, { status: 200 });
   } catch (error) {
     console.error("Login Error:", error);

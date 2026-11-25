@@ -18,6 +18,18 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     const msPerDay = 1000 * 60 * 60 * 24;
+
+    // Ensure end date covers any trade with today's timestamp or timezone-shifted future date
+    let endDate = new Date(now.getTime());
+    trades.forEach((t) => {
+      const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt || now);
+      if (!isNaN(d.getTime())) {
+        const dayOnly = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (dayOnly > endDate) {
+          endDate = dayOnly;
+        }
+      }
+    });
     
     let daysLimit: number | null = 90;
     if (timeframe === "7D") daysLimit = 7;
@@ -29,18 +41,19 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
 
     let cutoffDate: Date;
     if (daysLimit !== null) {
-      cutoffDate = new Date(now.getTime() - (daysLimit - 1) * msPerDay);
+      cutoffDate = new Date(endDate.getTime() - (daysLimit - 1) * msPerDay);
     } else {
       // Find earliest trade date
-      let earliest = now.getTime();
+      let earliest = endDate.getTime();
       trades.forEach((t) => {
-        const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt || now);
+        const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt || endDate);
         if (!isNaN(d.getTime()) && d.getTime() < earliest) {
           earliest = d.getTime();
         }
       });
       cutoffDate = new Date(earliest);
-      daysLimit = Math.max(7, Math.ceil((now.getTime() - cutoffDate.getTime()) / msPerDay));
+      cutoffDate.setHours(0, 0, 0, 0);
+      daysLimit = Math.max(7, Math.ceil((endDate.getTime() - cutoffDate.getTime()) / msPerDay) + 1);
     }
 
     const tradesInRange = trades.filter((t) => {
@@ -79,7 +92,7 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
     cumulative = preCutoffCumulative;
 
     for (let i = daysLimit - 1; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * msPerDay);
+      const d = new Date(endDate.getTime() - i * msPerDay);
       const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       const pnl = dailyPnL[key] || 0;
       cumulative += pnl;

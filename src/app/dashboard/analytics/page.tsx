@@ -14,6 +14,9 @@ import {
   hasUserChangePending,
   clearUserChangePending,
   DB_SYNC_INTERVAL_MS,
+  getStoredTrades,
+  setStoredTrades,
+  clearStoredTrades,
 } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
@@ -471,9 +474,7 @@ export default function AnalyticsPage() {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "analytics"]);
       clearTradesMemory();
-      try {
-        localStorage.removeItem("tradinglekha_trades");
-      } catch {}
+      clearStoredTrades();
     }
 
     // Only show loading if there are ZERO trades in memory or cache!
@@ -495,9 +496,7 @@ export default function AnalyticsPage() {
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, tradesData);
           if (!changed && !force) return current;
-          try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(items));
-          } catch {}
+          setStoredTrades(items);
           return items;
         });
         if (force) toast.success("Analytics data refreshed");
@@ -519,13 +518,10 @@ export default function AnalyticsPage() {
       if (memTrades && memTrades.length > 0) {
         initialTrades = memTrades;
       } else {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            initialTrades = parsed;
-            setTradesInMemory(parsed);
-          }
+        const cached = getStoredTrades();
+        if (cached && cached.length > 0) {
+          initialTrades = cached;
+          setTradesInMemory(cached);
         }
       }
     } catch {}
@@ -565,7 +561,7 @@ export default function AnalyticsPage() {
           const newItems = e.detail.trades.filter((t: any) => !existingIds.has(t.id));
           const combined = [...newItems, ...current];
           try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
+            setStoredTrades(combined);
           } catch {}
           return combined;
         });
@@ -582,7 +578,7 @@ export default function AnalyticsPage() {
           const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
           const combined = [...(confirmedTrades || []), ...preserved];
           try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(combined));
+            setStoredTrades(combined);
           } catch {}
           return combined;
         });
@@ -595,7 +591,7 @@ export default function AnalyticsPage() {
         setTrades((current) => {
           const next = current.filter((t) => t.id !== delId);
           try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -609,7 +605,7 @@ export default function AnalyticsPage() {
         setTrades((current) => {
           const next = current.filter((t) => !idSet.has(t.id));
           try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -640,7 +636,7 @@ export default function AnalyticsPage() {
             };
           });
           try {
-            localStorage.setItem("tradinglekha_trades", JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -885,6 +881,35 @@ export default function AnalyticsPage() {
         if (filterState.outcome === "win" && pnl <= 0) return false;
         if (filterState.outcome === "loss" && pnl >= 0) return false;
         if (filterState.outcome === "breakeven" && pnl !== 0) return false;
+      }
+
+      // 7. Emotion / Mood Filter
+      if (filterState.emotion && filterState.emotion !== "all") {
+        const emo = String(t.emotion || t.psychology?.afterMood || t.psychology?.beforeMood || "").toLowerCase();
+        if (!emo.includes(filterState.emotion)) return false;
+      }
+
+      // 8. Plan Adherence Filter
+      if (filterState.planAdherence && filterState.planAdherence !== "all") {
+        const followed = t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0);
+        if (filterState.planAdherence === "followed" && !followed) return false;
+        if (filterState.planAdherence === "broke" && followed) return false;
+      }
+
+      // 9. Source Filter
+      if (filterState.source && filterState.source !== "all") {
+        const src = String(t.source || "manual").toLowerCase();
+        if (filterState.source === "csv" && !src.includes("csv")) return false;
+        if (filterState.source === "ocr" && !src.includes("ocr") && !src.includes("ai")) return false;
+        if (filterState.source === "broker" && !src.includes("broker") && !src.includes("webhook") && !src.includes("sync")) return false;
+        if (filterState.source === "manual" && (src.includes("csv") || src.includes("ocr") || src.includes("broker") || src.includes("webhook"))) return false;
+      }
+
+      // 10. Setup Tag Filter
+      if (filterState.setupStatus && filterState.setupStatus !== "all") {
+        const hasSetup = Boolean(t.setup || t.setupId || t.setupLegacy);
+        if (filterState.setupStatus === "tagged" && !hasSetup) return false;
+        if (filterState.setupStatus === "untagged" && hasSetup) return false;
       }
 
       return true;
@@ -1774,6 +1799,10 @@ export default function AnalyticsPage() {
       filterState.assetClass !== "all",
       filterState.outcome !== "all",
       filterState.accountId !== "all",
+      (filterState.emotion ?? "all") !== "all",
+      (filterState.planAdherence ?? "all") !== "all",
+      (filterState.source ?? "all") !== "all",
+      (filterState.setupStatus ?? "all") !== "all",
     ].filter(Boolean).length;
   }, [filterState]);
 
@@ -1781,96 +1810,101 @@ export default function AnalyticsPage() {
     <div className="space-y-6 animate-in fade-in duration-300 pb-16 transition-all">
       {/* 1. Header Bar matching screenshot aesthetic */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-4 sm:p-5 rounded-3xl border border-border shadow-xs">
-        {/* Left: Title + Analyzed count + Filters button */}
-        <div className="flex items-center gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
-            <p className="text-xs text-muted-foreground font-mono">
-              {convertedTrades.length} trades analyzed
-            </p>
+        {/* Left: Title + Analyzed count + Icon-only Filters on the same heading line */}
+        <div className="flex flex-col gap-2 w-full lg:w-auto">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">Analytics</h1>
+              <span className="text-[11px] text-muted-foreground font-mono shrink-0">
+                {convertedTrades.length} trades
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Date Range Selector Dropdown (Icon-only) */}
+              <MobileDropdown
+                iconOnly
+                hasActiveFilter={filterState.datePreset !== "all"}
+                label={
+                  filterState.datePreset === "all"
+                    ? "All Time"
+                    : filterState.datePreset === "today"
+                    ? "Today"
+                    : filterState.datePreset === "week"
+                    ? "This Week"
+                    : filterState.datePreset === "month"
+                    ? "This Month"
+                    : filterState.datePreset === "last30"
+                    ? "30 Days"
+                    : filterState.datePreset === "ytd"
+                    ? "YTD"
+                    : "Custom"
+                }
+                icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
+                headerTitle="Filter Date Range"
+                headerSubtitle="Select timeframe for analysis"
+                items={[
+                  { id: "all", label: "All Time", isSelected: filterState.datePreset === "all", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "all" })) },
+                  { id: "today", label: "Today", isSelected: filterState.datePreset === "today", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "today" })) },
+                  { id: "week", label: "This Week", isSelected: filterState.datePreset === "week", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "week" })) },
+                  { id: "month", label: "This Month", isSelected: filterState.datePreset === "month", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "month" })) },
+                  { id: "last30", label: "Past 30 Days", isSelected: filterState.datePreset === "last30", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "last30" })) },
+                  { id: "ytd", label: "Year to Date (YTD)", isSelected: filterState.datePreset === "ytd", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "ytd" })) },
+                  { id: "custom", label: "Custom Range...", isSelected: filterState.datePreset === "custom", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "custom" })) },
+                ]}
+              />
+
+              {/* Performance / Direction Dropdown (Icon-only) */}
+              <MobileDropdown
+                iconOnly
+                hasActiveFilter={filterState.outcome !== "all" || filterState.direction !== "all"}
+                label={
+                  filterState.outcome === "win"
+                    ? "Winners"
+                    : filterState.outcome === "loss"
+                    ? "Losers"
+                    : filterState.outcome === "breakeven"
+                    ? "Break-even"
+                    : filterState.direction === "long"
+                    ? "Longs"
+                    : filterState.direction === "short"
+                    ? "Shorts"
+                    : "Filter"
+                }
+                icon={<Filter size={14} className="text-primary shrink-0" />}
+                headerTitle="Filter Trade Logs"
+                headerSubtitle="Filter by performance outcome or direction"
+                items={[
+                  { id: "all", label: "All Trades (Clear Filter)", isSelected: filterState.outcome === "all" && filterState.direction === "all", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "all", direction: "all" })) },
+                  { id: "win", label: "Winning Trades", isSelected: filterState.outcome === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "win" })) },
+                  { id: "loss", label: "Losing Trades", isSelected: filterState.outcome === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "loss" })) },
+                  { id: "breakeven", label: "Break-even Trades", isSelected: filterState.outcome === "breakeven", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "breakeven" })) },
+                  { id: "long", label: "Long (Buy) Only", isSelected: filterState.direction === "long", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "long" })) },
+                  { id: "short", label: "Short (Sell) Only", isSelected: filterState.direction === "short", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "short" })) },
+                ]}
+              />
+            </div>
           </div>
 
-          {/* MobileDropdown Filters matching Trade Log Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Date Range Selector Dropdown */}
-            <MobileDropdown
-              label={
-                filterState.datePreset === "all"
-                  ? "All Time"
-                  : filterState.datePreset === "today"
-                  ? "Today"
-                  : filterState.datePreset === "week"
-                  ? "This Week"
-                  : filterState.datePreset === "month"
-                  ? "This Month"
-                  : filterState.datePreset === "last30"
-                  ? "30 Days"
-                  : filterState.datePreset === "ytd"
-                  ? "YTD"
-                  : "Custom"
-              }
-              icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
-              headerTitle="Filter Date Range"
-              headerSubtitle="Select timeframe for analysis"
-              items={[
-                { id: "all", label: "All Time", isSelected: filterState.datePreset === "all", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "all" })) },
-                { id: "today", label: "Today", isSelected: filterState.datePreset === "today", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "today" })) },
-                { id: "week", label: "This Week", isSelected: filterState.datePreset === "week", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "week" })) },
-                { id: "month", label: "This Month", isSelected: filterState.datePreset === "month", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "month" })) },
-                { id: "last30", label: "Past 30 Days", isSelected: filterState.datePreset === "last30", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "last30" })) },
-                { id: "ytd", label: "Year to Date (YTD)", isSelected: filterState.datePreset === "ytd", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "ytd" })) },
-                { id: "custom", label: "Custom Range...", isSelected: filterState.datePreset === "custom", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "custom" })) },
-              ]}
-            />
-
-            {/* Performance / Direction Dropdown */}
-            <MobileDropdown
-              label={
-                filterState.outcome === "win"
-                  ? "Winners"
-                  : filterState.outcome === "loss"
-                  ? "Losers"
-                  : filterState.outcome === "breakeven"
-                  ? "Break-even"
-                  : filterState.direction === "long"
-                  ? "Longs"
-                  : filterState.direction === "short"
-                  ? "Shorts"
-                  : "Filter"
-              }
-              icon={<Filter size={14} className="text-primary shrink-0" />}
-              headerTitle="Filter Trade Logs"
-              headerSubtitle="Filter by performance outcome or direction"
-              items={[
-                { id: "all", label: "All Trades (Clear Filter)", isSelected: filterState.outcome === "all" && filterState.direction === "all", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "all", direction: "all" })) },
-                { id: "win", label: "Winning Trades", isSelected: filterState.outcome === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "win" })) },
-                { id: "loss", label: "Losing Trades", isSelected: filterState.outcome === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "loss" })) },
-                { id: "breakeven", label: "Break-even Trades", isSelected: filterState.outcome === "breakeven", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "breakeven" })) },
-                { id: "long", label: "Long (Buy) Only", isSelected: filterState.direction === "long", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "long" })) },
-                { id: "short", label: "Short (Sell) Only", isSelected: filterState.direction === "short", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "short" })) },
-              ]}
-            />
-
-            {/* Custom Date Inputs if custom range selected */}
-            {filterState.datePreset === "custom" && (
-              <div className="flex items-center gap-1.5 bg-secondary/80 px-2 py-1 rounded-xl border border-border text-xs animate-in fade-in">
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
-                <input
-                  type="date"
-                  value={filterState.customStartDate}
-                  onChange={(e) => setFilterState((prev) => ({ ...prev, customStartDate: e.target.value }))}
-                  className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
-                />
-                <span className="text-[10px] text-muted-foreground uppercase font-bold">To</span>
-                <input
-                  type="date"
-                  value={filterState.customEndDate}
-                  onChange={(e) => setFilterState((prev) => ({ ...prev, customEndDate: e.target.value }))}
-                  className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
-                />
-              </div>
-            )}
-          </div>
+          {/* Custom Date Inputs if custom range selected */}
+          {filterState.datePreset === "custom" && (
+            <div className="flex items-center gap-1.5 bg-secondary/80 px-2 py-1 rounded-xl border border-border text-xs animate-in fade-in w-fit">
+              <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
+              <input
+                type="date"
+                value={filterState.customStartDate}
+                onChange={(e) => setFilterState((prev) => ({ ...prev, customStartDate: e.target.value }))}
+                className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+              />
+              <span className="text-[10px] text-muted-foreground uppercase font-bold">To</span>
+              <input
+                type="date"
+                value={filterState.customEndDate}
+                onChange={(e) => setFilterState((prev) => ({ ...prev, customEndDate: e.target.value }))}
+                className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+              />
+            </div>
+          )}
         </div>
 
         {/* Center: Minimal Pill Navigation Tabs */}
@@ -2066,6 +2100,21 @@ export default function AnalyticsPage() {
           currencySymbol={currSym}
           hidePnl={hidePnl}
           formatMoney={formatMoney}
+          timeframeLabel={
+            filterState.datePreset === "all"
+              ? "All Time"
+              : filterState.datePreset === "today"
+              ? "Today"
+              : filterState.datePreset === "week"
+              ? "This Week"
+              : filterState.datePreset === "month"
+              ? "This Month"
+              : filterState.datePreset === "last30"
+              ? "30 Days"
+              : filterState.datePreset === "ytd"
+              ? "YTD"
+              : "Custom"
+          }
         />
       )}
 

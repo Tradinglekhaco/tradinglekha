@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
+import { LazyViewportSection } from '@/components/ui/lazy-viewport-section';
 import {
   Search,
   X,
@@ -30,7 +31,7 @@ import {
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel } from '@/components/mobile/mobile-selectors';
-import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory } from '@/lib/client-cache';
+import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades } from '@/lib/client-cache';
 import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
 import { toast } from 'sonner';
 
@@ -352,13 +353,10 @@ export default function ScreenshotsPage() {
       if (mem && mem.length > 0) {
         initialTrades = mem;
       } else {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            initialTrades = parsed;
-            setTradesInMemory(parsed);
-          }
+        const cached = getStoredTrades();
+        if (cached && cached.length > 0) {
+          initialTrades = cached;
+          setTradesInMemory(cached);
         }
       }
     } catch {}
@@ -573,9 +571,6 @@ export default function ScreenshotsPage() {
               <span>{getAccountName(activeAccountId)}</span>
             </span>
           </div>
-          <p className="text-muted-foreground text-xs sm:text-sm mt-0.5">
-            Visual trade archive and chart execution gallery.
-          </p>
         </div>
       </div>
 
@@ -952,6 +947,7 @@ export default function ScreenshotsPage() {
           )}
         </div>
       ) : (
+        <LazyViewportSection minHeight="260px">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTrades.map((t, index) => (
             <ScreenshotCard
@@ -964,6 +960,7 @@ export default function ScreenshotsPage() {
             />
           ))}
         </div>
+        </LazyViewportSection>
       )}
 
       {/* Structured, Premium Lightbox Modal Overview with Deep Blur */}

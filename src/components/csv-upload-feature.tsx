@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useTheme } from "next-themes";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileSpreadsheet,
@@ -12,168 +13,179 @@ import {
   Layers,
   ArrowRight,
   Maximize2,
-  ExternalLink,
-  Sparkles,
 } from "lucide-react";
 
 const BROKERS = [
-  { name: "Zerodha Kite", tag: "Tradebook CSV", popular: true },
-  { name: "Groww", tag: "Order History", popular: true },
-  { name: "Angel One", tag: "Trade Summary", popular: true },
-  { name: "Upstox", tag: "Tradebook CSV", popular: true },
-  { name: "Dhan", tag: "Trade Log CSV", popular: false },
-  { name: "Fyers", tag: "Orderbook CSV", popular: false },
-  { name: "ICICI Direct", tag: "Equity/F&O CSV", popular: false },
-  { name: "Shoonya", tag: "Trade CSV", popular: false },
-  { name: "Exness & Forex", tag: "MT4/MT5 Report", popular: false },
-  { name: "Binance & Crypto", tag: "Spot/Futures CSV", popular: false },
+  "Zerodha Kite",
+  "Groww",
+  "Angel One",
+  "Upstox",
+  "Dhan",
+  "Fyers",
 ];
 
 const CSV_ADVANTAGES = [
   {
-    icon: <Zap className="w-5 h-5 text-emerald-500" />,
+    icon: <Zap className="w-4 h-4 text-emerald-500" />,
     title: "1-Click Bulk Ingestion",
-    desc: "Parse 500+ trades in under 400ms. Zero OCR recognition errors, zero waiting for vision models.",
+    desc: "Parse 500+ trades in under 400ms with zero manual entry.",
   },
   {
-    icon: <ShieldCheck className="w-5 h-5 text-emerald-500" />,
+    icon: <ShieldCheck className="w-4 h-4 text-emerald-500" />,
     title: "Exact STT & Fee Deduction",
-    desc: "Auto-extracts securities transaction tax (STT), GST, stamp duty, and brokerages for real Net P&L.",
+    desc: "Auto-extracts STT, GST, and brokerage for true Net P&L.",
   },
   {
-    icon: <Layers className="w-5 h-5 text-emerald-500" />,
+    icon: <Layers className="w-4 h-4 text-emerald-500" />,
     title: "Multi-Account Routing",
-    desc: "Route trades instantly into your dedicated account slots (Primary F&O, Swing, or Prop accounts).",
+    desc: "Route trades cleanly into isolated F&O, Swing, or Prop slots.",
   },
   {
-    icon: <CheckCircle2 className="w-5 h-5 text-emerald-500" />,
+    icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
     title: "Smart Duplicate Shield",
-    desc: "Re-importing the same statement? Duplicate trades are detected and rejected automatically.",
+    desc: "Re-importing statements automatically skips duplicate trades.",
   },
 ];
 
 export function CsvUploadFeature() {
-  const [selectedBroker, setSelectedBroker] = useState(BROKERS[0]);
   const [isZoomed, setIsZoomed] = useState(false);
+  const { resolvedTheme } = useTheme();
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    setIsMobile(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  const zoomedSrc = `/screenshots/showcase/csv-import-${isMobile ? "mobile" : "desktop"}-${
+    resolvedTheme === "dark" ? "dark" : "light"
+  }.png`;
 
   return (
-    <section className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-12 md:py-24 font-sans relative">
+    <section className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 md:py-14 font-sans relative">
       {/* Background glow */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none -z-10" />
 
-      {/* Header */}
-      <div className="flex flex-col items-center text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider mb-4 shadow-sm">
-          <FileSpreadsheet size={13} />
-          <span>Automated CSV Broker Sync</span>
-        </div>
-        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-4">
-          Drop your broker CSV. <br />
+      {/* Compact Header so screenshot stays visible in the same screen */}
+      <div className="flex flex-col items-center text-center max-w-2xl mx-auto mb-8">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-2">
+          Drop your broker CSV.{" "}
           <span className="text-emerald-500">We handle the rest.</span>
         </h2>
-        <p className="text-sm sm:text-base md:text-lg text-muted-foreground leading-relaxed">
-          Skip manual data entry and brittle OCR screen readers. Export your official tradebook from Zerodha, Groww, Angel One, or Upstox, and Tradinglekha parses your executions, brokerage fees, and timestamps in milliseconds.
+        <p className="text-sm sm:text-base text-muted-foreground">
+          Export your tradebook from Zerodha, Groww, Angel One, or Upstox—parsed in milliseconds.
         </p>
       </div>
 
       {/* Main Showcase Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left: Real Screenshot of the CSV Upload Feature */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
-          <div className="relative group rounded-2xl md:rounded-[2rem] border border-border bg-card shadow-[0_12px_40px_rgba(0,0,0,0.12)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] overflow-hidden">
-            {/* Top Browser Header Mockup */}
-            <div className="h-10 bg-secondary/70 border-b border-border/80 flex items-center justify-between px-4">
-              <div className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-rose-500/70" />
-                <div className="w-2.5 h-2.5 rounded-full bg-amber-500/70" />
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/70" />
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        {/* Left: Theme & Viewport-Aware CSV Import Screenshot */}
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          <div className="relative group rounded-2xl border border-border bg-card shadow-xl overflow-hidden">
+            <div className="h-9 bg-secondary/70 border-b border-border/80 flex items-center justify-between px-4">
               <div className="text-[11px] font-mono text-muted-foreground flex items-center gap-1.5">
                 <FileSpreadsheet size={12} className="text-emerald-500" />
-                <span>tradinglekha.com/dashboard/journal • CSV File Import</span>
+                <span>tradinglekha.com/dashboard/journal • CSV Import</span>
               </div>
               <button
-                onClick={() => setIsZoomed(!isZoomed)}
-                className="text-muted-foreground hover:text-foreground transition-colors p-1"
+                type="button"
+                onClick={() => setIsZoomed(true)}
+                className="text-muted-foreground hover:text-foreground transition-colors p-1 cursor-pointer"
                 title="Expand screenshot preview"
               >
                 <Maximize2 size={13} />
               </button>
             </div>
 
-            {/* Real Screenshot Image: 16:9 aspect ratio and object-contain to eliminate side cuts */}
-            <div className="relative aspect-[16/9] w-full overflow-hidden bg-zinc-950">
+            <div
+              onClick={() => setIsZoomed(true)}
+              className="relative w-full aspect-[9/16] max-h-[540px] md:max-h-none md:aspect-[16/10] overflow-hidden bg-muted/20 cursor-zoom-in"
+            >
+              {/* Desktop Light */}
               <Image
-                src="/screenshots/real/csv-import.png"
-                alt="Tradinglekha Real Broker CSV Ingestion Feature"
+                src="/screenshots/showcase/csv-import-desktop-light.png"
+                alt="Tradinglekha CSV Import Desktop Light"
                 fill
                 sizes="(max-width: 1024px) 100vw, 60vw"
-                className="object-contain object-top transition-transform duration-500 group-hover:scale-[1.01]"
+                className="object-contain object-top hidden md:block dark:hidden"
                 priority
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/40 via-transparent to-transparent pointer-events-none" />
-
-              {/* Verified Real Badge */}
-              <div className="absolute bottom-3 left-3 bg-zinc-950/80 backdrop-blur-md border border-white/10 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-400 flex items-center gap-1.5 shadow-lg">
-                <CheckCircle2 size={12} />
-                <span>Real Feature UI from Website</span>
-              </div>
+              {/* Desktop Dark */}
+              <Image
+                src="/screenshots/showcase/csv-import-desktop-dark.png"
+                alt="Tradinglekha CSV Import Desktop Dark"
+                fill
+                sizes="(max-width: 1024px) 100vw, 60vw"
+                className="object-contain object-top hidden md:dark:block"
+                priority
+              />
+              {/* Mobile Light */}
+              <Image
+                src="/screenshots/showcase/csv-import-mobile-light.png"
+                alt="Tradinglekha CSV Import Mobile Light"
+                fill
+                sizes="390px"
+                className="object-contain object-top block md:hidden dark:hidden"
+                priority
+              />
+              {/* Mobile Dark */}
+              <Image
+                src="/screenshots/showcase/csv-import-mobile-dark.png"
+                alt="Tradinglekha CSV Import Mobile Dark"
+                fill
+                sizes="390px"
+                className="object-contain object-top hidden dark:block md:dark:hidden"
+                priority
+              />
             </div>
           </div>
 
-          {/* Supported Brokers Chips */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs font-semibold text-muted-foreground mr-1">Direct support:</span>
-            {BROKERS.slice(0, 6).map((b) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-muted-foreground mr-1">Supports:</span>
+            {BROKERS.map((name) => (
               <span
-                key={b.name}
-                className="px-2.5 py-1 rounded-full bg-secondary border border-border text-[11px] font-semibold text-foreground flex items-center gap-1"
+                key={name}
+                className="px-2.5 py-0.5 rounded-full bg-secondary border border-border text-[11px] font-semibold text-foreground"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                {b.name}
+                {name}
               </span>
             ))}
-            <span className="text-xs font-medium text-muted-foreground">+ and all standard CSVs</span>
           </div>
         </div>
 
-        {/* Right: Key Feature Highlights */}
-        <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+        {/* Right: Compact Highlights */}
+        <div className="lg:col-span-5 flex flex-col justify-between space-y-3">
           {CSV_ADVANTAGES.map((adv, idx) => (
             <div
               key={idx}
-              className="p-5 rounded-2xl border border-border bg-card/60 hover:bg-card hover:border-emerald-500/40 transition-all shadow-xs group"
+              className="p-4 rounded-2xl border border-border bg-card/60 hover:bg-card hover:border-emerald-500/40 transition-all shadow-xs"
             >
-              <div className="flex items-start gap-4">
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shrink-0 group-hover:scale-105 transition-transform">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 shrink-0">
                   {adv.icon}
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-foreground mb-1 group-hover:text-emerald-500 transition-colors">
-                    {adv.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                    {adv.desc}
-                  </p>
+                  <h3 className="text-sm font-bold text-foreground mb-0.5">{adv.title}</h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{adv.desc}</p>
                 </div>
               </div>
             </div>
           ))}
 
-          {/* CTA Link */}
-          <div className="pt-2">
-            <Link
-              href="/auth/signup"
-              className="w-full py-3.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-[0_4px_20px_rgba(16,185,129,0.25)] transition-all active:scale-[0.98]"
-            >
-              <span>Import Your Broker CSV for Free</span>
-              <ArrowRight size={16} />
-            </Link>
-          </div>
+          <Link
+            href="/auth/signup"
+            className="w-full py-3 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-[0_4px_20px_rgba(16,185,129,0.25)] transition-all active:scale-[0.98]"
+          >
+            <span>Import Your Broker CSV for Free</span>
+            <ArrowRight size={16} />
+          </Link>
         </div>
       </div>
 
-      {/* Lightbox / Zoom Modal */}
+      {/* Lightbox Modal */}
       <AnimatePresence>
         {isZoomed && (
           <motion.div
@@ -190,8 +202,8 @@ export function CsvUploadFeature() {
               className="relative max-w-5xl w-full aspect-[16/10] rounded-2xl overflow-hidden border border-white/20 shadow-2xl"
             >
               <Image
-                src="/screenshots/real/csv-import.png"
-                alt="Tradinglekha Real Broker CSV Ingestion Feature Expanded"
+                src={zoomedSrc}
+                alt="Tradinglekha CSV Import Expanded"
                 fill
                 className="object-contain"
               />

@@ -22,6 +22,8 @@ export interface MobileDropdownProps {
   trigger?: ReactNode;
   label?: string;
   icon?: ReactNode;
+  iconOnly?: boolean;
+  hasActiveFilter?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
   headerBadge?: ReactNode;
@@ -39,6 +41,8 @@ export function MobileDropdown({
   trigger,
   label,
   icon,
+  iconOnly = false,
+  hasActiveFilter = false,
   headerTitle,
   headerSubtitle,
   headerBadge,
@@ -54,11 +58,17 @@ export function MobileDropdown({
       ) : (
         <Button
           onClick={() => playSound("click")}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/80 hover:bg-secondary text-xs font-semibold text-foreground border border-border transition-all cursor-pointer shadow-xs active:scale-95 outline-none"
+          aria-label={label || headerTitle || "Filter"}
+          className={`relative inline-flex items-center justify-center rounded-xl bg-secondary/80 hover:bg-secondary text-xs font-semibold text-foreground border border-border transition-all cursor-pointer shadow-xs active:scale-95 outline-none shrink-0 ${
+            iconOnly ? "w-8 h-8 p-0" : "gap-1.5 px-3 py-1.5"
+          }`}
         >
           {icon}
-          <span>{label}</span>
-          <ChevronDown size={14} className="text-muted-foreground ml-0.5" />
+          {!iconOnly && label && <span>{label}</span>}
+          {!iconOnly && <ChevronDown size={14} className="text-muted-foreground ml-0.5" />}
+          {iconOnly && hasActiveFilter && (
+            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary ring-2 ring-card" />
+          )}
         </Button>
       )}
 

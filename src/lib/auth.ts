@@ -41,12 +41,18 @@ export async function verifyToken(input: string) {
   }
 }
 
-export async function setSession(userId: string, rememberMe: boolean = false) {
+export async function setSession(
+  userId: string,
+  rememberMe: boolean = false,
+  emailVerified: boolean = true
+) {
   const expiresInMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const expires = new Date(Date.now() + expiresInMs);
   
-  const payload = { userId, expires: expires.toISOString(), rememberMe };
+  const payload = { userId, expires: expires.toISOString(), rememberMe, emailVerified };
   const session = await signToken(payload, rememberMe);
+
+  invalidateUserSessionCache(userId);
 
   const cookieStore = await cookies();
   cookieStore.set("tradle_session", session, {
@@ -86,9 +92,10 @@ export const getUser = cache(async () => {
   if (!session || !session.userId) return null;
 
   const userId = session.userId as string;
+  const emailVerified = session.emailVerified !== false;
   const cached = userSessionCache.get(userId);
   if (cached && Date.now() - cached.timestamp < USER_CACHE_TTL_MS) {
-    return cached.user;
+    return { ...cached.user, emailVerified };
   }
 
   try {
@@ -175,6 +182,7 @@ export const getUser = cache(async () => {
       tier,
       plan: tier.toUpperCase(),
       totalTrades,
+      emailVerified,
       subscriptionPeriodStart,
       subscriptionPeriodEnd,
     };

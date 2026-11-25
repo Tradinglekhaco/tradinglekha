@@ -5,6 +5,7 @@ const AUTH_COOKIES_TO_CLEAR = [
   "tradle_session",
   "auth-token",
   "mock_tier",
+  "mock_pro",
   "tradle_user",
   "next-auth.session-token",
   "next-auth.csrf-token",

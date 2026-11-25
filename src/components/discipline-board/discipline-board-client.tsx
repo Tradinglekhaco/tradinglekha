@@ -19,6 +19,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ShieldAlert,
   ArrowUpRight,
   Filter,
@@ -48,6 +49,7 @@ import { getAccountName } from "@/lib/trade-accounts";
 import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
 import { GuardrailsStatusStrip } from "./guardrails-status-strip";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
 const TradingPsychologyTracker = dynamic(
   () => import("./trading-psychology-tracker").then((mod) => mod.TradingPsychologyTracker),
@@ -370,7 +372,12 @@ export function DisciplineBoardClient() {
   const [activeTab, setActiveTab] = useState<DisciplineTab>("overview");
   const [mobileOverviewSlide, setMobileOverviewSlide] = useState<"rings" | "heatmap" | "commitments" | "patterns">("rings");
   const [selectedRingKey, setSelectedRingKey] = useState<string | null>(null);
-  const [timeframe, setTimeframe] = useState<"30d" | "90d" | "1y">("30d");
+  const [timeframe, setTimeframe] = useState<
+    "7d" | "30d" | "90d" | "1y" | "all" | "today" | "week" | "month" | "ytd" | "custom"
+  >("30d");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
+  const [isRangeMenuOpen, setIsRangeMenuOpen] = useState(false);
   
   // Selected Active Account state
   const [activeAccountId, setActiveAccountId] = useState<string>(() => {
@@ -383,6 +390,7 @@ export function DisciplineBoardClient() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      document.querySelector("main")?.scrollTo({ top: 0, left: 0, behavior: "instant" as any });
     }
     queueMicrotask(() => {
       setMounted(true);
@@ -521,31 +529,38 @@ export function DisciplineBoardClient() {
     lastFetchedRef.current = Date.now();
     const targetWeek = weekKeyToFetch || selectedWeekRef.current;
     const currentAcc = activeAccountIdRef.current;
-    const cacheKey = `discipline_data_${timeframe}_${targetWeek}_${currentAcc}`;
+    const customPart = timeframe === "custom" ? `_${customStartDate}_${customEndDate}` : "";
+    const cacheKey = `discipline_data_${timeframe}${customPart}_${targetWeek}_${currentAcc}`;
 
     if (force) {
       setIsRefreshing(true);
+      setLoading(true);
       invalidateClientCache(["discipline"]);
     } else {
       const cached = getClientCache<DisciplineApiResponse>(cacheKey);
       if (cached) {
         setData(cached);
         setLoading(false);
-      } else if (!data) {
+      } else {
         setLoading(true);
       }
     }
 
+    const customQuery =
+      timeframe === "custom"
+        ? `${customStartDate ? `&startDate=${encodeURIComponent(customStartDate)}` : ""}${customEndDate ? `&endDate=${encodeURIComponent(customEndDate)}` : ""}`
+        : "";
+
     try {
       const json = await dedupedFetch<DisciplineApiResponse>(
-        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${currentAcc}`,
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${currentAcc}${customQuery}`,
         { tags: ["discipline"], forceRefresh: force, cacheTtlMs: DB_SYNC_INTERVAL_MS }
       );
       if (json) {
         clearUserChangePending();
         setData(json);
         setClientCache(cacheKey, json, ["discipline"]);
-        setClientCache(`discipline_data_${timeframe}_${currentAcc}`, json, ["discipline"]);
+        setClientCache(`discipline_data_${timeframe}${customPart}_${currentAcc}`, json, ["discipline"]);
         if (force) toast.success("Discipline data refreshed");
       }
     } catch (err) {
@@ -658,6 +673,23 @@ export function DisciplineBoardClient() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe, activeAccountId]);
+
+  // Ensure Discipline Board always opens at the top (showing the Activity Rings, not scrolled to guardrails on mobile)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const resetScrollTop = () => {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      const mainEl = document.querySelector("main");
+      if (mainEl) mainEl.scrollTop = 0;
+    };
+    resetScrollTop();
+    const rafId = requestAnimationFrame(resetScrollTop);
+    const tId = setTimeout(resetScrollTop, 80);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(tId);
+    };
+  }, []);
 
   const handlePrevWeek = () => {
     const d = new Date(selectedWeek);
@@ -773,9 +805,8 @@ export function DisciplineBoardClient() {
   const localFallbackDiscipline = useMemo(() => {
     if (typeof window === "undefined") return null;
     try {
-      const raw = localStorage.getItem("tradinglekha_trades");
-      if (!raw) return null;
-      const trades = JSON.parse(raw);
+      const { getStoredTrades } = require("@/lib/client-cache");
+      const trades = getStoredTrades();
       if (!Array.isArray(trades) || trades.length === 0) return null;
 
       const relevant = trades.filter((t: any) => {
@@ -975,48 +1006,18 @@ export function DisciplineBoardClient() {
               <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">
-            How closely your trades follow your own rules, read from the notes and tags you log with every trade.
-          </p>
         </div>
 
         {/* Right Tools: Timeframe selector (30 days / 90 days / 1 year) & Controls */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          {/* Mobile Timeframe Dropdown (<sm, Dropdown only, NO arrows) */}
-          <div className="flex sm:hidden">
-            <MobileDropdown
-              label={timeframe === "30d" ? "30 days" : timeframe === "90d" ? "90 days" : "1 year"}
-              headerTitle="Select Timeframe"
-              items={[
-                {
-                  id: "30d",
-                  label: "30 days",
-                  isSelected: timeframe === "30d",
-                  onSelect: () => setTimeframe("30d"),
-                },
-                {
-                  id: "90d",
-                  label: "90 days",
-                  isSelected: timeframe === "90d",
-                  onSelect: () => setTimeframe("90d"),
-                },
-                {
-                  id: "1y",
-                  label: "1 year",
-                  isSelected: timeframe === "1y",
-                  onSelect: () => setTimeframe("1y"),
-                },
-              ]}
-              popoverWidth="w-48"
-            />
-          </div>
-
-          {/* Desktop Timeframe Magnetic Pill Filter (Preserved for sm+) */}
-          <div className="hidden sm:flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border text-xs relative shadow-2xs">
+          {/* Quick Timeframe Pills (7D / 30D / 90D / 1Y / All) + Analytics-Style Range Chooser */}
+          <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border text-xs relative shadow-2xs">
             {([
-              { id: "30d", label: "30 days" },
-              { id: "90d", label: "90 days" },
-              { id: "1y", label: "1 year" },
+              { id: "7d", label: "7D" },
+              { id: "30d", label: "30D" },
+              { id: "90d", label: "90D" },
+              { id: "1y", label: "1Y" },
+              { id: "all", label: "All" },
             ] as const).map((tf) => {
               const isActive = timeframe === tf.id;
               return (
@@ -1025,9 +1026,10 @@ export function DisciplineBoardClient() {
                   type="button"
                   onClick={() => {
                     playSound("click");
+                    setIsRangeMenuOpen(false);
                     setTimeframe(tf.id);
                   }}
-                  className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     isActive
                       ? "text-foreground font-bold"
                       : "text-muted-foreground hover:text-foreground"
@@ -1044,6 +1046,88 @@ export function DisciplineBoardClient() {
                 </button>
               );
             })}
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsRangeMenuOpen((v) => !v)}
+              title="More date ranges"
+              aria-label="More date ranges"
+              className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-xs font-semibold text-foreground cursor-pointer transition-colors"
+            >
+              <Calendar size={14} className="text-emerald-500" />
+              {["today", "week", "month", "ytd", "custom"].includes(timeframe) && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-card" />
+              )}
+            </button>
+
+            {isRangeMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-card shadow-2xl p-2 z-50 space-y-1">
+                {[
+                  { id: "all", label: "All time" },
+                  { id: "today", label: "Today" },
+                  { id: "week", label: "This week" },
+                  { id: "month", label: "This month" },
+                  { id: "30d", label: "Past 30 days" },
+                  { id: "ytd", label: "Year to date" },
+                  { id: "custom", label: "Custom range" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setTimeframe(opt.id as any);
+                      if (opt.id !== "custom") setIsRangeMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between ${
+                      timeframe === opt.id
+                        ? "bg-emerald-500/15 text-emerald-500"
+                        : "text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {timeframe === opt.id && <Check size={13} />}
+                  </button>
+                ))}
+
+                {timeframe === "custom" && (
+                  <div className="p-2.5 mt-1 border-t border-border/60 space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-muted-foreground mb-0.5">Start</label>
+                        <input
+                          type="date"
+                          value={customStartDate}
+                          onChange={(e) => setCustomStartDate(e.target.value)}
+                          className="w-full h-8 px-2 rounded-lg border border-border bg-background text-[11px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-muted-foreground mb-0.5">End</label>
+                        <input
+                          type="date"
+                          value={customEndDate}
+                          onChange={(e) => setCustomEndDate(e.target.value)}
+                          className="w-full h-8 px-2 rounded-lg border border-border bg-background text-[11px]"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRangeMenuOpen(false);
+                        fetchDisciplineData(undefined, true);
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Apply Custom Range
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Hidden Test-Contract Anchors for Automated Verification */}
@@ -1076,19 +1160,33 @@ export function DisciplineBoardClient() {
 
       {/* Main Tab Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-3">
-        {/* Mobile carousel for small screens (<md) */}
-        <div className="flex md:hidden w-full">
-          <MobileCarousel
-            items={[
-              { id: "overview", label: "Discipline Overview", icon: <Activity size={13} /> },
-              { id: "calculator", label: "Risk Calculator", icon: <Calculator size={13} /> },
-              { id: "psychology", label: "Psychology Tracker", icon: <Brain size={13} /> },
-            ]}
-            activeId={activeTab}
-            onChange={(newTab) => setActiveTab(newTab as DisciplineTab)}
-            showArrows={true}
-            layoutId="discipline-main-tab-mobile-carousel"
-          />
+        {/* Instant Mobile Segmented Switcher (zero-lag tap response) */}
+        <div className="grid grid-cols-3 md:hidden w-full p-1 bg-secondary/80 rounded-xl border border-border gap-1">
+          {[
+            { id: "overview" as DisciplineTab, label: "Overview", icon: <Activity size={13} strokeWidth={1.75} /> },
+            { id: "calculator" as DisciplineTab, label: "Risk Calc", icon: <Calculator size={13} strokeWidth={1.75} /> },
+            { id: "psychology" as DisciplineTab, label: "Psychology", icon: <Brain size={13} strokeWidth={1.75} /> },
+          ].map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  playSound("toggle");
+                  setActiveTab(tab.id);
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-bold transition-colors touch-manipulation cursor-pointer ${
+                  isActive
+                    ? "bg-card text-foreground shadow-xs border border-border"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab.icon}
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Desktop magnetic tabs */}
@@ -1126,7 +1224,7 @@ export function DisciplineBoardClient() {
       </div>
 
       {/* High-Fidelity Skeleton Loading State (Shown only until database data is received for Overview) */}
-      {loading && !data && activeTab === "overview" ? (
+      {loading && activeTab === "overview" ? (
         <div className="space-y-6 animate-pulse">
           {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -1239,13 +1337,30 @@ export function DisciplineBoardClient() {
                   onSelectPillar={setSelectedRingKey}
                 />
 
-                {/* 2. Slim Guardrails Status Strip (Live trade cap & revenge-trading monitor) */}
-                <GuardrailsStatusStrip
-                  todayTradesCount={userDisc?.disciplineTape ? Math.min(4, userDisc.disciplineTape.length) : 0}
-                  maxDailyTrades={3}
-                  lastTradePnl={userDisc?.disciplineTape?.[userDisc.disciplineTape.length - 1]?.pnl ?? 0}
-                  lastTradeMinutesAgo={userDisc?.disciplineTape && userDisc.disciplineTape.length > 0 ? 25 : 0}
-                />
+                {/* 2. Slim Guardrails Status Strip (Real today's trade count & revenge-trading monitor) */}
+                {(() => {
+                  const tape = Array.isArray(userDisc?.disciplineTape) ? userDisc.disciplineTape : [];
+                  const todayStr = new Date().toISOString().slice(0, 10);
+                  const todayTape = tape.filter((t: any) => {
+                    const rawDate = t.openedAt || t.closedAt || t.date || t.createdAt;
+                    if (!rawDate) return false;
+                    const d = new Date(rawDate);
+                    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === todayStr;
+                  });
+                  const latestTrade: any = todayTape[0] || todayTape[todayTape.length - 1] || tape[tape.length - 1];
+                  const latestTs = latestTrade?.closedAt || latestTrade?.openedAt || latestTrade?.date || latestTrade?.createdAt;
+                  const minutesAgo = latestTs
+                    ? Math.max(0, Math.round((Date.now() - new Date(latestTs).getTime()) / 60000))
+                    : 0;
+                  return (
+                    <GuardrailsStatusStrip
+                      todayTradesCount={todayTape.length}
+                      maxDailyTrades={3}
+                      lastTradePnl={Number(latestTrade?.pnl ?? 0)}
+                      lastTradeMinutesAgo={todayTape.length > 0 ? minutesAgo : 999}
+                    />
+                  );
+                })()}
               </div>
 
               {/* 3. Full-Width Interactive Discipline Tape & Metrics Card */}
@@ -1535,16 +1650,14 @@ export function DisciplineBoardClient() {
               </div>
             </div>
 
-          {/* ROW 2 & ROW 3: Deferred progressive load for sub-50ms initial paint */}
+          {/* ROW 2 & ROW 3: Scroll-based lazy loading */}
           {mountedLowerRows ? (
             <>
               {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
+          <LazyViewportSection minHeight="180px">
           <div className={mobileOverviewSlide === "patterns" ? "space-y-3 pt-2" : "hidden md:block md:space-y-3 md:pt-2"}>
             <div>
               <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
-              <p className="text-xs text-muted-foreground">
-                Found by reading {userDisc?.tradeCount || 0} trade notes alongside time of day, position size and result.
-              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1609,16 +1722,15 @@ export function DisciplineBoardClient() {
               })}
             </div>
           </div>
+          </LazyViewportSection>
 
           {/* ROW 3: When your discipline slips (Heatmap) & This week's commitments - 100% REAL */}
+          <LazyViewportSection minHeight="240px">
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
             <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col justify-between space-y-5 shadow-xs max-w-full overflow-hidden`}>
               <div>
                 <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
-                <p className="text-xs text-muted-foreground">
-                  Average discipline score by weekday and market session, calculated from your logged trades.
-                </p>
               </div>
 
               {/* Heatmap Grid */}
@@ -1760,16 +1872,15 @@ export function DisciplineBoardClient() {
               </div>
             </div>
           </div>
+          </LazyViewportSection>
 
           {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
+          <LazyViewportSection minHeight="260px">
           <div className={`${mobileOverviewSlide === "rings" ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2`}>
             {/* Left Card: What you write when it matters */}
             <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-5 shadow-xs">
               <div>
                 <h3 className="text-sm font-bold text-foreground">What you write when it matters</h3>
-                <p className="text-xs text-muted-foreground">
-                  Real tags and phrases from your trade notes, counted by how often they appear.
-                </p>
               </div>
 
               {/* Followed plan tags */}
@@ -2012,6 +2123,7 @@ export function DisciplineBoardClient() {
               </div>
             </div>
           </div>
+          </LazyViewportSection>
             </>
           ) : (
             <div className="space-y-4 pt-2 animate-pulse">

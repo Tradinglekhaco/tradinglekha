@@ -11,6 +11,8 @@ import {
   ShieldAlert,
   Flame,
   Award,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 interface TabInsightsProps {
@@ -18,6 +20,7 @@ interface TabInsightsProps {
   currencySymbol: string;
   hidePnl: boolean;
   formatMoney: (val: number) => string;
+  timeframeLabel?: string;
 }
 
 interface InsightItem {
@@ -35,6 +38,7 @@ export function TabInsights({
   currencySymbol,
   hidePnl,
   formatMoney,
+  timeframeLabel = "All Time",
 }: TabInsightsProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
 
@@ -431,12 +435,102 @@ export function TabInsights({
   }, [trades, hidePnl, formatMoney]);
 
   const [selectedId, setSelectedId] = useState<string>("hold_times");
+  const [expandedMobileId, setExpandedMobileId] = useState<string | null>(null);
   const selectedInsight = insightsList.find((i) => i.id === selectedId) || insightsList[0];
-  const [applied, setApplied] = useState<boolean>(false);
+  const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
+  const applied = !!appliedIds[selectedInsight.id];
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="space-y-4">
+      {/* Mobile Inline Accordion Insights (< lg): Title + Timeframe + Short Real Summary + "See Insight" */}
+      <div className="lg:hidden space-y-3">
+        {insightsList.map((item) => {
+          const isOpen = expandedMobileId === item.id;
+          const isApplied = !!appliedIds[item.id];
+          return (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs transition-colors"
+            >
+              <div className="p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-foreground truncate">{item.title}</span>
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground shrink-0">
+                    {timeframeLabel}
+                  </span>
+                </div>
+
+                <p className="text-xs text-muted-foreground leading-snug">
+                  {item.gapText}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setExpandedMobileId(isOpen ? null : item.id)}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/70 hover:bg-secondary text-xs font-semibold text-foreground border border-border/70 transition-colors cursor-pointer"
+                >
+                  <span>{isOpen ? "Hide Insight" : "See Insight"}</span>
+                  {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden border-t border-border/60 bg-secondary/20"
+                  >
+                    <div className="p-4 space-y-3">
+                      <h4 className="text-sm font-bold text-foreground leading-snug">
+                        {item.headline}
+                      </h4>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {item.evidence}
+                      </p>
+                      <div className="p-3 rounded-xl bg-card border border-border/70 text-xs text-foreground flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                        <span>{item.recommendation}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] font-mono text-muted-foreground">
+                          {item.sampleCount} trades
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAppliedIds((prev) => ({ ...prev, [item.id]: true }))
+                          }
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                            isApplied
+                              ? "bg-emerald-500 text-white"
+                              : "bg-foreground text-background hover:opacity-90"
+                          }`}
+                        >
+                          {isApplied ? (
+                            <>
+                              <CheckCircle2 size={13} /> Applied
+                            </>
+                          ) : (
+                            <>
+                              Apply <ArrowRight size={12} />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Master-Detail Layout (lg+) */}
+      <div className="hidden lg:grid lg:grid-cols-12 gap-6">
         {/* Left Category Cards Grid */}
         <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
           {insightsList.map((item) => {
@@ -444,10 +538,7 @@ export function TabInsights({
             return (
               <button
                 key={item.id}
-                onClick={() => {
-                  setSelectedId(item.id);
-                  setApplied(false);
-                }}
+                onClick={() => setSelectedId(item.id)}
                 className={`p-5 rounded-2xl border text-left transition-all relative flex flex-col justify-between h-32 cursor-pointer ${
                   isSelected
                     ? "bg-foreground text-background border-foreground shadow-md font-bold scale-[1.02]"
@@ -464,7 +555,7 @@ export function TabInsights({
                 </div>
 
                 <div className="flex items-center gap-1.5 text-xs opacity-80 pt-2 border-t border-current/10">
-                  <span>View insight</span>
+                  <span>See insight</span>
                   <ArrowRight size={13} />
                 </div>
               </button>
@@ -476,7 +567,7 @@ export function TabInsights({
         <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-xs flex flex-col justify-between min-h-[380px]">
           <div className="space-y-4">
             <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground block">
-              Discovered Pattern • {selectedInsight.title}
+              {timeframeLabel} • {selectedInsight.title}
             </span>
 
             <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground leading-snug">
@@ -500,7 +591,9 @@ export function TabInsights({
             </span>
 
             <button
-              onClick={() => setApplied(true)}
+              onClick={() =>
+                setAppliedIds((prev) => ({ ...prev, [selectedInsight.id]: true }))
+              }
               className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer ${
                 applied
                   ? "bg-emerald-500 text-white"

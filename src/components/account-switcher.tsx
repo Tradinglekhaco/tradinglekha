@@ -19,6 +19,7 @@ import {
 import { useExchangeRate } from '@/lib/exchange-rate';
 import { PlanBadge } from '@/components/plan-identifier';
 import { getActiveCurrency } from '@/lib/currency';
+import { getStoredTrades } from '@/lib/client-cache';
 
 export type { AccountOption };
 
@@ -87,12 +88,10 @@ export function AccountSwitcher({
 
   const computeAccountPnls = () => {
     try {
-      const cached = localStorage.getItem('tradinglekha_trades');
+      const trades = getStoredTrades();
       const activeCurr = getActiveCurrency();
       setCurrency(activeCurr);
 
-      if (!cached) return;
-      const trades: any[] = JSON.parse(cached);
       if (!Array.isArray(trades)) return;
 
       const rate = liveRate || 95.0;

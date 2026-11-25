@@ -402,7 +402,7 @@ export function TabPerformance({
                       animate={{ width: `${strat.winRate}%` }}
                       transition={{ duration: 0.8, ease: "easeOut" }}
                       className={`h-full rounded-full ${
-                        strat.pnl >= 0 ? "bg-foreground" : "bg-muted-foreground"
+                        strat.pnl >= 0 ? "bg-emerald-500" : "bg-rose-500"
                       }`}
                     />
                   </div>
@@ -626,7 +626,7 @@ export function TabPerformance({
                   />
                   <Bar dataKey="pnl" radius={[4, 4, 0, 0]}>
                     {pnlByGrade.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "currentColor" : "#888888"} className={entry.pnl >= 0 ? "text-foreground" : "text-muted-foreground"} />
+                      <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -662,7 +662,7 @@ export function TabPerformance({
                   />
                   <Bar dataKey="winRate" radius={[4, 4, 0, 0]}>
                     {wrByTradeType.map((entry, index) => (
-                      <Cell key={`type-${index}`} fill={entry.winRate >= 50 ? "currentColor" : "#888888"} className={entry.winRate >= 50 ? "text-foreground" : "text-muted-foreground"} />
+                      <Cell key={`type-${index}`} fill={entry.winRate >= 50 ? "#10b981" : "#f59e0b"} />
                     ))}
                   </Bar>
                 </BarChart>

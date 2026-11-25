@@ -29,6 +29,10 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
+  Cell,
+  CartesianGrid,
   LineChart,
   Line,
   XAxis,
@@ -37,6 +41,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
 interface TabHabitsProps {
   trades: any[];
@@ -55,6 +60,7 @@ export function TabHabits({
 
   // Automated Behavioral Audit Scope
   const [auditScope, setAuditScope] = useState<"last10" | "7d" | "30d" | "all">("last10");
+  const [showAllMistakes, setShowAllMistakes] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -558,38 +564,38 @@ export function TabHabits({
           </div>
 
           {/* 2. Total Leak Drag */}
-          <div className="p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2">
-            <span className="text-xs text-muted-foreground font-medium block">Behavioral Leak Drag</span>
-            <div className="flex items-baseline gap-2">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0 overflow-hidden">
+            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Behavioral Leak Drag</span>
+            <div className="flex items-baseline gap-2 min-w-0">
               <span
-                className={`text-2xl sm:text-3xl font-black font-mono ${
+                className={`text-lg sm:text-2xl font-black font-mono tabular-nums truncate block ${
                   auditResult.metrics.totalLeakCost > 0 ? "text-rose-500" : "text-emerald-500"
                 }`}
               >
                 {displayMoney(-auditResult.metrics.totalLeakCost)}
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
               {auditResult.detailedAnomalies.length > 0
-                ? `${auditResult.detailedAnomalies.length} leak incidents identified`
+                ? `${auditResult.detailedAnomalies.length} leak incidents`
                 : "Zero behavioral leaks"}
             </p>
           </div>
 
           {/* 3. Disciplined Edge */}
-          <div className="p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2">
-            <span className="text-xs text-muted-foreground font-medium block">Disciplined Execution P&L</span>
-            <div className="flex items-baseline gap-2">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0 overflow-hidden">
+            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Disciplined Edge P&amp;L</span>
+            <div className="flex items-baseline gap-2 min-w-0">
               <span
-                className={`text-2xl sm:text-3xl font-black font-mono ${
+                className={`text-lg sm:text-2xl font-black font-mono tabular-nums truncate block ${
                   auditResult.metrics.cleanTradesGain >= 0 ? "text-emerald-500" : "text-foreground"
                 }`}
               >
                 {displayMoney(auditResult.metrics.cleanTradesGain)}
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {auditResult.metrics.cleanTradesCount} clean trades with zero leaks
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+              {auditResult.metrics.cleanTradesCount} clean trades
             </p>
           </div>
 
@@ -745,7 +751,10 @@ export function TabHabits({
 
           {auditResult.recentMistakes.length > 0 ? (
             <div className="space-y-2">
-              {auditResult.recentMistakes.map((anomaly, idx) => (
+              {(showAllMistakes
+                ? auditResult.recentMistakes
+                : auditResult.recentMistakes.slice(0, 2)
+              ).map((anomaly, idx) => (
                 <div
                   key={`${anomaly.tradeId}-${idx}`}
                   className="p-3.5 sm:p-4 rounded-2xl bg-secondary/25 border border-border/70 hover:border-border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -801,6 +810,18 @@ export function TabHabits({
                   )}
                 </div>
               ))}
+
+              {auditResult.recentMistakes.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllMistakes((prev) => !prev)}
+                  className="w-full py-2.5 px-4 rounded-xl border border-border bg-secondary/40 hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  {showAllMistakes
+                    ? "Show fewer execution mistakes"
+                    : `Show more (${auditResult.recentMistakes.length - 2} more detected)`}
+                </button>
+              )}
             </div>
           ) : (
             <div className="p-4 sm:p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3">
@@ -1000,54 +1021,61 @@ export function TabHabits({
       </div>
 
       {/* 2. Trade number of the day & Sizing ladder */}
+      <LazyViewportSection minHeight="220px">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Trade number of the day */}
-        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-foreground">Trade number of the day</h3>
-            <p className="text-xs text-muted-foreground">
-              Your 1st trade of the day, your 2nd, and so on: the average P&L each one makes
-            </p>
-          </div>
+        <div className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-4">
+          <h3 className="text-sm font-bold text-foreground">Trade number of the day</h3>
 
-          {/* Sequence blocks */}
-          <div className="flex items-center justify-between gap-3 py-6">
+          {/* Responsive Sequence Grid (2x2 on narrow phones, 4 cols on sm+) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {tradeOrderStats.map((item) => (
-              <React.Fragment key={item.order}>
-                {item.stopAfter && (
-                  <div className="flex flex-col items-center justify-center shrink-0 px-1 border-l border-dashed border-border/80 text-[10px] text-muted-foreground font-mono">
-                    <span>Stop</span>
-                    <span>here</span>
-                  </div>
-                )}
-                <div className="flex items-start gap-2 min-w-0">
-                  <span className={`text-4xl sm:text-5xl font-black font-mono leading-none ${item.order === "4+" ? "text-muted-foreground/40" : "text-foreground"}`}>
+              <div
+                key={item.order}
+                className={`p-3 rounded-2xl border min-w-0 overflow-hidden flex flex-col justify-between gap-1.5 ${
+                  item.order === "4+"
+                    ? "bg-secondary/20 border-border/50"
+                    : "bg-secondary/40 border-border/70"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-2xl sm:text-3xl font-black font-mono leading-none ${
+                      item.order === "4+" ? "text-muted-foreground/60" : "text-foreground"
+                    }`}
+                  >
                     {item.order}
                   </span>
-                  <div className="text-[11px] font-mono space-y-0.5 min-w-0">
-                    <span className={`font-bold block ${item.avg >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                      {displayMoney(item.avg)}
+                  {item.stopAfter && (
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                      Stop here
                     </span>
-                    <span className="text-muted-foreground block text-[10px]">avg a trade</span>
-                    <span className="text-muted-foreground block text-[10px]">{item.wr}% win</span>
-                    <span className="text-muted-foreground block text-[10px]">{item.trades} trades</span>
+                  )}
+                </div>
+
+                <div className="font-mono space-y-0.5 min-w-0">
+                  <span
+                    className={`text-xs sm:text-sm font-bold tabular-nums truncate block ${
+                      item.avg >= 0 ? "text-emerald-500" : "text-rose-500"
+                    }`}
+                  >
+                    {displayMoney(item.avg)}
+                  </span>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>{item.wr}% win</span>
+                    <span>{item.trades}t</span>
                   </div>
                 </div>
-              </React.Fragment>
+              </div>
             ))}
           </div>
         </div>
 
         {/* Right: Sizing ladder (Real position sizing) */}
-        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-foreground">Sizing ladder</h3>
-            <p className="text-xs text-muted-foreground">
-              Your average trade size by preceding outcome that day
-            </p>
-          </div>
+        <div className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs flex flex-col justify-between space-y-4">
+          <h3 className="text-sm font-bold text-foreground">Sizing ladder</h3>
 
-          <div className="space-y-4 py-2">
+          <div className="space-y-4 py-1">
             {sizingLadder.map((row) => (
               <div key={row.label} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -1065,15 +1093,12 @@ export function TabHabits({
           </div>
         </div>
       </div>
+      </LazyViewportSection>
 
       {/* 3. What your mistakes cost (Real Waterfall) */}
-      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-foreground">What your mistakes cost</h3>
-          <p className="text-xs text-muted-foreground">
-            Compliant trades, followed by exact rupee leakage from execution errors and fees
-          </p>
-        </div>
+      <LazyViewportSection minHeight="200px">
+      <div className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs space-y-4">
+        <h3 className="text-sm font-bold text-foreground">What your mistakes cost</h3>
 
         <div className="space-y-2.5 pt-2">
           {mistakesWaterfall.items.map((item, idx) => {
@@ -1106,14 +1131,15 @@ export function TabHabits({
           })}
         </div>
       </div>
+      </LazyViewportSection>
 
       {/* 4. Total Fees Paid & No-trade Days (Calculated Real Data) */}
+      <LazyViewportSection minHeight="220px">
       <div className="space-y-4">
         {/* Total fees paid */}
-        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <span className="text-xs text-muted-foreground font-medium block">Total fees paid</span>
-            <p className="text-[11px] text-muted-foreground">Commissions and exchange fees on trades in this range.</p>
           </div>
           <div className="flex items-baseline gap-3">
             <span className="text-2xl sm:text-3xl font-extrabold font-mono text-foreground">
@@ -1144,7 +1170,413 @@ export function TabHabits({
             </div>
           </div>
         </div>
+
+        {/* 5. Mistakes Cost Report (Visual Recharts Breakdown) */}
+        {(() => {
+          const mistakeMap = new Map<string, { name: string; cost: number; count: number; netPnl: number }>();
+          let cleanCount = 0;
+          let cleanWins = 0;
+          let mistakeTradeCount = 0;
+          let mistakeWins = 0;
+
+          trades.forEach((t: any) => {
+            const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+            const tags: string[] = Array.isArray(t.mistakes) ? t.mistakes.filter(Boolean) : [];
+            const emo = String(t.emotion || t.psychology?.afterMood || "").toLowerCase();
+            if (tags.length === 0 && (emo === "fomo" || emo === "revenge")) {
+              tags.push(emo === "fomo" ? "FOMO Entry" : "Revenge Trade");
+            }
+
+            if (tags.length === 0) {
+              cleanCount++;
+              if (pnl > 0) cleanWins++;
+            } else {
+              mistakeTradeCount++;
+              if (pnl > 0) mistakeWins++;
+              tags.forEach((tag) => {
+                const label = String(tag).trim();
+                const curr = mistakeMap.get(label) || { name: label, cost: 0, count: 0, netPnl: 0 };
+                curr.count += 1;
+                curr.netPnl += pnl;
+                if (pnl < 0) curr.cost += Math.abs(pnl);
+                mistakeMap.set(label, curr);
+              });
+            }
+          });
+
+          const mistakeRows = Array.from(mistakeMap.values())
+            .sort((a, b) => b.cost - a.cost)
+            .slice(0, 8);
+          const cleanWr = cleanCount > 0 ? Math.round((cleanWins / cleanCount) * 100) : 0;
+          const mistakeWr = mistakeTradeCount > 0 ? Math.round((mistakeWins / mistakeTradeCount) * 100) : 0;
+
+          return (
+            <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Mistakes Cost Report</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Exact capital drained by each tagged execution mistake (FOMO, Revenge, Early Exit, etc.)
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-bold">
+                    Clean WR: {cleanWr}% ({cleanCount})
+                  </span>
+                  <span className="px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20 font-bold">
+                    Mistake WR: {mistakeWr}% ({mistakeTradeCount})
+                  </span>
+                </div>
+              </div>
+
+              {mistakeRows.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
+                  Tag mistakes (FOMO, Revenge Trade, Early Exit) when logging trades to see your visual cost breakdown.
+                </div>
+              ) : (
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={mistakeRows} layout="vertical" margin={{ top: 4, right: 20, left: 16, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" horizontal={false} />
+                      <XAxis
+                        type="number"
+                        tick={{ fontSize: 11, fill: "currentColor" }}
+                        className="text-muted-foreground"
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(v) => (hidePnl ? "••" : `${currencySymbol}${Math.round(v)}`)}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        width={110}
+                        tick={{ fontSize: 11, fill: "currentColor" }}
+                        className="text-foreground"
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: "currentColor", opacity: 0.05 }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const d = payload[0].payload;
+                          return (
+                            <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-1">
+                              <p className="font-bold text-foreground font-sans">{d.name}</p>
+                              <p className="text-muted-foreground">{d.count} trade{d.count === 1 ? "" : "s"}</p>
+                              <p className="text-rose-500 font-bold">Cost: {displayMoney(-d.cost)}</p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="cost" radius={[0, 8, 8, 0]} barSize={22}>
+                        {mistakeRows.map((_, idx) => (
+                          <Cell key={`mistake-bar-${idx}`} fill={idx === 0 ? "#f43f5e" : idx === 1 ? "#fb7185" : "#f59e0b"} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* 6. Before & After Mood vs. P&L Correlation Analytics */}
+        {(() => {
+          const moodRows: {
+            id: string;
+            date: string;
+            symbol: string;
+            before: string;
+            after: string;
+            pnl: number;
+            verdict: { label: string; badgeClass: string };
+          }[] = [];
+
+          const moodAgg = new Map<string, { mood: string; pnl: number; wins: number; count: number }>();
+
+          let localMoodLogs: any[] = [];
+          if (typeof window !== "undefined") {
+            try {
+              const uid = localStorage.getItem("tradinglekha_active_user_id");
+              const rawLogs = uid ? localStorage.getItem(`tradinglekha_mood_logs_${uid}`) : null;
+              if (rawLogs) localMoodLogs = JSON.parse(rawLogs);
+            } catch {}
+          }
+
+          const dailyMoodByDate = new Map<string, string>();
+          const tradeMoodById = new Map<string, { before: string; after: string }>();
+          localMoodLogs.forEach((m: any) => {
+            if (m.type === "daily" && m.date && m.label) {
+              dailyMoodByDate.set(m.date, m.label);
+            } else if (m.type === "trade" && m.tradeId) {
+              tradeMoodById.set(m.tradeId, { before: m.beforeLabel, after: m.afterLabel });
+            }
+          });
+
+          trades.forEach((t: any, idx: number) => {
+            const d = new Date(t.closedAt || t.openedAt || t.entryTime || t.createdAt || 0);
+            const dateStr = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : "—";
+            const localMatch = t.id ? tradeMoodById.get(t.id) : undefined;
+            const before =
+              t.psychology?.beforeMood ||
+              localMatch?.before ||
+              dailyMoodByDate.get(dateStr) ||
+              t.emotion ||
+              "Calm";
+            const after =
+              t.psychology?.afterMood ||
+              localMatch?.after ||
+              t.emotion ||
+              before;
+
+            const hasExplicitMood = Boolean(
+              t.psychology?.beforeMood || t.psychology?.afterMood || t.emotion || localMatch || dailyMoodByDate.get(dateStr)
+            );
+            if (!hasExplicitMood) return;
+
+            const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+            const isPositiveMood = ["calm", "focused", "confident", "neutral"].includes(before.toLowerCase());
+
+            const verdict =
+              pnl > 0 && isPositiveMood
+                ? { label: "Disciplined Profit", badgeClass: "bg-emerald-500/15 text-emerald-500 border-emerald-500/25" }
+                : pnl > 0
+                ? { label: "Impulsive Win", badgeClass: "bg-amber-500/15 text-amber-500 border-amber-500/25" }
+                : pnl < 0 && isPositiveMood
+                ? { label: "Controlled Loss", badgeClass: "bg-blue-500/15 text-blue-500 border-blue-500/25" }
+                : { label: "Tilt Loss", badgeClass: "bg-rose-500/15 text-rose-500 border-rose-500/25" };
+
+            moodRows.push({
+              id: t.id || `mood-${idx}`,
+              date: dateStr,
+              symbol: t.symbol || "TRADE",
+              before,
+              after,
+              pnl,
+              verdict,
+            });
+
+            const curr = moodAgg.get(before) || { mood: before, pnl: 0, wins: 0, count: 0 };
+            curr.count += 1;
+            curr.pnl += pnl;
+            if (pnl > 0) curr.wins += 1;
+            moodAgg.set(before, curr);
+          });
+
+          const chartRows = Array.from(moodAgg.values()).map((r) => {
+            const winRate = r.count > 0 ? Math.round((r.wins / r.count) * 100) : 0;
+            const lossRate = r.count > 0 ? 100 - winRate : 0;
+            const suggestion =
+              r.pnl > 0 && winRate >= 50
+                ? { label: "Trade (Edge)", badgeClass: "bg-emerald-500/15 text-emerald-500 border-emerald-500/30" }
+                : r.pnl < 0 && winRate < 45
+                ? { label: "Retreat (Stop)", badgeClass: "bg-rose-500/15 text-rose-500 border-rose-500/30" }
+                : { label: "Caution (Reduce Size)", badgeClass: "bg-amber-500/15 text-amber-500 border-amber-500/30" };
+            return {
+              ...r,
+              winRate,
+              lossRate,
+              suggestion,
+            };
+          });
+
+          return (
+            <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Emotion vs. Trading Results &amp; Mindset Log</h3>
+                <p className="text-xs text-muted-foreground">
+                  Win %, Loss %, Net P&amp;L, and whether our engine recommends you Trade or Retreat in each mental state.
+                </p>
+              </div>
+
+              {moodRows.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
+                  Use the daily or post-trade Mood Check-In slider to see how your mindset impacts your P&amp;L.
+                </div>
+              ) : (
+                <>
+                  {/* Emotion Summary: Mobile compact cards + Desktop table */}
+                  {chartRows.length > 0 && (
+                    <>
+                      <div className="sm:hidden space-y-2">
+                        {chartRows.map((row) => (
+                          <div
+                            key={`mob-sum-${row.mood}`}
+                            className="p-3 rounded-2xl border border-border/60 bg-secondary/20 flex items-center justify-between gap-2 min-w-0"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-foreground truncate">{row.mood}</span>
+                                <span className="text-[10px] font-mono text-muted-foreground">{row.count}t</span>
+                              </div>
+                              <div className="text-[10px] font-mono text-muted-foreground mt-0.5">
+                                <span className="text-emerald-500 font-semibold">{row.winRate}% W</span>
+                                {" · "}
+                                <span className="text-rose-500 font-semibold">{row.lossRate}% L</span>
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0 space-y-1">
+                              <span className={`text-xs font-mono font-bold block ${row.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {displayMoney(row.pnl)}
+                              </span>
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border inline-block ${row.suggestion.badgeClass}`}>
+                                {row.suggestion.label}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="hidden sm:block overflow-x-auto rounded-2xl border border-border/60">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-border/60 bg-secondary/50 text-[11px] uppercase tracking-wider text-muted-foreground">
+                              <th className="py-2.5 px-3 font-semibold">Feeling</th>
+                              <th className="py-2.5 px-3 font-semibold">Trades</th>
+                              <th className="py-2.5 px-3 font-semibold">Win %</th>
+                              <th className="py-2.5 px-3 font-semibold">Loss %</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">Net P&amp;L</th>
+                              <th className="py-2.5 px-3 font-semibold text-right">Engine Suggestion</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/40">
+                            {chartRows.map((row) => (
+                              <tr key={row.mood} className="hover:bg-secondary/20 transition-colors">
+                                <td className="py-2.5 px-3 font-bold text-foreground">{row.mood}</td>
+                                <td className="py-2.5 px-3 font-mono text-muted-foreground">{row.count}</td>
+                                <td className="py-2.5 px-3 font-mono font-bold text-emerald-500">{row.winRate}%</td>
+                                <td className="py-2.5 px-3 font-mono font-bold text-rose-500">{row.lossRate}%</td>
+                                <td className={`py-2.5 px-3 font-mono font-bold text-right whitespace-nowrap ${row.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                  {displayMoney(row.pnl)}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap ${row.suggestion.badgeClass}`}>
+                                    {row.suggestion.label}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+
+                  {chartRows.length > 0 && (
+                    <div className="h-48 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={chartRows} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
+                          <XAxis dataKey="mood" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                          <YAxis
+                            tick={{ fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                            tickFormatter={(v) => (hidePnl ? "••" : `${currencySymbol}${Math.round(v)}`)}
+                          />
+                          <ReferenceLine y={0} stroke="currentColor" className="text-border" />
+                          <Tooltip
+                            content={({ active, payload }) => {
+                              if (!active || !payload?.length) return null;
+                              const d = payload[0].payload;
+                              return (
+                                <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-1">
+                                  <p className="font-bold text-foreground font-sans">{d.mood} ({d.count} trades)</p>
+                                  <p className="text-muted-foreground">Win Rate: {d.winRate}%</p>
+                                  <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                                    Net: {displayMoney(d.pnl)}
+                                  </p>
+                                </div>
+                              );
+                            }}
+                          />
+                          <Bar dataKey="pnl" radius={[6, 6, 0, 0]} barSize={32}>
+                            {chartRows.map((entry, idx) => (
+                              <Cell key={`mood-pnl-${idx}`} fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+
+                  {/* Mood Rows: Mobile compact cards + Desktop table */}
+                  <div className="sm:hidden space-y-2">
+                    {moodRows.slice(0, 8).map((row) => (
+                      <div
+                        key={`mob-row-${row.id}`}
+                        className="p-3 rounded-2xl border border-border/60 bg-secondary/20 flex items-center justify-between gap-2 min-w-0"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold font-mono text-foreground truncate">{row.symbol}</span>
+                            <span className="text-[10px] font-mono text-muted-foreground">{row.date}</span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {row.before} → {row.after}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 space-y-1">
+                          <span
+                            className={`text-xs font-mono font-bold block ${
+                              row.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                            }`}
+                          >
+                            {displayMoney(row.pnl)}
+                          </span>
+                          <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border inline-block ${row.verdict.badgeClass}`}>
+                            {row.verdict.label}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden sm:block overflow-x-auto rounded-2xl border border-border/60">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-border/60 bg-secondary/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+                          <th className="py-2.5 px-3 font-semibold">Date</th>
+                          <th className="py-2.5 px-3 font-semibold">Symbol</th>
+                          <th className="py-2.5 px-3 font-semibold">Before</th>
+                          <th className="py-2.5 px-3 font-semibold">After</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Profit / Loss</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Verdict</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40">
+                        {moodRows.slice(0, 8).map((row) => (
+                          <tr key={row.id} className="hover:bg-secondary/20 transition-colors">
+                            <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">{row.date}</td>
+                            <td className="py-2.5 px-3 font-bold text-foreground font-mono">{row.symbol}</td>
+                            <td className="py-2.5 px-3 font-medium text-foreground">{row.before}</td>
+                            <td className="py-2.5 px-3 font-medium text-foreground">{row.after}</td>
+                            <td
+                              className={`py-2.5 px-3 font-mono font-bold text-right whitespace-nowrap ${
+                                row.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                              }`}
+                            >
+                              {displayMoney(row.pnl)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${row.verdict.badgeClass}`}>
+                                {row.verdict.label}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })()}
       </div>
+      </LazyViewportSection>
     </div>
   );
 }

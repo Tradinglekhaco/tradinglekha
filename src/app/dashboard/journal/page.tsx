@@ -58,6 +58,9 @@ import {
   clearUserChangePending,
   isBrowserReload,
   DB_SYNC_INTERVAL_MS,
+  getStoredTrades,
+  setStoredTrades,
+  clearStoredTrades,
 } from "@/lib/client-cache";
 
 const TradeSkeleton = () => (
@@ -254,7 +257,7 @@ function JournalContent() {
       invalidateClientCache(["trades", "journal"]);
       clearTradesMemory();
       try {
-        localStorage.removeItem('tradinglekha_trades');
+        clearStoredTrades();
       } catch {}
     }
 
@@ -277,8 +280,8 @@ function JournalContent() {
           setTradesInMemory(items);
           if (!changed && !isForce) return current;
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
-            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+            setStoredTrades(items);
+            
           } catch {}
           return items;
         });
@@ -305,14 +308,7 @@ function JournalContent() {
       if (memTrades && memTrades.length > 0) {
         initialTrades = memTrades;
       } else {
-        const cached = localStorage.getItem('tradinglekha_trades');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            initialTrades = parsed;
-            setTradesInMemory(parsed);
-          }
-        }
+        const cached = getStoredTrades(); if (cached && cached.length > 0) { initialTrades = cached; setTradesInMemory(cached); }
       }
     } catch {}
 
@@ -365,7 +361,7 @@ function JournalContent() {
         }
         tradesRef.current = newTrades;
         setTradesInMemory(newTrades);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
+        setStoredTrades(newTrades);
         return newTrades;
       });
     };
@@ -383,7 +379,7 @@ function JournalContent() {
         }
         tradesRef.current = newTrades;
         setTradesInMemory(newTrades);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
+        setStoredTrades(newTrades);
         return newTrades;
       });
     };
@@ -404,8 +400,8 @@ function JournalContent() {
           tradesRef.current = combined;
           setTradesInMemory(combined);
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
-            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+            setStoredTrades(combined);
+            
           } catch {}
           return combined;
         });
@@ -428,8 +424,8 @@ function JournalContent() {
           tradesRef.current = combined;
           setTradesInMemory(combined);
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
-            localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+            setStoredTrades(combined);
+            
           } catch {}
           return combined;
         });
@@ -442,7 +438,7 @@ function JournalContent() {
         setTrades((current) => {
           const reverted = current.filter((t: any) => !failedIds.has(t.id));
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(reverted));
+            setStoredTrades(reverted);
           } catch {}
           return reverted;
         });
@@ -597,12 +593,10 @@ function JournalContent() {
     });
 
     try {
-      const stored = localStorage.getItem('tradinglekha_trades');
-      if (stored) {
-        const parsed = JSON.parse(stored);
+      const parsed = getStoredTrades();
+      if (parsed) {
         const filtered = parsed.filter((t: any) => t.id !== id);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
-        localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+        setStoredTrades(filtered);
       }
     } catch {}
 
@@ -656,11 +650,10 @@ function JournalContent() {
     }
 
     try {
-      const stored = localStorage.getItem('tradinglekha_trades');
-      if (stored) {
-        const parsed = JSON.parse(stored);
+      const parsed = getStoredTrades();
+      if (parsed) {
         const filtered = parsed.filter((t: any) => !selectedTradeIds.has(t.id));
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(filtered));
+        setStoredTrades(filtered);
       }
     } catch (err) {
       console.error("Local storage batch sync error:", err);
@@ -708,7 +701,7 @@ function JournalContent() {
         setTrades(previousTrades);
         tradesRef.current = previousTrades;
         setTradesInMemory(previousTrades);
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(previousTrades));
+        setStoredTrades(previousTrades);
         toast.error(errData.error || "Failed to delete trades. Changes reverted.");
       }
     } catch (err: any) {
@@ -717,7 +710,7 @@ function JournalContent() {
       setTrades(previousTrades);
       tradesRef.current = previousTrades;
       setTradesInMemory(previousTrades);
-      localStorage.setItem('tradinglekha_trades', JSON.stringify(previousTrades));
+      setStoredTrades(previousTrades);
       toast.error("Network error deleting trades. Changes reverted.");
     } finally {
       setIsBatchDeleting(false);
@@ -759,8 +752,8 @@ function JournalContent() {
     shiftTradesInCache(idsToMove, targetCategory, targetAccountName);
 
     try {
-      localStorage.setItem("tradinglekha_trades", JSON.stringify(updatedTrades));
-      localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
+      setStoredTrades(updatedTrades);
+      
     } catch (err) {
       console.error("Local storage batch move sync error:", err);
     }
@@ -807,7 +800,7 @@ function JournalContent() {
         setTrades(previousTrades);
         tradesRef.current = previousTrades;
         setTradesInMemory(previousTrades);
-        localStorage.setItem("tradinglekha_trades", JSON.stringify(previousTrades));
+        setStoredTrades(previousTrades);
         toast.error(errData.error || "Failed to shift trades. Changes reverted.");
       }
     } catch (err: any) {
@@ -815,7 +808,7 @@ function JournalContent() {
       setTrades(previousTrades);
       tradesRef.current = previousTrades;
       setTradesInMemory(previousTrades);
-      localStorage.setItem("tradinglekha_trades", JSON.stringify(previousTrades));
+      setStoredTrades(previousTrades);
       toast.error("Network error shifting trades. Changes reverted.");
     } finally {
       setIsBatchMoving(false);
@@ -834,7 +827,7 @@ function JournalContent() {
       }
       tradesRef.current = newTrades;
       setTradesInMemory(newTrades);
-      localStorage.setItem('tradinglekha_trades', JSON.stringify(newTrades));
+      setStoredTrades(newTrades);
       return newTrades;
     });
   };
@@ -1131,7 +1124,6 @@ function JournalContent() {
               <RefreshCw size={18} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
           </div>
-          <p className="text-muted-foreground text-sm mt-1">Review your trade logs, performance, and insights.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* Currency Switcher */}

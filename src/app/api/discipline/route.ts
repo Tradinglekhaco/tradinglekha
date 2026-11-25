@@ -282,6 +282,9 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const weekParam = searchParams.get("week");
     const accountIdParam = searchParams.get("accountId") || undefined;
+    const timeframeParam = (searchParams.get("timeframe") || "30d").toLowerCase();
+    const startDateParam = searchParams.get("startDate");
+    const endDateParam = searchParams.get("endDate");
     const weekBounds = getWeekRange(weekParam);
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
@@ -344,6 +347,49 @@ export async function GET(req: Request) {
       // If specific account filter matched trades, use it; otherwise gracefully fall back to all user trades
       // so the Execution Quality Dial never displays an empty 0 / "No Data" state
       relevantUserTrades = filtered.length > 0 ? filtered : userTrades;
+    }
+
+    // Filter trades by requested timeframe (7d, 30d, 90d, 1y, all, today, week, month, ytd, custom)
+    if (timeframeParam && timeframeParam !== "all") {
+      const now = new Date();
+      let rangeStart: Date | null = null;
+      let rangeEnd: Date | null = null;
+
+      if (timeframeParam === "7d") {
+        rangeStart = new Date(now.getTime() - 7 * 86400000);
+      } else if (timeframeParam === "30d") {
+        rangeStart = new Date(now.getTime() - 30 * 86400000);
+      } else if (timeframeParam === "90d") {
+        rangeStart = new Date(now.getTime() - 90 * 86400000);
+      } else if (timeframeParam === "1y") {
+        rangeStart = new Date(now.getTime() - 365 * 86400000);
+      } else if (timeframeParam === "today") {
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      } else if (timeframeParam === "week") {
+        const day = now.getDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+      } else if (timeframeParam === "month") {
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      } else if (timeframeParam === "ytd") {
+        rangeStart = new Date(now.getFullYear(), 0, 1);
+      } else if (timeframeParam === "custom") {
+        if (startDateParam) rangeStart = new Date(startDateParam);
+        if (endDateParam) {
+          rangeEnd = new Date(endDateParam);
+          rangeEnd.setHours(23, 59, 59, 999);
+        }
+      }
+
+      if (rangeStart || rangeEnd) {
+        relevantUserTrades = relevantUserTrades.filter((t: any) => {
+          const d = new Date(t.openedAt || t.closedAt || t.createdAt || 0);
+          if (isNaN(d.getTime())) return false;
+          if (rangeStart && d < rangeStart) return false;
+          if (rangeEnd && d > rangeEnd) return false;
+          return true;
+        });
+      }
     }
 
     // Calculate current user's discipline breakdown

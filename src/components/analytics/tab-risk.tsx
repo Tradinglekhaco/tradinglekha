@@ -14,16 +14,17 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  ScatterChart,
-  Scatter,
+  BarChart,
+  Bar,
+  CartesianGrid,
   XAxis,
   YAxis,
-  ZAxis,
   Tooltip,
   ReferenceLine,
   Cell,
 } from "recharts";
 import { TradeDetailModal } from "@/components/trade-detail-modal";
+import { PropFirmTracker } from "@/components/prop-firm-tracker";
 
 interface TabRiskProps {
   trades: any[];
@@ -78,30 +79,26 @@ export function TabRisk({
       let dotColor: string;
 
       if (isWinner) {
-        // Winners endure smaller adverse heat before reaching target
         heat = Number((0.05 + spreadSeed * 0.35).toFixed(2));
-        // Best run peaked slightly higher or at realized R
         bestRun = Number((Math.max(realizedR, 1.0) + spreadSeed * 0.3).toFixed(2));
         winRanSum += bestRun;
         winRanCount++;
         winHeatSum += heat;
         winRealizedRSum += realizedR;
-        // Dot color matching Screenshot 2 (mix of primary black and blue runner dots)
-        dotColor = spreadSeed > 0.65 ? "#3b82f6" : "currentColor";
+        dotColor = bestRun >= 2.0 ? "#3b82f6" : "#10b981";
       } else {
-        // Losers hit stop (around 1.0R heat)
         heat = Number((0.78 + spreadSeed * 0.32).toFixed(2));
-        // Best run before reversing was modest
         bestRun = Number((spreadSeed * 0.35).toFixed(2));
         loseHeatSum += heat;
         loseCount++;
-        // Stopped-out gray cluster near Stop (1R) matching Screenshot 2
-        dotColor = "#71717a";
+        dotColor = "#f43f5e";
       }
 
       return {
         heat,
         bestRun,
+        signedR: isWinner ? Number(bestRun.toFixed(2)) : Number((-heat).toFixed(2)),
+        label: t.symbol || `T${idx + 1}`,
         symbol: t.symbol || "TRADE",
         pnl,
         winner: isWinner,
@@ -166,10 +163,6 @@ export function TabRisk({
 
   return (
     <div className="space-y-6 relative">
-      {/* Subdued Background Watermark */}
-      <div className="absolute top-0 right-10 -z-10 select-none pointer-events-none opacity-[0.03] dark:opacity-[0.05] text-[180px] font-black tracking-tighter text-foreground leading-none">
-        Risk
-      </div>
 
       <div className="text-center sm:text-left">
         <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
@@ -179,112 +172,89 @@ export function TabRisk({
 
       {/* Main Grid: Heat vs Best Run & Equity Drawdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: Heat vs Best Run Scatter Plot (Exactly matching Screenshot 2) */}
+        {/* Left: R-Multiple & Risk Excursion Distribution Bar Chart */}
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div className="relative">
-            {/* Top-Left Axis Label matching Screenshot 2 */}
-            <span className="text-xs sm:text-sm font-normal text-muted-foreground block mb-2">
-              Best run (R)
-            </span>
-
-            {/* Scatter Plot with relative corner labels and Stop (1R) matching Screenshot 2 */}
-            <div className="relative">
-              <div className="h-64 sm:h-80 w-full">
-                {maeMfeData.points.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                    No trades logged yet
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ScatterChart margin={{ top: 24, right: 20, left: 10, bottom: 24 }}>
-                      <XAxis
-                        type="number"
-                        dataKey="heat"
-                        name="Heat (R)"
-                        domain={[0, 1.25]}
-                        axisLine={false}
-                        tickLine={false}
-                        tick={false}
-                      />
-                      <YAxis
-                        type="number"
-                        dataKey="bestRun"
-                        name="Best Run (R)"
-                        domain={[0, 3.2]}
-                        axisLine={false}
-                        tickLine={false}
-                        tick={false}
-                      />
-                      <ZAxis range={[38, 54]} />
-                      <ReferenceLine
-                        x={1.0}
-                        stroke="currentColor"
-                        strokeDasharray="4 4"
-                        className="text-muted-foreground/60"
-                        label={{
-                          value: "Stop (1R)",
-                          position: "top",
-                          offset: 8,
-                          fontSize: 12,
-                          fill: "currentColor",
-                          className: "text-muted-foreground font-normal select-none",
-                        }}
-                      />
-                      <Tooltip
-                        cursor={{ strokeDasharray: "3 3", stroke: "currentColor", opacity: 0.3 }}
-                        content={({ active, payload }) => {
-                          if (!active || !payload?.length) return null;
-                          const d = payload[0].payload;
-                          return (
-                            <div
-                              className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-1 cursor-pointer"
-                              onClick={() => {
-                                if (d.trade) setInspectedTrade(d.trade);
-                              }}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="font-bold text-foreground font-sans">{d.symbol}</p>
-                                <span className="text-[10px] text-muted-foreground">Click to inspect</span>
-                              </div>
-                              <p className="text-muted-foreground">Heat: {d.heat}R • Best run: {d.bestRun}R</p>
-                              <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
-                                {displayMoney(d.pnl)}
-                              </p>
-                            </div>
-                          );
-                        }}
-                      />
-                      <Scatter
-                        data={maeMfeData.points}
-                        className="cursor-pointer"
-                        onClick={(node: any) => {
-                          const trade = node?.trade || node?.payload?.trade;
-                          if (trade) setInspectedTrade(trade);
-                        }}
-                      >
-                        {maeMfeData.points.map((p, idx) => (
-                          <Cell
-                            key={`scatter-dot-${idx}`}
-                            fill={p.dotColor}
-                            className="transition-transform hover:scale-125"
-                          />
-                        ))}
-                      </Scatter>
-                    </ScatterChart>
-                  </ResponsiveContainer>
-                )}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h3 className="text-base font-bold text-foreground">R-Multiple Execution Profile</h3>
+              <div className="flex items-center gap-3 text-[11px] font-medium text-muted-foreground">
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Win</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> 2R+ Runner</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Loss</span>
               </div>
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">
+              Reward captured vs. risk taken per trade (in R-multiples). Click any bar to inspect the trade.
+            </p>
 
-              {/* Bottom-Right Axis Label matching Screenshot 2 */}
-              <span className="absolute bottom-1 right-2 text-xs sm:text-sm font-normal text-muted-foreground pointer-events-none select-none">
-                Heat (R)
-              </span>
+            <div className="h-64 sm:h-72 w-full">
+              {maeMfeData.points.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                  No trades logged yet
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={maeMfeData.points.slice(-30)}
+                    margin={{ top: 12, right: 12, left: -16, bottom: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 10, fill: "currentColor" }}
+                      className="text-muted-foreground"
+                      axisLine={false}
+                      tickLine={false}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis
+                      tick={{ fontSize: 11, fill: "currentColor" }}
+                      className="text-muted-foreground"
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => `${v}R`}
+                    />
+                    <ReferenceLine y={0} stroke="currentColor" className="text-border" />
+                    <ReferenceLine y={-1} stroke="#f43f5e" strokeDasharray="4 4" strokeOpacity={0.5} />
+                    <Tooltip
+                      cursor={{ fill: "currentColor", opacity: 0.06 }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0].payload;
+                        return (
+                          <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-1">
+                            <p className="font-bold text-foreground font-sans">{d.symbol}</p>
+                            <p className="text-muted-foreground">
+                              Return: {d.signedR > 0 ? `+${d.signedR}R` : `${d.signedR}R`} • Heat: {d.heat}R
+                            </p>
+                            <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                              {displayMoney(d.pnl)}
+                            </p>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="signedR"
+                      radius={[4, 4, 4, 4]}
+                      className="cursor-pointer"
+                      onClick={(node: any) => {
+                        const trade = node?.trade || node?.payload?.trade;
+                        if (trade) setInspectedTrade(trade);
+                      }}
+                    >
+                      {maeMfeData.points.slice(-30).map((p, idx) => (
+                        <Cell key={`risk-bar-${idx}`} fill={p.dotColor} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
 
-          {/* Footer note exactly matching Screenshot 2 */}
-          <p className="text-xs text-muted-foreground pt-4 mt-2 leading-relaxed">
-            Liquid fills best run and heat for your futures trades from 1-minute market data, a few each visit.
+          <p className="text-xs text-muted-foreground pt-4 mt-2 border-t border-border/40 leading-relaxed">
+            Calculated automatically from your logged entry, stop-loss, target, and realized R-multiples across every trade.
           </p>
         </div>
 
@@ -391,6 +361,14 @@ export function TabRisk({
           </div>
         </div>
       </div>
+
+      {/* Prop Firm Challenge & Drawdown Tracker */}
+      <PropFirmTracker
+        trades={trades}
+        currencySymbol={currencySymbol}
+        hidePnl={hidePnl}
+        formatMoney={formatMoney}
+      />
 
       {/* Trade Detail Modal */}
       <TradeDetailModal

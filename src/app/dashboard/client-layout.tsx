@@ -39,6 +39,11 @@ import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
 import { performLogout } from "@/lib/auth-client";
+import { setCacheUserId } from "@/lib/client-cache";
+import { EmailVerificationBanner } from "@/components/email-verification-banner";
+import { MoodCheckinModal } from "@/components/mood-checkin-modal";
+import { DailyLossAlertBanner } from "@/components/daily-loss-alert-banner";
+import { ShareStatsCardButton } from "@/components/share-stats-card-modal";
 import { syncDominantCurrency } from "@/lib/currency";
 import { MobileTopBar } from "@/components/mobile/mobile-top-bar";
 import { MobileDrawer } from "@/components/mobile/mobile-drawer";
@@ -75,6 +80,9 @@ export function DashboardClientLayout({
   useEffect(() => {
     setCurrentAvatar(user?.avatarUrl);
     if (typeof window !== "undefined" && user) {
+      if (user.id) {
+        setCacheUserId(user.id);
+      }
       const tier = (user.tier || user.plan || (user.isPremium ? "premium" : user.isPro ? "pro" : "basic")).toLowerCase();
       localStorage.setItem("tradinglekha_tier", tier);
       try {
@@ -85,7 +93,7 @@ export function DashboardClientLayout({
         }));
       } catch {}
     }
-  }, [user?.avatarUrl, user?.tier, user?.plan, user?.isPremium, user?.isPro]);
+  }, [user?.id, user?.avatarUrl, user?.tier, user?.plan, user?.isPremium, user?.isPro]);
 
   useEffect(() => {
     const onProfileUpdated = (e: any) => {
@@ -341,6 +349,8 @@ export function DashboardClientLayout({
               <div className="hidden lg:block h-4 w-px bg-border"></div>
 
               <div className="flex items-center gap-3 md:gap-4 relative">
+                <ShareStatsCardButton user={user} />
+
                 <Link
                   href="/dashboard/support"
                   className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
@@ -501,6 +511,15 @@ export function DashboardClientLayout({
             </div>
           </header>
 
+          {/* Pending Email Verification Banner (shown when OTP was skipped due to daily quota/SMTP limit) */}
+          <EmailVerificationBanner
+            email={user?.email}
+            initialVerified={user?.emailVerified !== false}
+          />
+
+          {/* Daily Loss Limit Warning / Stop-Trading Nudge */}
+          <DailyLossAlertBanner userId={user?.id} />
+
           {/* Scrollable Page Content */}
           <main
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 p-4 md:p-8 relative z-10 custom-scrollbar"
@@ -523,6 +542,9 @@ export function DashboardClientLayout({
             isOpen={isLogTradeModalOpen}
             onClose={() => setIsLogTradeModalOpen(false)}
           />
+
+          {/* Daily & Post-Trade Mood Check-In Slider */}
+          <MoodCheckinModal userId={user?.id} />
         </div>
       </div>
     </div>

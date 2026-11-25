@@ -44,6 +44,31 @@ const CATEGORIES = [
   { id: "crypto", label: "Crypto Derivatives" },
 ];
 
+const AVATAR_FIGURES = [
+  "Aarav",
+  "Rohan",
+  "Vikram",
+  "Kiran",
+  "Arjun",
+  "Neha",
+  "Maya",
+  "Zoe",
+  "Felix",
+  "Aneka",
+  "Liam",
+  "Elena",
+];
+
+const DESK_PRESETS = [
+  "Gold & Silver Desk",
+  "Sensex • Zerodha",
+  "Nifty Options • Dhan",
+  "BankNifty • Angel One",
+  "Equity Swing • Groww",
+  "Forex • MetaTrader 5",
+  "Prop Desk • FundedNext",
+];
+
 export default function AdminTestimonialsPage() {
   const [testimonials, setTestimonials] = useState<TestimonialItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,6 +89,7 @@ export default function AdminTestimonialsPage() {
   const [formRating, setFormRating] = useState(5);
   const [formCategory, setFormCategory] = useState("fo");
   const [formMetric, setFormMetric] = useState("");
+  const [formAvatarSeed, setFormAvatarSeed] = useState("Aarav");
   const [formIsActive, setFormIsActive] = useState(true);
 
   // Delete State
@@ -122,6 +148,7 @@ export default function AdminTestimonialsPage() {
     setFormRating(5);
     setFormCategory("fo");
     setFormMetric("");
+    setFormAvatarSeed(AVATAR_FIGURES[0]);
     setFormIsActive(true);
     setIsModalOpen(true);
   };
@@ -136,6 +163,7 @@ export default function AdminTestimonialsPage() {
     setFormRating(item.rating || 5);
     setFormCategory(item.category || "fo");
     setFormMetric(item.metric || "");
+    setFormAvatarSeed(item.avatarSeed || item.name || AVATAR_FIGURES[0]);
     setFormIsActive(item.isActive !== false);
     setIsModalOpen(true);
   };
@@ -158,7 +186,7 @@ export default function AdminTestimonialsPage() {
         rating: Number(formRating),
         category: formCategory,
         metric: formMetric.trim() || null,
-        avatarSeed: formName.trim(),
+        avatarSeed: formAvatarSeed.trim() || formName.trim(),
         isActive: formIsActive,
       };
 
@@ -517,16 +545,32 @@ export default function AdminTestimonialsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-foreground mb-1">
-                    Broker / Desk *
+                    Source / Desk (Shown below name) *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Zerodha Kite • F&O Desk"
+                    placeholder="e.g. Gold & Silver Desk, Sensex • Zerodha"
                     value={formDesk}
                     onChange={(e) => setFormDesk(e.target.value)}
                     className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {DESK_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setFormDesk(preset)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          formDesk === preset
+                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                            : "bg-secondary/60 border-border text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -540,6 +584,42 @@ export default function AdminTestimonialsPage() {
                     onChange={(e) => setFormMetric(e.target.value)}
                     className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
+                </div>
+              </div>
+
+              {/* Profile Figure Icon Picker */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-foreground">
+                    Profile Avatar Figure
+                  </label>
+                  <span className="text-[11px] text-muted-foreground font-mono">
+                    Selected: {formAvatarSeed}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 p-2.5 rounded-xl border border-border bg-secondary/20">
+                  {AVATAR_FIGURES.map((seed) => {
+                    const selected = formAvatarSeed === seed;
+                    return (
+                      <button
+                        key={seed}
+                        type="button"
+                        onClick={() => setFormAvatarSeed(seed)}
+                        title={seed}
+                        className={`w-9 h-9 rounded-full overflow-hidden border-2 transition-all cursor-pointer bg-background flex items-center justify-center ${
+                          selected
+                            ? "border-emerald-500 ring-2 ring-emerald-500/25 scale-105"
+                            : "border-border hover:border-foreground/40 opacity-80 hover:opacity-100"
+                        }`}
+                      >
+                        <img
+                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`}
+                          alt={seed}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

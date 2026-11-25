@@ -23,6 +23,8 @@ import {
   hasUserChangePending,
   clearUserChangePending,
   DB_SYNC_INTERVAL_MS,
+  getStoredTrades,
+  setStoredTrades,
 } from "@/lib/client-cache";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { MobileBottomSheet } from "@/components/mobile/mobile-bottom-sheet";
@@ -345,16 +347,11 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     if (memTrades && memTrades.length > 0) {
       setTradeList(memTrades);
     } else {
-      try {
-        const cached = localStorage.getItem("tradinglekha_trades");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setTradeList(parsed);
-            setTradesInMemory(parsed);
-          }
-        }
-      } catch {}
+      const cached = getStoredTrades();
+      if (cached && cached.length > 0) {
+        setTradeList(cached);
+        setTradesInMemory(cached);
+      }
     }
 
     const activeCurr = getActiveCurrency();
@@ -381,14 +378,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Synchronize client trades with localStorage cache, background dedupedFetch, and live events
   useEffect(() => {
-    const cached = localStorage.getItem('tradinglekha_trades');
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setTradeList(parsed);
-        }
-      } catch {}
+    const cached = getStoredTrades();
+    if (cached && cached.length > 0) {
+      setTradeList(cached);
     }
 
     async function syncTrades() {
@@ -403,9 +395,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           setTradeList((current) => {
             const { items, changed } = reconcileTrades(current, data);
             if (!changed) return current;
-            try {
-              localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
-            } catch {}
+            setStoredTrades(items);
             return items;
           });
         }
@@ -452,7 +442,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
         setTradeList((prev) => {
           const next = prev.filter((t) => t.id !== delId);
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -466,7 +456,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
         setTradeList((prev) => {
           const next = prev.filter((t) => !idSet.has(t.id));
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -497,7 +487,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
             };
           });
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
+            setStoredTrades(next);
           } catch {}
           return next;
         });
@@ -511,7 +501,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           const newItems = e.detail.trades.filter((t: any) => !existingIds.has(t.id));
           const combined = [...newItems, ...prev];
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+            setStoredTrades(combined);
           } catch {}
           return combined;
         });
@@ -528,7 +518,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           const preserved = withoutTemp.filter((t) => !confirmedIds.has(t.id));
           const combined = [...(confirmedTrades || []), ...preserved];
           try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
+            setStoredTrades(combined);
           } catch {}
           return combined;
         });

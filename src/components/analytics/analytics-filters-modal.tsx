@@ -25,6 +25,10 @@ export interface AnalyticsFilterState {
   assetClass: "all" | "equity" | "futures" | "options" | "crypto" | "forex";
   outcome: "all" | "win" | "loss" | "breakeven";
   accountId: string; // "all" or specific account
+  emotion?: "all" | "calm" | "focused" | "anxious" | "fomo" | "revenge";
+  planAdherence?: "all" | "followed" | "broke";
+  source?: "all" | "manual" | "csv" | "ocr" | "broker";
+  setupStatus?: "all" | "tagged" | "untagged";
 }
 
 export const DEFAULT_FILTERS: AnalyticsFilterState = {
@@ -36,6 +40,10 @@ export const DEFAULT_FILTERS: AnalyticsFilterState = {
   assetClass: "all",
   outcome: "all",
   accountId: "all",
+  emotion: "all",
+  planAdherence: "all",
+  source: "all",
+  setupStatus: "all",
 };
 
 interface AnalyticsFiltersModalProps {
@@ -80,6 +88,10 @@ export function AnalyticsFiltersModal({
     draft.assetClass !== "all",
     draft.outcome !== "all",
     draft.accountId !== "all",
+    (draft.emotion ?? "all") !== "all",
+    (draft.planAdherence ?? "all") !== "all",
+    (draft.source ?? "all") !== "all",
+    (draft.setupStatus ?? "all") !== "all",
   ].filter(Boolean).length;
 
   return (
@@ -362,6 +374,116 @@ export function AnalyticsFiltersModal({
               </div>
             </div>
           )}
+
+          {/* Section 7: Emotion / Behavioral Mood */}
+          <div className="space-y-2.5">
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Emotional State / Mood
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "all", label: "All Moods" },
+                { id: "calm", label: "Calm" },
+                { id: "focused", label: "Focused" },
+                { id: "anxious", label: "Anxious" },
+                { id: "fomo", label: "FOMO" },
+                { id: "revenge", label: "Revenge" },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => setDraft((prev) => ({ ...prev, emotion: opt.id as any }))}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    (draft.emotion ?? "all") === opt.id
+                      ? "bg-foreground text-background border-foreground font-bold"
+                      : "bg-secondary/60 text-muted-foreground border-border/60 hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 8: Plan Adherence & Setup Tag */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Plan Adherence
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: "all", label: "All" },
+                  { id: "followed", label: "Followed" },
+                  { id: "broke", label: "Broke Rule" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setDraft((prev) => ({ ...prev, planAdherence: opt.id as any }))}
+                    className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      (draft.planAdherence ?? "all") === opt.id
+                        ? "bg-foreground text-background border-foreground font-bold"
+                        : "bg-secondary/60 text-muted-foreground border-border/60"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Setup Tag
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: "all", label: "All" },
+                  { id: "tagged", label: "Tagged" },
+                  { id: "untagged", label: "Untagged" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setDraft((prev) => ({ ...prev, setupStatus: opt.id as any }))}
+                    className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      (draft.setupStatus ?? "all") === opt.id
+                        ? "bg-foreground text-background border-foreground font-bold"
+                        : "bg-secondary/60 text-muted-foreground border-border/60"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 9: Log Source */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Log Source
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "all", label: "All Sources" },
+                { id: "manual", label: "Manual" },
+                { id: "csv", label: "CSV Import" },
+                { id: "ocr", label: "AI OCR" },
+                { id: "broker", label: "Broker Sync" },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => setDraft((prev) => ({ ...prev, source: opt.id as any }))}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    (draft.source ?? "all") === opt.id
+                      ? "bg-foreground text-background border-foreground font-bold"
+                      : "bg-secondary/60 text-muted-foreground border-border/60"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Footer Actions */}
           <div className="flex items-center justify-between pt-3 border-t border-border/60">

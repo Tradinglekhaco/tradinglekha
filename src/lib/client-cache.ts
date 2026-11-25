@@ -16,6 +16,77 @@ type CacheEntry<T> = {
 
 const memoryCache = new Map<string, CacheEntry<any>>();
 
+const ACTIVE_USER_ID_KEY = "tradinglekha_active_user_id";
+let activeCacheUserId: string | null = null;
+
+export function getCacheUserId(): string | null {
+  if (activeCacheUserId) return activeCacheUserId;
+  if (typeof window !== "undefined") {
+    try {
+      const storedId = localStorage.getItem(ACTIVE_USER_ID_KEY);
+      if (storedId) {
+        activeCacheUserId = storedId;
+        return storedId;
+      }
+      const rawUser = localStorage.getItem("tradinglekha_user");
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed?.id) {
+          activeCacheUserId = String(parsed.id);
+          return activeCacheUserId;
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export function getTradesStorageKey(userId?: string | null): string {
+  const uid = userId ?? getCacheUserId();
+  return uid ? `tradinglekha_trades_${uid}` : "tradinglekha_trades_anon";
+}
+
+export function getStoredTrades(userId?: string | null): any[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const uid = userId ?? getCacheUserId();
+    if (!uid) return null;
+    const raw = localStorage.getItem(getTradesStorageKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredTrades(trades: any[], userId?: string | null): void {
+  if (typeof window === "undefined" || !Array.isArray(trades)) return;
+  try {
+    const uid = userId ?? getCacheUserId();
+    if (!uid) return;
+    localStorage.setItem(getTradesStorageKey(uid), JSON.stringify(trades));
+    localStorage.setItem(`${getTradesStorageKey(uid)}_ts`, String(Date.now()));
+  } catch {}
+}
+
+export function clearStoredTrades(userId?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (userId) {
+      localStorage.removeItem(getTradesStorageKey(userId));
+      localStorage.removeItem(`${getTradesStorageKey(userId)}_ts`);
+    }
+    localStorage.removeItem("tradinglekha_trades");
+    localStorage.removeItem("tradinglekha_trades_ts");
+  } catch {}
+}
+
+function getScopedCacheKey(key: string, userId?: string | null): string {
+  const uid = userId ?? getCacheUserId() ?? "anon";
+  return `${uid}::${key}`;
+}
+
 export const DB_SYNC_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (120,000ms)
 
 // Track user mutations so background DB revalidations only trigger when necessary
@@ -97,8 +168,13 @@ function cleanExpiredTombstones(): void {
 // Ultra-fast dedicated in-memory trades store (0.0001ms RAM access across route switches)
 let memoryTradesCache: any[] | null = null;
 let memoryTradesTimestamp = 0;
+let memoryTradesUserId: string | null = null;
 
 export function getTradesFromMemory(): any[] | null {
+  const uid = getCacheUserId();
+  if (!uid || memoryTradesUserId !== uid) {
+    return null;
+  }
   if (memoryTradesCache && (Date.now() - memoryTradesTimestamp < DB_SYNC_INTERVAL_MS)) {
     return memoryTradesCache;
   }
@@ -106,15 +182,90 @@ export function getTradesFromMemory(): any[] | null {
 }
 
 export function setTradesInMemory(trades: any[]): void {
-  if (Array.isArray(trades)) {
+  const uid = getCacheUserId();
+  if (Array.isArray(trades) && uid) {
     memoryTradesCache = trades;
     memoryTradesTimestamp = Date.now();
+    memoryTradesUserId = uid;
   }
 }
 
 export function clearTradesMemory(): void {
   memoryTradesCache = null;
   memoryTradesTimestamp = 0;
+  memoryTradesUserId = null;
+}
+
+/**
+ * Completely purges all in-memory, sessionStorage, and localStorage caches
+ * to guarantee zero cross-account data leakage on logout, login, signup, or user switch.
+ */
+export function resetAllClientCaches(): void {
+  clearTradesMemory();
+  memoryCache.clear();
+  etagMap.clear();
+  inFlightRequests.clear();
+  recentlyDeletedTradeIds.clear();
+  recentlyShiftedTrades.clear();
+  hasPendingUserChanges = false;
+  lastUserMutationTimestamp = 0;
+  activeCacheUserId = null;
+
+  if (typeof window !== "undefined") {
+    try {
+      sessionStorage.clear();
+    } catch {}
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (
+          k &&
+          (k === "tradinglekha_trades" ||
+            k === "tradinglekha_trades_ts" ||
+            k.startsWith("tradinglekha_trades_") ||
+            k === "tradinglekha_user" ||
+            k === "tradinglekha_token" ||
+            k === "tradinglekha_tier" ||
+            k === "tradinglekha_active_account" ||
+            k === "tradinglekha_user_profiles" ||
+            k === "tradinglekha_currency" ||
+            k === ACTIVE_USER_ID_KEY ||
+            k.startsWith("tl_cache_"))
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {}
+  }
+}
+
+/**
+ * Binds the client cache to the authenticated userId.
+ * If the userId differs from the previously cached userId, purges all stale caches first.
+ */
+export function setCacheUserId(userId: string | null): void {
+  if (!userId) {
+    resetAllClientCaches();
+    return;
+  }
+  const previousId = getCacheUserId();
+  if (previousId && previousId !== userId) {
+    resetAllClientCaches();
+  } else if (typeof window !== "undefined") {
+    // Also remove any legacy unscoped tradinglekha_trades key so it can never leak
+    try {
+      localStorage.removeItem("tradinglekha_trades");
+      localStorage.removeItem("tradinglekha_trades_ts");
+    } catch {}
+  }
+  activeCacheUserId = userId;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(ACTIVE_USER_ID_KEY, userId);
+    } catch {}
+  }
 }
 
 /**
@@ -146,7 +297,7 @@ export function removeTradesFromCache(ids: string[]): void {
 
   // 2. Mutate memoryCache
   for (const [key, entry] of memoryCache.entries()) {
-    if (key.startsWith("/api/trades")) {
+    if (key.startsWith("/api/trades") || key.includes("::/api/trades")) {
       if (Array.isArray(entry.data)) {
         entry.data = entry.data.filter((t: any) => !idSet.has(t?.id));
         entry.timestamp = now;
@@ -163,7 +314,7 @@ export function removeTradesFromCache(ids: string[]): void {
     try {
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
-        if (k && k.startsWith("tl_cache_/api/trades")) {
+        if (k && (k.startsWith("tl_cache_/api/trades") || (k.startsWith("tl_cache_") && k.includes("::/api/trades")))) {
           const raw = sessionStorage.getItem(k);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -181,17 +332,13 @@ export function removeTradesFromCache(ids: string[]): void {
     } catch {}
   }
 
-  // 4. Mutate localStorage
+  // 4. Mutate localStorage (scoped by userId)
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem("tradinglekha_trades");
-      if (raw) {
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          const filtered = list.filter((t: any) => !idSet.has(t?.id));
-          localStorage.setItem("tradinglekha_trades", JSON.stringify(filtered));
-          localStorage.setItem("tradinglekha_trades_ts", String(now));
-        }
+      const list = getStoredTrades();
+      if (Array.isArray(list)) {
+        const filtered = list.filter((t: any) => !idSet.has(t?.id));
+        setStoredTrades(filtered);
       }
     } catch {}
   }
@@ -255,7 +402,7 @@ export function shiftTradesInCache(
 
   // 2. Mutate memoryCache
   for (const [key, entry] of memoryCache.entries()) {
-    if (key.startsWith("/api/trades")) {
+    if (key.startsWith("/api/trades") || key.includes("::/api/trades")) {
       if (Array.isArray(entry.data)) {
         entry.data = entry.data.map(patchTrade);
         entry.timestamp = now;
@@ -272,7 +419,7 @@ export function shiftTradesInCache(
     try {
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
-        if (k && k.startsWith("tl_cache_/api/trades")) {
+        if (k && (k.startsWith("tl_cache_/api/trades") || (k.startsWith("tl_cache_") && k.includes("::/api/trades")))) {
           const raw = sessionStorage.getItem(k);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -290,17 +437,13 @@ export function shiftTradesInCache(
     } catch {}
   }
 
-  // 4. Mutate localStorage
+  // 4. Mutate localStorage (scoped by userId)
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem("tradinglekha_trades");
-      if (raw) {
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          const updated = list.map(patchTrade);
-          localStorage.setItem("tradinglekha_trades", JSON.stringify(updated));
-          localStorage.setItem("tradinglekha_trades_ts", String(now));
-        }
+      const list = getStoredTrades();
+      if (Array.isArray(list)) {
+        const updated = list.map(patchTrade);
+        setStoredTrades(updated);
       }
     } catch {}
   }
@@ -335,7 +478,7 @@ export function upsertTradeInCache(trade: any): void {
 
   // 2. Mutate memoryCache
   for (const [key, entry] of memoryCache.entries()) {
-    if (key.startsWith("/api/trades")) {
+    if (key.startsWith("/api/trades") || key.includes("::/api/trades")) {
       if (Array.isArray(entry.data)) {
         const idx = entry.data.findIndex((t: any) => t.id === trade.id);
         if (idx !== -1) {
@@ -353,7 +496,7 @@ export function upsertTradeInCache(trade: any): void {
     try {
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
-        if (k && k.startsWith("tl_cache_/api/trades")) {
+        if (k && (k.startsWith("tl_cache_/api/trades") || (k.startsWith("tl_cache_") && k.includes("::/api/trades")))) {
           const raw = sessionStorage.getItem(k);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -373,22 +516,18 @@ export function upsertTradeInCache(trade: any): void {
     } catch {}
   }
 
-  // 4. Mutate localStorage
+  // 4. Mutate localStorage (scoped by userId)
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem("tradinglekha_trades");
-      if (raw) {
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          const idx = list.findIndex((t: any) => t.id === trade.id);
-          if (idx !== -1) {
-            list[idx] = { ...list[idx], ...trade };
-          } else {
-            list.unshift(trade);
-          }
-          localStorage.setItem("tradinglekha_trades", JSON.stringify(list));
-          localStorage.setItem("tradinglekha_trades_ts", String(now));
+      const list = getStoredTrades();
+      if (Array.isArray(list)) {
+        const idx = list.findIndex((t: any) => t.id === trade.id);
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], ...trade };
+        } else {
+          list.unshift(trade);
         }
+        setStoredTrades(list);
       }
     } catch {}
   }
@@ -402,8 +541,12 @@ export function upsertTradeInCache(trade: any): void {
 }
 
 export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000, allowStale: boolean = true): T | null {
+  const uid = getCacheUserId();
+  if (!uid) return null;
+  const scopedKey = getScopedCacheKey(key, uid);
+
   // 1. Try memory cache first (instant 0.0ms)
-  const mem = memoryCache.get(key);
+  const mem = memoryCache.get(scopedKey);
   if (mem) {
     if (allowStale || (!mem.isStale && Date.now() - mem.timestamp < maxAgeMs)) {
       return mem.data as T;
@@ -413,11 +556,11 @@ export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000,
   // 2. Try sessionStorage (instant synchronous read across navigation)
   if (typeof window !== "undefined") {
     try {
-      const raw = sessionStorage.getItem(`tl_cache_${key}`);
+      const raw = sessionStorage.getItem(`tl_cache_${scopedKey}`);
       if (raw) {
         const parsed: CacheEntry<T> = JSON.parse(raw);
         if (allowStale || (!parsed.isStale && Date.now() - parsed.timestamp < maxAgeMs)) {
-          memoryCache.set(key, parsed);
+          memoryCache.set(scopedKey, parsed);
           return parsed.data;
         }
       }
@@ -430,6 +573,10 @@ export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000,
 }
 
 export function setClientCache<T>(key: string, data: T, tags: string[] = ["general"]): void {
+  const uid = getCacheUserId();
+  if (!uid) return;
+  const scopedKey = getScopedCacheKey(key, uid);
+
   if (key === "/api/trades" && Array.isArray(data)) {
     setTradesInMemory(data);
   }
@@ -441,18 +588,18 @@ export function setClientCache<T>(key: string, data: T, tags: string[] = ["gener
     isStale: false,
   };
 
-  memoryCache.set(key, entry);
+  memoryCache.set(scopedKey, entry);
 
   if (typeof window !== "undefined") {
     try {
-      sessionStorage.setItem(`tl_cache_${key}`, JSON.stringify(entry));
+      sessionStorage.setItem(`tl_cache_${scopedKey}`, JSON.stringify(entry));
     } catch {
       // If sessionStorage quota exceeded, clear older tl_cache items
       try {
         Object.keys(sessionStorage).forEach((k) => {
           if (k.startsWith("tl_cache_")) sessionStorage.removeItem(k);
         });
-        sessionStorage.setItem(`tl_cache_${key}`, JSON.stringify(entry));
+        sessionStorage.setItem(`tl_cache_${scopedKey}`, JSON.stringify(entry));
       } catch {}
     }
   }
@@ -617,10 +764,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("tradesSynced", (e: any) => {
     if (e?.detail?.trades && Array.isArray(e.detail.trades)) {
       setTradesInMemory(e.detail.trades);
-      try {
-        localStorage.setItem("tradinglekha_trades", JSON.stringify(e.detail.trades));
-        localStorage.setItem("tradinglekha_trades_ts", String(Date.now()));
-      } catch {}
+      setStoredTrades(e.detail.trades);
       invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
     }
   });

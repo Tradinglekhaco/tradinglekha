@@ -672,9 +672,6 @@ export default function NotesPage() {
               {filteredNotes.length} {filteredNotes.length === 1 ? "note" : "notes"}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Personal strategy research, trade setups, and market study notebook.
-          </p>
         </div>
 
         <button

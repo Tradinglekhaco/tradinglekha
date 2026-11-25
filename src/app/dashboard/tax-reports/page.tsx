@@ -19,6 +19,7 @@ import {
   Scale
 } from "lucide-react";
 import { Button } from "@/components/base/buttons/button";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { toast } from "sonner";
 
 export default function TaxReportsPage() {
@@ -126,9 +127,6 @@ export default function TaxReportsPage() {
             <Scale className="text-primary" size={28} />
             <span>Indian Tax & CA Audit Statement</span>
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Governed under Income Tax Act, 1961 • Sections 43(5), 44AB & Presumptive Taxation (ITR-3 / ITR-4)
-          </p>
         </div>
 
         {/* Year Selector & Print/CSV Actions */}
@@ -373,6 +371,7 @@ export default function TaxReportsPage() {
           </div>
 
           {/* Trade Transaction Ledger Table */}
+          <LazyViewportSection minHeight="260px">
           <div className="bg-card rounded-2xl border border-border/80 shadow-xs overflow-hidden">
             <div className="p-6 border-b border-border/70 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
               <div>
@@ -443,6 +442,7 @@ export default function TaxReportsPage() {
               </table>
             </div>
           </div>
+          </LazyViewportSection>
         </div>
       )}
     </div>

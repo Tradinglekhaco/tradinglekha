@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, getAccountName, UserProfileAccount } from "@/lib/trade-accounts";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency } from "@/lib/currency";
-import { invalidateClientCache } from "@/lib/client-cache";
+import { invalidateClientCache, getStoredTrades, setStoredTrades } from "@/lib/client-cache";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
@@ -2094,13 +2094,11 @@ export function LogTradeModal({
 
     // Write-Through Cache: update localStorage immediately (0.1ms)
     try {
-      const raw = localStorage.getItem('tradinglekha_trades');
-      const list = raw ? JSON.parse(raw) : [];
+      const list = getStoredTrades() || [];
       const existingIds = new Set(list.map((t: any) => t.id));
       const newItems = optimisticTrades.filter((t: any) => !existingIds.has(t.id));
       const updated = [...newItems, ...list];
-      localStorage.setItem('tradinglekha_trades', JSON.stringify(updated));
-      localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+      setStoredTrades(updated);
     } catch {}
 
     // 2. Dispatch optimistic batch update immediately (0ms delay for UI)
@@ -2146,16 +2144,14 @@ export function LogTradeModal({
 
           // Update local cache immediately with confirmed DB records
           try {
-            const raw = localStorage.getItem('tradinglekha_trades');
-            if (raw) {
-              const list = JSON.parse(raw);
+            const list = getStoredTrades();
+            if (list) {
               const tempIdSet = new Set(tempIds);
               const withoutTemp = list.filter((t: any) => !tempIdSet.has(t.id));
               const confirmedIds = new Set(confirmedTrades.map((c: any) => c.id));
               const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
               const combined = [...confirmedTrades, ...preserved];
-              localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
-              localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+              setStoredTrades(combined);
             }
           } catch {}
 
@@ -2650,8 +2646,7 @@ export function LogTradeModal({
 
     // Write-Through Cache: update localStorage immediately (0.1ms)
     try {
-      const raw = localStorage.getItem('tradinglekha_trades');
-      const list = raw ? JSON.parse(raw) : [];
+      const list = getStoredTrades() || [];
       const idx = list.findIndex((t: any) => t.id === optimisticTrade.id);
       let updated;
       if (idx !== -1) {
@@ -2660,8 +2655,7 @@ export function LogTradeModal({
       } else {
         updated = [optimisticTrade, ...list];
       }
-      localStorage.setItem('tradinglekha_trades', JSON.stringify(updated));
-      localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+      setStoredTrades(updated);
     } catch {}
 
     if (onTradeSaved) onTradeSaved(optimisticTrade);
@@ -2726,17 +2720,15 @@ export function LogTradeModal({
 
           // Update local cache immediately so it's permanently stored as confirmed
           try {
-            const raw = localStorage.getItem('tradinglekha_trades');
-            if (raw) {
-              const list = JSON.parse(raw);
+            const list = getStoredTrades();
+            if (list) {
               const idx = list.findIndex((t: any) => t.id === optimisticTrade.id || t.id === dbTrade.id);
               if (idx !== -1) {
                 list[idx] = { ...list[idx], ...confirmedTrade };
               } else {
                 list.unshift(confirmedTrade);
               }
-              localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
-              localStorage.setItem('tradinglekha_trades_ts', String(Date.now()));
+              setStoredTrades(list);
             }
           } catch {}
 

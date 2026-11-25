@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { 
   Trophy, 
   Crown, 
@@ -370,9 +371,6 @@ export default function LeaderboardPage() {
               Leaderboard
             </h1>
           </div>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            See how you stack up against the top traders this month.
-          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -798,7 +796,9 @@ export default function LeaderboardPage() {
               No traders found matching "{searchQuery}".
             </div>
           ) : (
-            filteredEntries.map((item) => {
+            <LazyViewportSection minHeight="280px">
+            <div className="space-y-2.5">
+            {filteredEntries.map((item) => {
               const rankNum = Number(item.rank);
               const isCurrentUser = currentUserEntry?.userId === item.userId;
 
@@ -897,7 +897,9 @@ export default function LeaderboardPage() {
                   </div>
                 </div>
               );
-            })
+            })}
+            </div>
+            </LazyViewportSection>
           )}
         </div>
 

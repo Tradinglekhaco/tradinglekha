@@ -1,16 +1,50 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
 import { setSession } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { email, fullName, avatarUrl, rememberMe } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const authHeader = req.headers.get("authorization");
+    const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+    const accessToken = bearerToken || (typeof body.accessToken === "string" ? body.accessToken.trim() : null);
 
-    if (!email || !email.includes("@")) {
-      return NextResponse.json({ error: "Valid email is required" }, { status: 400 });
+    if (!accessToken) {
+      return NextResponse.json({ error: "Missing Supabase access token" }, { status: 401 });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const supabaseUrl =
+      process.env.NEXT_PUBLIC_SUPABASE_URL || "https://hvbpgwmzbxnykiammevf.supabase.co";
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+    if (!supabaseAnonKey) {
+      return NextResponse.json(
+        { error: "Supabase is not configured on the server (NEXT_PUBLIC_SUPABASE_ANON_KEY missing)" },
+        { status: 500 }
+      );
+    }
+
+    const supabaseServer = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: { user: sbUser }, error: sbError } = await supabaseServer.auth.getUser(accessToken);
+    if (sbError || !sbUser || !sbUser.email) {
+      return NextResponse.json({ error: "Invalid or expired Supabase session" }, { status: 401 });
+    }
+
+    const normalizedEmail = sbUser.email.trim().toLowerCase();
+    const fullName =
+      (typeof body.fullName === "string" && body.fullName.trim()) ||
+      sbUser.user_metadata?.full_name ||
+      sbUser.user_metadata?.name ||
+      undefined;
+    const avatarUrl =
+      sbUser.user_metadata?.avatar_url ||
+      sbUser.user_metadata?.picture ||
+      (typeof body.avatarUrl === "string" ? body.avatarUrl : undefined);
+    const rememberMe = Boolean(body.rememberMe);
 
     // Find existing user or create a new one
     let user = await prisma.user.findUnique({
@@ -51,7 +85,7 @@ export async function POST(req: Request) {
     }
 
     // Set JWT Session Cookie (with rememberMe duration if checked)
-    await setSession(user.id, !!rememberMe);
+    await setSession(user.id, rememberMe);
 
     return NextResponse.json({
       success: true,

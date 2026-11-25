@@ -5,7 +5,8 @@ import { setSession } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { email, password, fullName } = await req.json();
+    const { email: rawEmail, password, fullName, verifyOnly, emailVerified } = await req.json();
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
@@ -38,8 +39,12 @@ export async function POST(req: Request) {
     
     await prisma.user.update({ where: { id: user.id }, data: { avatarUrl } });
 
-    // Set JWT Session
-    await setSession(user.id);
+    if (verifyOnly) {
+      return NextResponse.json({ success: true, message: "Account created, OTP required", userId: user.id, avatarUrl }, { status: 201 });
+    }
+
+    // Set JWT Session (mark emailVerified=false if OTP was skipped due to quota/SMTP limit)
+    await setSession(user.id, false, emailVerified === true);
     return NextResponse.json({ success: true, message: "User created successfully", userId: user.id, avatarUrl }, { status: 201 });
   } catch (error) {
     console.error("Signup Error:", error);

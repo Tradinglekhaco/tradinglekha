@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
+import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { MagicCard } from "@/components/ui/magic-card";
 import { Tooltip, TooltipTrigger } from "@/components/lightswind/tooltip";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -62,6 +63,9 @@ import {
   clearUserChangePending,
   isBrowserReload,
   DB_SYNC_INTERVAL_MS,
+  getStoredTrades,
+  setStoredTrades,
+  clearStoredTrades,
 } from "@/lib/client-cache";
 import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
 
@@ -203,9 +207,7 @@ export default function Home() {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "dashboard"]);
       clearTradesMemory();
-      try {
-        localStorage.removeItem("tradinglekha_trades");
-      } catch {}
+      clearStoredTrades();
     }
 
     // Only show loading state if there are ZERO trades in memory or cache!
@@ -229,9 +231,7 @@ export default function Home() {
         setRawTrades((current: any[]) => {
           const { items, changed } = reconcileTrades(current, normalized);
           if (!changed && !force) return current;
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(items));
-          } catch {}
+          setStoredTrades(items);
           return items;
         });
         if (force) toast.success("Dashboard data refreshed");
@@ -257,13 +257,10 @@ export default function Home() {
       if (memTrades && memTrades.length > 0) {
         initialTrades = memTrades;
       } else {
-        const cached = localStorage.getItem('tradinglekha_trades');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            initialTrades = parsed;
-            setTradesInMemory(parsed);
-          }
+        const cached = getStoredTrades();
+        if (cached && cached.length > 0) {
+          initialTrades = cached;
+          setTradesInMemory(cached);
         }
       }
     } catch {}
@@ -319,7 +316,7 @@ export default function Home() {
         } else {
           list = [normalized, ...list];
         }
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
+        setStoredTrades(list);
         return list;
       });
     };
@@ -335,7 +332,7 @@ export default function Home() {
         } else {
           list = [normalized, ...list];
         }
-        localStorage.setItem('tradinglekha_trades', JSON.stringify(list));
+        setStoredTrades(list);
         return list;
       });
     };
@@ -347,9 +344,7 @@ export default function Home() {
           const existingIds = new Set(prev.map((t: any) => t.id));
           const newOnes = normalized.filter((t: any) => !existingIds.has(t.id));
           const combined = [...newOnes, ...prev];
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
-          } catch {}
+          setStoredTrades(combined);
           return combined;
         });
       }
@@ -365,9 +360,7 @@ export default function Home() {
           const confirmedIds = new Set(normalized.map((c: any) => c.id));
           const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
           const combined = [...normalized, ...preserved];
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(combined));
-          } catch {}
+          setStoredTrades(combined);
           return combined;
         });
       }
@@ -378,9 +371,7 @@ export default function Home() {
       if (delId) {
         setRawTrades((prev: any) => {
           const next = prev.filter((t: any) => t.id !== delId);
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
-          } catch {}
+          setStoredTrades(next);
           return next;
         });
       }
@@ -392,9 +383,7 @@ export default function Home() {
         const idSet = new Set(ids);
         setRawTrades((prev: any) => {
           const next = prev.filter((t: any) => !idSet.has(t.id));
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
-          } catch {}
+          setStoredTrades(next);
           return next;
         });
       }
@@ -423,9 +412,7 @@ export default function Home() {
               },
             };
           });
-          try {
-            localStorage.setItem('tradinglekha_trades', JSON.stringify(next));
-          } catch {}
+          setStoredTrades(next);
           return next;
         });
       }
@@ -1192,7 +1179,6 @@ export default function Home() {
             <div className="flex flex-col h-full p-4 sm:p-6 justify-between flex-1">
               <div>
                 <h3 className="text-sm font-semibold mb-2 text-foreground flex items-center gap-2">Profit Factor <Tooltip content="The ratio of your gross profit to your gross loss. A value > 1.0 means you are profitable."><TooltipTrigger asChild><span className="cursor-help inline-flex"><Info size={14} className="text-muted-foreground hover:text-foreground transition-colors" /></span></TooltipTrigger></Tooltip></h3>
-                <p className="text-xs text-muted-foreground mb-4 sm:mb-6">Gross Profit vs Gross Loss</p>
               </div>
               
               <div className="flex-1 w-full flex flex-col justify-center items-center py-2 relative z-10 overflow-hidden">
@@ -1227,7 +1213,8 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* Secondary Charts Row (Stage 3: Smooth progressive reveal) */}
+      {/* Secondary Charts Row (Scroll-based lazy loading) */}
+      <LazyViewportSection minHeight="320px">
       <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 transition-all duration-500 ease-out ${renderStage >= 3 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
         {/* Net Daily P&L List - Full Row */}
         <motion.div variants={item} className="col-span-1 md:col-span-2 lg:col-span-3">
@@ -1244,7 +1231,6 @@ export default function Home() {
                     </TooltipTrigger>
                   </Tooltip>
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1">Your recent performance broken down by day</p>
               </div>
               <div className="flex items-center gap-2">
                 <Link href="/dashboard/analytics" className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 mr-2">
@@ -1423,6 +1409,7 @@ export default function Home() {
           </MagicCard>
         </motion.div>
       </div>
+      </LazyViewportSection>
       </div>
     </motion.div>
   );

@@ -1,3 +1,5 @@
+import { getStoredTrades } from "@/lib/client-cache";
+
 export type SupportedCurrency = "USD" | "INR";
 
 export interface CurrencyBreakdown {
@@ -17,10 +19,7 @@ export function getCurrencyBreakdown(trades?: any[] | null): CurrencyBreakdown {
 
   let tradeList = trades;
   if (!tradeList && typeof window !== "undefined") {
-    try {
-      const cached = localStorage.getItem("tradinglekha_trades");
-      if (cached) tradeList = JSON.parse(cached);
-    } catch {}
+    tradeList = getStoredTrades();
   }
 
   if (Array.isArray(tradeList)) {
