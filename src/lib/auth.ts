@@ -104,7 +104,9 @@ export const getUser = cache(async () => {
       select: {
         id: true,
         email: true,
+        username: true,
         fullName: true,
+        publicProfileConfig: true,
         phoneNumber: true,
         bio: true,
         mailingAddress: true,

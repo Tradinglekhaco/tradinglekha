@@ -1,8 +1,10 @@
 model User {
-  id                 String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  email              String   @unique @db.VarChar(255)
-  passwordHash       String?  @map("password_hash") @db.VarChar(255)
-  fullName           String?  @map("full_name") @db.VarChar(255)
+  id                  String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email               String   @unique @db.VarChar(255)
+  username            String?  @unique @db.VarChar(40)
+  passwordHash        String?  @map("password_hash") @db.VarChar(255)
+  fullName            String?  @map("full_name") @db.VarChar(255)
+  publicProfileConfig Json?    @map("public_profile_config")
   phoneNumber        String?  @map("phone_number") @db.VarChar(20)
   bio                String?  @db.Text
   mailingAddress     String?  @map("mailing_address") @db.Text

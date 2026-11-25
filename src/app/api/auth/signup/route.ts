@@ -5,8 +5,9 @@ import { setSession } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const { email: rawEmail, password, fullName, verifyOnly, emailVerified } = await req.json();
+    const { email: rawEmail, username: rawUsername, password, fullName, verifyOnly, emailVerified } = await req.json();
     const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    const username = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase().replace(/^@+/, "") : "";
 
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
@@ -17,6 +18,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Please provide a valid email address." }, { status: 400 });
     }
 
+    const reservedUsernames = new Set(["admin", "dashboard", "api", "auth", "login", "signup", "settings", "support", "pricing", "privacy", "terms", "leaderboard", "analytics"]);
+    if (username) {
+      if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+        return NextResponse.json({ error: "Username must be 3–24 characters (lowercase letters, numbers, underscores)." }, { status: 400 });
+      }
+      if (reservedUsernames.has(username)) {
+        return NextResponse.json({ error: "That username is reserved. Please choose another." }, { status: 409 });
+      }
+      const existingUsername = await prisma.user.findUnique({ where: { username } });
+      if (existingUsername) {
+        return NextResponse.json({ error: "Username is already taken." }, { status: 409 });
+      }
+    }
 
     const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
@@ -28,6 +42,7 @@ export async function POST(req: Request) {
     const user = await prisma.user.create({
       data: {
         email,
+        username: username || null,
         passwordHash: hashedPassword,
         fullName: fullName || null,
       },

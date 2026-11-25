@@ -155,8 +155,29 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [loading, setLoading] = useState(() => !initialUser && !user);
 
   const [fullName, setFullName] = useState(user?.fullName || "");
+  const [username, setUsername] = useState(user?.username || "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
   const [bio, setBio] = useState(user?.bio || "");
+  const [publicProfileConfig, setPublicProfileConfig] = useState<{
+    enabled: boolean;
+    headline: string;
+    theme: string;
+    showPnl: boolean;
+    showWinRate: boolean;
+    showProfitFactor: boolean;
+    showDiscipline: boolean;
+    showTrades: boolean;
+  }>(() => ({
+    enabled: true,
+    headline: "",
+    theme: "obsidian-grid",
+    showPnl: true,
+    showWinRate: true,
+    showProfitFactor: true,
+    showDiscipline: true,
+    showTrades: true,
+    ...((user?.publicProfileConfig as any) || {}),
+  }));
   
   // Seed extraction supporting custom queries
   const [avatarSeed, setAvatarSeed] = useState(() => {
@@ -671,6 +692,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           fullName, 
+          username: username.trim().toLowerCase().replace(/^@+/, ""),
+          publicProfileConfig,
           phoneNumber, 
           bio, 
           avatarUrl,
@@ -1069,6 +1092,15 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     />
                     <div className="sm:col-span-2">
                       <Input 
+                        label="Unique Username (tradinglekha.com/@username)" 
+                        type="text" 
+                        value={username}
+                        onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
+                        placeholder="e.g. vivektrades"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Input 
                         label="Phone Number" 
                         type="tel" 
                         value={phoneNumber}
@@ -1090,6 +1122,150 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* 1B. Public Trader Persona Page (Pro & Premium Only, Demo for Basic) */}
+                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                        <Globe size={16} className="text-emerald-500" />
+                        <span>Public Trader Persona Page</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/25">
+                          PRO / PREMIUM
+                        </span>
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Your public link: <span className="font-mono text-foreground">tradinglekha.com/@{username || "username"}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium" ? (
+                        username ? (
+                          <a
+                            href={`/@${username}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
+                          >
+                            <span>Open Live Page</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        ) : null
+                      ) : (
+                        <a
+                          href="/@demo_trader"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors"
+                        >
+                          <span>View Live Demo</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium" ? (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between p-3 rounded-xl bg-secondary/40 border border-border">
+                        <div>
+                          <div className="text-xs font-bold text-foreground">Enable Public Profile</div>
+                          <div className="text-[11px] text-muted-foreground">Anyone with your link can view your verified trading persona without logging in.</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPublicProfileConfig((p) => ({ ...p, enabled: !p.enabled }))}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                            publicProfileConfig.enabled ? "bg-emerald-500 text-white" : "bg-secondary text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {publicProfileConfig.enabled ? "Enabled" : "Disabled"}
+                        </button>
+                      </div>
+
+                      <Input
+                        label="Profile Headline"
+                        type="text"
+                        value={publicProfileConfig.headline}
+                        onChange={(val) => setPublicProfileConfig((p) => ({ ...p, headline: val }))}
+                        placeholder="e.g. Systematic Index & Gold Breakout Trader"
+                      />
+
+                      <div className="space-y-1.5">
+                        <span className="text-xs font-semibold text-foreground block">Background Theme</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {[
+                            { id: "obsidian-grid", label: "Obsidian Grid" },
+                            { id: "terminal-blueprint", label: "Blueprint" },
+                            { id: "emerald-ledger", label: "Emerald Ledger" },
+                            { id: "swiss-paper", label: "Swiss Paper" },
+                          ].map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setPublicProfileConfig((p) => ({ ...p, theme: t.id }))}
+                              className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                                publicProfileConfig.theme === t.id
+                                  ? "border-emerald-500 bg-emerald-500/10 text-foreground"
+                                  : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            { key: "showPnl", label: "Net P&L" },
+                            { key: "showWinRate", label: "Win Rate" },
+                            { key: "showProfitFactor", label: "Profit Factor" },
+                            { key: "showDiscipline", label: "Discipline" },
+                            { key: "showTrades", label: "Trade Count" },
+                          ] as const
+                        ).map((item) => {
+                          const on = publicProfileConfig[item.key];
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => setPublicProfileConfig((p) => ({ ...p, [item.key]: !p[item.key] }))}
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                                on ? "border-emerald-500/40 bg-emerald-500/10 text-foreground" : "border-border bg-secondary/40 text-muted-foreground"
+                              }`}
+                            >
+                              {on ? "✓ " : ""}{item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-secondary/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                          <Lock size={13} className="text-amber-500" />
+                          <span>Upgrade to Pro or Premium to launch your own public page</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Preview the live demo at <span className="font-mono">/&#64;demo_trader</span> or upgrade to customize &amp; share your own.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCheckoutModalPlan("pro");
+                          setIsCheckoutModalOpen(true);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 cursor-pointer"
+                      >
+                        Upgrade Plan
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* 2. Choose Subtle Background Tone */}

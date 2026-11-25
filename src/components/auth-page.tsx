@@ -19,6 +19,8 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [mode, setMode] = useState<'login' | 'signup'>(defaultMode);
   
   const [email, setEmail] = useState('');
+  const [resolvedOtpEmail, setResolvedOtpEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -76,15 +78,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setOtpUnavailable(false);
     setOtpUnavailableReason('');
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedInput = email.trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(normalizedEmail)) {
-      setError('Please enter a valid email address.');
-      setIsLoading(false);
-      return;
-    }
+    const cleanUsername = username.trim().toLowerCase().replace(/^@+/, "");
 
     if (mode === 'signup') {
+      if (!emailRegex.test(normalizedInput)) {
+        setError('Please enter a valid email address.');
+        setIsLoading(false);
+        return;
+      }
+      if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+        setError('Username must be 3–24 characters (lowercase letters, numbers, underscores).');
+        setIsLoading(false);
+        return;
+      }
       if (!fullName.trim()) {
         setError('Please enter your full name.');
         setIsLoading(false);
@@ -101,14 +109,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         setIsLoading(false);
         return;
       }
+    } else {
+      const loginId = normalizedInput.replace(/^@+/, "");
+      if (!emailRegex.test(normalizedInput) && !/^[a-z0-9_]{3,24}$/.test(loginId)) {
+        setError('Please enter a valid email address or @username.');
+        setIsLoading(false);
+        return;
+      }
     }
 
     try {
       // 1. Validate credentials (login) or create account (signup) without issuing session yet
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
       const body = mode === 'login'
-        ? { email: normalizedEmail, password, rememberMe, verifyOnly: true }
-        : { email: normalizedEmail, password, fullName: fullName.trim(), verifyOnly: true };
+        ? { email: normalizedInput, password, rememberMe, verifyOnly: true }
+        : { email: normalizedInput, username: cleanUsername, password, fullName: fullName.trim(), verifyOnly: true };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -121,13 +136,16 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         throw new Error(data.error || 'Something went wrong');
       }
 
+      const otpTargetEmail = (data.resolvedEmail || normalizedInput).trim().toLowerCase();
+      setResolvedOtpEmail(otpTargetEmail);
+
       // 2. Send 6-digit OTP via Supabase + Brevo SMTP
       if (supabase && isSupabaseConfigured) {
         const { error: otpErr } = await supabase.auth.signInWithOtp({
-          email: normalizedEmail,
+          email: otpTargetEmail,
           options: {
             shouldCreateUser: true,
-            data: mode === 'signup' ? { full_name: fullName.trim() } : undefined,
+            data: mode === 'signup' ? { full_name: fullName.trim(), username: cleanUsername } : undefined,
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });
@@ -144,7 +162,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         setOtpSent(true);
         setResendCountdown(30);
         playSound('click');
-        toast.success(`Verification OTP sent to ${normalizedEmail}!`);
+        toast.success(`Verification OTP sent to ${otpTargetEmail}!`);
       } else {
         setOtpUnavailable(true);
         setOtpUnavailableReason('OTP email service is temporarily unavailable.');
@@ -161,7 +179,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setIsLoading(true);
     setError('');
     try {
-      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedEmail = (resolvedOtpEmail || email).trim().toLowerCase();
       resetAllClientCaches();
 
       const res = await fetch('/api/auth/login', {
@@ -274,7 +292,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   // Supabase Email OTP: Verify 6-digit code
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = (resolvedOtpEmail || email).trim().toLowerCase();
     if (!otpCode.trim()) {
       setError('Please enter the 6-digit OTP code sent to your email.');
       return;
@@ -454,26 +472,40 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           ) : !otpSent ? (
             <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3">
               {mode === 'signup' && (
-                <div className="relative flex items-center w-full">
-                  <User className="absolute left-4 w-4 h-4 text-muted-foreground" />
-                  <input 
-                    type="text" 
-                    autoComplete="name"
-                    placeholder="Full Name" 
-                    value={fullName} 
-                    onChange={(e) => setFullName(e.target.value)} 
-                    required
-                    className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
-                  />
-                </div>
+                <>
+                  <div className="relative flex items-center w-full">
+                    <User className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                    <input 
+                      type="text" 
+                      autoComplete="name"
+                      placeholder="Full Name" 
+                      value={fullName} 
+                      onChange={(e) => setFullName(e.target.value)} 
+                      required
+                      className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                    />
+                  </div>
+                  <div className="relative flex items-center w-full">
+                    <span className="absolute left-4 text-sm font-bold text-muted-foreground">@</span>
+                    <input 
+                      type="text" 
+                      autoComplete="username"
+                      placeholder="Unique username (e.g. vivektrades)" 
+                      value={username} 
+                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
+                      required
+                      className="w-full h-12 pl-9 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm font-mono outline-none transition-colors placeholder:text-muted-foreground placeholder:font-sans dark:text-white"
+                    />
+                  </div>
+                </>
               )}
 
               <div className="relative flex items-center w-full">
                 <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
                 <input 
-                  type="email" 
-                  autoComplete="email"
-                  placeholder="Email address" 
+                  type={mode === 'signup' ? "email" : "text"}
+                  autoComplete={mode === 'signup' ? "email" : "username"}
+                  placeholder={mode === 'signup' ? "Email address" : "Email or @username"} 
                   value={email} 
                   onChange={(e) => setEmail(e.target.value)} 
                   required

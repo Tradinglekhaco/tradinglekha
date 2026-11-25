@@ -6,31 +6,41 @@ import { setSession } from "@/lib/auth";
 export async function POST(req: Request) {
   try {
     const { email: rawEmail, password, rememberMe, verifyOnly, emailVerified } = await req.json();
-    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    const identifier = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
-    if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
+    if (!identifier || !password) {
+      return NextResponse.json({ error: "Email or username and password are required" }, { status: 400 });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email || !emailRegex.test(email)) {
-      return NextResponse.json({ error: "Please provide a valid email address." }, { status: 400 });
+    const isEmail = emailRegex.test(identifier);
+    const cleanUsername = identifier.replace(/^@+/, "");
+
+    if (!isEmail && !/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      return NextResponse.json({ error: "Enter a valid email address or @username." }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = isEmail
+      ? await prisma.user.findUnique({ where: { email: identifier } })
+      : await prisma.user.findUnique({ where: { username: cleanUsername } });
     
     if (!user || !user.passwordHash) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
     const passwordMatch = await bcrypt.compare(password, user.passwordHash);
     
     if (!passwordMatch) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
     if (verifyOnly) {
-      return NextResponse.json({ success: true, verifiedCredentials: true, userId: user.id }, { status: 200 });
+      return NextResponse.json({
+        success: true,
+        verifiedCredentials: true,
+        userId: user.id,
+        resolvedEmail: user.email,
+      }, { status: 200 });
     }
 
     // Set JWT Session (mark emailVerified=false when OTP was skipped due to provider outage/quota)

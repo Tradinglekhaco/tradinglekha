@@ -494,34 +494,102 @@ export function ShareStatsCardButton({ user }: { user: any }) {
     }
   };
 
-  const handleSharePlatform = async (platform: "x" | "linkedin" | "whatsapp" | "telegram" | "copy") => {
-    const caption = buildShareText();
+  const getProfileShareUrl = () => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://tradinglekha.com";
+    if (user?.username) {
+      return `${origin}/@${user.username}`;
+    }
+    return origin;
+  };
+
+  const generatePngBlob = async (): Promise<Blob | null> => {
+    const dataUrl = await generatePngDataUrl();
+    if (!dataUrl) return null;
+    const res = await fetch(dataUrl);
+    return await res.blob();
+  };
+
+  const handleCopyImage = async () => {
     try {
-      await navigator.clipboard?.writeText(caption);
-    } catch {}
+      const blob = await generatePngBlob();
+      if (!blob) return;
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        toast.success("Banner PNG copied to clipboard! Paste directly into WhatsApp/X.");
+      } else {
+        await handleDownloadPng();
+      }
+    } catch {
+      await handleDownloadPng();
+    }
+  };
+
+  const handleNativeShareWithImage = async () => {
+    try {
+      const blob = await generatePngBlob();
+      if (!blob) return;
+      const file = new File([blob], `tradinglekha-${user?.username || "stats"}.png`, {
+        type: "image/png",
+      });
+      const caption = buildShareText();
+      const shareUrl = getProfileShareUrl();
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `${user?.fullName || "Trader"} • TradingLekha`,
+          text: caption,
+          url: shareUrl,
+        });
+        return;
+      }
+      await handleCopyImage();
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        await handleCopyImage();
+      }
+    }
+  };
+
+  const handleSharePlatform = async (platform: "x" | "linkedin" | "whatsapp" | "telegram" | "copy") => {
+    const shareUrl = getProfileShareUrl();
+    const caption = buildShareText().replace("https://tradinglekha.com", shareUrl);
 
     if (platform === "copy") {
-      toast.success("TradingLekha share caption & metadata copied!");
+      try {
+        await navigator.clipboard?.writeText(caption);
+      } catch {}
+      toast.success("TradingLekha share caption & link copied!");
       return;
     }
 
-    // Download PNG so user can attach it directly on the platform
+    // Try copying the PNG image to clipboard AND downloading it so user can attach it
+    try {
+      const blob = await generatePngBlob();
+      if (blob && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      }
+    } catch {}
     await handleDownloadPng();
 
     const encoded = encodeURIComponent(caption);
-    const urlEncoded = encodeURIComponent("https://tradinglekha.com");
-    let shareUrl = "";
+    const urlEncoded = encodeURIComponent(shareUrl);
+    let targetUrl = "";
     if (platform === "x") {
-      shareUrl = `https://twitter.com/intent/tweet?text=${encoded}`;
+      targetUrl = `https://twitter.com/intent/tweet?text=${encoded}`;
     } else if (platform === "linkedin") {
-      shareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${urlEncoded}`;
+      targetUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${urlEncoded}`;
     } else if (platform === "whatsapp") {
-      shareUrl = `https://wa.me/?text=${encoded}`;
+      targetUrl = `https://wa.me/?text=${encoded}`;
     } else if (platform === "telegram") {
-      shareUrl = `https://t.me/share/url?url=${urlEncoded}&text=${encoded}`;
+      targetUrl = `https://t.me/share/url?url=${urlEncoded}&text=${encoded}`;
     }
-    if (shareUrl) {
-      window.open(shareUrl, "_blank", "noopener,noreferrer");
+    if (targetUrl) {
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -982,12 +1050,32 @@ export function ShareStatsCardButton({ user }: { user: any }) {
                     </div>
                   )}
 
-                  {/* TAB 3: PLATFORM SHARE WITH METADATA */}
+                  {/* TAB 3: PLATFORM SHARE WITH IMAGE & METADATA */}
                   {activeStudioTab === "share" && (
                     <div className="space-y-3">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                        Share to Platform (with TradingLekha Metadata)
+                        Share Banner Image &amp; TradingLekha Link
                       </span>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleNativeShareWithImage}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Share2 size={13} />
+                          <span>Share Image</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyImage}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                        >
+                          <Copy size={13} />
+                          <span>Copy Image</span>
+                        </button>
+                      </div>
+
                       <div className="grid grid-cols-2 gap-2">
                         {[
                           { id: "x" as const, label: "X / Twitter" },
@@ -999,7 +1087,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
                             key={p.id}
                             type="button"
                             onClick={() => handleSharePlatform(p.id)}
-                            className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                            className="flex items-center justify-between px-3 py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
                           >
                             <span>{p.label}</span>
                             <ExternalLink size={12} className="text-muted-foreground" />
@@ -1013,11 +1101,11 @@ export function ShareStatsCardButton({ user }: { user: any }) {
                         className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground cursor-pointer"
                       >
                         <Copy size={13} />
-                        <span>Copy TradingLekha Caption &amp; Metadata</span>
+                        <span>Copy Caption &amp; {user?.username ? `/@${user.username}` : "Link"}</span>
                       </button>
 
                       <p className="text-[11px] text-muted-foreground leading-snug">
-                        Clicking a platform downloads your custom PNG banner, copies the TradingLekha metadata caption, and opens the share composer.
+                        Use <strong>Share Image</strong> on mobile or <strong>Copy Image</strong> + Paste on desktop to send the actual PNG card directly.
                       </p>
                     </div>
                   )}
