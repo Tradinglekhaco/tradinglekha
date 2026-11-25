@@ -4,7 +4,9 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { getUser } from "@/lib/auth";
 import { formatSmartCompactPnl } from "@/lib/utils";
+import { PublicProfileEditor } from "@/components/public-profile-editor";
 import {
   ShieldCheck,
   TrendingUp,
@@ -87,6 +89,7 @@ export default async function PublicTraderProfilePage({
   const currentHost = reqHeaders.get("x-forwarded-host") || reqHeaders.get("host") || "tradinglekha.com";
 
   const isDemo = username === "demo_trader";
+  const viewer = isDemo ? null : await getUser();
 
   const user = isDemo
     ? null
@@ -120,6 +123,7 @@ export default async function PublicTraderProfilePage({
 
   const subPlan = (user?.subscriptions?.[0]?.planType || "basic").toLowerCase();
   const hasProOrPremium = isDemo || subPlan === "pro" || subPlan === "premium";
+  const isOwner = Boolean(viewer && user && viewer.id === user.id);
   const cfg = ((user?.publicProfileConfig as any) || {}) as {
     enabled?: boolean;
     headline?: string;
@@ -131,7 +135,7 @@ export default async function PublicTraderProfilePage({
     showTrades?: boolean;
   };
 
-  if (!isDemo && (!hasProOrPremium || cfg.enabled === false)) {
+  if (!isDemo && (!hasProOrPremium || (cfg.enabled === false && !isOwner))) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-3xl border border-border bg-card p-8 text-center space-y-4 shadow-xl">
@@ -241,17 +245,48 @@ export default async function PublicTraderProfilePage({
               className="h-6 w-auto object-contain"
             />
           </Link>
-          <Link
-            href="/auth/signup"
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-              isLight
-                ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800"
-                : "bg-white text-zinc-950 border-white hover:bg-zinc-200"
-            }`}
-          >
-            <span>Create Yours</span>
-            <ArrowUpRight size={13} />
-          </Link>
+          <div className="flex items-center gap-2">
+            {isOwner && user ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    isLight
+                      ? "border-slate-300 text-slate-700 hover:bg-slate-100"
+                      : "border-white/15 text-zinc-300 hover:bg-white/10"
+                  }`}
+                >
+                  Dashboard
+                </Link>
+                <PublicProfileEditor
+                  username={username}
+                  initialBio={user.bio || ""}
+                  initialConfig={{
+                    enabled: cfg.enabled !== false,
+                    headline: cfg.headline || "",
+                    theme: cfg.theme || "obsidian-grid",
+                    showPnl: cfg.showPnl !== false,
+                    showWinRate: cfg.showWinRate !== false,
+                    showProfitFactor: cfg.showProfitFactor !== false,
+                    showDiscipline: cfg.showDiscipline !== false,
+                    showTrades: cfg.showTrades !== false,
+                  }}
+                />
+              </>
+            ) : (
+              <Link
+                href="/auth/signup"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  isLight
+                    ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800"
+                    : "bg-white text-zinc-950 border-white hover:bg-zinc-200"
+                }`}
+              >
+                <span>Create Yours</span>
+                <ArrowUpRight size={13} />
+              </Link>
+            )}
+          </div>
         </div>
 
         {/* Hero Persona Card */}
