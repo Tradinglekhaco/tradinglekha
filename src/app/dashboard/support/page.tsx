@@ -109,40 +109,6 @@ const FAQS: FAQItem[] = [
     ),
   },
   {
-    id: "ai-quotas",
-    category: "ai",
-    question: "What are the monthly AI Vision screenshot scan limits?",
-    shortSummary: "Basic: 10/mo • Pro: 150/mo • Premium: 1,000/mo. Resets on the 1st of each month.",
-    tags: ["ai scan", "quota", "ocr", "limits", "10", "150", "1000", "reset"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          Each tier includes dedicated monthly AI vision scans for auto-extracting trades from broker screenshots (Zerodha, Groww, MT4/MT5, Quotex, Binance):
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-          <div className="p-3.5 rounded-xl border border-border bg-card text-center">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase block">Basic Tier</span>
-            <p className="text-2xl font-black text-foreground my-1 font-mono">10</p>
-            <p className="text-xs text-muted-foreground">Scans / Month</p>
-          </div>
-          <div className="p-3.5 rounded-xl border border-border bg-card text-center">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase block">Pro Tier</span>
-            <p className="text-2xl font-black text-foreground my-1 font-mono">150</p>
-            <p className="text-xs text-muted-foreground">Scans / Month</p>
-          </div>
-          <div className="p-3.5 rounded-xl border border-primary/30 bg-primary/5 text-center">
-            <span className="text-[10px] font-bold text-primary uppercase block">Premium Tier</span>
-            <p className="text-2xl font-black text-primary my-1 font-mono">1,000</p>
-            <p className="text-xs text-muted-foreground">Scans / Month</p>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Quotas refresh automatically on the 1st of every calendar month. Monitor your remaining balance anytime in <Link href="/dashboard/settings" className="text-foreground font-semibold underline">Profile Settings</Link>.
-        </p>
-      </div>
-    ),
-  },
-  {
     id: "verified-trader-badge",
     category: "general",
     question: "How do I get the Verified Trader badge on the Leaderboard?",
@@ -194,7 +160,7 @@ const FAQS: FAQItem[] = [
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
           <li>Direct sync will automatically ingest filled orders in real time without needing manual CSV uploads.</li>
-          <li>In the interim, you can use our instant <strong className="text-foreground">Screenshot AI OCR engine</strong> or import broker CSV trade statements seamlessly.</li>
+          <li>In the interim, you can import broker CSV trade statements or log trades manually in seconds.</li>
           <li>All broker connections are 100% read-only with zero fund transfer or trade execution permissions.</li>
         </ul>
       </div>
@@ -405,7 +371,7 @@ export default function SupportPage() {
           <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Search all questions (e.g. 90 days, 14-day grace, AI scan quotas, lifetime storage, CSV backup)..."
+            placeholder="Search all questions (e.g. 90 days, 14-day grace, lifetime storage, CSV backup)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-10 py-3 rounded-2xl border border-border bg-card text-foreground placeholder:text-muted-foreground text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-foreground transition-all shadow-xs"
@@ -427,7 +393,6 @@ export default function SupportPage() {
               { id: "all", label: "All Topics" },
               { id: "billing", label: "Billing & Policy" },
               { id: "retention", label: "Data Retention" },
-              { id: "ai", label: "AI Scans & OCR" },
               { id: "accounts", label: "Broker Sync" },
               { id: "general", label: "Risk & Verification" },
             ]}
@@ -445,7 +410,6 @@ export default function SupportPage() {
             { id: "all", label: "All Topics" },
             { id: "billing", label: "Billing & Cancellation" },
             { id: "retention", label: "Data Retention & Grace" },
-            { id: "ai", label: "AI Scans & OCR" },
             { id: "accounts", label: "Broker Sync" },
             { id: "general", label: "Risk, Verification & Rules" },
           ].map((cat) => {
@@ -578,7 +542,6 @@ export default function SupportPage() {
                   className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground"
                 >
                   <option value="Retention / Billing">Data Retention &amp; Plan Renewal</option>
-                  <option value="AI Scan Issue">AI Vision OCR Screenshot Extraction</option>
                   <option value="Broker Sync">Broker API Sync &amp; Verification</option>
                   <option value="Multi-Account">Account Switching &amp; P&amp;L</option>
                   <option value="General Bug">Bug Report / Technical Support</option>
@@ -616,7 +579,7 @@ export default function SupportPage() {
                 className="w-full min-h-[120px] rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-foreground placeholder:text-muted-foreground resize-none leading-relaxed"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Please describe your question or issue in detail. If reporting a trade scan or broker issue, please include the broker name and symbol."
+                placeholder="Please describe your question or issue in detail. If reporting a broker or CSV import issue, please include the broker name and symbol."
               />
             </div>
 

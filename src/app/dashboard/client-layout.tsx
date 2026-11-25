@@ -514,7 +514,7 @@ export function DashboardClientLayout({
           {/* Pending Email Verification Banner (shown when OTP was skipped due to daily quota/SMTP limit) */}
           <EmailVerificationBanner
             email={user?.email}
-            initialVerified={user?.emailVerified !== false}
+            initialVerified={user?.emailVerified === true}
           />
 
           {/* Daily Loss Limit Warning / Stop-Trading Nudge */}

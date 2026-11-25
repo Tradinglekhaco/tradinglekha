@@ -92,7 +92,7 @@ export const getUser = cache(async () => {
   if (!session || !session.userId) return null;
 
   const userId = session.userId as string;
-  const emailVerified = session.emailVerified !== false;
+  const emailVerified = session.emailVerified === true;
   const cached = userSessionCache.get(userId);
   if (cached && Date.now() - cached.timestamp < USER_CACHE_TTL_MS) {
     return { ...cached.user, emailVerified };
