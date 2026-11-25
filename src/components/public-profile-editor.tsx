@@ -6,6 +6,14 @@ import { useRouter } from "next/navigation";
 import { Edit3, X, Save, Check, Globe, Palette, Eye } from "lucide-react";
 import { toast } from "sonner";
 
+export interface PublicProfileSocials {
+  youtube?: string;
+  instagram?: string;
+  x?: string;
+  telegram?: string;
+  whatsapp?: string;
+}
+
 export interface PublicProfileConfigState {
   enabled: boolean;
   headline: string;
@@ -15,6 +23,7 @@ export interface PublicProfileConfigState {
   showProfitFactor: boolean;
   showDiscipline: boolean;
   showTrades: boolean;
+  socials?: PublicProfileSocials;
 }
 
 export function PublicProfileEditor({
@@ -151,14 +160,14 @@ export function PublicProfileEditor({
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                     <Palette size={13} className="text-emerald-500" />
-                    Background Theme
+                    Live Interactive Background
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { id: "obsidian-grid", label: "Obsidian Grid" },
-                      { id: "terminal-blueprint", label: "Blueprint" },
-                      { id: "emerald-ledger", label: "Emerald Ledger" },
-                      { id: "swiss-paper", label: "Swiss Paper" },
+                      { id: "aurora-silk", label: "Aurora Silk" },
+                      { id: "dot-spotlight", label: "Dot Spotlight" },
+                      { id: "constellation", label: "Constellation" },
+                      { id: "swiss-paper", label: "Swiss Paper (Light)" },
                     ].map((t) => (
                       <button
                         key={t.id}
@@ -209,6 +218,40 @@ export function PublicProfileEditor({
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+
+                {/* Connected Social Channels */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-foreground block">
+                    Social &amp; Channel Links
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@..." },
+                        { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/..." },
+                        { key: "x", label: "X (Twitter)", placeholder: "https://x.com/..." },
+                        { key: "telegram", label: "Telegram", placeholder: "https://t.me/..." },
+                        { key: "whatsapp", label: "WhatsApp", placeholder: "https://wa.me/..." },
+                      ] as const
+                    ).map((s) => (
+                      <div key={s.key} className="space-y-1">
+                        <span className="text-[10px] font-semibold text-muted-foreground uppercase">{s.label}</span>
+                        <input
+                          type="url"
+                          value={config.socials?.[s.key] || ""}
+                          onChange={(e) =>
+                            setConfig((p) => ({
+                              ...p,
+                              socials: { ...(p.socials || {}), [s.key]: e.target.value },
+                            }))
+                          }
+                          placeholder={s.placeholder}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-foreground"
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>

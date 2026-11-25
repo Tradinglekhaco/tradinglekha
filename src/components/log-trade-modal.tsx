@@ -1556,7 +1556,7 @@ export function LogTradeModal({
 
       let detectedCurrency: "USD" | "INR" = defaultCurrency;
       const rawCurr = getVal("currency").toUpperCase();
-      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹") || isIndianSymbol) {
+      if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
         detectedCurrency = "INR";
       } else if (rawCurr.includes("USD") || rawCurr.includes("$")) {
         detectedCurrency = "USD";

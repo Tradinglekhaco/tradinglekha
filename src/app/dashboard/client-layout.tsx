@@ -29,9 +29,10 @@ import {
   HelpCircle,
   Image as ImageIcon,
   FileText,
+  Globe,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { LogoLink } from "@/components/logo";
+import { Logo, LogoLink } from "@/components/logo";
 import { LogTradeModal } from "@/components/log-trade-modal";
 import { AccountSwitcher } from "@/components/account-switcher";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
@@ -68,6 +69,24 @@ export function DashboardClientLayout({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
+  const [showWelcomeSplash, setShowWelcomeSplash] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const shouldWelcome = params.get("welcome") === "1" || !sessionStorage.getItem("tradinglekha_welcome_shown");
+    if (shouldWelcome) {
+      setShowWelcomeSplash(true);
+      sessionStorage.setItem("tradinglekha_welcome_shown", "1");
+      if (params.get("welcome") === "1") {
+        params.delete("welcome");
+        const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+        window.history.replaceState(null, "", cleanUrl);
+      }
+      const timer = setTimeout(() => setShowWelcomeSplash(false), 850);
+      return () => clearTimeout(timer);
+    }
+  }, []);
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
   const [broadcasts, setBroadcasts] = useState<any[]>([]);
   const [showBellPointer, setShowBellPointer] = useState(false);
@@ -144,6 +163,11 @@ export function DashboardClientLayout({
 
   useEffect(() => {
     syncDominantCurrency();
+    const onAccountChanged = (e: any) => {
+      syncDominantCurrency(undefined, e?.detail?.id, true);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    return () => window.removeEventListener("accountChanged", onAccountChanged);
   }, []);
 
   useEffect(() => {
@@ -418,7 +442,16 @@ export function DashboardClientLayout({
               <div className="hidden lg:block h-4 w-px bg-border"></div>
 
               <div className="flex items-center gap-3 md:gap-4 relative">
-                <ShareStatsCardButton user={user} />
+                <Link
+                  href={user?.username ? `/@${user.username}` : "/dashboard/settings"}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border bg-secondary/60 hover:bg-secondary text-xs font-semibold text-foreground transition-colors"
+                  title={user?.username ? `Open /@${user.username} Persona` : "Set up your Persona"}
+                >
+                  <Globe size={14} className="text-emerald-500 shrink-0" />
+                  <span className="hidden sm:inline">
+                    {user?.username ? `@${user.username}` : "Persona"}
+                  </span>
+                </Link>
 
                 <Link
                   href="/dashboard/support"
@@ -648,6 +681,23 @@ export function DashboardClientLayout({
           <MoodCheckinModal userId={user?.id} />
         </div>
       </div>
+
+      {/* Themed Welcome Back Transition Splash */}
+      {showWelcomeSplash && (
+        <div className="fixed inset-0 z-[10000] bg-background text-foreground flex flex-col items-center justify-center p-6 animate-in fade-in duration-150">
+          <div className="flex flex-col items-center text-center space-y-4">
+            <Logo className="h-9 w-auto" />
+            <div className="space-y-1">
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                Welcome back, {(user?.fullName || user?.username || "Trader").split(" ")[0]}
+              </h2>
+              <p className="text-xs font-mono text-muted-foreground">
+                Loading your execution workspace...
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

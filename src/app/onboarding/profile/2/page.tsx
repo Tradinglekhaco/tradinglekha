@@ -166,8 +166,8 @@ export default function ProfileStep2() {
           </label>
         </div>
 
-        {/* Redirect to pricing or dashboard */}
-        <Link href="/pricing" className="w-full sm:w-auto" passHref>
+        {/* Continue to Persona setup */}
+        <Link href="/onboarding/persona" className="w-full sm:w-auto" passHref>
           <button 
             disabled={!canContinue}
             className={`w-full sm:w-[280px] py-3.5 px-8 rounded-full font-bold text-base transition-all ${

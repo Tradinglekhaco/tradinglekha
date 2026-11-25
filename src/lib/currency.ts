@@ -1,4 +1,5 @@
 import { getStoredTrades } from "@/lib/client-cache";
+import { filterTradesByAccount } from "@/lib/trade-accounts";
 
 export type SupportedCurrency = "USD" | "INR";
 
@@ -10,32 +11,43 @@ export interface CurrencyBreakdown {
 }
 
 /**
- * Rapidly computes currency counts from a trades array.
+ * Rapidly computes currency counts from a trades array (scoped to the active account).
  * Operates in < 0.05ms in RAM with zero network or server overhead.
  */
-export function getCurrencyBreakdown(trades?: any[] | null): CurrencyBreakdown {
+export function getCurrencyBreakdown(trades?: any[] | null, accountId?: string): CurrencyBreakdown {
   let inrCount = 0;
   let usdCount = 0;
 
   let tradeList = trades;
   if (!tradeList && typeof window !== "undefined") {
-    tradeList = getStoredTrades();
+    const stored = getStoredTrades() || [];
+    const activeAcc = accountId || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+    tradeList = filterTradesByAccount(stored, activeAcc);
+  } else if (Array.isArray(tradeList) && typeof window !== "undefined" && accountId) {
+    tradeList = filterTradesByAccount(tradeList, accountId);
   }
 
   if (Array.isArray(tradeList)) {
     for (let i = 0; i < tradeList.length; i++) {
       const t = tradeList[i];
       if (!t) continue;
-      const isIndian =
-        t.currency === "INR" ||
-        t.originalCurrency === "INR" ||
-        (t.symbol &&
-          typeof t.symbol === "string" &&
-          (t.symbol.endsWith(".NS") ||
-            t.symbol.endsWith(".BO") ||
-            ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
-              t.symbol.toUpperCase()
-            )));
+      const explicitCurr = (t.originalCurrency || t.currency || "").toUpperCase();
+      let isIndian = false;
+      if (explicitCurr === "INR") {
+        isIndian = true;
+      } else if (explicitCurr === "USD") {
+        isIndian = false;
+      } else if (
+        t.symbol &&
+        typeof t.symbol === "string" &&
+        (t.symbol.endsWith(".NS") ||
+          t.symbol.endsWith(".BO") ||
+          ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "NIFTY", "BANKNIFTY", "TATAMOTORS", "SBIN"].includes(
+            t.symbol.toUpperCase()
+          ))
+      ) {
+        isIndian = true;
+      }
 
       if (isIndian) {
         inrCount++;
@@ -96,14 +108,17 @@ export function setActiveCurrency(currency: SupportedCurrency, isManual: boolean
  * Automatically syncs the default currency to the dominant currency if not manually pinned.
  * Dispatches currencyChanged if the default changed.
  */
-export function syncDominantCurrency(trades?: any[] | null): SupportedCurrency {
+export function syncDominantCurrency(trades?: any[] | null, accountId?: string, forceAccountDominant: boolean = false): SupportedCurrency {
   if (typeof window === "undefined") return "USD";
 
-  const { dominant } = getCurrencyBreakdown(trades);
+  const { dominant } = getCurrencyBreakdown(trades, accountId);
   const manuallySet = localStorage.getItem("tradinglekha_currency_manually_set") === "true";
   const currentSaved = localStorage.getItem("tradinglekha_currency");
 
-  if (!manuallySet || !currentSaved) {
+  if (forceAccountDominant || !manuallySet || !currentSaved) {
+    if (forceAccountDominant) {
+      localStorage.removeItem("tradinglekha_currency_manually_set");
+    }
     if (currentSaved !== dominant) {
       localStorage.setItem("tradinglekha_currency", dominant);
       window.dispatchEvent(new CustomEvent("currencyChanged", { detail: { currency: dominant } }));
