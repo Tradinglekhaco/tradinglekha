@@ -34,7 +34,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { MobileCarousel } from "@/components/mobile/mobile-selectors";
+import { MobileCarousel, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { dedupedFetch } from "@/lib/client-cache";
 import { toast } from "sonner";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -370,6 +370,20 @@ export default function LeaderboardPage() {
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Leaderboard
             </h1>
+            <MobileDropdown
+              iconOnly
+              hasActiveFilter={period !== "allTime"}
+              label="Leaderboard Period"
+              icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
+              headerTitle="Time Period"
+              headerSubtitle="Filter leaderboard rankings"
+              items={[
+                { id: "daily", label: "Daily", isSelected: period === "daily", onSelect: () => { setPeriod("daily"); applyPeriodState("daily", verifiedOnly); } },
+                { id: "weekly", label: "Weekly", isSelected: period === "weekly", onSelect: () => { setPeriod("weekly"); applyPeriodState("weekly", verifiedOnly); } },
+                { id: "monthly", label: "Monthly", isSelected: period === "monthly", onSelect: () => { setPeriod("monthly"); applyPeriodState("monthly", verifiedOnly); } },
+                { id: "allTime", label: "All Time", isSelected: period === "allTime", onSelect: () => { setPeriod("allTime"); applyPeriodState("allTime", verifiedOnly); } },
+              ]}
+            />
           </div>
         </div>
 
@@ -692,62 +706,15 @@ export default function LeaderboardPage() {
       {/* BOTTOM SECTION: TOP PERFORMERS CONTAINER */}
       <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-5">
         
-        {/* Header with Title and Segmented Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Header with Title */}
+        <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <CalendarIcon size={16} className="text-muted-foreground" />
+            <Trophy size={16} className="text-amber-500" />
             <h3 className="text-base sm:text-lg font-semibold text-foreground">Top Performers</h3>
           </div>
-
-          {/* Mobile Period Carousel with Arrows (<sm) */}
-          <div className="flex sm:hidden w-full">
-            <MobileCarousel
-              items={[
-                { id: "daily", label: "Daily" },
-                { id: "weekly", label: "Weekly" },
-                { id: "monthly", label: "Monthly" },
-                { id: "allTime", label: "All Time" },
-              ]}
-              activeId={period}
-              onChange={(newPeriod) => {
-                setPeriod(newPeriod as any);
-                applyPeriodState(newPeriod as any, verifiedOnly);
-              }}
-              layoutId="leaderboard-period-pill-mobile"
-              showArrows={true}
-              className="w-full"
-            />
-          </div>
-
-          {/* Desktop Segmented Pill Tabs (Preserved for sm+) */}
-          <div className="hidden sm:flex items-center bg-secondary/80 dark:bg-[#18181b] p-1 rounded-xl border border-border/60 dark:border-[#27272a] self-start sm:self-auto">
-            {[
-              { id: "daily", label: "Daily" },
-              { id: "weekly", label: "Weekly" },
-              { id: "monthly", label: "Monthly" },
-              { id: "allTime", label: "All Time" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setPeriod(tab.id as any);
-                  applyPeriodState(tab.id as any, verifiedOnly);
-                }}
-                className={`relative px-3 sm:px-4 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                  period === tab.id ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {period === tab.id && (
-                  <motion.div
-                    layoutId="leaderboard-period-pill"
-                    className="absolute inset-0 bg-card dark:bg-[#27272a] rounded-lg shadow-xs border border-border/50 dark:border-[#38383f]"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
-                  />
-                )}
-                <span className="relative z-10">{tab.label}</span>
-              </button>
-            ))}
-          </div>
+          <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
+            {period === "daily" ? "Daily" : period === "weekly" ? "Weekly" : period === "monthly" ? "Monthly" : "All Time"}
+          </span>
         </div>
 
         {/* Search Filter Bar */}
@@ -905,37 +872,44 @@ export default function LeaderboardPage() {
 
       </div>
 
-      {/* STICKY BOTTOM USER RANK BAR (When user is loaded and not at top #1) */}
-      {currentUserEntry && (
+      {/* STICKY BOTTOM USER RANK BAR (Only shown for Pro & Premium users) */}
+      {currentUserEntry && ["PRO", "PREMIUM"].includes(String(currentUserEntry.tier || "").toUpperCase()) && (
         <div 
           onClick={() => setSelectedTrader(currentUserEntry)}
           className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] sm:bottom-4 left-3 right-3 sm:left-4 sm:right-4 md:left-64 md:right-8 z-40 cursor-pointer"
         >
           <div className="max-w-4xl mx-auto rounded-2xl border-2 border-primary/50 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3 sm:p-4 shadow-xl hover:border-primary transition-all active:scale-[0.99]">
-            {/* Mobile View: Crisp, 2-Row Structured Layout */}
+            {/* Mobile View: Crisp, Aligned Avatar + YOU + Stats (no name, no plan badge) */}
             <div className="sm:hidden flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-7 h-7 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                     {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
                   </div>
-                  <span className="text-xs font-bold text-foreground truncate max-w-[120px]">
-                    {currentUserEntry.name}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/15 text-primary uppercase shrink-0 font-mono">
+                  <div
+                    className="w-7 h-7 rounded-lg border border-border overflow-hidden shrink-0"
+                    style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
+                      alt="Your avatar"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-primary/15 text-primary uppercase shrink-0 font-mono">
                     YOU
                   </span>
                   {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") ? (
-                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono uppercase">
+                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono uppercase shrink-0">
                       Unverified
                     </span>
                   ) : null}
-                  <PlanBadge plan={currentUserEntry.tier} size="xs" />
                 </div>
 
                 <div className="text-right shrink-0">
-                  <span className="text-[9px] font-mono text-muted-foreground block uppercase leading-none mb-0.5">Your Net P&L</span>
-                  <span className={`text-xs font-bold font-mono leading-none ${getItemProfitColor(currentUserEntry)}`}>
+                  <span className="text-[9px] font-mono text-muted-foreground block uppercase leading-none mb-0.5">Net P&L</span>
+                  <span className={`text-xs font-bold font-mono leading-none tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
                     {formatProfit(currentUserEntry)}
                   </span>
                 </div>
@@ -949,29 +923,39 @@ export default function LeaderboardPage() {
                     {formatReturnPercent(currentUserEntry.returnPercent)}
                   </span>
                   <span>•</span>
-                  <span>{currentUserEntry.totalTrades} Trades</span>
+                  <span>{currentUserEntry.totalTrades}t</span>
                 </div>
-                <span className="text-[10px] text-primary font-sans font-medium shrink-0">
-                  View Profile →
+                <span className="text-[10px] text-primary font-sans font-semibold shrink-0">
+                  View →
                 </span>
               </div>
             </div>
 
-            {/* Desktop View: Original Horizontal Layout */}
+            {/* Desktop View: Avatar + Rank + Stats (no plan badge) */}
             <div className="hidden sm:flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0">
                   {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
                 </div>
+                <div
+                  className="w-8 h-8 rounded-lg border border-border overflow-hidden shrink-0"
+                  style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
+                    alt={currentUserEntry.name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-foreground truncate">
-                      {currentUserEntry.name} (Your Position)
+                      {currentUserEntry.name} (YOU)
                     </span>
-                    <PlanBadge plan={currentUserEntry.tier} size="xs" />
                     {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") && (
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                        Unverified • Pending Admin Verification
+                        Unverified
                       </span>
                     )}
                     <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>

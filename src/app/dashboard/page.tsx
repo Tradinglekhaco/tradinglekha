@@ -750,9 +750,11 @@ export default function Home() {
               ))}
             </div>
 
-            {/* Date Range Selector Dropdown (Exact MobileDropdown matching Trade Logs) */}
-            <div className="flex items-center gap-2">
+            {/* Date Range Selector Dropdown (Icon-only beside USD/INR switcher) */}
+            <div className="flex items-center gap-1.5">
               <MobileDropdown
+                iconOnly
+                hasActiveFilter={dashboardDateRange !== "ALL"}
                 label={
                   dashboardDateRange === "ALL"
                     ? "All Time"

@@ -59,14 +59,14 @@ export function TabHabits({
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
 
   // Automated Behavioral Audit Scope
-  const [auditScope, setAuditScope] = useState<"last10" | "7d" | "30d" | "all">("last10");
+  const [auditScope, setAuditScope] = useState<"last10" | "last20" | "last30" | "all">("last10");
   const [showAllMistakes, setShowAllMistakes] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const scopeParam = params.get("scope");
-      if (scopeParam === "all" || scopeParam === "last10" || scopeParam === "7d" || scopeParam === "30d") {
+      if (scopeParam === "all" || scopeParam === "last10" || scopeParam === "last20" || scopeParam === "last30") {
         setAuditScope(scopeParam);
       }
     }
@@ -503,27 +503,37 @@ export function TabHabits({
             </p>
           </div>
 
-          {/* Scope Pills */}
-          <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-2xl border border-border/60 self-start sm:self-auto shrink-0">
+          {/* Magnetic Scope Slider (Last 10 / Last 20 / Last 30 / All) */}
+          <div className="flex items-center gap-0.5 bg-secondary/70 p-1 rounded-xl border border-border/60 self-start sm:self-auto shrink-0 relative">
             {[
-              { id: "last10", label: "Last 10 Trades" },
-              { id: "7d", label: "Last 7 Days" },
-              { id: "30d", label: "Last 30 Days" },
-              { id: "all", label: "All Trades" },
-            ].map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setAuditScope(s.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  auditScope === s.id
-                    ? "bg-card text-foreground font-bold shadow-xs border border-border/70"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+              { id: "last10", label: "Last 10" },
+              { id: "last20", label: "Last 20" },
+              { id: "last30", label: "Last 30" },
+              { id: "all", label: "All" },
+            ].map((s) => {
+              const isActive = auditScope === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setAuditScope(s.id as any)}
+                  className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? "text-foreground font-bold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="habits-audit-scope-pill"
+                      className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/70"
+                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{s.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -745,7 +755,7 @@ export function TabHabits({
               </span>
             </h3>
             <span className="text-[11px] text-muted-foreground">
-              Scope: {auditScope === "last10" ? "Last 10 trades" : auditScope === "7d" ? "Last 7 days" : auditScope === "30d" ? "Last 30 days" : "All trades"}
+              Scope: {auditScope === "last10" ? "Last 10" : auditScope === "last20" ? "Last 20" : auditScope === "last30" ? "Last 30" : "All"}
             </span>
           </div>
 

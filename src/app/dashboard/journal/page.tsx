@@ -1080,18 +1080,18 @@ function JournalContent() {
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 transition-all">
       
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Trade Logs</h1>
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground whitespace-nowrap">Trade Logs</h1>
             {/* Desktop Account Badge */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border whitespace-nowrap" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span className="text-foreground" suppressHydrationWarning>
                 {currentAccountLabel}
               </span>
               <span className="text-muted-foreground" suppressHydrationWarning>
-                • {accountTrades.length} trades
+                • {accountTrades.length}
               </span>
             </div>
 
@@ -1115,23 +1115,15 @@ function JournalContent() {
                 }))}
               />
             </div>
-            <button 
-              onClick={() => fetchTradesFromDB(true)} 
-              disabled={isRefreshing || loading}
-              className="hidden sm:inline-flex p-1.5 rounded-md text-muted-foreground hover:bg-secondary sm:hover:text-foreground transition-all active:scale-95 disabled:opacity-50"
-              title="Refresh Data"
-            >
-              <RefreshCw size={18} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
-            </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
           {/* Currency Switcher */}
-          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+          <div className="flex items-center gap-0.5 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative shrink-0">
             {[
               { id: "ORIGINAL", label: "Native" },
-              { id: "USD", label: "USD ($)" },
-              { id: "INR", label: "INR (₹)" },
+              { id: "USD", label: "$" },
+              { id: "INR", label: "₹" },
             ].map((curr) => {
               const isActive = displayCurrency === curr.id;
               return (
@@ -1139,7 +1131,7 @@ function JournalContent() {
                   key={curr.id}
                   type="button"
                   onClick={() => setDisplayCurrency(curr.id as any)}
-                  className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                  className={`relative px-2 py-1 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -1156,8 +1148,10 @@ function JournalContent() {
             })}
           </div>
 
-          {/* Performance & Time Filter Dropdown */}
+          {/* Performance & Time Filter Dropdown (Icon-only) */}
           <MobileDropdown
+            iconOnly
+            hasActiveFilter={filterType !== "all"}
             label={
               filterType === "all"
                 ? "Filter"
@@ -1252,31 +1246,37 @@ function JournalContent() {
             type="button"
             onClick={handleExportCsv}
             disabled={trades.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades to CSV` : "Export all logged trades to CSV"}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades` : "Export trades to CSV"}
           >
             <Download size={14} className="text-emerald-500" />
-            <span>{selectedTradeIds.size > 0 ? `Export CSV (${selectedTradeIds.size})` : "Export CSV"}</span>
+            <span>{selectedTradeIds.size > 0 ? `Export (${selectedTradeIds.size})` : "Export"}</span>
           </button>
 
           <button
             type="button"
             disabled
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-75 cursor-not-allowed shadow-xs select-none"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-75 cursor-not-allowed shadow-xs select-none whitespace-nowrap shrink-0"
             title="Broker Direct Sync is currently locked / coming soon in automated broker integrations"
           >
             <Lock size={13} className="text-amber-500 shrink-0" />
             <span>Sync Broker</span>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 ml-0.5">
-              Locked
-            </span>
           </button>
 
-          <div className="hidden sm:block">
+          <button 
+            onClick={() => fetchTradesFromDB(true)} 
+            disabled={isRefreshing || loading}
+            className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-border bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 cursor-pointer shrink-0"
+            title="Refresh Data"
+          >
+            <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+          </button>
+
+          <div className="hidden sm:block shrink-0">
             <LogTradeModal 
               onTradeSaved={handleTradeSaved}
               customTrigger={
-                <Button className="font-medium bg-primary text-primary-foreground sm:hover:bg-primary/90" iconLeading={<BookOpen size={16} />}>New Entry</Button>
+                <Button size="sm" className="font-medium bg-primary text-primary-foreground sm:hover:bg-primary/90 whitespace-nowrap" iconLeading={<BookOpen size={15} />}>New Entry</Button>
               } 
             />
           </div>

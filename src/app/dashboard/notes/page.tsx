@@ -34,6 +34,7 @@ import { dedupedFetch, getTradesFromMemory } from "@/lib/client-cache";
 import { formatNetPnl } from "@/lib/utils";
 import { addNotification } from "@/lib/notifications";
 import { filterTradesByAccount, getAccountName, getUserProfiles } from "@/lib/trade-accounts";
+import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 
 export type NoteSentiment = "positive" | "negative" | "general";
 export type NoteSource = "all" | "trade" | "personal";
@@ -788,17 +789,16 @@ export default function NotesPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* COMPACT TOOLBAR: SEARCH, DATE DROPDOWN & SENTIMENT FILTERS                */}
+      {/* COMPACT TOOLBAR: SEARCH, VIEW TOGGLE & ICON-ONLY FILTERS (ANALYTICS STYLE) */}
       {/* ========================================================================= */}
       <div className="space-y-2.5 bg-card p-3 sm:p-4 rounded-xl border border-border shadow-xs">
-        {/* Top Controls Row: Search + Compact Calendar Date Dropdown + View Toggle */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2">
           {/* Search Input */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search study notes by keyword or tag..."
+              placeholder="Search study notes..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-7 py-1.5 text-xs sm:text-sm outline-none focus:border-foreground transition-colors"
@@ -814,8 +814,8 @@ export default function NotesPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* View Layout Toggle: Minimal List (screenshot) vs Grid */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* View Layout Toggle: Minimal List vs Grid */}
             <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-secondary/80 border border-border">
               <button
                 type="button"
@@ -825,7 +825,7 @@ export default function NotesPage() {
                     ? "bg-card text-foreground shadow-xs font-bold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
-                title="Minimal List View (Reference)"
+                title="Minimal List View"
               >
                 <LayoutList size={14} />
               </button>
@@ -843,151 +843,38 @@ export default function NotesPage() {
               </button>
             </div>
 
-            {/* Compact Calendar Date Dropdown */}
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsDateFilterOpen(!isDateFilterOpen)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-secondary/50 hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
-                title="Filter by Date"
-              >
-                <Calendar size={13} className="text-primary shrink-0" />
-                <span className="max-w-[110px] truncate">
-                  {selectedDate
-                    ? selectedDate
-                    : quickDateRange === "all"
-                    ? "All dates"
-                    : quickDateRange === "today"
-                    ? "Today"
-                    : quickDateRange === "yesterday"
-                    ? "Yesterday"
-                    : quickDateRange === "week"
-                    ? "Past 7 days"
-                    : "Past 30 days"}
-                </span>
-                <ChevronDown size={11} className="text-muted-foreground ml-0.5" />
-              </button>
+            {/* Icon-only Date Filter Dropdown (matches Analytics) */}
+            <MobileDropdown
+              iconOnly
+              hasActiveFilter={quickDateRange !== "all" || !!selectedDate}
+              label="Filter by Date"
+              icon={<Calendar size={14} className="text-primary shrink-0" />}
+              headerTitle="Filter Date Range"
+              headerSubtitle="Filter study notes by date"
+              items={[
+                { id: "all", label: "All Dates", isSelected: quickDateRange === "all" && !selectedDate, onSelect: () => { setQuickDateRange("all"); setSelectedDate(""); } },
+                { id: "today", label: "Today", isSelected: quickDateRange === "today", onSelect: () => { setQuickDateRange("today"); setSelectedDate(""); } },
+                { id: "yesterday", label: "Yesterday", isSelected: quickDateRange === "yesterday", onSelect: () => { setQuickDateRange("yesterday"); setSelectedDate(""); } },
+                { id: "week", label: "Past 7 Days", isSelected: quickDateRange === "week", onSelect: () => { setQuickDateRange("week"); setSelectedDate(""); } },
+                { id: "month", label: "Past 30 Days", isSelected: quickDateRange === "month", onSelect: () => { setQuickDateRange("month"); setSelectedDate(""); } },
+              ]}
+            />
 
-              {isDateFilterOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setIsDateFilterOpen(false)} />
-                  <div className="absolute right-0 mt-1.5 w-60 bg-card border border-border rounded-xl shadow-xl z-50 p-2.5 space-y-2 text-xs animate-in fade-in zoom-in-95 duration-150">
-                    <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block px-1 pb-1 border-b border-border">
-                      Filter by Date
-                    </span>
-                    <div className="grid grid-cols-2 gap-1">
-                      {[
-                        { id: "all", label: "All dates" },
-                        { id: "today", label: "Today" },
-                        { id: "yesterday", label: "Yesterday" },
-                        { id: "week", label: "Past 7 days" },
-                        { id: "month", label: "Past 30 days" },
-                      ].map((range) => (
-                        <button
-                          key={range.id}
-                          type="button"
-                          onClick={() => {
-                            setQuickDateRange(range.id as any);
-                            setSelectedDate("");
-                            setIsDateFilterOpen(false);
-                          }}
-                          className={`px-2 py-1.5 rounded-lg text-left font-medium transition-colors cursor-pointer ${
-                            quickDateRange === range.id && !selectedDate
-                              ? "bg-primary text-primary-foreground font-semibold"
-                              : "hover:bg-secondary text-foreground"
-                          }`}
-                        >
-                          {range.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="pt-2 border-t border-border space-y-1">
-                      <span className="text-[10px] font-semibold text-muted-foreground block px-1">
-                        Exact Calendar Date
-                      </span>
-                      <div className="flex items-center gap-1.5 px-2 py-1 bg-secondary/50 rounded-lg border border-border">
-                        <input
-                          type="date"
-                          value={selectedDate}
-                          onChange={(e) => {
-                            setSelectedDate(e.target.value);
-                            setQuickDateRange("all");
-                            setIsDateFilterOpen(false);
-                          }}
-                          className="bg-transparent text-xs font-mono outline-none w-full text-foreground cursor-pointer"
-                        />
-                      </div>
-                      {selectedDate && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedDate("");
-                            setQuickDateRange("all");
-                            setIsDateFilterOpen(false);
-                          }}
-                          className="w-full text-center text-[11px] text-rose-500 hover:underline pt-1 cursor-pointer"
-                        >
-                          Clear Date Filter
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Sentiment Filter Toggle: All vs Positive vs Negative vs General */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/50">
-          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-secondary/80 border border-border">
-            <button
-              type="button"
-              onClick={() => setSentimentFilter("all")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                sentimentFilter === "all"
-                  ? "bg-card text-foreground shadow-xs font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              All ({counts.all})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSentimentFilter("positive")}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                sentimentFilter === "positive"
-                  ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 font-bold"
-                  : "text-muted-foreground hover:text-emerald-500"
-              }`}
-            >
-              <CheckCircle2 size={11} className="text-emerald-500" />
-              <span>Positive ({counts.positive})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSentimentFilter("negative")}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                sentimentFilter === "negative"
-                  ? "bg-rose-500/10 text-rose-500 border border-rose-500/30 font-bold"
-                  : "text-muted-foreground hover:text-rose-500"
-              }`}
-            >
-              <AlertTriangle size={11} className="text-rose-500" />
-              <span>Negative ({counts.negative})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSentimentFilter("general")}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                sentimentFilter === "general"
-                  ? "bg-card text-foreground shadow-xs font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span>General ({counts.general})</span>
-            </button>
+            {/* Icon-only Sentiment Filter Dropdown (matches Analytics) */}
+            <MobileDropdown
+              iconOnly
+              hasActiveFilter={sentimentFilter !== "all"}
+              label="Filter Sentiment"
+              icon={<Filter size={14} className="text-primary shrink-0" />}
+              headerTitle="Filter Study Notes"
+              headerSubtitle="Filter by note sentiment"
+              items={[
+                { id: "all", label: `All Notes (${counts.all})`, isSelected: sentimentFilter === "all", onSelect: () => setSentimentFilter("all") },
+                { id: "positive", label: `Positive (${counts.positive})`, icon: <CheckCircle2 size={14} className="text-emerald-500" />, isSelected: sentimentFilter === "positive", onSelect: () => setSentimentFilter("positive") },
+                { id: "negative", label: `Negative (${counts.negative})`, icon: <AlertTriangle size={14} className="text-rose-500" />, isSelected: sentimentFilter === "negative", onSelect: () => setSentimentFilter("negative") },
+                { id: "general", label: `General (${counts.general})`, isSelected: sentimentFilter === "general", onSelect: () => setSentimentFilter("general") },
+              ]}
+            />
           </div>
         </div>
       </div>

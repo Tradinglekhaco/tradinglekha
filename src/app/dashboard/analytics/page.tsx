@@ -417,6 +417,9 @@ export default function AnalyticsPage() {
       .then((data) => {
         if (data?.tier) {
           setUserTier(data.tier);
+          if (data.tier === "basic") {
+            setActiveTab("overview");
+          }
           try {
             localStorage.setItem("tradinglekha_tier", data.tier);
           } catch {}
@@ -1916,29 +1919,41 @@ export default function AnalyticsPage() {
             { id: "habits", label: "Habits" },
             { id: "insights", label: "Insights" },
             { id: "risk", label: "Risk" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                playSound("click");
-                setActiveTab(tab.id as any);
-              }}
-              className={`relative px-4 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-                activeTab === tab.id
-                  ? "text-foreground font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {activeTab === tab.id && (
-                <motion.div
-                  layoutId="activeAnalyticsTab"
-                  className="absolute inset-0 bg-card rounded-xl shadow-xs border border-border/60"
-                  transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                />
-              )}
-              <span className="relative z-10">{tab.label}</span>
-            </button>
-          ))}
+          ].map((tab) => {
+            const isLocked = userTier === "basic" && tab.id !== "overview";
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  playSound("click");
+                  if (isLocked) {
+                    toast.info("Upgrade to Pro or Premium to unlock " + tab.label);
+                    return;
+                  }
+                  setActiveTab(tab.id as any);
+                }}
+                className={`relative px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                  activeTab === tab.id
+                    ? "text-foreground font-bold"
+                    : isLocked
+                    ? "text-muted-foreground/70 hover:text-muted-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {activeTab === tab.id && (
+                  <motion.div
+                    layoutId="activeAnalyticsTab"
+                    className="absolute inset-0 bg-card rounded-xl shadow-xs border border-border/60"
+                    transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {isLocked && <Lock size={11} className="text-amber-500 shrink-0" />}
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Right: Hide P&L, Currency toggle, Refresh */}

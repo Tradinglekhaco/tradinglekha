@@ -103,7 +103,7 @@ export function analyzeBehavioralHabits(
   trades: TradeForAudit[],
   displayCurrency: string = "USD",
   usdToInrRate: number = 95.0,
-  scope: "all" | "last10" | "7d" | "30d" = "all"
+  scope: "all" | "last10" | "last20" | "last30" | "7d" | "30d" = "all"
 ): BehavioralAuditResult {
   const sym = displayCurrency === "INR" ? "₹" : "$";
 
@@ -156,6 +156,10 @@ export function analyzeBehavioralHabits(
   let targetTrades = allSorted;
   if (scope === "last10") {
     targetTrades = allSorted.slice(-10);
+  } else if (scope === "last20") {
+    targetTrades = allSorted.slice(-20);
+  } else if (scope === "last30") {
+    targetTrades = allSorted.slice(-30);
   } else if (scope === "7d") {
     const cutoff = Date.now() - 7 * 86400000;
     targetTrades = allSorted.filter((t) => {
