@@ -31,29 +31,29 @@ export function Logo({
 }
 
 export function LogoLink({
-  className = "h-7 w-auto",
+  className = "h-9 md:h-11 w-auto transform origin-left",
   isCollapsed = false,
 }: {
   className?: string;
   isCollapsed?: boolean;
 }) {
   return (
-    <Link href="/" className="relative flex items-center h-10 w-full transition-opacity hover:opacity-90 overflow-hidden">
+    <Link href="/" className="relative flex items-center h-12 w-full transition-opacity hover:opacity-90">
       {/* Full Logo */}
-      <div className={`absolute left-0 flex items-center transition-all duration-300 ease-in-out ${isCollapsed ? 'opacity-0 scale-75 -translate-x-4 pointer-events-none' : 'opacity-100 scale-100 translate-x-0'}`}>
+      <div className={`absolute left-0 transition-all duration-300 ease-in-out ${isCollapsed ? 'opacity-0 scale-75 -translate-x-4 pointer-events-none' : 'opacity-100 scale-[1.2] md:scale-[1.3] translate-x-0'}`}>
         <Image
-          src={logo}
+          src="/images/logo.png"
           alt="Tradinglekha Logo"
-          width={220}
-          height={40}
+          width={400}
+          height={100}
           className={`object-contain dark:hidden ${className}`}
           priority
         />
         <Image
-          src={logo1}
+          src="/images/logo1.png"
           alt="Tradinglekha Logo"
-          width={220}
-          height={40}
+          width={400}
+          height={100}
           className={`object-contain hidden dark:block ${className}`}
           priority
         />
