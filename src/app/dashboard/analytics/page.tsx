@@ -1811,8 +1811,8 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-16 transition-all">
-      {/* 1. Header Bar matching screenshot aesthetic */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-4 sm:p-5 rounded-3xl border border-border shadow-xs">
+      {/* 1. Clean Open Header Bar (no outer card block) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Left: Title + Analyzed count + Icon-only Filters on the same heading line */}
         <div className="flex flex-col gap-2 w-full lg:w-auto">
           <div className="flex items-center justify-between gap-2">
