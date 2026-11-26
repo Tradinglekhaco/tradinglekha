@@ -927,12 +927,10 @@ export default function AnalyticsPage() {
     currentWeekRange,
   ]);
 
-  // Convert each trade's P&L and fees to the active currency
+  // Convert each trade's P&L to the active currency (realizedPnl is already net of fees)
   const convertedTrades = useMemo(() => {
     return filteredTrades.map((t) => {
-      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
-      const fees = Number(t.fees ?? 0);
-      const origPnl = rawPnl - fees;
+      const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
       const convPnl = convertPnl(origPnl, origCurr, currency, rate);
 
@@ -1424,9 +1422,7 @@ export default function AnalyticsPage() {
   // Lifetime P&L for the active account
   const totalAccountPnl = useMemo(() => {
     return accountTrades.reduce((acc, t) => {
-      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
-      const fees = Number(t.fees ?? 0);
-      const origPnl = rawPnl - fees;
+      const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
       return acc + convertPnl(origPnl, origCurr, currency, rate);
     }, 0);
@@ -1440,9 +1436,7 @@ export default function AnalyticsPage() {
     return accountTrades.reduce((acc, t) => {
       const d = getTradeDate(t);
       if (!d || d.getFullYear() !== currentYear || d.getMonth() !== currentMonth) return acc;
-      const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
-      const fees = Number(t.fees ?? 0);
-      const origPnl = rawPnl - fees;
+      const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
       return acc + convertPnl(origPnl, origCurr, currency, rate);
     }, 0);

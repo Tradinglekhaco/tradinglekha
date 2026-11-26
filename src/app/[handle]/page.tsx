@@ -5,18 +5,10 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
-import { formatSmartCompactPnl } from "@/lib/utils";
-import { PublicProfileEditor } from "@/components/public-profile-editor";
+import { PersonaCardClient } from "@/components/persona-card-client";
 import { LivePersonaBackground } from "@/components/live-persona-backgrounds";
-import {
-  ShieldCheck,
-  TrendingUp,
-  Award,
-  Activity,
-  Lock,
-  ArrowUpRight,
-  Sparkles,
-} from "lucide-react";
+import type { PublicProfileConfigState } from "@/lib/persona-palettes";
+import { Lock, ArrowUpRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -113,7 +105,12 @@ export default async function PublicTraderProfilePage({
             take: 1,
           },
           trades: {
-            select: { realizedPnl: true, symbol: true },
+            select: {
+              realizedPnl: true,
+              entryTime: true,
+              exitTime: true,
+              createdAt: true,
+            },
           },
         },
       });
@@ -202,266 +199,61 @@ export default async function PublicTraderProfilePage({
     );
   }
 
-  // Compute real stats (or demo stats for @demo_trader)
-  let netPnl = 18420;
-  let winRate = 68;
-  let profitFactor = 2.41;
-  let totalTrades = 142;
-  let disciplineScore = 89;
   const currency = (user?.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
+  const disciplineScore = isDemo ? 89 : user?.disciplineScore ?? 50;
 
-  if (!isDemo && user) {
-    totalTrades = user.trades.length;
-    disciplineScore = user.disciplineScore ?? 50;
-    let wins = 0;
-    let gw = 0;
-    let gl = 0;
-    netPnl = 0;
-    user.trades.forEach((t) => {
-      const p = Number(t.realizedPnl ?? 0);
-      netPnl += p;
-      if (p > 0) {
-        wins++;
-        gw += p;
-      } else if (p < 0) {
-        gl += Math.abs(p);
-      }
-    });
-    winRate = totalTrades > 0 ? Math.round((wins / totalTrades) * 100) : 0;
-    profitFactor = gl > 0 ? Number((gw / gl).toFixed(2)) : gw > 0 ? 9.99 : 0;
-  }
+  const serializedTrades =
+    !isDemo && user
+      ? user.trades.map((t) => {
+          const d = t.exitTime || t.entryTime || t.createdAt;
+          return {
+            realizedPnl: Number(t.realizedPnl ?? 0),
+            date: d ? new Date(d).toISOString() : null,
+          };
+        })
+      : [];
 
-  const theme = cfg.theme || "aurora-silk";
-  const isLight = theme === "swiss-paper";
-  const bgClass = isLight ? "bg-[#f8fafc] text-slate-900" : "bg-[#09090b] text-zinc-100";
-  const cardStyle = isLight
-    ? "bg-white/80 border-slate-200/80 backdrop-blur-xl shadow-xl"
-    : "bg-zinc-950/65 border-white/10 backdrop-blur-xl shadow-2xl";
-  const statBoxStyle = isLight
-    ? "bg-slate-50/90 border-slate-200/80"
-    : "bg-white/[0.03] border-white/10";
+  const initialConfig: PublicProfileConfigState = {
+    enabled: cfg.enabled !== false,
+    headline: cfg.headline || "",
+    theme: cfg.theme || "swiss-paper",
+    colorMode: (cfg as any).colorMode || (cfg.theme === "swiss-paper" ? "light" : "light"),
+    cardColor: (cfg as any).cardColor || "ede9fe",
+    showPnl: cfg.showPnl !== false,
+    showWinRate: cfg.showWinRate !== false,
+    showProfitFactor: cfg.showProfitFactor !== false,
+    showDiscipline: cfg.showDiscipline !== false,
+    showTrades: cfg.showTrades !== false,
+    statsOrder: (cfg as any).statsOrder,
+    socials: cfg.socials || {},
+    socialsOrder: (cfg as any).socialsOrder,
+    timeline: (cfg as any).timeline || { mode: "ALL" },
+    focusPoints: (cfg as any).focusPoints,
+    riskRules: (cfg as any).riskRules,
+  };
 
-  const headline =
-    cfg.headline ||
-    (isDemo
-      ? "Systematic Index & Gold Breakout Trader • Strict 1R Risk"
-      : "Disciplined Execution & Risk Telemetry");
-  const bio =
-    user?.bio ||
-    (isDemo
-      ? "Tracking execution discipline, emotional control, and expectancy curves on TradingLekha."
-      : "");
-
-  const visibleStatsCount = [
-    cfg.showPnl !== false,
-    cfg.showWinRate !== false,
-    cfg.showProfitFactor !== false,
-    cfg.showDiscipline !== false,
-  ].filter(Boolean).length;
+  const defaultAvatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`;
 
   return (
-    <div className={`min-h-screen ${bgClass} relative overflow-hidden flex flex-col`}>
-      {/* Live React Bits-style Interactive Background */}
-      <LivePersonaBackground theme={theme} />
-
-      <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex-1 flex flex-col">
-        {/* Top Bar */}
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2 opacity-90 hover:opacity-100">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isLight ? "/images/logo.png" : "/images/logo1.png"}
-              alt="TradingLekha"
-              className="h-6 w-auto object-contain"
-            />
-          </Link>
-
-          <div className="flex items-center gap-2">
-            {isOwner && user ? (
-              <>
-                <Link
-                  href="/dashboard?welcome=1"
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                    isLight
-                      ? "border-slate-300 text-slate-700 hover:bg-slate-100"
-                      : "border-white/15 text-zinc-200 hover:bg-white/10"
-                  }`}
-                >
-                  Dashboard
-                </Link>
-                <PublicProfileEditor
-                  username={username}
-                  initialBio={user.bio || ""}
-                  initialConfig={{
-                    enabled: cfg.enabled !== false,
-                    headline: cfg.headline || "",
-                    theme: cfg.theme || "aurora-silk",
-                    showPnl: cfg.showPnl !== false,
-                    showWinRate: cfg.showWinRate !== false,
-                    showProfitFactor: cfg.showProfitFactor !== false,
-                    showDiscipline: cfg.showDiscipline !== false,
-                    showTrades: cfg.showTrades !== false,
-                    socials: cfg.socials || {},
-                  }}
-                />
-              </>
-            ) : (
-              <Link
-                href="/auth/signup"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                  isLight
-                    ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800"
-                    : "bg-white text-zinc-950 border-white hover:bg-zinc-200"
-                }`}
-              >
-                <span>Create Yours</span>
-                <ArrowUpRight size={13} />
-              </Link>
-            )}
-          </div>
-        </div>
-
-        {/* Centered Persona Showcase */}
-        <div className="flex-1 flex items-center justify-center py-8 sm:py-12">
-          <div className={`w-full rounded-3xl border p-6 sm:p-10 text-center space-y-6 ${cardStyle}`}>
-            {/* Centered Profile Pic */}
-            <div className="flex flex-col items-center space-y-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={
-                  user?.avatarUrl ||
-                  `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`
-                }
-                alt={`@${username}`}
-                className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-2 object-cover shadow-lg ${
-                  isLight ? "border-slate-200 bg-slate-100" : "border-white/15 bg-white/5"
-                }`}
-              />
-
-              {/* Username & Badges */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-center gap-2 flex-wrap">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight">
-                    @{username}
-                  </h1>
-                  {(isDemo || user?.isVerifiedTrader) && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
-                      <ShieldCheck size={11} />
-                      Verified
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                    <Sparkles size={10} />
-                    {isDemo ? "PRO DEMO" : subPlan.toUpperCase()}
-                  </span>
-                </div>
-
-                <div className={`text-[11px] font-mono ${isLight ? "text-slate-500" : "text-zinc-500"}`}>
-                  {currentHost}/@{username}
-                </div>
-              </div>
-
-              <p className={`text-xs sm:text-sm font-medium max-w-lg ${isLight ? "text-slate-700" : "text-zinc-200"}`}>
-                {headline}
-              </p>
-
-              {bio && (
-                <p className={`text-xs leading-relaxed max-w-md ${isLight ? "text-slate-600" : "text-zinc-400"}`}>
-                  {bio}
-                </p>
-              )}
-
-              {/* Connected Social & Channel Links */}
-              {(() => {
-                const socialLinks = [
-                  { key: "youtube", label: "YouTube", url: cfg.socials?.youtube },
-                  { key: "instagram", label: "Instagram", url: cfg.socials?.instagram },
-                  { key: "x", label: "X", url: cfg.socials?.x },
-                  { key: "telegram", label: "Telegram", url: cfg.socials?.telegram },
-                  { key: "whatsapp", label: "WhatsApp", url: cfg.socials?.whatsapp },
-                ].filter((s) => s.url && s.url.trim().length > 0);
-                if (socialLinks.length === 0) return null;
-                return (
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    {socialLinks.map((s) => (
-                      <a
-                        key={s.key}
-                        href={s.url!.startsWith("http") ? s.url! : `https://${s.url!}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors ${
-                          isLight
-                            ? "border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200"
-                            : "border-white/15 bg-white/[0.06] text-zinc-200 hover:bg-white/15"
-                        }`}
-                      >
-                        <span>{s.label}</span>
-                        <ArrowUpRight size={11} />
-                      </a>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Centered Stats Chosen by User (Responsive 2x2 mobile, 4-col desktop) */}
-            {visibleStatsCount > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 pt-2 text-left">
-                {cfg.showPnl !== false && (
-                  <div className={`p-4 rounded-2xl border ${statBoxStyle}`}>
-                    <div className={`text-[10px] uppercase font-bold tracking-wider ${isLight ? "text-slate-500" : "text-zinc-400"}`}>
-                      Net P&amp;L
-                    </div>
-                    <div className={`text-lg sm:text-2xl font-extrabold font-mono mt-1 tabular-nums truncate ${netPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                      {formatSmartCompactPnl(netPnl, currency, false)}
-                    </div>
-                  </div>
-                )}
-
-                {cfg.showWinRate !== false && (
-                  <div className={`p-4 rounded-2xl border ${statBoxStyle}`}>
-                    <div className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1 ${isLight ? "text-slate-500" : "text-zinc-400"}`}>
-                      <TrendingUp size={11} /> Win Rate
-                    </div>
-                    <div className="text-lg sm:text-2xl font-extrabold font-mono mt-1 tabular-nums">
-                      {winRate}%
-                    </div>
-                  </div>
-                )}
-
-                {cfg.showProfitFactor !== false && (
-                  <div className={`p-4 rounded-2xl border ${statBoxStyle}`}>
-                    <div className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1 ${isLight ? "text-slate-500" : "text-zinc-400"}`}>
-                      <Activity size={11} /> Profit Factor
-                    </div>
-                    <div className="text-lg sm:text-2xl font-extrabold font-mono mt-1 tabular-nums">
-                      {profitFactor}x
-                    </div>
-                  </div>
-                )}
-
-                {cfg.showDiscipline !== false && (
-                  <div className={`p-4 rounded-2xl border ${statBoxStyle}`}>
-                    <div className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1 ${isLight ? "text-slate-500" : "text-zinc-400"}`}>
-                      <Award size={11} /> Discipline
-                    </div>
-                    <div className="text-lg sm:text-2xl font-extrabold font-mono mt-1 tabular-nums text-emerald-500">
-                      {disciplineScore}/100
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {cfg.showTrades !== false && (
-              <div className={`pt-4 border-t flex items-center justify-between text-[11px] font-mono ${isLight ? "border-slate-200 text-slate-500" : "border-white/10 text-zinc-400"}`}>
-                <span>{totalTrades} verified trades logged</span>
-                <span>{currentHost}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+    <PersonaCardClient
+      isDemo={isDemo}
+      isOwner={isOwner}
+      currentHost={currentHost}
+      username={username}
+      initialFullName={isDemo ? "Demo Trader" : user?.fullName || ""}
+      initialBio={
+        user?.bio ||
+        (isDemo
+          ? "Tracking execution discipline, emotional control, and expectancy curves on TradingLekha."
+          : "")
+      }
+      initialAvatarUrl={user?.avatarUrl || defaultAvatar}
+      isVerifiedTrader={Boolean(!isDemo && user?.isVerifiedTrader)}
+      subPlan={subPlan}
+      disciplineScore={disciplineScore}
+      currency={currency}
+      trades={serializedTrades}
+      initialConfig={initialConfig}
+    />
   );
 }
