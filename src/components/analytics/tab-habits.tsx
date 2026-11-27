@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { AnimatedCounter } from "@/components/ui/animated-counter";
 import {
   TrendingUp,
   TrendingDown,
@@ -486,20 +487,15 @@ export function TabHabits({
   return (
     <div className="space-y-6 relative">
       {/* 0. Automated Behavioral Audit & Recent Mistakes Engine */}
-      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-6">
-        {/* Header & Scope Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-foreground/5 text-foreground">
-                <Activity size={18} />
-              </span>
-              <h2 className="text-base sm:text-lg font-bold text-foreground">
-                Automated Behavioral Audit
-              </h2>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Algorithmic detection of revenge trading, sizing spikes, overtrading, and risk leaks without manual tagging.
+      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5 overflow-hidden">
+        {/* Header & Scope Filter (No icon before title, concise subtitle) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-foreground truncate">
+              Automated Behavioral Audit
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5 truncate">
+              Visual breakdown of execution discipline and behavioral leaks
             </p>
           </div>
 
@@ -537,14 +533,14 @@ export function TabHabits({
           </div>
         </div>
 
-        {/* Top 4 Metrics Summary */}
+        {/* Top 4 Metrics Summary (Overflow-safe) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* 1. Discipline Score */}
-          <div className="p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2">
-            <span className="text-xs text-muted-foreground font-medium block">Discipline Index</span>
-            <div className="flex items-baseline gap-2">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2 min-w-0 overflow-hidden">
+            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Discipline Index</span>
+            <div className="flex items-baseline gap-1.5 min-w-0">
               <span
-                className={`text-2xl sm:text-3xl font-black font-mono ${
+                className={`text-lg sm:text-2xl font-black font-mono tabular-nums truncate ${
                   auditResult.planComplianceRate >= 80
                     ? "text-emerald-500"
                     : auditResult.planComplianceRate >= 60
@@ -552,9 +548,9 @@ export function TabHabits({
                     : "text-rose-500"
                 }`}
               >
-                {auditResult.planComplianceRate}%
+                <AnimatedCounter value={Math.round(auditResult.planComplianceRate)} suffix="%" />
               </span>
-              <span className="text-[11px] text-muted-foreground">Adherence</span>
+              <span className="text-[10px] text-muted-foreground shrink-0">Adherence</span>
             </div>
             <div className="w-full bg-secondary rounded-full h-1.5 overflow-hidden">
               <div
@@ -569,7 +565,7 @@ export function TabHabits({
               />
             </div>
             <p className="text-[10px] text-muted-foreground truncate">
-              {auditResult.totalAnalyzed} trade{auditResult.totalAnalyzed !== 1 ? "s" : ""} audited in scope
+              {auditResult.totalAnalyzed} trade{auditResult.totalAnalyzed !== 1 ? "s" : ""} audited
             </p>
           </div>
 
@@ -582,13 +578,22 @@ export function TabHabits({
                   auditResult.metrics.totalLeakCost > 0 ? "text-rose-500" : "text-emerald-500"
                 }`}
               >
-                {displayMoney(-auditResult.metrics.totalLeakCost)}
+                {hidePnl ? (
+                  "••••••"
+                ) : (
+                  <AnimatedCounter
+                    value={Math.abs(auditResult.metrics.totalLeakCost)}
+                    prefix={`${auditResult.metrics.totalLeakCost > 0 ? "-" : ""}${currencySymbol}`}
+                    decimals={2}
+                    currency={currencySymbol === "₹" ? "INR" : "USD"}
+                  />
+                )}
               </span>
             </div>
             <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
               {auditResult.detailedAnomalies.length > 0
                 ? `${auditResult.detailedAnomalies.length} leak incidents`
-                : "Zero behavioral leaks"}
+                : "Zero leaks"}
             </p>
           </div>
 
@@ -601,7 +606,16 @@ export function TabHabits({
                   auditResult.metrics.cleanTradesGain >= 0 ? "text-emerald-500" : "text-foreground"
                 }`}
               >
-                {displayMoney(auditResult.metrics.cleanTradesGain)}
+                {hidePnl ? (
+                  "••••••"
+                ) : (
+                  <AnimatedCounter
+                    value={Math.abs(auditResult.metrics.cleanTradesGain)}
+                    prefix={`${auditResult.metrics.cleanTradesGain >= 0 ? "+" : "-"}${currencySymbol}`}
+                    decimals={2}
+                    currency={currencySymbol === "₹" ? "INR" : "USD"}
+                  />
+                )}
               </span>
             </div>
             <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
@@ -610,140 +624,143 @@ export function TabHabits({
           </div>
 
           {/* 4. Loss vs Win Hold Ratio */}
-          <div className="p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2">
-            <span className="text-xs text-muted-foreground font-medium block">Loss Hold Asymmetry</span>
-            <div className="flex items-baseline gap-2">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0 overflow-hidden">
+            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Hold Asymmetry</span>
+            <div className="flex items-baseline gap-1.5 min-w-0">
               <span
-                className={`text-2xl sm:text-3xl font-black font-mono ${
+                className={`text-lg sm:text-2xl font-black font-mono tabular-nums truncate ${
                   auditResult.metrics.holdTimeRatio >= 2.0 ? "text-rose-500" : "text-foreground"
                 }`}
               >
-                {auditResult.metrics.holdTimeRatio}x
+                <AnimatedCounter value={auditResult.metrics.holdTimeRatio} decimals={2} suffix="x" />
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-[10px] text-muted-foreground shrink-0">
                 {auditResult.metrics.holdTimeRatio >= 2.0 ? "High Drag" : "Balanced"}
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Avg Loss: {auditResult.metrics.avgLoserHoldMinutes}m • Win: {auditResult.metrics.avgWinnerHoldMinutes}m
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+              Loss {auditResult.metrics.avgLoserHoldMinutes}m • Win {auditResult.metrics.avgWinnerHoldMinutes}m
             </p>
           </div>
         </div>
 
-        {/* 4 Core Diagnostic Categories */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Revenge Trading */}
-          <div className="p-4 rounded-2xl bg-card border border-border/70 space-y-2 hover:border-border transition-colors">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Zap size={14} className="text-amber-500" /> Revenge Trading
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  auditResult.metrics.revengeCount > 0
-                    ? "bg-rose-500/15 text-rose-500"
-                    : "bg-emerald-500/15 text-emerald-500"
-                }`}
-              >
-                {auditResult.metrics.revengeCount > 0
-                  ? `${auditResult.metrics.revengeCount} Violations`
-                  : "Clean"}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Re-entering within 30m of a loss with increased lot size or emotional urgency.
-            </p>
-            <div className="pt-1 text-xs font-mono font-bold text-rose-500">
-              {auditResult.metrics.revengeCost > 0
-                ? `${displayMoney(-auditResult.metrics.revengeCost)} leaked`
-                : "No revenge trades"}
-            </div>
-          </div>
+        {/* Visual Behavioral Leak Breakdown (Graph + Compact Status Bars) */}
+        {(() => {
+          const categories = [
+            {
+              name: "Revenge",
+              count: auditResult.metrics.revengeCount,
+              cost: auditResult.metrics.revengeCost,
+              status: auditResult.metrics.revengeCount > 0 ? `${auditResult.metrics.revengeCount}x` : "Clean",
+              color: "#f43f5e",
+            },
+            {
+              name: "Overtrading",
+              count: auditResult.metrics.overtradingDaysCount,
+              cost: auditResult.metrics.overtradingCost,
+              status: auditResult.metrics.overtradingDaysCount > 0 ? `${auditResult.metrics.overtradingDaysCount}d` : "Optimal",
+              color: "#3b82f6",
+            },
+            {
+              name: "Sizing Tilt",
+              count: auditResult.metrics.oversizeCount,
+              cost: auditResult.metrics.oversizeCost,
+              status: auditResult.metrics.oversizeCount > 0 ? `${auditResult.metrics.oversizeCount}x` : "Consistent",
+              color: "#8b5cf6",
+            },
+            {
+              name: "No Stop",
+              count: auditResult.metrics.noStopCount,
+              cost: auditResult.metrics.noStopCost,
+              status: auditResult.metrics.noStopCount > 0 ? `${auditResult.metrics.noStopCount}x` : "Protected",
+              color: "#f59e0b",
+            },
+          ];
+          const maxCost = Math.max(1, ...categories.map((c) => c.cost));
+          const hasAnyLeak = categories.some((c) => c.cost > 0 || c.count > 0);
 
-          {/* Overtrading */}
-          <div className="p-4 rounded-2xl bg-card border border-border/70 space-y-2 hover:border-border transition-colors">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Clock size={14} className="text-blue-500" /> Overtrading
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  auditResult.metrics.overtradingDaysCount > 0
-                    ? "bg-rose-500/15 text-rose-500"
-                    : "bg-emerald-500/15 text-emerald-500"
-                }`}
-              >
-                {auditResult.metrics.overtradingDaysCount > 0
-                  ? `${auditResult.metrics.overtradingDaysCount} Sessions`
-                  : "Optimal Pace"}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Days with &gt; 4 executions where win rate collapses and commission churn piles up.
-            </p>
-            <div className="pt-1 text-xs font-mono font-bold text-rose-500">
-              {auditResult.metrics.overtradingCost > 0
-                ? `${displayMoney(-auditResult.metrics.overtradingCost)} leaked`
-                : "No overtrading"}
-            </div>
-          </div>
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              {/* Visual Bar Chart */}
+              <div className="lg:col-span-5 rounded-2xl bg-secondary/20 border border-border/60 p-3.5">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-foreground">Leak Impact Chart</span>
+                  <span className="text-[10px] font-mono text-muted-foreground">
+                    {hasAnyLeak ? "Cost by category" : "All clear"}
+                  </span>
+                </div>
+                <div className="h-36 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={categories} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
+                      <XAxis dataKey="name" stroke="#888888" fontSize={10} tickLine={false} />
+                      <YAxis stroke="#888888" fontSize={10} tickLine={false} tickFormatter={(v) => formatCompactAxis(v)} />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const d = payload[0].payload;
+                          return (
+                            <div className="bg-popover border border-border p-2 rounded-xl text-xs font-mono shadow-md">
+                              <p className="font-bold text-foreground font-sans">{d.name}</p>
+                              <p className="text-rose-500 font-bold">{d.cost > 0 ? displayMoney(-d.cost) : "Clean"}</p>
+                              <p className="text-[10px] text-muted-foreground">{d.count} incidents</p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="cost" radius={[5, 5, 0, 0]} maxBarSize={32}>
+                        {categories.map((entry, i) => (
+                          <Cell key={`leak-${i}`} fill={entry.cost > 0 ? entry.color : "rgba(148,163,184,0.25)"} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
 
-          {/* Position Sizing Spikes */}
-          <div className="p-4 rounded-2xl bg-card border border-border/70 space-y-2 hover:border-border transition-colors">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <Scale size={14} className="text-indigo-500" /> Sizing Tilt
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  auditResult.metrics.oversizeCount > 0
-                    ? "bg-rose-500/15 text-rose-500"
-                    : "bg-emerald-500/15 text-emerald-500"
-                }`}
-              >
-                {auditResult.metrics.oversizeCount > 0
-                  ? `${auditResult.metrics.oversizeCount} Outliers`
-                  : "Consistent"}
-              </span>
+              {/* 4 Compact Visual Progress Tiles (Zero overflowing text) */}
+              <div className="lg:col-span-7 grid grid-cols-2 gap-2.5 sm:gap-3">
+                {categories.map((cat) => {
+                  const pct = cat.cost > 0 ? Math.max(12, Math.round((cat.cost / maxCost) * 100)) : 0;
+                  const clean = cat.count === 0;
+                  return (
+                    <div
+                      key={cat.name}
+                      className="p-3 sm:p-3.5 rounded-2xl bg-card border border-border/70 space-y-2 min-w-0 overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
+                        <span
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap ${
+                            clean ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+                          }`}
+                        >
+                          {cat.status}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${clean ? 100 : pct}%`,
+                            backgroundColor: clean ? "#10b981" : cat.color,
+                            opacity: clean ? 0.35 : 1,
+                          }}
+                        />
+                      </div>
+                      <div className="text-[11px] font-mono font-bold truncate">
+                        {cat.cost > 0 ? (
+                          <span className="text-rose-500">{displayMoney(-cat.cost)} leaked</span>
+                        ) : (
+                          <span className="text-muted-foreground font-medium">No leak</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Position sizes exceeding 1.8x median lot allocation to recoup losses quickly.
-            </p>
-            <div className="pt-1 text-xs font-mono font-bold text-rose-500">
-              {auditResult.metrics.oversizeCost > 0
-                ? `${displayMoney(-auditResult.metrics.oversizeCost)} leaked`
-                : "Zero sizing spikes"}
-            </div>
-          </div>
-
-          {/* Missing Stop Loss */}
-          <div className="p-4 rounded-2xl bg-card border border-border/70 space-y-2 hover:border-border transition-colors">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                <ShieldAlert size={14} className="text-purple-500" /> Stop Discipline
-              </span>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  auditResult.metrics.noStopCount > 0
-                    ? "bg-rose-500/15 text-rose-500"
-                    : "bg-emerald-500/15 text-emerald-500"
-                }`}
-              >
-                {auditResult.metrics.noStopCount > 0
-                  ? `${auditResult.metrics.noStopCount} Unprotected`
-                  : "100% Protected"}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Market orders placed without predefined protective stop loss coordinates.
-            </p>
-            <div className="pt-1 text-xs font-mono font-bold text-rose-500">
-              {auditResult.metrics.noStopCost > 0
-                ? `${displayMoney(-auditResult.metrics.noStopCost)} leaked`
-                : "100% stops placed"}
-            </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Detailed Mistakes & Anomalies Feed (What you did wrong) */}
         <div className="space-y-3 pt-2">

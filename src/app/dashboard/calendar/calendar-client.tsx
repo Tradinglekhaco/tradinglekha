@@ -13,8 +13,16 @@ import {
   DEFAULT_USER_PROFILES,
   filterTradesByAccount,
 } from "@/lib/trade-accounts";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ListChecks, PenLine, Check, ArrowUpRight, Moon } from "lucide-react";
 import { motion } from "framer-motion";
+import { DailyPlanSheet } from "@/components/daily-plan-sheet";
+import {
+  getDailyPlan,
+  saveDailyPlan,
+  getLiveMarketSession,
+  toDateKey,
+  DailyPlanData,
+} from "@/lib/daily-plan";
 import { 
   dedupedFetch, 
   reconcileTrades, 
@@ -242,6 +250,14 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   const [ym, setYm] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [isPlanSheetOpen, setIsPlanSheetOpen] = useState(false);
+  const [planRevision, setPlanRevision] = useState(0);
+
+  useEffect(() => {
+    const onPlanUpdated = () => setPlanRevision((r) => r + 1);
+    window.addEventListener("dailyPlanUpdated", onPlanUpdated);
+    return () => window.removeEventListener("dailyPlanUpdated", onPlanUpdated);
+  }, []);
 
   // Dynamic user profile accounts state (synced with user's customized account names)
   const [profiles, setProfiles] = useState<UserProfileAccount[]>(() => {
@@ -796,6 +812,17 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
               })}
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                playSound("click");
+                setIsPlanSheetOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-xs hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+            >
+              <ListChecks size={14} />
+              <span>Plan today</span>
+            </button>
             <button className="tc-today" onClick={() => { playSound("click"); setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
             <button className="tc-arrow" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Enter full screen"} title={full ? "Exit full screen" : "Full screen"}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -810,6 +837,305 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
             </button>
           </nav>
         </header>
+
+        {/* Detailed Rectangular Day Card (shifts calendar lower & highlights selected/today details) */}
+        {(() => {
+          const focusDay =
+            selected ??
+            (ym.y === today.getFullYear() && ym.m === today.getMonth()
+              ? today.getDate()
+              : 1);
+          const focusDate = new Date(ym.y, ym.m, focusDay);
+          const focusKey = toDateKey(focusDate);
+          const isFocusToday = focusKey === toDateKey(today);
+          const focusInfo = data[focusDay];
+          const dayPlan: DailyPlanData = getDailyPlan(focusKey);
+          const session = getLiveMarketSession();
+          const doneChecks = dayPlan.checklist.filter((c) => c.done).length;
+          const totalChecks = dayPlan.checklist.length;
+          const hasPlan = Boolean(dayPlan.planText?.trim()) || doneChecks > 0;
+          const hasTrades = Boolean(focusInfo && focusInfo.trades.length > 0);
+          const isReviewed = totalChecks > 0 && doneChecks === totalChecks;
+          const weekdayLabel = focusDate
+            .toLocaleDateString("en-US", { weekday: "long" })
+            .toUpperCase();
+          const dayNumLabel = `${focusDate.getDate()} ${MONTHS[focusDate.getMonth()]}`;
+
+          const dayTrades = focusInfo?.trades || [];
+          const winCount = dayTrades.filter((t: any) => Number(t.pnl || 0) > 0).length;
+          const lossCount = dayTrades.filter((t: any) => Number(t.pnl || 0) < 0).length;
+          const winPct = dayTrades.length > 0 ? Math.round((winCount / dayTrades.length) * 100) : 0;
+          const bestTrade = dayTrades.length > 0 ? Math.max(...dayTrades.map((t: any) => Number(t.pnl || 0))) : 0;
+          const worstTrade = dayTrades.length > 0 ? Math.min(...dayTrades.map((t: any) => Number(t.pnl || 0))) : 0;
+
+          return (
+            <motion.div
+              key={`${focusKey}-${planRevision}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="mb-5 rounded-2xl border border-border/80 bg-card/90 backdrop-blur-sm p-4 sm:p-5 shadow-2xs space-y-4"
+            >
+              {/* Top Header Row */}
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                      {isFocusToday ? `TODAY · ${weekdayLabel}` : `SELECTED · ${weekdayLabel}`}
+                    </span>
+                    {isFocusToday && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-secondary border border-border/70 text-[11px] font-medium text-foreground">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            session.isOpen ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"
+                          }`}
+                        />
+                        {session.label}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                    {dayNumLabel}
+                  </h2>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                  <div className="text-left sm:text-right">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                      {isFocusToday ? "Day So Far" : "Day Summary"}
+                    </p>
+                    <p
+                      className={`text-xl font-bold font-mono tracking-tight ${
+                        !focusInfo
+                          ? "text-foreground"
+                          : focusInfo.pnl >= 0
+                          ? "text-emerald-500"
+                          : "text-rose-500"
+                      }`}
+                    >
+                      {focusInfo ? money(focusInfo.pnl, calendarCurrency) : `${calendarCurrency === "INR" ? "₹" : "$"}0`}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {hasTrades
+                        ? `${dayTrades.length} ${dayTrades.length === 1 ? "trade" : "trades"} · ${winPct}% WR`
+                        : "no trades yet"}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsPlanSheetOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <PenLine size={13} />
+                    <span>{isFocusToday ? "Review today" : "Edit plan"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Plan — Trade — Review Stepper */}
+              <div className="flex items-center justify-between max-w-md mx-auto py-1 px-2">
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+                      hasPlan
+                        ? "bg-foreground text-background border-foreground"
+                        : "bg-secondary/70 text-muted-foreground border-border"
+                    }`}
+                  >
+                    <Check size={14} strokeWidth={2.5} />
+                  </div>
+                  <span className="text-[11px] font-medium text-foreground">Plan</span>
+                </div>
+
+                <div className={`flex-1 h-px mx-2 mb-4 ${hasTrades ? "bg-emerald-500/50" : "bg-border"}`} />
+
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+                      hasTrades
+                        ? "bg-emerald-500 text-white border-emerald-500"
+                        : "bg-secondary/70 text-muted-foreground border-border"
+                    }`}
+                  >
+                    <ArrowUpRight size={14} />
+                  </div>
+                  <span className="text-[11px] font-medium text-muted-foreground">Trade</span>
+                </div>
+
+                <div className={`flex-1 h-px mx-2 mb-4 ${isReviewed ? "bg-primary/50" : "bg-border"}`} />
+
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
+                      isReviewed
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-secondary/70 text-muted-foreground border-border"
+                    }`}
+                  >
+                    <Moon size={13} />
+                  </div>
+                  <span className="text-[11px] font-medium text-muted-foreground">Review</span>
+                </div>
+              </div>
+
+              {/* 2-Column Plan Achievement + Visualized Trade Data */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 pt-1">
+                {/* Left: Plan & Checklist Achievement */}
+                <div className="lg:col-span-7 rounded-2xl border border-border/70 bg-secondary/25 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-foreground">Your plan</span>
+                      <span className="px-2 py-0.5 rounded-full bg-card border border-border text-[10px] font-semibold text-foreground">
+                        {dayPlan.bias || "No bias"}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-mono text-muted-foreground">
+                        Head {dayPlan.headScore ?? 7}/10
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setIsPlanSheetOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-secondary text-[11px] font-semibold text-foreground transition-colors cursor-pointer"
+                    >
+                      <PenLine size={11} />
+                      Edit
+                    </button>
+                  </div>
+
+                  {dayPlan.planText && (
+                    <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                      {dayPlan.planText}
+                    </p>
+                  )}
+
+                  {/* Checklist Progress + Quick Toggle */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground font-medium">
+                        Checklist{" "}
+                        <strong className="text-foreground font-mono">
+                          {doneChecks}/{totalChecks}
+                        </strong>{" "}
+                        {totalChecks > 0 && doneChecks === totalChecks
+                          ? "· All achieved"
+                          : doneChecks > 0
+                          ? "· In progress"
+                          : ""}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {dayPlan.checklist.map((c) => (
+                          <span
+                            key={c.id}
+                            className={`h-1 w-3 rounded-full ${
+                              c.done ? "bg-emerald-500" : "bg-muted-foreground/25"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {dayPlan.checklist.slice(0, 4).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            playSound("toggle");
+                            saveDailyPlan({
+                              ...dayPlan,
+                              checklist: dayPlan.checklist.map((c) =>
+                                c.id === item.id ? { ...c, done: !c.done } : c
+                              ),
+                            });
+                          }}
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-border/60 bg-card/80 hover:bg-card text-left transition-all active:scale-[0.99] cursor-pointer"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                              item.done
+                                ? "bg-emerald-500 border-emerald-500 text-white"
+                                : "border-muted-foreground/40"
+                            }`}
+                          >
+                            {item.done && <Check size={10} strokeWidth={3} />}
+                          </span>
+                          <span
+                            className={`text-[11px] truncate ${
+                              item.done
+                                ? "line-through text-muted-foreground"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Visualized Day Trade Data */}
+                <div className="lg:col-span-5 rounded-2xl border border-border/70 bg-secondary/25 p-3.5 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-foreground">
+                      Day Execution Visuals
+                    </span>
+                    {hasTrades && (
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        {winCount}W / {lossCount}L
+                      </span>
+                    )}
+                  </div>
+
+                  {hasTrades ? (
+                    <div className="space-y-2.5 mt-1">
+                      <Equity trades={dayTrades} up={focusInfo.pnl >= 0} />
+
+                      {/* Win/Loss Ratio Bar */}
+                      <div className="h-1.5 w-full rounded-full bg-rose-500/30 overflow-hidden flex">
+                        <div
+                          className="h-full bg-emerald-500 transition-all duration-300"
+                          style={{ width: `${winPct}%` }}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="px-2.5 py-1.5 rounded-xl bg-card/80 border border-border/60">
+                          <span className="text-muted-foreground block text-[10px]">Best Trade</span>
+                          <span className="font-mono font-bold text-emerald-500">
+                            {money(bestTrade, calendarCurrency)}
+                          </span>
+                        </div>
+                        <div className="px-2.5 py-1.5 rounded-xl bg-card/80 border border-border/60">
+                          <span className="text-muted-foreground block text-[10px]">Worst Trade</span>
+                          <span className="font-mono font-bold text-rose-500">
+                            {money(worstTrade, calendarCurrency)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="py-6 text-center space-y-1">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        No executions logged for {dayNumLabel}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground/70">
+                        Select another day on the calendar or log a trade to visualize intraday P&amp;L.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          );
+        })()}
 
         <div className="tc-body">
           <section className="tc-cal">
@@ -1184,6 +1510,30 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           </MobileBottomSheet>
         </div>
       </div>
+
+      <DailyPlanSheet
+        isOpen={isPlanSheetOpen}
+        onClose={() => setIsPlanSheetOpen(false)}
+        date={
+          new Date(
+            ym.y,
+            ym.m,
+            selected ??
+              (ym.y === today.getFullYear() && ym.m === today.getMonth()
+                ? today.getDate()
+                : 1)
+          )
+        }
+        dayTrades={
+          data[
+            selected ??
+              (ym.y === today.getFullYear() && ym.m === today.getMonth()
+                ? today.getDate()
+                : 1)
+          ]?.trades || []
+        }
+        currencySymbol={calendarCurrency === "INR" ? "₹" : "$"}
+      />
     </div>
   );
 }

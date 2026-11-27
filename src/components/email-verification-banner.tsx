@@ -10,9 +10,11 @@ import { toast } from "sonner";
 export function EmailVerificationBanner({
   email,
   initialVerified = true,
+  variant = "banner",
 }: {
   email?: string;
   initialVerified?: boolean;
+  variant?: "banner" | "card";
 }) {
   const [isVerified, setIsVerified] = useState(initialVerified);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -27,7 +29,8 @@ export function EmailVerificationBanner({
     setMounted(true);
   }, []);
 
-  if (isVerified || !email) return null;
+  if (!email) return null;
+  if (variant === "banner" && isVerified) return null;
 
   const sendOtp = async () => {
     setIsSending(true);
@@ -114,22 +117,57 @@ export function EmailVerificationBanner({
 
   return (
     <>
-      <div className="w-full bg-amber-500/10 border-b border-amber-500/25 px-3 sm:px-4 md:px-8 py-2 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-medium min-w-0">
-          <AlertTriangle size={14} className="shrink-0 text-amber-500" />
-          <span className="sm:hidden truncate">Email not verified</span>
-          <span className="hidden sm:inline truncate">
-            Your email (<span className="font-semibold">{email}</span>) is not verified yet. Verify to secure your account.
-          </span>
+      {variant === "card" ? (
+        <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-secondary/35">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {isVerified ? (
+              <MailCheck size={16} className="text-emerald-500 shrink-0" />
+            ) : (
+              <AlertTriangle size={16} className="text-amber-500 shrink-0" />
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground">
+                {isVerified ? "Email address verified" : "Email verification pending"}
+              </p>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {isVerified
+                  ? `${email} is confirmed for account recovery & alerts.`
+                  : `Verify ${email} to secure your account.`}
+              </p>
+            </div>
+          </div>
+          {!isVerified ? (
+            <button
+              type="button"
+              onClick={handleOpenVerify}
+              className="px-3.5 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              Verify Email
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-semibold shrink-0 self-start sm:self-auto">
+              Verified
+            </span>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={handleOpenVerify}
-          className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] transition-colors cursor-pointer shrink-0"
-        >
-          Verify
-        </button>
-      </div>
+      ) : (
+        <div className="w-full bg-amber-500/10 border-b border-amber-500/25 px-3 sm:px-4 md:px-8 py-2 flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-medium min-w-0">
+            <AlertTriangle size={14} className="shrink-0 text-amber-500" />
+            <span className="sm:hidden truncate">Email not verified</span>
+            <span className="hidden sm:inline truncate">
+              Your email (<span className="font-semibold">{email}</span>) is not verified yet. Verify to secure your account.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenVerify}
+            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] transition-colors cursor-pointer shrink-0"
+          >
+            Verify
+          </button>
+        </div>
+      )}
 
       {isModalOpen && mounted && createPortal(
         <div

@@ -56,6 +56,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { MobileCarousel } from "@/components/mobile/mobile-selectors";
+import { EmailVerificationBanner } from "@/components/email-verification-banner";
+import { HorizontalTabSlide } from "@/components/motion/horizontal-tab-slide";
+import { PersonaCardClient } from "@/components/persona-card-client";
 
 // High-quality Notionist avatar persona directory
 export interface AvatarPersona {
@@ -199,6 +202,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(searchParams.get("tab") || initialTab));
   const [isSaved, setIsSaved] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [previewAsPersona, setPreviewAsPersona] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { soundEnabled, toggleSound } = useSound();
 
@@ -741,7 +746,12 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   });
 
   const activePersonaObj = AVATAR_PERSONAS.find(p => p.seed.toLowerCase() === avatarSeed.toLowerCase());
-  const activeColorObj = AVATAR_BG_PALETTES.find(c => c.id === avatarBgColor) || AVATAR_BG_PALETTES[0];
+  const activeColorObj = AVATAR_BG_PALETTES.find(c => c.id === avatarBgColor);
+  const resolvedAvatarBgHex = activeColorObj
+    ? activeColorObj.hex
+    : avatarBgColor === "transparent"
+    ? "transparent"
+    : `#${avatarBgColor.replace(/^#/, "")}`;
 
   // Quota calculation helpers with local sync fallback
   const localScanMonth = new Date().toISOString().substring(0, 7);
@@ -864,7 +874,73 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         </div>
       </div>
 
-      {/* Mobile Tab Navigation - Swipeable Carousel with Magnetic Indicator */}
+      {/* Profile Header Card (shown on both Desktop & Mobile) */}
+      <div className="rounded-3xl border border-border/80 bg-card overflow-hidden shadow-xs">
+        <div
+          className="h-24 w-full relative overflow-hidden bg-gradient-to-b from-zinc-200 to-zinc-300 dark:from-[#1f242d] dark:to-[#14171f]"
+        >
+          <svg
+            viewBox="0 0 400 100"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full opacity-55 dark:opacity-70"
+            aria-hidden="true"
+          >
+            <path d="M0,45 Q90,15 180,45 T360,38 L400,45 L400,100 L0,100 Z" fill="currentColor" className="text-black/10 dark:text-white/[0.06]" />
+            <path d="M0,62 Q110,38 220,62 T400,56 L400,100 L0,100 Z" fill="currentColor" className="text-black/15 dark:text-white/[0.09]" />
+            <path d="M0,78 Q120,60 250,78 T400,74 L400,100 L0,100 Z" fill="currentColor" className="text-black/20 dark:text-black/40" />
+          </svg>
+        </div>
+
+        <div className="px-4 pb-4 -mt-9 relative z-10 flex items-end justify-between gap-3">
+          <div className="flex items-end gap-3 min-w-0">
+            <div className="w-16 h-16 rounded-full bg-card border-4 border-card shadow-md flex items-center justify-center overflow-hidden shrink-0">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={fullName || "Trader"}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-lg font-bold text-foreground">
+                  {(fullName || user?.username || "TR")
+                    .split(" ")
+                    .map((n: string) => n[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="pb-0.5 min-w-0">
+              <p className="text-base font-bold text-foreground truncate leading-tight">
+                {fullName || user?.fullName || "Trader"}
+              </p>
+              <p className="text-xs text-muted-foreground truncate">
+                @{username || user?.username || user?.email?.split("@")[0] || "trader"}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              handleTabChange("profile");
+              setIsEditingProfile((prev) => !prev);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
+              isEditingProfile
+                ? "bg-foreground text-background border-foreground"
+                : "border-border bg-secondary/80 hover:bg-secondary text-foreground"
+            }`}
+          >
+            <Sliders size={12} />
+            {isEditingProfile ? "Done" : "Edit"}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Tab Navigation - Hidden when editing profile */}
+      {!isEditingProfile && (
       <div className="flex md:hidden w-full">
         <MobileCarousel
           items={[
@@ -880,8 +956,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           className="w-full"
         />
       </div>
+      )}
 
-      {/* Desktop Tab Navigation with Magnetic Pill (Preserved for md+) */}
+      {/* Desktop Tab Navigation - Hidden when editing profile */}
+      {!isEditingProfile && (
       <div className="hidden md:flex items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80 overflow-x-auto no-scrollbar">
         {[
           { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
@@ -913,11 +991,15 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           );
         })}
       </div>
+      )}
 
       {loading && !user ? (
         <SettingsSkeleton activeTab={activeTab} />
       ) : (
-        <AnimatePresence mode="wait">
+        <HorizontalTabSlide
+          activeKey={activeTab}
+          tabOrder={["profile", "subscription", "accounts", "support"]}
+        >
         
         {/* ============================================================ */}
         {/* TAB 1: PROFILE & AVATARS (2-COLUMN BALANCED DESKTOP LAYOUT) */}
@@ -931,8 +1013,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             transition={{ duration: 0.2 }}
             className="space-y-8"
           >
-            {/* Top Telemetry Row: Historical Retention (AI Scans & Tax Reports hidden per client request) */}
-            <div className={`grid grid-cols-1 ${ENABLE_AI_OCR || ENABLE_TAX_REPORTS ? "md:grid-cols-3" : "w-full"} gap-5`}>
+            {/* Top Telemetry Row (Archive Policy moved to Subscription tab) */}
+            {!isEditingProfile && (ENABLE_AI_OCR || ENABLE_TAX_REPORTS) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               
               {/* Telemetry Block 1: AI Vision Scans */}
               {ENABLE_AI_OCR && (
@@ -980,49 +1063,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </div>
               )}
 
-              {/* Telemetry Block 2: Data Retention Window */}
-              <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs relative overflow-hidden flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-3 mb-4">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground block">
-                      ARCHIVE POLICY
-                    </span>
-                    <h3 className="text-base font-bold text-foreground mt-0.5">Historical Data Retention</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">Trade logs, journal entries & analytics lifecycle</p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                    {user?.tier === "premium" ? "Lifetime Storage" : user?.isPro ? "2-Year Archive" : "90-Day Sliding"}
-                  </span>
-                </div>
-
-                <p className="text-xs text-muted-foreground leading-relaxed my-2">
-                  {user?.tier === "premium" ? (
-                    <>Your Premium status unlocks <strong className="text-foreground">Permanent Lifetime Storage</strong>. Your journaled trades, setups, and notes remain perpetually archived with zero pruning.</>
-                  ) : user?.isPro ? (
-                    <>Your Pro status guarantees <strong className="text-foreground">2-Year Storage (730 days)</strong> with a 14-day grace window before sliding back to 90 days if inactive.</>
-                  ) : (
-                    <>Your Basic account keeps your newest <strong className="text-foreground">90 calendar days</strong>. Older days are automatically pruned on a rolling FIFO window.</>
-                  )}
-                </p>
-
-                <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs mt-2">
-                  <Link 
-                    href="/dashboard/support#faq-section" 
-                    className="text-muted-foreground hover:text-foreground underline decoration-muted-foreground/40 text-[11px]"
-                  >
-                    Pruning policy details
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleExportCsvBackup}
-                    disabled={isExportingCsv}
-                    className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5 text-xs cursor-pointer bg-transparent border-0 p-0 disabled:opacity-50"
-                  >
-                    <FileSpreadsheet size={13} />
-                    <span>{isExportingCsv ? "Exporting CSV..." : "Export CSV Backup"}</span>
-                  </button>
-                </div>
-              </div>
+              {/* Archive Policy moved to Subscription tab */}
 
               {/* Telemetry Block 3: Indian Tax Reports & CA Audit */}
               {ENABLE_TAX_REPORTS && (
@@ -1058,26 +1099,143 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
               )}
 
             </div>
+            )}
+
+            {/* Back to Settings bar when in dedicated Edit Profile mode */}
+            {isEditingProfile && (
+              <div className="flex items-center justify-between gap-3 px-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingProfile(false)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <ChevronLeft size={15} />
+                  Back to Settings
+                </button>
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  Editing Profile &amp; Persona
+                </span>
+              </div>
+            )}
+
+            {/* Public Card vs Persona Mode Switcher (when not editing personal profile) */}
+            {!isEditingProfile && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-foreground">
+                    {previewAsPersona ? "Persona" : "Public Card"}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {previewAsPersona
+                      ? "Customize your standalone public Persona page, style, socials & timeline."
+                      : "Leaderboard card displaying verified trades for admin-verified traders."}
+                  </p>
+                </div>
+                <div className="flex items-center p-1 rounded-xl bg-secondary border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAsPersona(false)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      !previewAsPersona
+                        ? "bg-foreground text-background shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Public Card
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAsPersona(true)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      previewAsPersona
+                        ? "bg-foreground text-background shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Persona
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Full Interactive Persona View & Customizer when switched to Persona */}
+            {!isEditingProfile && previewAsPersona && (
+              <div className="space-y-4">
+                <div className="bg-card rounded-2xl border border-border/80 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold text-foreground">
+                      Persona Visibility ({privacySettings.isPublic ? "Public" : "Private"})
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Control whether your /@{username || "username"} Persona page is publicly accessible.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={privacySettings.isPublic}
+                    onClick={() =>
+                      setPrivacySettings((prev) => ({ ...prev, isPublic: !prev.isPublic }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                      privacySettings.isPublic ? "bg-foreground" : "bg-secondary border-border"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-sm transition duration-200 ${
+                        privacySettings.isPublic ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="rounded-3xl border border-border/80 overflow-hidden bg-card">
+                  <PersonaCardClient
+                    isDemo={false}
+                    isOwner={true}
+                    currentHost={typeof window !== "undefined" ? window.location.host : "tradinglekha.com"}
+                    username={username || user?.username || "trader"}
+                    initialFullName={fullName || user?.fullName || "Trader"}
+                    initialBio={bio || user?.bio || ""}
+                    initialAvatarUrl={
+                      user?.avatarUrl ||
+                      `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}`
+                    }
+                    isVerifiedTrader={Boolean(user?.isVerifiedTrader)}
+                    subPlan={(user?.tier || "basic").toUpperCase()}
+                    disciplineScore={user?.disciplineScore ?? 50}
+                    currency={(user?.defaultCurrency === "INR" ? "INR" : "USD")}
+                    trades={[]}
+                    initialConfig={
+                      (user?.publicProfileConfig as any) || {}
+                    }
+                  />
+                </div>
+              </div>
+            )}
 
             {/* 2-Column Responsive Workspace: Left Controls (8 cols) + Right Live Preview (4 cols) */}
+            {(isEditingProfile || !previewAsPersona) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               
               {/* LEFT COLUMN: Controls & Settings (lg:col-span-7 xl:col-span-8) */}
-              <div className="lg:col-span-7 xl:col-span-8 space-y-7">
-                
-                {/* 1. Personal & Contact Details */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-5">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                        <UserCheck size={16} className="text-primary" />
-                        <span>1. Personal & Trader Information</span>
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">Your official name and bio shown on your verified trade reports.</p>
-                    </div>
-                  </div>
+              <div className="lg:col-span-7 xl:col-span-8 space-y-5">
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Compact Profile & Persona Edit Bar (Removed duplicate bar; Edit button on top card handles this) */}
+
+                {/* Expandable Compact Profile, Avatar Tone & Persona Editor */}
+                <AnimatePresence initial={false}>
+                  {isEditingProfile && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden space-y-4"
+                    >
+                {/* Personal & Contact Inputs (No redundant heading) */}
+                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <Input 
                       label="Full Name" 
                       type="text" 
@@ -1089,6 +1247,11 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       type="email" 
                       value={user?.email || ""} 
                       isDisabled
+                    />
+                    <EmailVerificationBanner
+                      email={user?.email}
+                      initialVerified={user?.emailVerified === true}
+                      variant="card"
                     />
                     <div className="sm:col-span-2">
                       <Input 
@@ -1191,24 +1354,19 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </div>
                 </div>
 
-                {/* 2. Choose Subtle Background Tone */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                        <Palette size={16} className="text-primary" />
-                        <span>2. Avatar Background Tone</span>
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Select a soft pastel tint or neutral obsidian dark to frame your avatar.
-                      </p>
-                    </div>
-                    <span className="text-xs font-mono font-semibold text-muted-foreground">
-                      Selected: <strong className="text-foreground">{activeColorObj.label}</strong>
+                {/* 2. Avatar Background Swatches + Custom Color Picker (No color names) */}
+                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                      <Palette size={13} className="text-primary" />
+                      <span>2. Avatar Background</span>
+                    </h3>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      {avatarBgColor === "transparent" ? "None" : resolvedAvatarBgHex}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     {AVATAR_BG_PALETTES.map((color) => {
                       const isSelected = avatarBgColor === color.id;
                       return (
@@ -1216,22 +1374,43 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                           key={color.id}
                           type="button"
                           onClick={() => setAvatarBgColor(color.id)}
-                          className={`group relative flex items-center gap-2 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                          aria-label={color.label}
+                          className={`w-7 h-7 rounded-full border transition-all cursor-pointer flex items-center justify-center active:scale-90 ${
                             isSelected
-                              ? "border-primary bg-primary/10 shadow-xs ring-1 ring-primary/40 font-bold"
-                              : "border-border/70 hover:border-border hover:bg-secondary/40"
+                              ? "ring-2 ring-foreground ring-offset-2 ring-offset-card scale-105"
+                              : "border-border hover:scale-105"
                           }`}
+                          style={{
+                            backgroundColor:
+                              color.hex === "transparent"
+                                ? "rgba(150,150,150,0.18)"
+                                : color.hex,
+                          }}
                         >
-                          <span 
-                            className="w-4 h-4 rounded-full border border-black/10 shrink-0 flex items-center justify-center shadow-2xs"
-                            style={{ backgroundColor: color.hex === "transparent" ? "rgba(150,150,150,0.15)" : color.hex }}
-                          >
-                            {isSelected && <Check size={10} className="text-foreground stroke-[3]" />}
-                          </span>
-                          <span className="text-xs truncate">{color.label.split(" ")[0]}</span>
+                          {isSelected && <Check size={11} className="text-foreground stroke-[3]" />}
                         </button>
                       );
                     })}
+
+                    <label
+                      className="w-7 h-7 rounded-full border border-dashed border-border hover:border-foreground/60 flex items-center justify-center cursor-pointer transition-all hover:scale-105 overflow-hidden relative"
+                      title="Pick custom color"
+                    >
+                      <input
+                        type="color"
+                        value={resolvedAvatarBgHex === "transparent" ? "#2563eb" : resolvedAvatarBgHex}
+                        onChange={(e) => setAvatarBgColor(e.target.value.replace(/^#/, ""))}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                        aria-label="Custom background color"
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/15"
+                        style={{
+                          background:
+                            "conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #3b82f6, #a855f7, #ef4444)",
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
 
@@ -1285,39 +1464,31 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     </div>
                   </div>
 
-                  {/* Clean Focused Persona Showcase Card */}
-                  <div className="p-5 rounded-2xl border border-border/80 bg-secondary/30 flex flex-col sm:flex-row items-center justify-between gap-5">
-                    <div className="flex items-center gap-4">
+                  {/* Compact Persona Showcase Card (Tags only, no names; Shuffle icon only) */}
+                  <div className="p-3 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div 
-                        className="w-16 h-16 rounded-2xl overflow-hidden border border-border shadow-xs flex items-center justify-center shrink-0 transition-transform hover:scale-105"
-                        style={{ backgroundColor: activeColorObj.hex }}
+                        className="w-12 h-12 rounded-xl overflow-hidden border border-border shadow-xs flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: resolvedAvatarBgHex }}
                       >
                         <img 
-                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
-                          alt={avatarSeed}
+                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
+                          alt="Avatar persona"
                           className="w-full h-full object-cover scale-105"
                         />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-base font-bold text-foreground">
-                            {activePersonaObj?.name || avatarSeed}
-                          </h4>
-                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
-                            {activePersonaObj?.gender ? activePersonaObj.gender : "Custom"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {activePersonaObj?.style || "Custom trader persona seed"}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {activePersonaObj?.style || "Custom Style"}
                         </p>
-                        <span className="text-[10px] font-mono text-muted-foreground/80 block mt-1">
-                          Active Seed: <code className="text-foreground font-semibold font-mono">{avatarSeed}</code>
+                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-secondary border border-border text-muted-foreground inline-block mt-1">
+                          {activePersonaObj?.gender ? activePersonaObj.gender : "custom"}
                         </span>
                       </div>
                     </div>
 
-                    {/* Navigation & Shuffle Controls */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                    {/* Compact Navigation & Icon-Only Shuffle Controls */}
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -1326,20 +1497,19 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                           const prevIdx = idx <= 0 ? list.length - 1 : idx - 1;
                           setAvatarSeed(list[prevIdx].seed);
                         }}
-                        className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold cursor-pointer transition-all flex items-center justify-center shadow-2xs"
-                        title="Previous Persona"
+                        className="p-2 rounded-lg border border-border bg-card hover:bg-secondary text-foreground cursor-pointer transition-all flex items-center justify-center active:scale-95"
+                        aria-label="Previous Persona"
                       >
-                        <ChevronLeft size={16} />
+                        <ChevronLeft size={14} />
                       </button>
 
                       <button
                         type="button"
                         onClick={handleShuffleAvatar}
-                        className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 shadow-2xs active:scale-95"
-                        title="Shuffle Persona"
+                        className="p-2 rounded-lg border border-border bg-foreground text-background hover:opacity-90 cursor-pointer transition-all flex items-center justify-center active:scale-95"
+                        aria-label="Shuffle Persona"
                       >
                         <Shuffle size={14} />
-                        <span>Shuffle Persona</span>
                       </button>
 
                       <button
@@ -1350,10 +1520,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                           const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
                           setAvatarSeed(list[nextIdx].seed);
                         }}
-                        className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold cursor-pointer transition-all flex items-center justify-center shadow-2xs"
-                        title="Next Persona"
+                        className="p-2 rounded-lg border border-border bg-card hover:bg-secondary text-foreground cursor-pointer transition-all flex items-center justify-center active:scale-95"
+                        aria-label="Next Persona"
                       >
-                        <ChevronRight size={16} />
+                        <ChevronRight size={14} />
                       </button>
                     </div>
                   </div>
@@ -1384,8 +1554,12 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     </div>
                   </div>
                 </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
-                {/* 4. Leaderboard & Profile Privacy Sharing */}
+                {/* 4. Leaderboard, Persona Active Status & Privacy Sharing (Hidden when editing profile) */}
+                {!isEditingProfile && (
                 <div id="privacy" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
                   <div className="flex items-center justify-between border-b border-border/60 pb-3">
                     <div>
@@ -1468,23 +1642,44 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     ))}
                   </div>
                 </div>
+                )}
 
               </div>
 
               {/* RIGHT COLUMN: Sticky Live Preview & Quick Actions (lg:col-span-5 xl:col-span-4) */}
               <div className="lg:col-span-5 xl:col-span-4 sticky top-6 space-y-6">
                 
-                {/* Live Card Preview Box */}
-                <div className="bg-card rounded-2xl border-2 border-border/90 shadow-md p-6 space-y-5 relative overflow-hidden bg-gradient-to-b from-card via-card to-secondary/30">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                {/* Live Card Preview Box (Public Trader Card <-> Persona Card Switcher) */}
+                <div className="bg-card rounded-2xl border border-border/90 shadow-md p-4 sm:p-5 space-y-4 relative overflow-hidden bg-gradient-to-b from-card via-card to-secondary/30">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <ShieldCheck size={13} className="text-primary" />
-                      <span>Public Trader Card</span>
+                      <ShieldCheck size={13} className="text-foreground" />
+                      <span>{previewAsPersona ? "Persona Card" : "Public Trader Card"}</span>
                     </span>
-                    <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Leaderboard Ready</span>
-                    </span>
+                    <div className="flex items-center p-0.5 rounded-full bg-secondary border border-border text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAsPersona(false)}
+                        className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                          !previewAsPersona
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Public
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAsPersona(true)}
+                        className={`px-2 py-0.5 rounded-full transition-all cursor-pointer ${
+                          previewAsPersona
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Persona
+                      </button>
+                    </div>
                   </div>
 
                   {/* Avatar & Identity Showcase */}
@@ -1498,11 +1693,11 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       >
                         <div 
                           className={`w-20 h-20 ${avatarShape === "circle" ? "rounded-full" : "rounded-[14px]"} overflow-hidden shadow-sm flex items-center justify-center relative transition-all`} 
-                          style={{ backgroundColor: activeColorObj.hex }}
+                          style={{ backgroundColor: resolvedAvatarBgHex }}
                         >
                           <img 
-                            src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
-                            alt={avatarSeed}
+                            src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
+                            alt="Trader avatar"
                             className="w-full h-full object-cover scale-105"
                           />
                         </div>
@@ -1514,7 +1709,66 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         <h2 className="text-lg font-bold text-foreground">{fullName || "Anonymous Trader"}</h2>
                         <PlanBadge plan={user?.tier} size="sm" />
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5 font-mono">{user?.email}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 font-mono">
+                        {previewAsPersona
+                          ? `@${username || user?.username || "username"} · Persona`
+                          : user?.email}
+                      </p>
+                      {previewAsPersona && (
+                        <div className="mt-3 w-full text-left space-y-2.5 pt-3 border-t border-border/60">
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                              Persona Handle
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-mono text-muted-foreground">@</span>
+                              <input
+                                type="text"
+                                value={username}
+                                onChange={(e) =>
+                                  setUsername(
+                                    e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24)
+                                  )
+                                }
+                                placeholder="username"
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs text-foreground focus:outline-none focus:border-foreground/50"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                              Persona Bio
+                            </label>
+                            <textarea
+                              value={bio}
+                              onChange={(e) => setBio(e.target.value)}
+                              rows={2}
+                              placeholder="Your public trading bio..."
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs text-foreground focus:outline-none focus:border-foreground/50 resize-none"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1">
+                            <button
+                              type="button"
+                              onClick={handleSave}
+                              disabled={isLoading}
+                              className="px-3 py-1.5 rounded-lg bg-foreground text-background text-[11px] font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              {isLoading ? "Saving..." : "Save Persona"}
+                            </button>
+                            {username && (
+                              <a
+                                href={`/@${username}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-foreground underline underline-offset-4 hover:opacity-80"
+                              >
+                                Open /@{username} <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Shape preview switcher */}
@@ -1603,6 +1857,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
               </div>
 
             </div>
+            )}
           </motion.div>
         )}
 
@@ -1678,6 +1933,37 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </div>
               </div>
             </div>
+
+              {/* Archive Policy Card (Moved here from Profile tab) */}
+              <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
+                      ARCHIVE POLICY
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-secondary border border-border text-foreground">
+                      {user?.tier === "premium" ? "Lifetime Storage" : user?.isPro ? "2-Year Archive" : "90-Day Sliding"}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-foreground">Historical Data Retention</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {user?.tier === "premium"
+                      ? "Permanent Lifetime Storage — trades, setups & notes are never pruned."
+                      : user?.isPro
+                      ? "2-Year Storage (730 days) with a 14-day grace window."
+                      : "Basic plan keeps your newest 90 calendar days."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportCsvBackup}
+                  disabled={isExportingCsv}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary/70 hover:bg-secondary text-xs font-semibold text-foreground cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-center"
+                >
+                  <FileSpreadsheet size={13} />
+                  <span>{isExportingCsv ? "Exporting..." : "Export CSV Backup"}</span>
+                </button>
+              </div>
 
             {/* Plan Tier Selection Cards (Matching pricing-section.tsx design) */}
             <div className="space-y-4">
@@ -2781,7 +3067,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           </motion.div>
         )}
 
-      </AnimatePresence>
+        </HorizontalTabSlide>
       )}
 
       {/* ============================================================ */}

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
+import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 
 export async function GET(req: NextRequest) {
   try {
@@ -55,7 +54,74 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 3. Stats summary
+    // 3. Fetch Leaderboard Verification Requests + user trade history for admin audit
+    const verificationRequestsRaw = await prisma.leaderboardVerificationRequest.findMany({
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            username: true,
+            isVerifiedTrader: true,
+            subscriptions: {
+              where: { status: "active" },
+              orderBy: { createdAt: "desc" },
+              select: { planType: true },
+              take: 1,
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+
+    const verificationRequests = await Promise.all(
+      verificationRequestsRaw.map(async (vr) => {
+        const recentTrades = await prisma.trade.findMany({
+          where: { userId: vr.userId, status: "CLOSED" },
+          orderBy: { closedAt: "desc" },
+          take: 25,
+          select: {
+            id: true,
+            symbol: true,
+            side: true,
+            entryPrice: true,
+            exitPrice: true,
+            pnl: true,
+            currency: true,
+            source: true,
+            closedAt: true,
+            grade: true,
+          },
+        });
+        return {
+          id: vr.id,
+          userId: vr.userId,
+          userName: vr.user.fullName || vr.user.username || vr.user.email.split("@")[0],
+          userEmail: vr.user.email,
+          tier: vr.user.subscriptions?.[0]?.planType || "pro",
+          isVerifiedTrader: vr.user.isVerifiedTrader,
+          status: vr.status,
+          brokerName: vr.brokerName,
+          accountProofNote: vr.accountProofNote,
+          totalTradesAtReq: vr.totalTradesAtReq,
+          winRateAtReq: vr.winRateAtReq ? Number(vr.winRateAtReq) : 0,
+          netPnlAtReq: vr.netPnlAtReq ? Number(vr.netPnlAtReq) : 0,
+          adminNote: vr.adminNote,
+          createdAt: vr.createdAt,
+          recentTrades: recentTrades.map((t) => ({
+            ...t,
+            entryPrice: t.entryPrice ? Number(t.entryPrice) : null,
+            exitPrice: t.exitPrice ? Number(t.exitPrice) : null,
+            pnl: t.pnl ? Number(t.pnl) : 0,
+          })),
+        };
+      })
+    );
+
+    // 4. Stats summary
     const totalEntries = await prisma.leaderboardEntry.count({
       where: { period: "monthly" },
     });
@@ -77,10 +143,12 @@ export async function GET(req: NextRequest) {
         isBanned: f.user.isBanned,
         isVerified: f.user.isVerifiedTrader,
       })),
+      verificationRequests,
       sponsor,
       stats: {
         totalEntries,
         pendingFlagsCount,
+        pendingVerificationsCount: verificationRequests.filter((v) => v.status === "PENDING").length,
         totalAffiliateClicks,
         totalReferrals,
       },
@@ -191,6 +259,38 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ success: true, isBanned: updatedUser.isBanned });
+    }
+
+    // Action 5: Review Leaderboard Verification Request (Approve / Reject)
+    if (action === "review_verification") {
+      const { requestId, decision, adminNote } = json;
+      const status = decision === "APPROVED" ? "APPROVED" : "REJECTED";
+      const updatedReq = await prisma.leaderboardVerificationRequest.update({
+        where: { id: requestId },
+        data: {
+          status,
+          adminNote: typeof adminNote === "string" ? adminNote.trim() || null : null,
+          reviewedBy: user.email,
+          reviewedAt: new Date(),
+        },
+      });
+
+      const isVerified = status === "APPROVED";
+      await prisma.user.update({
+        where: { id: updatedReq.userId },
+        data: { isVerifiedTrader: isVerified },
+      });
+
+      await prisma.leaderboardEntry.updateMany({
+        where: { userId: updatedReq.userId },
+        data: {
+          isVerified,
+          verificationBadge: isVerified ? "VERIFIED" : "UNVERIFIED",
+        },
+      });
+
+      clearLeaderboardApiCache();
+      return NextResponse.json({ success: true, request: updatedReq, isVerified });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });

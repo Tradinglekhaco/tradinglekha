@@ -8,6 +8,7 @@ import Image from 'next/image';
 import { Play } from 'lucide-react';
 import { MagneticButton } from '@/components/motion/magnetic-button';
 import { PredictiveArc } from '../ui/predictive-arc';
+import { markLandingDashboardEntry } from '@/components/welcome-splash';
 
 
 // Helper for word-by-word reveal with real whitespace for accessibility and SEO
@@ -96,7 +97,7 @@ export function CinematicHero({ user }: { user: any }) {
           >
             <MagneticButton>
               {isLoggedIn ? (
-                <Link href="/dashboard" className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center">
+                <Link href="/dashboard" onClick={() => markLandingDashboardEntry()} className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:bg-emerald-600 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center">
                   Dashboard
                 </Link>
               ) : (

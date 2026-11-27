@@ -188,23 +188,22 @@ function DottedOrbSlider({
             );
           })}
 
-          {/* Glowing Orb Thumb */}
+          {/* Crisp Solid Orb Thumb (No Gradients) */}
           <motion.div
             className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-20 pointer-events-none"
             animate={{
               left: `calc(${progress * 100}% + ${8 - progress * 16}px)`,
-              scale: isDragging ? 1.18 : 1,
+              scale: isDragging ? 1.15 : 1,
             }}
             transition={{ type: "spring", stiffness: 450, damping: 30 }}
           >
             <div
-              className="w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md border border-white/40 transition-colors duration-200"
+              className="w-6 h-6 rounded-full flex items-center justify-center border-2 border-card shadow-md transition-colors duration-200"
               style={{
-                background: `radial-gradient(circle at 35% 35%, #ffffff, ${activeStep.hex})`,
-                boxShadow: `0 0 22px 4px ${activeStep.glow}, 0 2px 8px rgba(0,0,0,0.35)`,
+                backgroundColor: activeStep.hex,
               }}
             >
-              <div className="w-2 h-2 rounded-full bg-white/95" />
+              <div className="w-2 h-2 rounded-full bg-white" />
             </div>
           </motion.div>
         </div>
@@ -223,8 +222,10 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<"daily" | "trade">("daily");
   const [tradeStep, setTradeStep] = useState<"before" | "after">("before");
+  const [hasPriorDailyMood, setHasPriorDailyMood] = useState(false);
   const [tradeSymbol, setTradeSymbol] = useState<string>("");
   const [tradeId, setTradeId] = useState<string>("");
+  const [batchTradeIds, setBatchTradeIds] = useState<string[]>([]);
 
   const [dailyMood, setDailyMood] = useState<number>(0);
   const [beforeMood, setBeforeMood] = useState<number>(0);
@@ -253,16 +254,20 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
       const t = e?.detail;
       if (!t) return;
       setMode("trade");
-      setTradeStep("before");
       setTradeSymbol(t.symbol || "Trade");
       setTradeId(t.id || "");
+      setBatchTradeIds([]);
       const savedDailyRaw = localStorage.getItem(getTodayKey(userId));
       let defaultBefore = 0;
+      let hadPrior = false;
       if (savedDailyRaw) {
         try {
           defaultBefore = Math.min(MOOD_STEPS.length - 1, JSON.parse(savedDailyRaw).value ?? 0);
+          hadPrior = true;
         } catch {}
       }
+      setHasPriorDailyMood(hadPrior);
+      setTradeStep(hadPrior ? "after" : "before");
       setBeforeMood(defaultBefore);
       setAfterMood(defaultBefore);
       setTimeout(() => setIsOpen(true), 600);
@@ -272,11 +277,22 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
       const trades = e?.detail?.trades;
       if (Array.isArray(trades) && trades.length > 0) {
         setMode("trade");
-        setTradeStep("before");
-        setTradeSymbol(`${trades.length} imported trades`);
+        setTradeSymbol(`${trades.length} CSV trades`);
         setTradeId("");
-        setBeforeMood(0);
-        setAfterMood(0);
+        setBatchTradeIds(trades.map((tr: any) => tr.id).filter(Boolean));
+        const savedDailyRaw = localStorage.getItem(getTodayKey(userId));
+        let defaultBefore = 0;
+        let hadPrior = false;
+        if (savedDailyRaw) {
+          try {
+            defaultBefore = Math.min(MOOD_STEPS.length - 1, JSON.parse(savedDailyRaw).value ?? 0);
+            hadPrior = true;
+          } catch {}
+        }
+        setHasPriorDailyMood(hadPrior);
+        setTradeStep(hadPrior ? "after" : "before");
+        setBeforeMood(defaultBefore);
+        setAfterMood(defaultBefore);
         setTimeout(() => setIsOpen(true), 600);
       }
     };
@@ -328,20 +344,37 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
         localStorage.setItem(logsKey, JSON.stringify([entry, ...logs].slice(0, 200)));
         window.dispatchEvent(new CustomEvent("moodLogged", { detail: entry }));
 
-        if (tradeId && !tradeId.startsWith("temp-")) {
-          fetch(`/api/trades/${tradeId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              emotion: afterStep.label,
-              psychology: {
-                beforeMood: beforeStep.label,
-                afterMood: afterStep.label,
-                beforeScore: beforeStep.value,
-                afterScore: afterStep.value,
-              },
-            }),
-          }).catch(() => {});
+        const targetIds = tradeId ? [tradeId] : batchTradeIds;
+        targetIds
+          .filter((id) => id && !String(id).startsWith("temp-"))
+          .slice(0, 25)
+          .forEach((id) => {
+            fetch(`/api/trades/${id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                emotion: afterStep.label,
+                psychology: {
+                  beforeMood: beforeStep.label,
+                  afterMood: afterStep.label,
+                  beforeScore: beforeStep.value,
+                  afterScore: afterStep.value,
+                },
+              }),
+            }).catch(() => {});
+          });
+
+        if (!localStorage.getItem(getTodayKey(userId))) {
+          localStorage.setItem(
+            getTodayKey(userId),
+            JSON.stringify({
+              type: "daily",
+              date: today,
+              value: beforeStep.value,
+              label: beforeStep.label,
+              timestamp: Date.now(),
+            })
+          );
         }
         toast.success(`Trade mood logged: ${beforeStep.label} → ${afterStep.label}`);
       }
@@ -361,48 +394,49 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
       {isOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 backdrop-blur-md p-4">
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 16 }}
-            transition={{ type: "spring", stiffness: 360, damping: 28 }}
-            className="relative w-full max-w-[420px] rounded-[2rem] border border-border/80 bg-card/95 backdrop-blur-2xl p-6 sm:p-7 shadow-2xl overflow-hidden"
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: "spring", stiffness: 380, damping: 30 }}
+            className="relative w-full max-w-[420px] rounded-xl border border-border bg-card p-5 sm:p-6 shadow-2xl overflow-hidden"
           >
-            {/* Dynamic Ambient Glow matching selected mood */}
-            <div
-              className="absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full blur-3xl pointer-events-none transition-colors duration-300"
-              style={{ backgroundColor: activeColor.glow }}
-            />
-
-            <div className="relative z-10 space-y-6">
+            <div className="relative z-10 space-y-5">
               {/* Top Header */}
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-muted-foreground">
                     {mode === "daily"
                       ? "Log your state"
+                      : hasPriorDailyMood
+                      ? `Post-trade check-in • ${tradeSymbol}`
                       : tradeStep === "before"
                       ? `Step 1 of 2 • ${tradeSymbol}`
                       : `Step 2 of 2 • ${tradeSymbol}`}
                   </span>
-                  <h3 className="text-sm font-medium text-foreground/85 mt-1">
+                  <h3 className="text-sm font-medium text-foreground mt-1">
                     {mode === "daily"
                       ? "What are you feeling right now?"
                       : tradeStep === "before"
                       ? "How did you feel before this trade?"
-                      : "How are you feeling after this trade?"}
+                      : "How are you feeling now?"}
                   </h3>
+                  {mode === "trade" && hasPriorDailyMood && (
+                    <span className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 rounded-md bg-secondary border border-border text-[11px] font-mono text-muted-foreground">
+                      Before trade: <strong className="text-foreground">{MOOD_STEPS[beforeMood]?.label}</strong>
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 text-muted-foreground hover:text-foreground rounded-full hover:bg-secondary/80 transition-colors cursor-pointer"
+                  className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-secondary/80 transition-colors cursor-pointer"
                   aria-label="Close mood check-in"
                 >
                   <X size={16} />
                 </button>
               </div>
 
-              {/* Dotted Glowing Orb Slider */}
+              {/* Dotted Slider */}
               {mode === "daily" ? (
                 <DottedOrbSlider value={dailyMood} onChange={setDailyMood} />
               ) : tradeStep === "before" ? (
@@ -413,11 +447,11 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
 
               {/* Footer Button */}
               <div className="flex items-center justify-between gap-3 pt-1">
-                {mode === "trade" && tradeStep === "after" ? (
+                {mode === "trade" && tradeStep === "after" && !hasPriorDailyMood ? (
                   <button
                     type="button"
                     onClick={() => setTradeStep("before")}
-                    className="px-4 py-2.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
                   >
                     Back
                   </button>
@@ -425,7 +459,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="px-4 py-2.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
                   >
                     Skip
                   </button>
@@ -435,7 +469,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setTradeStep("after")}
-                    className="flex-1 max-w-[180px] py-2.5 px-5 rounded-full bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md active:scale-95"
+                    className="flex-1 max-w-[180px] py-2 px-5 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
                   >
                     <span>Next</span>
                     <ArrowRight size={14} />
@@ -445,7 +479,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                     type="button"
                     onClick={saveMoodLog}
                     disabled={saving}
-                    className="flex-1 max-w-[180px] py-2.5 px-5 rounded-full bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md active:scale-95 disabled:opacity-50"
+                    className="flex-1 max-w-[180px] py-2 px-5 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
                   >
                     <CheckCircle2 size={14} />
                     <span>{saving ? "Saving..." : "Save State"}</span>

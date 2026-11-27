@@ -99,6 +99,29 @@ model UploadedFileAudit {
   @@map("uploaded_file_audits")
 }
 
+model LeaderboardVerificationRequest {
+  id                  String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  status              String    @default("PENDING") @db.VarChar(20) // "PENDING", "APPROVED", "REJECTED"
+  brokerName          String?   @map("broker_name") @db.VarChar(120)
+  accountProofNote    String?   @map("account_proof_note") @db.Text
+  proofLinks          String[]  @default([]) @map("proof_links")
+  totalTradesAtReq    Int       @default(0) @map("total_trades_at_req")
+  winRateAtReq        Decimal?  @map("win_rate_at_req") @db.Decimal(5, 2)
+  netPnlAtReq         Decimal?  @map("net_pnl_at_req") @db.Decimal(18, 2)
+  adminNote           String?   @map("admin_note") @db.Text
+  reviewedBy          String?   @map("reviewed_by") @db.VarChar(255)
+  reviewedAt          DateTime? @map("reviewed_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([userId])
+  @@map("leaderboard_verification_requests")
+}
+
 model UserReferral {
   id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
   referrerId   String   @map("referrer_id") @db.Uuid

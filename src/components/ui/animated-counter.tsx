@@ -59,7 +59,7 @@ export function AnimatedCounter({
   const initialFormatted = Intl.NumberFormat(activeLocale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(Number(value));
+  }).format(direction === "down" ? Number(value) : 0);
 
   return <span ref={ref} className={className}>{prefix}{initialFormatted}{suffix}</span>;
 }

@@ -3,8 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SmoothScroll } from "@/components/smooth-scroll";
-import { NavigationProgressBar } from "@/components/navigation-progress-bar";
-import { Suspense } from "react";
 import { Toaster } from "sonner";
 
 const geistSans = Geist({
@@ -47,9 +45,6 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <Suspense fallback={null}>
-            <NavigationProgressBar />
-          </Suspense>
           <SmoothScroll>
             {children}
           </SmoothScroll>

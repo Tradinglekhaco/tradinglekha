@@ -88,6 +88,60 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [currency, setCurrency] = useState<"USD" | "INR">("USD");
   const [showVerificationModal, setShowVerificationModal] = useState(false);
+  const [verifyStatus, setVerifyStatus] = useState<{
+    isPro: boolean;
+    tier: string;
+    isVerifiedTrader: boolean;
+    request: any | null;
+  } | null>(null);
+  const [showRequestVerifyModal, setShowRequestVerifyModal] = useState(false);
+  const [verifyBrokerName, setVerifyBrokerName] = useState("");
+  const [verifyProofNote, setVerifyProofNote] = useState("");
+  const [submittingVerify, setSubmittingVerify] = useState(false);
+
+  const loadVerifyStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/leaderboard/verify", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setVerifyStatus(json);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    loadVerifyStatus();
+  }, [loadVerifyStatus]);
+
+  const handleSubmitVerificationRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifyBrokerName.trim() || !verifyProofNote.trim()) {
+      toast.error("Please provide your broker/firm name and proof details.");
+      return;
+    }
+    setSubmittingVerify(true);
+    try {
+      const res = await fetch("/api/leaderboard/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brokerName: verifyBrokerName.trim(),
+          accountProofNote: verifyProofNote.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Request failed");
+      toast.success("Verification request sent to Admin for trade history review!");
+      setShowRequestVerifyModal(false);
+      setVerifyBrokerName("");
+      setVerifyProofNote("");
+      loadVerifyStatus();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit verification request.");
+    } finally {
+      setSubmittingVerify(false);
+    }
+  };
   
   // Selected Trader Profile Popup Modal State
   const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
@@ -361,6 +415,53 @@ export default function LeaderboardPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all">
+
+      {/* Sticky Leaderboard Verification Bar for Pro & Premium Users */}
+      {verifyStatus?.isPro && !verifyStatus.isVerifiedTrader && (
+        <div className="sticky top-2 z-30 rounded-2xl border border-emerald-500/30 bg-card/95 backdrop-blur-xl px-4 py-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-500 shrink-0">
+              <ShieldCheck size={18} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-xs sm:text-sm font-bold text-foreground truncate">
+                  {verifyStatus.request?.status === "PENDING"
+                    ? "Verification Under Review"
+                    : verifyStatus.request?.status === "REJECTED"
+                    ? "Verification Request Declined"
+                    : "Get Verified for the Public Leaderboard"}
+                </p>
+                <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                  {verifyStatus.tier.toUpperCase()}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                {verifyStatus.request?.status === "PENDING"
+                  ? "An admin is reviewing your trade history to approve your verified leaderboard listing."
+                  : verifyStatus.request?.status === "REJECTED"
+                  ? verifyStatus.request?.adminNote || "Please update your proof details and re-apply."
+                  : "Submit your account for admin trade-history verification so your verified trades appear publicly."}
+              </p>
+            </div>
+          </div>
+
+          {verifyStatus.request?.status === "PENDING" ? (
+            <span className="px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-xs font-bold shrink-0 self-start sm:self-center">
+              Pending Review
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowRequestVerifyModal(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-center"
+            >
+              <ShieldCheck size={14} />
+              {verifyStatus.request?.status === "REJECTED" ? "Re-apply" : "Get Verified"}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1191,6 +1292,86 @@ export default function LeaderboardPage() {
                 </div>
 
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Request Leaderboard Verification Modal (Pro & Premium) */}
+      <AnimatePresence>
+        {showRequestVerifyModal && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, y: 30, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.98 }}
+              className="bg-card border border-border rounded-t-3xl sm:rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-foreground text-base flex items-center gap-2">
+                    <ShieldCheck className="text-emerald-500" size={18} />
+                    Request Leaderboard Verification
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Admins review your trade history before listing your verified stats.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRequestVerifyModal(false)}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitVerificationRequest} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Broker / Prop Firm Name
+                  </label>
+                  <input
+                    type="text"
+                    value={verifyBrokerName}
+                    onChange={(e) => setVerifyBrokerName(e.target.value)}
+                    placeholder="e.g. Zerodha, Dhan, Topstep, FTMO, MT5"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Account &amp; Proof Details
+                  </label>
+                  <textarea
+                    value={verifyProofNote}
+                    onChange={(e) => setVerifyProofNote(e.target.value)}
+                    placeholder="Describe your account type, broker sync or payout proof links so admins can verify your trades..."
+                    rows={3}
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30 resize-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowRequestVerifyModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingVerify}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    {submittingVerify ? "Submitting..." : "Submit for Review"}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

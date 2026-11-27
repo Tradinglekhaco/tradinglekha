@@ -10,6 +10,11 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Radar,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Cell,
   Tooltip as RechartsTooltip,
 } from "recharts";
 import {
@@ -233,6 +238,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     window.addEventListener("tradeDeleted", handleTradeEvent);
     window.addEventListener("tradesBatchDeleted", handleTradeEvent);
     window.addEventListener("tradesUpdated", handleTradeEvent);
+    window.addEventListener("moodLogged", handleTradeEvent);
 
     return () => {
       window.removeEventListener("tradeSaved", handleTradeEvent);
@@ -242,6 +248,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
       window.removeEventListener("tradeDeleted", handleTradeEvent);
       window.removeEventListener("tradesBatchDeleted", handleTradeEvent);
       window.removeEventListener("tradesUpdated", handleTradeEvent);
+      window.removeEventListener("moodLogged", handleTradeEvent);
     };
   }, [fetchTrades]);
 
@@ -474,6 +481,41 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     calculateMoodStats("Fearful", <ShieldAlert size={14} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400" />, ["fearful", "anxious", "hesitant", "fear"]),
     calculateMoodStats("Greedy / Frustrated", <AlertTriangle size={14} strokeWidth={1.75} className="text-rose-600 dark:text-rose-400" />, ["greedy", "frustrated", "revenge", "fomo", "angry", "tilt"]),
   ];
+
+  const mindsetWinProbability = useMemo(() => {
+    const states = [
+      { label: "Calm", keywords: ["calm", "disciplined"], color: "#10b981" },
+      { label: "Focused", keywords: ["focused", "patient"], color: "#38bdf8" },
+      { label: "Confident", keywords: ["confident", "motivated"], color: "#22c55e" },
+      { label: "Anxious", keywords: ["anxious", "fearful", "hesitant"], color: "#f59e0b" },
+      { label: "FOMO", keywords: ["fomo", "greedy"], color: "#fb923c" },
+      { label: "Regret", keywords: ["regret", "frustrated"], color: "#818cf8" },
+      { label: "Revenge", keywords: ["revenge", "angry", "tilt"], color: "#f43f5e" },
+    ];
+
+    return states
+      .map((st) => {
+        const matching = relevantTrades.filter((t: PsychologyTrade) => {
+          const em = String(t.emotion || "").toLowerCase();
+          const before = String((t as any).psychology?.beforeMood || "").toLowerCase();
+          const after = String((t as any).psychology?.afterMood || "").toLowerCase();
+          return st.keywords.some((kw) => em.includes(kw) || before.includes(kw) || after.includes(kw));
+        });
+        const count = matching.length;
+        const wins = matching.filter((t: PsychologyTrade) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+        const winProb = count > 0 ? Math.round((wins / count) * 100) : 0;
+        const rawPnl = matching.reduce((sum: number, t: PsychologyTrade) => sum + Number(t.realizedPnl ?? t.pnl ?? 0), 0);
+        const pnl = currency === "USD" ? Math.round(rawPnl / 83) : rawPnl;
+        return {
+          state: st.label,
+          winProb,
+          trades: count,
+          pnl,
+          color: st.color,
+        };
+      })
+      .filter((item) => item.trades > 0);
+  }, [relevantTrades, currency]);
 
   // Dynamic overall win rate baseline
   const overallWins = relevantTrades.filter(
@@ -825,6 +867,57 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           </div>
         );
       })()}
+
+      {/* Mindset Win Probability Visual (Pro Only, Profile-Scoped Real Data) */}
+      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-foreground">Mindset win probability</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              How you actually perform and your win probability across each logged emotional state.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-muted-foreground">
+            {mindsetWinProbability.reduce((acc, m) => acc + m.trades, 0)} mood-tagged trades
+          </span>
+        </div>
+
+        {mindsetWinProbability.length > 0 ? (
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={mindsetWinProbability} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="state" stroke="#888888" fontSize={11} tickLine={false} />
+                <YAxis stroke="#888888" fontSize={11} tickLine={false} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+                <RechartsTooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-0.5">
+                        <p className="font-bold text-foreground font-sans">{d.state}</p>
+                        <p className="text-foreground font-bold">{d.winProb}% Win Probability</p>
+                        <p className="text-muted-foreground">{d.trades} trades</p>
+                        <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                          {formatNetPnl(d.pnl, currency)}
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="winProb" radius={[6, 6, 0, 0]} maxBarSize={38}>
+                  {mindsetWinProbability.map((entry, idx) => (
+                    <Cell key={`mind-${idx}`} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+            No mood-tagged trades in this profile yet. Log your state in the check-in popup or trade modal to visualize win probability by mindset.
+          </div>
+        )}
+      </div>
 
       {/* ========================================================================= */}
       {/* 0. VISUAL EMOTION GAP & LIFE TRACKER                                      */}

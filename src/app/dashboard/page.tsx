@@ -16,8 +16,13 @@ import {
   RefreshCw,
   BrainCircuit,
   Lock,
-  X
+  X,
+  ListChecks,
+  PenLine,
 } from "lucide-react";
+import { DailyPlanSheet } from "@/components/daily-plan-sheet";
+import { getCreativeDailyPrompt, toDateKey } from "@/lib/daily-plan";
+import { playSound } from "@/lib/sound";
 import Link from "next/link";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
@@ -31,7 +36,7 @@ import { motion, type Variants } from "framer-motion";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { Gauge } from "@/components/charts/gauge";
 import { format } from "date-fns";
-import { EquityChart, type EquityTimeframe } from "@/components/equity-chart";
+import { EquityChart } from "@/components/equity-chart";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
@@ -112,16 +117,51 @@ function normalizeTrade(t: any) {
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
-  const [timeframe, setTimeframe] = useState<EquityTimeframe>("90D");
   const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
   const [proFeatureModalTitle, setProFeatureModalTitle] = useState("Historical Equity Trajectory");
-  const [dashboardDateRange, setDashboardDateRange] = useState<"ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "CUSTOM">("ALL");
+  const [dashboardDateRange, setDashboardDateRange] = useState<"ALL" | "TODAY" | "7D" | "30D" | "90D" | "MONTH" | "CUSTOM">("ALL");
+
+  useEffect(() => {
+    if (userTier === "basic" && !["7D", "30D", "90D"].includes(dashboardDateRange)) {
+      setDashboardDateRange("90D");
+    }
+  }, [userTier, dashboardDateRange]);
+
+  const dateRangeLabel =
+    dashboardDateRange === "ALL"
+      ? "All Time"
+      : dashboardDateRange === "TODAY"
+      ? "Today"
+      : dashboardDateRange === "7D"
+      ? "7 Days"
+      : dashboardDateRange === "30D"
+      ? "30 Days"
+      : dashboardDateRange === "90D"
+      ? "90 Days"
+      : dashboardDateRange === "MONTH"
+      ? "This Month"
+      : "Custom";
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [greeting, setGreeting] = useState<string>("Welcome");
   const [userName, setUserName] = useState<string>("Trader");
+  const [isPlanSheetOpen, setIsPlanSheetOpen] = useState(false);
+  const [isPromptDismissed, setIsPromptDismissed] = useState(false);
+
+  const todayDate = useMemo(() => new Date(), []);
+  const dailyPrompt = useMemo(() => getCreativeDailyPrompt(todayDate), [todayDate]);
+  const formattedTodayDate = useMemo(
+    () =>
+      todayDate.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }),
+    [todayDate]
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -487,6 +527,9 @@ export default function Home() {
       if (dashboardDateRange === "30D") {
         return tradeTime >= now - 30 * 86400000;
       }
+      if (dashboardDateRange === "90D") {
+        return tradeTime >= now - 90 * 86400000;
+      }
       if (dashboardDateRange === "MONTH") {
         const d = new Date(rawDate);
         const cur = new Date();
@@ -703,18 +746,97 @@ export default function Home() {
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
 
-      {/* Salutation Welcome Greeting Section */}
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 px-1">
-        <div>
+      {/* Salutation Welcome Greeting + Inline Creative Prompt + Right-Aligned Plan Button */}
+      <div className="px-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Left: Greeting & Today's Date */}
+        <div className="shrink-0">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2" suppressHydrationWarning>
             <span>{greeting}, {userName}</span>
             <span className="text-xl">👋</span>
           </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Welcome back to your trading journal.
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5" suppressHydrationWarning>
+            {formattedTodayDate}
           </p>
         </div>
+
+        {/* Middle (squeezed beside greeting on desktop) + Right (Plan button stays on far right) */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2.5 flex-1 min-w-0">
+          {!isPromptDismissed && (
+            <motion.div
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22 }}
+              className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/80 bg-card/90 shadow-2xs min-w-0 max-w-full lg:max-w-md"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  setIsPlanSheetOpen(true);
+                }}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+              >
+                <div className="w-6 h-6 rounded-lg bg-secondary border border-border/70 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
+                  <PenLine size={12} />
+                </div>
+                <p className="text-xs font-medium text-foreground/90 truncate">
+                  {dailyPrompt.headline}
+                </p>
+              </button>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    setIsPlanSheetOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  <span>{dailyPrompt.ctaLabel}</span>
+                  <ArrowRight size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    setIsPromptDismissed(true);
+                  }}
+                  aria-label="Dismiss prompt"
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              playSound("click");
+              setIsPlanSheetOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 ml-auto lg:ml-0"
+          >
+            <ListChecks size={14} className="text-primary" />
+            <span>Plan</span>
+          </button>
+        </div>
       </div>
+
+      {/* Your Plan for Today Sheet */}
+      <DailyPlanSheet
+        isOpen={isPlanSheetOpen}
+        onClose={() => setIsPlanSheetOpen(false)}
+        date={todayDate}
+        dayTrades={rawTrades.filter((t: any) => {
+          const d = t.tradeDate || t.createdAt;
+          if (!d) return false;
+          return toDateKey(new Date(d)) === toDateKey(todayDate);
+        })}
+        currencySymbol={currency === "INR" ? "₹" : "$"}
+      />
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
       <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">
@@ -754,31 +876,32 @@ export default function Home() {
             <div className="flex items-center gap-1.5">
               <MobileDropdown
                 iconOnly
-                hasActiveFilter={dashboardDateRange !== "ALL"}
-                label={
-                  dashboardDateRange === "ALL"
-                    ? "All Time"
-                    : dashboardDateRange === "TODAY"
-                    ? "Today"
-                    : dashboardDateRange === "7D"
-                    ? "7 Days"
-                    : dashboardDateRange === "30D"
-                    ? "30 Days"
-                    : dashboardDateRange === "MONTH"
-                    ? "This Month"
-                    : "Custom"
-                }
+                hasActiveFilter={userTier === "basic" ? dashboardDateRange !== "90D" : dashboardDateRange !== "ALL"}
+                label={dateRangeLabel}
                 icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
                 headerTitle="Filter Date Range"
-                headerSubtitle="Filter trades & analytics by timeframe"
-                items={[
-                  { id: "ALL", label: "All Time", isSelected: dashboardDateRange === "ALL", onSelect: () => setDashboardDateRange("ALL") },
-                  { id: "TODAY", label: "Today", isSelected: dashboardDateRange === "TODAY", onSelect: () => setDashboardDateRange("TODAY") },
-                  { id: "7D", label: "Past 7 Days", isSelected: dashboardDateRange === "7D", onSelect: () => setDashboardDateRange("7D") },
-                  { id: "30D", label: "Past 30 Days", isSelected: dashboardDateRange === "30D", onSelect: () => setDashboardDateRange("30D") },
-                  { id: "MONTH", label: "This Month", isSelected: dashboardDateRange === "MONTH", onSelect: () => setDashboardDateRange("MONTH") },
-                  { id: "CUSTOM", label: "Custom Range...", isSelected: dashboardDateRange === "CUSTOM", onSelect: () => setDashboardDateRange("CUSTOM") },
-                ]}
+                headerSubtitle={
+                  userTier === "basic"
+                    ? "Basic plan supports 7D, 30D, and 90D windows"
+                    : "Filter trades & analytics by timeframe"
+                }
+                items={
+                  userTier === "basic"
+                    ? [
+                        { id: "7D", label: "Past 7 Days", isSelected: dashboardDateRange === "7D", onSelect: () => setDashboardDateRange("7D") },
+                        { id: "30D", label: "Past 30 Days", isSelected: dashboardDateRange === "30D", onSelect: () => setDashboardDateRange("30D") },
+                        { id: "90D", label: "Past 90 Days", isSelected: dashboardDateRange === "90D", onSelect: () => setDashboardDateRange("90D") },
+                      ]
+                    : [
+                        { id: "ALL", label: "All Time", isSelected: dashboardDateRange === "ALL", onSelect: () => setDashboardDateRange("ALL") },
+                        { id: "TODAY", label: "Today", isSelected: dashboardDateRange === "TODAY", onSelect: () => setDashboardDateRange("TODAY") },
+                        { id: "7D", label: "Past 7 Days", isSelected: dashboardDateRange === "7D", onSelect: () => setDashboardDateRange("7D") },
+                        { id: "30D", label: "Past 30 Days", isSelected: dashboardDateRange === "30D", onSelect: () => setDashboardDateRange("30D") },
+                        { id: "90D", label: "Past 90 Days", isSelected: dashboardDateRange === "90D", onSelect: () => setDashboardDateRange("90D") },
+                        { id: "MONTH", label: "This Month", isSelected: dashboardDateRange === "MONTH", onSelect: () => setDashboardDateRange("MONTH") },
+                        { id: "CUSTOM", label: "Custom Range...", isSelected: dashboardDateRange === "CUSTOM", onSelect: () => setDashboardDateRange("CUSTOM") },
+                      ]
+                }
               />
 
               {dashboardDateRange === "CUSTOM" && (
@@ -1135,43 +1258,28 @@ export default function Home() {
         <motion.div variants={item} className="lg:col-span-2">
           <MagicCard className="p-4 sm:p-6 min-h-[420px] sm:min-h-[430px] h-[450px] sm:h-[420px] flex flex-col bg-card border border-border/50 rounded-xl">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4 gap-3 z-20 shrink-0">
-              <div>
-                <h2 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
-                  Cumulative Equity ({currency})
-                </h2>
+              <div className="w-full sm:w-auto">
+                <div className="flex items-center justify-between sm:justify-start gap-2">
+                  <h2 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
+                    Cumulative Equity ({currency})
+                  </h2>
+                  {/* Mobile pill beside heading */}
+                  <span className="sm:hidden inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary border border-border text-[10px] font-mono font-semibold text-foreground whitespace-nowrap shrink-0">
+                    {dateRangeLabel}
+                  </span>
+                </div>
                 <p className="text-xs text-muted-foreground mt-0.5 sm:mt-1 font-medium">
                   Realized returns strictly in {currency}
                 </p>
               </div>
 
-              {/* Segmented Timeframe Switcher (Carries up to 90D; extended analysis on Analytics page) */}
-              <div className="flex items-center bg-secondary p-1 rounded-lg border border-border relative self-start sm:self-auto shrink-0 overflow-x-auto no-scrollbar gap-0.5">
-                {[
-                  { id: "7D", label: "7D" },
-                  { id: "30D", label: "30D" },
-                  { id: "90D", label: "90D" },
-                ].map((tf) => (
-                  <button
-                    key={tf.id}
-                    onClick={() => setTimeframe(tf.id as EquityTimeframe)}
-                    className={`relative px-2.5 py-1 text-xs font-semibold rounded transition-colors touch-manipulation cursor-pointer flex items-center gap-1 ${
-                      timeframe === tf.id ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {timeframe === tf.id && (
-                      <motion.div
-                        layoutId="dashboard-timeframe"
-                        className="absolute inset-0 bg-card rounded shadow-sm border border-border/50"
-                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                      />
-                    )}
-                    <span className="relative z-10">{tf.label}</span>
-                  </button>
-                ))}
-              </div>
+              {/* Desktop pill in original switcher position */}
+              <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-secondary border border-border text-[11px] font-mono font-semibold text-foreground whitespace-nowrap shrink-0">
+                {dateRangeLabel}
+              </span>
             </div>
             <div className="flex-1 w-full min-h-[260px] relative z-10">
-              <EquityChart timeframe={timeframe} trades={displayTrades} currency={currency} />
+              <EquityChart timeframe="ALL" trades={displayTrades} currency={currency} />
             </div>
           </MagicCard>
         </motion.div>

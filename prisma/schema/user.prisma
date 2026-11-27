@@ -36,6 +36,7 @@ model User {
   mistakes      Mistake[]
   leaderboardEntries             LeaderboardEntry[]
   flaggedLeaderboardSubmissions  LeaderboardFlaggedUser[]
+  leaderboardVerificationRequests LeaderboardVerificationRequest[]
   referralsGiven                 UserReferral[] @relation("ReferralsGiven")
   referralsReceived              UserReferral[] @relation("ReferralsReceived")
   brokerConnections              BrokerConnection[]

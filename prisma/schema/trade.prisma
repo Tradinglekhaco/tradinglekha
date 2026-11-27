@@ -50,6 +50,7 @@ model Trade {
   entryTime       DateTime? @map("entry_time") @db.Timestamptz
   exitTime        DateTime? @map("exit_time") @db.Timestamptz
   emotion         String?   @db.VarChar(50)
+  grade           String?   @db.VarChar(10)
   followedPlan    Boolean?  @map("followed_plan") @default(true)
     brokenRuleIds   String[]  @map("broken_rule_ids")
   pnl             Decimal?  @db.Decimal(18, 2)

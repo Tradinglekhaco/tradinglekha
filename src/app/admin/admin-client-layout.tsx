@@ -17,6 +17,7 @@ import {
   LogOut,
   ChevronRight,
   Bell,
+  Inbox,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -50,6 +51,7 @@ export function AdminClientLayout({
       title: "Moderation & Content",
       items: [
         { href: "/admin/flagged", icon: <Flag size={16} />, label: "Flagged Trades" },
+        { href: "/admin/feedback", icon: <Inbox size={16} />, label: "Suggestions & Reports" },
         { href: "/admin/leaderboard", icon: <Trophy size={16} />, label: "Leaderboard & Scoring" },
         { href: "/admin/testimonials", icon: <MessageSquareQuote size={16} />, label: "Testimonials" },
         { href: "/admin/notifications", icon: <Bell size={16} />, label: "Push Notifications" },

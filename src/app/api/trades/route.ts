@@ -26,6 +26,7 @@ const tradeSchema = z.object({
   exitTime: z.string().datetime().or(z.date()).optional().nullable(),
   
   emotion: z.string().optional().nullable(),
+  grade: z.string().optional().nullable(),
   followedPlan: z.boolean().optional().nullable().default(true),
   brokenRuleIds: z.array(z.string()).optional(),
   setup: z.string().optional().nullable(),
@@ -501,6 +502,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       multiplier: mult,
       fees: fees,
       emotion: data.emotion ?? null,
+      grade: data.grade ?? null,
       followedPlan: data.followedPlan ?? null,
       brokenRuleIds: data.brokenRuleIds || [],
       entryTime: entryTime,
@@ -758,6 +760,7 @@ async function processBatchTrades(user: any, items: any[]) {
       setupId,
       setupLegacy: item.setup || null,
       emotion: item.emotion || null,
+      grade: item.grade || null,
       followedPlan: item.followedPlan !== false,
       brokenRuleIds: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds : [],
       entryReason: item.entryReason || item.notes || null,

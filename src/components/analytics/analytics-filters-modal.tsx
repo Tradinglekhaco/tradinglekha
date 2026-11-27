@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Calendar,
@@ -14,7 +15,10 @@ import {
   RotateCcw,
   Sparkles,
   SlidersHorizontal,
+  Bookmark,
 } from "lucide-react";
+import { toast } from "sonner";
+import { playSound } from "@/lib/sound";
 
 export interface AnalyticsFilterState {
   datePreset: "all" | "today" | "week" | "month" | "last30" | "ytd" | "custom";
@@ -52,6 +56,7 @@ interface AnalyticsFiltersModalProps {
   filters: AnalyticsFilterState;
   onApplyFilters: (filters: AnalyticsFilterState) => void;
   availableAccounts?: { id: string; name: string }[];
+  matchingCount?: number;
 }
 
 export function AnalyticsFiltersModal({
@@ -60,17 +65,23 @@ export function AnalyticsFiltersModal({
   filters: currentFilters,
   onApplyFilters,
   availableAccounts = [],
+  matchingCount,
 }: AnalyticsFiltersModalProps) {
   const [draft, setDraft] = useState<AnalyticsFilterState>(currentFilters);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Sync draft when opened
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
       setDraft(currentFilters);
     }
   }, [isOpen, currentFilters]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted || typeof document === "undefined") return null;
 
   const handleReset = () => {
     setDraft(DEFAULT_FILTERS);
@@ -94,422 +105,255 @@ export function AnalyticsFiltersModal({
     (draft.setupStatus ?? "all") !== "all",
   ].filter(Boolean).length;
 
-  return (
+  const handleSavePreset = () => {
+    playSound("success_save");
+    try {
+      localStorage.setItem("tradinglekha_analytics_saved_filters", JSON.stringify(draft));
+      toast.success("Filters saved as default");
+    } catch {}
+  };
+
+  return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            playSound("click");
+            onClose();
+          }
+        }}
+        className="fixed inset-0 z-[9999] flex items-end justify-center p-0 md:px-4 bg-black/60 dark:bg-black/75 backdrop-blur-[2px]"
+      >
+        {/* Bottom-to-Up Sheet on BOTH Mobile and Desktop */}
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border/80 bg-card text-card-foreground shadow-2xl p-5 sm:p-6 space-y-5"
+          initial={{ opacity: 0, y: 60 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 50 }}
+          transition={{ type: "spring", damping: 30, stiffness: 360, mass: 0.9 }}
+          className="relative w-full md:max-w-lg max-h-[90dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border-x border-border/80 rounded-t-[28px] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)]"
         >
+          {/* Drag Handle */}
+          <div className="flex justify-center pt-2.5 pb-1">
+            <div className="w-10 h-1 rounded-full bg-muted-foreground/25" />
+          </div>
+
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-border/60">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <SlidersHorizontal size={16} />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-foreground">Filter Analytics</h3>
-                <p className="text-xs text-muted-foreground">
-                  Refine trades by date range, trade direction, and execution type
-                </p>
-              </div>
+          <div className="flex items-start justify-between px-5 pt-2 pb-4">
+            <div>
+              <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                FILTERS
+              </p>
+              <h3 className="text-xl font-bold tracking-tight text-foreground mt-0.5">
+                Filter your analytics
+              </h3>
             </div>
             <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              type="button"
+              onClick={() => {
+                playSound("click");
+                onClose();
+              }}
+              aria-label="Close filters"
+              className="w-9 h-9 rounded-xl bg-secondary/90 dark:bg-white/[0.08] border border-border/60 flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 transition-all cursor-pointer"
             >
               <X size={16} />
             </button>
           </div>
 
-          {/* Section 1: Dates & Range */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Calendar size={13} className="text-primary" /> Date Range
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {[
-                { id: "all", label: "All Time" },
-                { id: "today", label: "Today" },
-                { id: "week", label: "This Week" },
-                { id: "month", label: "This Month" },
-                { id: "last30", label: "Last 30D" },
-                { id: "custom", label: "Custom" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      datePreset: opt.id as any,
-                    }))
-                  }
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all text-center ${
-                    draft.datePreset === opt.id
-                      ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border-border/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-5 custom-scrollbar">
+            {/* DATES */}
+            <div className="space-y-2">
+              <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                DATES
+              </p>
+              <div className="p-1.5 rounded-2xl bg-secondary/45 dark:bg-white/[0.03] border border-border/70 grid grid-cols-4 gap-1 relative">
+                {[
+                  { id: "today", label: "Today" },
+                  { id: "week", label: "Week" },
+                  { id: "month", label: "Month" },
+                  { id: "last30", label: "30d" },
+                  { id: "ytd", label: "YTD" },
+                  { id: "all", label: "All Time" },
+                  { id: "custom", label: "Custom" },
+                ].map((opt) => {
+                  const selected = draft.datePreset === opt.id;
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => {
+                        playSound("click");
+                        setDraft((prev) => ({ ...prev, datePreset: opt.id as any }));
+                      }}
+                      className={`relative py-1.5 px-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer text-center truncate ${
+                        opt.id === "all" ? "col-span-1" : ""
+                      } ${
+                        selected
+                          ? "text-background"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="analytics-filter-date-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                          className="absolute inset-0 rounded-xl bg-foreground shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </div>
 
-            {/* Custom Date Inputs */}
-            {draft.datePreset === "custom" && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2"
-              >
-                <div>
-                  <span className="text-[11px] font-medium text-muted-foreground block mb-1">
-                    From (Start Date)
-                  </span>
+              {draft.datePreset === "custom" && (
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 pt-1 w-full">
                   <input
                     type="date"
                     value={draft.customStartDate}
                     onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        customStartDate: e.target.value,
-                      }))
+                      setDraft((prev) => ({ ...prev, customStartDate: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-secondary/60 border border-border focus:border-primary focus:outline-hidden"
+                    aria-label="Start date"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl bg-secondary/45 dark:bg-white/[0.04] border border-border/80 text-[11px] sm:text-xs text-foreground focus:outline-none focus:border-primary"
                   />
-                </div>
-                <div>
-                  <span className="text-[11px] font-medium text-muted-foreground block mb-1">
-                    To (End Date)
-                  </span>
+                  <span className="text-muted-foreground text-xs shrink-0">—</span>
                   <input
                     type="date"
                     value={draft.customEndDate}
                     onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        customEndDate: e.target.value,
-                      }))
+                      setDraft((prev) => ({ ...prev, customEndDate: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-secondary/60 border border-border focus:border-primary focus:outline-hidden"
+                    aria-label="End date"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-xl bg-secondary/45 dark:bg-white/[0.04] border border-border/80 text-[11px] sm:text-xs text-foreground focus:outline-none focus:border-primary"
                   />
                 </div>
-              </motion.div>
-            )}
-          </div>
-
-          {/* Section 2: Direction (Long / Short) */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <TrendingUp size={13} className="text-emerald-500" /> Direction
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: "all", label: "All Directions" },
-                { id: "long", label: "Long (Buy)" },
-                { id: "short", label: "Short (Sell)" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      direction: opt.id as any,
-                    }))
-                  }
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center ${
-                    draft.direction === opt.id
-                      ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border-border/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              )}
             </div>
-          </div>
 
-          {/* Section 3: Trade Duration & Segment Type */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Layers size={13} className="text-primary" /> Execution Style / Type
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: "all", label: "All Styles" },
-                { id: "scalp", label: "Scalp (<5m)" },
-                { id: "day", label: "Day Trade" },
-                { id: "swing", label: "Swing / Pos." },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      tradeType: opt.id as any,
-                    }))
-                  }
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center ${
-                    draft.tradeType === opt.id
-                      ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border-border/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Section 4: Market / Asset Class */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Market / Segment
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {[
-                { id: "all", label: "All" },
-                { id: "futures", label: "Futures" },
-                { id: "equity", label: "Equity" },
-                { id: "options", label: "Options" },
-                { id: "crypto", label: "Crypto" },
-                { id: "forex", label: "Forex" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      assetClass: opt.id as any,
-                    }))
-                  }
-                  className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition-all text-center ${
-                    draft.assetClass === opt.id
-                      ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border-border/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Section 5: Outcome */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Outcome
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { id: "all", label: "All" },
-                { id: "win", label: "Winners" },
-                { id: "loss", label: "Losers" },
-                { id: "breakeven", label: "Breakeven" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      outcome: opt.id as any,
-                    }))
-                  }
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center ${
-                    draft.outcome === opt.id
-                      ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border-border/60"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Section 6: Account Profile Selection (if multiple) */}
-          {availableAccounts.length > 0 && (
-            <div className="space-y-2.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Trading Account
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      accountId: "all",
-                    }))
-                  }
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                    draft.accountId === "all"
-                      ? "bg-foreground text-background border-foreground font-bold"
-                      : "bg-secondary/60 text-muted-foreground border-border/60"
-                  }`}
-                >
-                  All Accounts
-                </button>
-                {availableAccounts.map((acc) => (
-                  <button
-                    key={acc.id}
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        accountId: acc.id,
-                      }))
-                    }
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                      draft.accountId === acc.id
-                        ? "bg-foreground text-background border-foreground font-bold"
-                        : "bg-secondary/60 text-muted-foreground border-border/60"
-                    }`}
-                  >
-                    {acc.name}
-                  </button>
-                ))}
+            {/* DIRECTION */}
+            <div className="space-y-2">
+              <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                DIRECTION
+              </p>
+              <div className="p-1 rounded-full bg-secondary/45 dark:bg-white/[0.03] border border-border/70 flex items-center gap-1 relative">
+                {[
+                  { id: "all", label: "Long & Short" },
+                  { id: "long", label: "Long" },
+                  { id: "short", label: "Short" },
+                ].map((opt) => {
+                  const selected = draft.direction === opt.id;
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => {
+                        playSound("click");
+                        setDraft((prev) => ({ ...prev, direction: opt.id as any }));
+                      }}
+                      className={`relative flex-1 py-1.5 sm:py-2 px-3 rounded-full text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
+                        selected
+                          ? "text-background"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="analytics-filter-direction-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                          className="absolute inset-0 rounded-full bg-foreground shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
             </div>
-          )}
 
-          {/* Section 7: Emotion / Behavioral Mood */}
-          <div className="space-y-2.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Emotional State / Mood
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: "all", label: "All Moods" },
-                { id: "calm", label: "Calm" },
-                { id: "focused", label: "Focused" },
-                { id: "anxious", label: "Anxious" },
-                { id: "fomo", label: "FOMO" },
-                { id: "revenge", label: "Revenge" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() => setDraft((prev) => ({ ...prev, emotion: opt.id as any }))}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                    (draft.emotion ?? "all") === opt.id
-                      ? "bg-foreground text-background border-foreground font-bold"
-                      : "bg-secondary/60 text-muted-foreground border-border/60 hover:text-foreground"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Section 8: Plan Adherence & Setup Tag */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* OUTCOME (Profit / Loss) */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Plan Adherence
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
+              <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                PROFIT / LOSS
+              </p>
+              <div className="p-1 rounded-full bg-secondary/45 dark:bg-white/[0.03] border border-border/70 flex items-center gap-1 relative">
                 {[
                   { id: "all", label: "All" },
-                  { id: "followed", label: "Followed" },
-                  { id: "broke", label: "Broke Rule" },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    onClick={() => setDraft((prev) => ({ ...prev, planAdherence: opt.id as any }))}
-                    className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                      (draft.planAdherence ?? "all") === opt.id
-                        ? "bg-foreground text-background border-foreground font-bold"
-                        : "bg-secondary/60 text-muted-foreground border-border/60"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                  { id: "win", label: "Profit" },
+                  { id: "loss", label: "Loss" },
+                ].map((opt) => {
+                  const selected = draft.outcome === opt.id;
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => {
+                        playSound("click");
+                        setDraft((prev) => ({ ...prev, outcome: opt.id as any }));
+                      }}
+                      className={`relative flex-1 py-1.5 sm:py-2 px-3 rounded-full text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
+                        selected
+                          ? "text-background"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="analytics-filter-outcome-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                          className="absolute inset-0 rounded-full bg-foreground shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Setup Tag
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {[
-                  { id: "all", label: "All" },
-                  { id: "tagged", label: "Tagged" },
-                  { id: "untagged", label: "Untagged" },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    onClick={() => setDraft((prev) => ({ ...prev, setupStatus: opt.id as any }))}
-                    className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                      (draft.setupStatus ?? "all") === opt.id
-                        ? "bg-foreground text-background border-foreground font-bold"
-                        : "bg-secondary/60 text-muted-foreground border-border/60"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 9: Log Source */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Log Source
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: "all", label: "All Sources" },
-                { id: "manual", label: "Manual" },
-                { id: "csv", label: "CSV Import" },
-                { id: "ocr", label: "AI OCR" },
-                { id: "broker", label: "Broker Sync" },
-              ].map((opt) => (
+            <div className="border-t border-border/60 pt-4 space-y-3">
+              <div className="flex items-center gap-2.5">
                 <button
-                  key={opt.id}
-                  onClick={() => setDraft((prev) => ({ ...prev, source: opt.id as any }))}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                    (draft.source ?? "all") === opt.id
-                      ? "bg-foreground text-background border-foreground font-bold"
-                      : "bg-secondary/60 text-muted-foreground border-border/60"
-                  }`}
+                  type="button"
+                  onClick={handleSavePreset}
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-border bg-secondary/50 dark:bg-white/[0.04] text-xs font-semibold text-foreground hover:bg-secondary active:scale-95 transition-all cursor-pointer"
                 >
-                  {opt.label}
+                  <Bookmark size={13} />
+                  Save current filters
                 </button>
-              ))}
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    handleReset();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-border bg-secondary/50 dark:bg-white/[0.04] text-xs font-semibold text-foreground hover:bg-secondary active:scale-95 transition-all cursor-pointer"
+                >
+                  <X size={13} />
+                  Clear
+                </button>
+              </div>
 
-          {/* Footer Actions */}
-          <div className="flex items-center justify-between pt-3 border-t border-border/60">
-            <button
-              onClick={handleReset}
-              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground px-3 py-2 rounded-xl hover:bg-secondary transition-colors"
-            >
-              <RotateCcw size={13} /> Reset Filters
-            </button>
-            <div className="flex items-center gap-2">
               <button
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  handleApply();
+                }}
+                className="w-full py-3.5 rounded-2xl bg-foreground text-background text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-all shadow-md cursor-pointer"
               >
-                Cancel
-              </button>
-              <button
-                onClick={handleApply}
-                className="px-5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-all shadow-md active:scale-95 flex items-center gap-1.5"
-              >
-                Apply Filters {activeCount > 0 && `(${activeCount})`}
+                {typeof matchingCount === "number"
+                  ? `Show ${matchingCount} ${matchingCount === 1 ? "trade" : "trades"}`
+                  : `Apply Filters${activeCount > 0 ? ` (${activeCount})` : ""}`}
               </button>
             </div>
           </div>
         </motion.div>
       </div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

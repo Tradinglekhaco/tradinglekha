@@ -708,6 +708,38 @@ export function LogTradeModal({
   const [exitTime, setExitTime] = useState(getInitialExitTime(existingTrade));
   const [fees, setFees] = useState(existingTrade?.fees !== undefined && existingTrade?.fees !== null ? String(existingTrade.fees) : "0");
   const [emotion, setEmotion] = useState(existingTrade?.emotion || "Calm");
+  const [dailyMoodPreset, setDailyMoodPreset] = useState<string | null>(null);
+  const [emotionSelectedManually, setEmotionSelectedManually] = useState<boolean>(!!existingTrade?.emotion);
+
+  useEffect(() => {
+    if (existingTrade || typeof window === "undefined") return;
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      let foundLabel: string | null = null;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("tradinglekha_daily_mood_") && k.endsWith(`_${today}`)) {
+          const raw = localStorage.getItem(k);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.label) {
+              foundLabel = String(parsed.label);
+              break;
+            }
+          }
+        }
+      }
+      if (foundLabel) {
+        setDailyMoodPreset(foundLabel);
+        const mapped = foundLabel === "Revenge" ? "Angry/Revenge" : foundLabel;
+        setEmotion(mapped);
+        setEmotionSelectedManually(true);
+      } else {
+        setDailyMoodPreset(null);
+      }
+    } catch {}
+  }, [existingTrade, isOpen]);
+  const [grade, setGrade] = useState<string>(existingTrade?.grade || "B");
   const [followedPlan, setFollowedPlan] = useState(existingTrade?.followedPlan ?? true);
   const [multiplier, setMultiplier] = useState(
     existingTrade?.multiplier ? String(existingTrade.multiplier) : "1"
@@ -980,6 +1012,7 @@ export function LogTradeModal({
 
         setFees(existingTrade.fees !== undefined && existingTrade.fees !== null ? String(existingTrade.fees) : "0");
         setEmotion(existingTrade.emotion || "Calm");
+        setGrade(existingTrade.grade || "B");
         setFollowedPlan(existingTrade.followedPlan ?? true);
         if (Array.isArray(existingTrade.brokenRuleIds)) {
           setBrokenRuleIds(existingTrade.brokenRuleIds);
@@ -2501,7 +2534,7 @@ export function LogTradeModal({
       setup: setup.trim() || null,
       positiveNotes: positiveNotes.trim() || null,
       negativeNotes: negativeNotes.trim() || null,
-      entryReason: [positiveNotes.trim(), negativeNotes.trim()].filter(Boolean).join(" • ") || notes.trim() || null,
+      entryReason: notes.trim() || [positiveNotes.trim(), negativeNotes.trim()].filter(Boolean).join(" • ") || null,
       psychology: {
         ...(typeof existingTrade?.psychology === "object" ? existingTrade.psychology : {}),
         positiveNotes: positiveNotes.trim() || null,
@@ -2519,6 +2552,7 @@ export function LogTradeModal({
           : (existingTrade?.mistakes || []),
       fees: parseFloat(fees) || 0,
       emotion,
+      grade,
       followedPlan,
       brokenRuleIds,
       multiplier: parseFloat(multiplier) || 1,
@@ -2808,13 +2842,17 @@ export function LogTradeModal({
         createPortal(
           <div
             onClick={handleBackdropClick}
-            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/65 dark:bg-black/80 sm:backdrop-blur-md animate-in fade-in duration-200"
+            onPointerDown={(e) => {
+              if (e.target === e.currentTarget) handleSafeClose();
+            }}
+            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/65 dark:bg-black/80 sm:backdrop-blur-md animate-in fade-in duration-200 touch-manipulation"
             data-lenis-prevent="true"
           >
             <div
               onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
               style={{ willChange: "transform, opacity", transform: "translateZ(0)" }}
-              className="bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[94dvh] sm:max-h-[92vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom,0px)]"
+              className="bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[92dvh] sm:max-h-[92vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom,0px)]"
             >
               {/* Drag Handle on Mobile */}
               <div className="w-full flex sm:hidden items-center justify-center pt-2.5 pb-1 shrink-0">
@@ -2832,8 +2870,10 @@ export function LogTradeModal({
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleSafeClose}
-                  className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
+                  aria-label="Close trade log form"
+                  className="relative z-20 p-2 rounded-xl bg-secondary/70 hover:bg-muted text-muted-foreground hover:text-foreground transition-all active:scale-95 cursor-pointer touch-manipulation shrink-0"
                 >
                   <X size={18} />
                 </button>
@@ -4338,28 +4378,90 @@ export function LogTradeModal({
                 <div className="space-y-4 pt-2">
                   <div className="border-b border-border/60 pb-1 flex justify-between items-center">
                     <h4 className="text-xs font-bold text-foreground uppercase tracking-widest flex items-center gap-1.5">
-                      <FileText size={13} className="text-primary" /> Psychology & Rule Adherence
+                      <FileText size={13} className="text-primary" /> Execution Grade &amp; Psychology
                     </h4>
                     <span className="text-[11px] text-muted-foreground">Self-Reflection</span>
                   </div>
 
+                  {/* Trade Grade Selector (Syncs with Analytics P&L by Trade Grade) */}
+                  <div className="rounded-2xl border border-border/80 bg-secondary/25 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <span className="block text-[11px] font-bold text-foreground uppercase tracking-wider">
+                        Trade Grade
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Rate execution quality — listed in Analytics Performance
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-secondary/70 p-1 rounded-xl border border-border/70">
+                      {(["A+", "A", "B", "C", "F"] as const).map((g) => {
+                        const selected = grade === g;
+                        const activeColor =
+                          g === "A+" || g === "A"
+                            ? "bg-emerald-500 text-white shadow-xs"
+                            : g === "B"
+                            ? "bg-blue-500 text-white shadow-xs"
+                            : g === "C"
+                            ? "bg-amber-500 text-white shadow-xs"
+                            : "bg-rose-500 text-white shadow-xs";
+                        return (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => {
+                              playSound("click");
+                              setGrade(g);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                              selected
+                                ? activeColor
+                                : "text-muted-foreground hover:text-foreground hover:bg-card/60"
+                            }`}
+                          >
+                            {g}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                        Trading Emotion
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                          Trading Emotion
+                        </label>
+                        {dailyMoodPreset ? (
+                          <span className="text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                            From check-in: {dailyMoodPreset}
+                          </span>
+                        ) : !existingTrade && !emotionSelectedManually ? (
+                          <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400 animate-pulse">
+                            Select mood
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="relative">
                         <select
                           value={emotion}
-                          onChange={(e) => setEmotion(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-foreground/30 text-foreground font-semibold appearance-none cursor-pointer pr-8"
+                          onChange={(e) => {
+                            setEmotion(e.target.value);
+                            setEmotionSelectedManually(true);
+                          }}
+                          className={`w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-foreground font-semibold appearance-none cursor-pointer pr-8 transition-all ${
+                            !existingTrade && !dailyMoodPreset && !emotionSelectedManually
+                              ? "bg-amber-500/10 border-2 border-amber-500/70 ring-2 ring-amber-500/20"
+                              : "bg-secondary/30 border border-border focus:border-foreground/30"
+                          }`}
                         >
-                          <option value="Calm">Disciplined & Calm — Strategy followed with composure</option>
-                          <option value="Confident">High Confidence — A+ setup criteria met</option>
-                          <option value="Anxious">Hesitant / Anxious — Delayed entry or overthinking</option>
-                          <option value="FOMO">FOMO / Chased — Chased extended price</option>
-                          <option value="Angry/Revenge">Revenge / Impulsive — Emotional retaliation</option>
-                          <option value="Bored">Boredom / Off-Session — Discretionary impatience</option>
+                          <option value="Calm">Calm — Balanced &amp; objective</option>
+                          <option value="Focused">Focused — Sharp &amp; patient</option>
+                          <option value="Confident">Confident — A+ setup criteria met</option>
+                          <option value="Anxious">Anxious — Hesitant or rushing entries</option>
+                          <option value="FOMO">FOMO — Chased extended price</option>
+                          <option value="Regret">Regret — Second-guessing exits</option>
+                          <option value="Angry/Revenge">Revenge — Emotional retaliation</option>
+                          <option value="Bored">Boredom — Off-session impatience</option>
                           <option value="Other">Neutral / Other</option>
                         </select>
                         <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
@@ -4674,25 +4776,28 @@ export function LogTradeModal({
                     </div>
                     )}
 
-                    {/* Right Column: Independent Positive & Negative Trade Notes */}
+                    {/* Right Column: Emotion & Psychology (Positive / Negative) */}
                     <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
                       <div className="space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
-                              <FileText size={14} className="text-muted-foreground" />
-                              Journal Notes &amp; Reflection
+                              <Target size={14} className="text-primary" />
+                              Emotion &amp; Psychology
                             </label>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Record positive edge habits and negative leaks separately.
+                              Choose positive or negative mindset and add your reflection.
                             </p>
                           </div>
 
-                          {/* Dual Note Mode Switcher */}
+                          {/* Dual Emotion & Psychology Switcher */}
                           <div className="flex items-center gap-1 bg-secondary/80 p-0.5 rounded-xl border border-border shrink-0 relative">
                             <button
                               type="button"
-                              onClick={() => setActiveNoteTab("POSITIVE")}
+                              onClick={() => {
+                                playSound("click");
+                                setActiveNoteTab("POSITIVE");
+                              }}
                               className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
                                 activeNoteTab === "POSITIVE"
                                   ? "text-emerald-500 font-bold"
@@ -4708,7 +4813,7 @@ export function LogTradeModal({
                               )}
                               <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                 <CheckCircle2 size={12} />
-                                Positive Note
+                                Positive
                                 {positiveNotes.trim().length > 0 && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block ml-0.5" />
                                 )}
@@ -4717,7 +4822,10 @@ export function LogTradeModal({
 
                             <button
                               type="button"
-                              onClick={() => setActiveNoteTab("NEGATIVE")}
+                              onClick={() => {
+                                playSound("click");
+                                setActiveNoteTab("NEGATIVE");
+                              }}
                               className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
                                 activeNoteTab === "NEGATIVE"
                                   ? "text-rose-500 font-bold"
@@ -4733,7 +4841,7 @@ export function LogTradeModal({
                               )}
                               <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                 <AlertTriangle size={12} />
-                                Negative Note
+                                Negative
                                 {negativeNotes.trim().length > 0 && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block ml-0.5" />
                                 )}
@@ -4847,6 +4955,33 @@ export function LogTradeModal({
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* SEPARATE TRADE NOTES SECTION AT THE BOTTOM */}
+                  <div className="bg-secondary/20 border border-border/80 rounded-2xl p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <label className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                          <FileText size={14} className="text-muted-foreground" />
+                          Trade Notes
+                        </label>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Chart context, market catalyst, or general execution notes.
+                        </p>
+                      </div>
+                      {notes.trim().length > 0 && (
+                        <span className="text-[10px] font-mono font-semibold text-primary">
+                          {notes.trim().length} chars
+                        </span>
+                      )}
+                    </div>
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Write any additional notes about this trade setup, market structure, or post-trade takeaway..."
+                      rows={3}
+                      className="w-full px-3.5 py-2.5 bg-card border border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 resize-y transition-all"
+                    />
                   </div>
 
                   {/* OPTIONAL SCREENSHOT ATTACHMENT FOR CURRENT CSV TRADE */}

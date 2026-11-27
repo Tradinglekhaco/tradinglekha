@@ -240,6 +240,18 @@ body {
   scrollbar-color: var(--border) transparent;
 }
 
+/* Hide scrollbars cleanly on horizontal tab sliders & carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Mobile Touch & Viewport Foundation */
 html, body {
   -webkit-tap-highlight-color: transparent;

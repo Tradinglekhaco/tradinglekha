@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { Inter } from "next/font/google";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   BookOpen,
@@ -52,6 +52,9 @@ import { MobileDrawer } from "@/components/mobile/mobile-drawer";
 import { FloatingActionButton } from "@/components/mobile/floating-action-btn";
 import { playSound } from "@/lib/sound";
 import { useNotifications, formatRelativeTime } from "@/lib/notifications";
+import { motion } from "framer-motion";
+import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splash";
+import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -63,30 +66,32 @@ export function DashboardClientLayout({
   user: any;
 }>) {
   const pathname = usePathname();
+  const router = useRouter();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
+  const [navDirection, setNavDirection] = useState<1 | -1>(1);
+  const prevNavIndexRef = useRef<number>(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLogTradeModalOpen, setIsLogTradeModalOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
   const [showWelcomeSplash, setShowWelcomeSplash] = useState(false);
+  const [welcomeVariant, setWelcomeVariant] = useState<"new" | "returning">("returning");
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [feedbackType, setFeedbackType] = useState<FeedbackType>("SUGGESTION");
+
+  const openFeedback = useCallback((type: FeedbackType) => {
+    setFeedbackType(type);
+    setFeedbackModalOpen(true);
+  }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const shouldWelcome = params.get("welcome") === "1" || !sessionStorage.getItem("tradinglekha_welcome_shown");
-    if (shouldWelcome) {
+    const trigger = consumeWelcomeTrigger(user?.id);
+    if (trigger) {
+      setWelcomeVariant(trigger);
       setShowWelcomeSplash(true);
-      sessionStorage.setItem("tradinglekha_welcome_shown", "1");
-      if (params.get("welcome") === "1") {
-        params.delete("welcome");
-        const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-        window.history.replaceState(null, "", cleanUrl);
-      }
-      const timer = setTimeout(() => setShowWelcomeSplash(false), 850);
-      return () => clearTimeout(timer);
     }
-  }, []);
+  }, [user?.id]);
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
   const [broadcasts, setBroadcasts] = useState<any[]>([]);
   const [showBellPointer, setShowBellPointer] = useState(false);
@@ -307,6 +312,35 @@ export function DashboardClientLayout({
     },
   ];
 
+  const navRouteOrder = useMemo(
+    () => navSections.flatMap((s) => s.items.map((i) => i.href)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  useEffect(() => {
+    const idx = navRouteOrder.indexOf(pathname);
+    if (idx !== -1 && idx !== prevNavIndexRef.current) {
+      setNavDirection(idx > prevNavIndexRef.current ? 1 : -1);
+      prevNavIndexRef.current = idx;
+    }
+  }, [pathname, navRouteOrder]);
+
+  const navigateWithDirection = useCallback(
+    (href: string) => {
+      const nextIdx = navRouteOrder.indexOf(href);
+      const currIdx = navRouteOrder.indexOf(activeRoute);
+      if (nextIdx !== -1 && currIdx !== -1 && nextIdx !== currIdx) {
+        setNavDirection(nextIdx > currIdx ? 1 : -1);
+        prevNavIndexRef.current = nextIdx;
+      }
+      setOptimisticPath(href);
+      setIsMobileMenuOpen(false);
+      router.push(href);
+    },
+    [navRouteOrder, activeRoute, router]
+  );
+
   const NavLinks = ({ collapsed = false }: { collapsed?: boolean }) => (
     <div className="space-y-4 pb-2">
       {navSections.map((section, idx) => (
@@ -321,15 +355,12 @@ export function DashboardClientLayout({
           {section.items.map((item) => (
             <NavItem
               key={item.href}
-              isCollapsed={collapsed}
               href={item.href}
+              isCollapsed={collapsed}
               icon={item.icon}
               label={item.label}
               active={item.active}
-              onClick={() => {
-                setOptimisticPath(item.href);
-                setIsMobileMenuOpen(false);
-              }}
+              onClick={() => navigateWithDirection(item.href)}
               isProFeature={item.isProFeature}
               badge={item.badge}
             />
@@ -408,6 +439,10 @@ export function DashboardClientLayout({
             onOpenLogTrade={() => setIsLogTradeModalOpen(true)}
             user={user}
             currentAvatar={currentAvatar}
+            mergedNotifications={mergedNotifications}
+            totalUnreadCount={totalUnreadCount}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onOpenFeedback={openFeedback}
           />
 
           {/* Desktop Topbar */}
@@ -634,6 +669,17 @@ export function DashboardClientLayout({
                       <Dropdown.Item href="/dashboard/support" label="Help & Support" />
                       <Dropdown.Separator />
                       <Dropdown.Item
+                        onAction={() => openFeedback("SUGGESTION")}
+                        label="Suggest an Idea"
+                        className="cursor-pointer"
+                      />
+                      <Dropdown.Item
+                        onAction={() => openFeedback("REPORT")}
+                        label="Report an Issue"
+                        className="cursor-pointer"
+                      />
+                      <Dropdown.Separator />
+                      <Dropdown.Item
                         onAction={() => performLogout("/")}
                         label="Log out"
                         className="text-rose-600 data-[focused]:bg-rose-50 dark:data-[focused]:bg-rose-500/10 data-[focused]:text-rose-600 cursor-pointer"
@@ -645,21 +691,35 @@ export function DashboardClientLayout({
             </div>
           </header>
 
-          {/* Pending Email Verification Banner (shown when OTP was skipped due to daily quota/SMTP limit) */}
-          <EmailVerificationBanner
-            email={user?.email}
-            initialVerified={user?.emailVerified === true}
-          />
-
           {/* Daily Loss Limit Warning / Stop-Trading Nudge */}
           <DailyLossAlertBanner userId={user?.id} />
 
-          {/* Scrollable Page Content */}
+          {/* Scrollable Page Content with Smooth Directional Vertical Slide */}
           <main
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 p-4 md:p-8 relative z-10 custom-scrollbar"
             data-lenis-prevent="true"
           >
-            <div className="max-w-[1400px] w-full min-w-0 mx-auto">{children}</div>
+            <motion.div
+              key={pathname}
+              initial={{
+                opacity: 0,
+                y: navDirection > 0 ? 34 : -34,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                type: "spring",
+                stiffness: 290,
+                damping: 30,
+                mass: 0.85,
+              }}
+              style={{ willChange: "transform, opacity" }}
+              className="max-w-[1400px] w-full min-w-0 mx-auto"
+            >
+              {children}
+            </motion.div>
           </main>
 
           {/* Mobile Floating Action Button ("+" Log Trade) - Strictly restricted to Dashboard & Trade Logs (Journal) */}
@@ -682,22 +742,20 @@ export function DashboardClientLayout({
         </div>
       </div>
 
-      {/* Themed Welcome Back Transition Splash */}
-      {showWelcomeSplash && (
-        <div className="fixed inset-0 z-[10000] bg-background text-foreground flex flex-col items-center justify-center p-6 animate-in fade-in duration-150">
-          <div className="flex flex-col items-center text-center space-y-4">
-            <Logo className="h-9 w-auto" />
-            <div className="space-y-1">
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                Welcome back, {(user?.fullName || user?.username || "Trader").split(" ")[0]}
-              </h2>
-              <p className="text-xs font-mono text-muted-foreground">
-                Loading your execution workspace...
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Suggest / Report Modal */}
+      <FeedbackModal
+        isOpen={feedbackModalOpen}
+        onClose={() => setFeedbackModalOpen(false)}
+        initialType={feedbackType}
+      />
+
+      {/* Cinematic Welcome / Welcome Back Splash (once per day) */}
+      <WelcomeSplash
+        isOpen={showWelcomeSplash}
+        name={(user?.fullName || user?.username || "Trader").split(" ")[0]}
+        variant={welcomeVariant}
+        onComplete={() => setShowWelcomeSplash(false)}
+      />
     </div>
   );
 }
@@ -721,35 +779,79 @@ function NavItem({
   badge?: string;
   isCollapsed?: boolean;
 }) {
+  const [justClicked, setJustClicked] = useState(false);
+
+  const handleClick = () => {
+    playSound("click");
+    setJustClicked(true);
+    setTimeout(() => setJustClicked(false), 260);
+    onClick?.();
+  };
+
   return (
-    <Link
-      href={href}
-      onClick={onClick}
-      title={isCollapsed ? label : undefined} 
-      className={`flex items-center rounded-lg text-sm font-medium transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2'} ${
+    <button
+      type="button"
+      onClick={handleClick}
+      className={`w-full text-left group relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 ease-out overflow-hidden select-none cursor-pointer active:scale-[0.97] ${
+        isCollapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
+      } ${
         active
-          ? "bg-secondary text-foreground"
-          : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-      }`}
+          ? "text-foreground font-semibold"
+          : "text-muted-foreground hover:text-foreground hover:bg-secondary/70 dark:hover:bg-white/[0.05]"
+      } ${justClicked ? "ring-1 ring-primary/40 bg-primary/10" : ""}`}
     >
-      <span className={`shrink-0 ${active ? "text-foreground" : "text-muted-foreground"}`}>
+      {/* Spring-animated active pill */}
+      {active && (
+        <motion.span
+          layoutId="dashboard-sidebar-active-pill"
+          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+          className="absolute inset-0 rounded-xl bg-secondary dark:bg-white/[0.08] border border-border/70 dark:border-white/[0.08] shadow-2xs pointer-events-none"
+        />
+      )}
+
+      {/* Active left bar */}
+      {active && !isCollapsed && (
+        <motion.span
+          layoutId="dashboard-sidebar-active-bar"
+          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary pointer-events-none"
+        />
+      )}
+
+      <span
+        className={`relative z-10 shrink-0 transition-transform duration-150 group-hover:scale-110 ${
+          active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+        }`}
+      >
         {icon}
       </span>
-      <span className={`whitespace-nowrap transition-all duration-300 ease-in-out ${isCollapsed ? 'opacity-0 max-w-0 ml-0 overflow-hidden' : 'opacity-100 max-w-[200px]'}`}>
+
+      <span
+        className={`relative z-10 whitespace-nowrap transition-all duration-200 ease-out ${
+          isCollapsed
+            ? "opacity-0 max-w-0 ml-0 overflow-hidden"
+            : "opacity-100 max-w-[200px] group-hover:translate-x-0.5"
+        }`}
+      >
         {label}
       </span>
 
+      {/* Hover indicator dot when not active & no badge */}
+      {!isCollapsed && !active && !isProFeature && !badge && (
+        <span className="relative z-10 ml-auto w-1.5 h-1.5 rounded-full bg-foreground/40 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-150" />
+      )}
+
       {/* Badges for Pro features or Coming Soon */}
       {!isCollapsed && isProFeature && (
-        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
+        <span className="relative z-10 ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
           PRO
         </span>
       )}
       {!isCollapsed && badge && (
-        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
+        <span className="relative z-10 ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
           {badge}
         </span>
       )}
-    </Link>
+    </button>
   );
 }

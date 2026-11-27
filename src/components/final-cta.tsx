@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function FinalCta() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -82,7 +83,13 @@ export function FinalCta() {
             }
           `}} />
           
-          <Link href={isLoggedIn ? "/dashboard" : "/auth/signup"} className="w-full sm:w-auto">
+          <Link
+            href={isLoggedIn ? "/dashboard" : "/auth/signup"}
+            onClick={() => {
+              if (isLoggedIn) markLandingDashboardEntry();
+            }}
+            className="w-full sm:w-auto"
+          >
             <button className="w-full sm:w-auto bg-emerald-500 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-transform shadow-[0_8px_30px_rgba(16,185,129,0.2)] inline-flex items-center justify-center">
               {isLoggedIn ? "Dashboard" : "Get Started"}
             </button>

@@ -31,6 +31,7 @@ import {
   Radar,
 } from "recharts";
 import { TradeDetailModal } from "@/components/trade-detail-modal";
+import { AnimatedCounter } from "@/components/ui/animated-counter";
 
 interface TabOverviewProps {
   trades: any[];
@@ -285,10 +286,19 @@ export function TabOverview({
               stats.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
             }`}
           >
-            {displayMoney(stats.netPnl)}
+            {hidePnl ? (
+              "••••••"
+            ) : (
+              <AnimatedCounter
+                value={Math.abs(stats.netPnl)}
+                prefix={`${stats.netPnl >= 0 ? "+" : "-"}${currencySymbol}`}
+                decimals={2}
+                currency={currencySymbol === "₹" ? "INR" : "USD"}
+              />
+            )}
           </div>
           <span className="text-[10px] text-muted-foreground truncate">
-            {stats.totalTrades} trades analyzed
+            <AnimatedCounter value={stats.totalTrades} /> trades analyzed
           </span>
         </div>
 
@@ -325,7 +335,7 @@ export function TabOverview({
             </div>
           </div>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            {stats.winRate.toFixed(0)}%
+            <AnimatedCounter value={Math.round(stats.winRate)} suffix="%" />
           </div>
           <span className="text-[10px] text-muted-foreground truncate">
             {stats.winCount}W • {stats.lossCount}L
@@ -338,7 +348,7 @@ export function TabOverview({
             Avg Win / RR
           </span>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            {stats.avgRr.toFixed(2)}R
+            <AnimatedCounter value={stats.avgRr} decimals={2} suffix="R" />
           </div>
           <span className="text-[10px] text-muted-foreground truncate">Risk-reward multiple</span>
         </div>
@@ -349,7 +359,7 @@ export function TabOverview({
             Profit Factor
           </span>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            {stats.profitFactor.toFixed(2)}
+            <AnimatedCounter value={stats.profitFactor} decimals={2} />
           </div>
           <span className="text-[10px] text-muted-foreground truncate">Gross profit / loss</span>
         </div>
@@ -375,7 +385,16 @@ export function TabOverview({
             )}
           </div>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-emerald-500 truncate my-1">
-            {displayMoney(stats.bestTrade)}
+            {hidePnl ? (
+              "••••••"
+            ) : (
+              <AnimatedCounter
+                value={Math.abs(stats.bestTrade)}
+                prefix={`${stats.bestTrade >= 0 ? "+" : "-"}${currencySymbol}`}
+                decimals={2}
+                currency={currencySymbol === "₹" ? "INR" : "USD"}
+              />
+            )}
           </div>
           <span className="text-[10px] text-muted-foreground truncate">
             {stats.bestTradeObj ? `${stats.bestTradeObj.symbol || "Trade"} (click to view)` : "Peak single gain"}
@@ -403,7 +422,16 @@ export function TabOverview({
             )}
           </div>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-rose-500 truncate my-1">
-            {displayMoney(stats.worstTrade)}
+            {hidePnl ? (
+              "••••••"
+            ) : (
+              <AnimatedCounter
+                value={Math.abs(stats.worstTrade)}
+                prefix={`${stats.worstTrade < 0 ? "-" : "+"}${currencySymbol}`}
+                decimals={2}
+                currency={currencySymbol === "₹" ? "INR" : "USD"}
+              />
+            )}
           </div>
           <span className="text-[10px] text-muted-foreground truncate">
             {stats.worstTradeObj ? `${stats.worstTradeObj.symbol || "Trade"} (click to view)` : "Max single loss"}

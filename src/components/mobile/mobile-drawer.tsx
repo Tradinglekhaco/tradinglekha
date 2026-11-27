@@ -575,10 +575,10 @@ export function MobileDrawer({
                         <Link
                           href={item.href}
                           onClick={() => handleNavClick(item.href)}
-                          className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 touch-manipulation cursor-pointer ${
+                          className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 touch-manipulation cursor-pointer active:scale-[0.97] ${
                             item.active
-                              ? "bg-secondary text-foreground font-bold shadow-2xs"
-                              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                              ? "bg-secondary text-foreground font-bold shadow-2xs border border-border/60"
+                              : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                           }`}
                         >
                           {/* Animated Left Indicator Bar for active item */}
@@ -587,14 +587,14 @@ export function MobileDrawer({
                           )}
 
                           <span
-                            className={`shrink-0 ${
-                              item.active ? "text-primary" : "text-muted-foreground"
+                            className={`shrink-0 transition-transform duration-150 group-hover:scale-110 ${
+                              item.active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
                             }`}
                           >
                             {item.icon}
                           </span>
 
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate group-hover:translate-x-0.5 transition-transform duration-150">{item.label}</span>
 
                           {item.isPro && (
                             <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">

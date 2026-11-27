@@ -1,17 +1,19 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell, X } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { playSound } from "@/lib/sound";
 import { Logo } from "@/components/logo";
-import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import { PlanAvatarRing } from "@/components/plan-identifier";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Avatar } from "@/components/base/avatar/avatar";
-import { Button } from "react-aria-components";
-import { performLogout } from "@/lib/auth-client";
 import { useNotifications, formatRelativeTime } from "@/lib/notifications";
+import { MobileAccountSheet } from "@/components/mobile/mobile-account-sheet";
+import { FeedbackType } from "@/components/feedback-modal";
+import { scrimVariants } from "@/lib/motion";
 
 interface MobileTopBarProps {
   isDrawerOpen: boolean;
@@ -19,6 +21,10 @@ interface MobileTopBarProps {
   onOpenLogTrade?: () => void;
   user?: any;
   currentAvatar?: string | null;
+  mergedNotifications?: any[];
+  totalUnreadCount?: number;
+  onMarkAllRead?: () => void;
+  onOpenFeedback?: (type: FeedbackType) => void;
 }
 
 export function MobileTopBar({
@@ -26,8 +32,23 @@ export function MobileTopBar({
   onToggleDrawer,
   user,
   currentAvatar,
+  mergedNotifications,
+  totalUnreadCount,
+  onMarkAllRead,
+  onOpenFeedback,
 }: MobileTopBarProps) {
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
+  const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
+  const [isNotifSheetOpen, setIsNotifSheetOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const effectiveNotifications = mergedNotifications ?? notifications;
+  const effectiveUnreadCount = totalUnreadCount ?? unreadCount;
+  const handleMarkRead = onMarkAllRead ?? markAllAsRead;
 
   return (
     <header className="sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-colors duration-200">
@@ -67,146 +88,207 @@ export function MobileTopBar({
             <ThemeToggle />
           </div>
 
-          {/* 2. Notification Bell Dropdown */}
-          <Dropdown.Root>
-            <Button
-              className="relative w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors outline-none cursor-pointer bg-transparent border-none p-0 focus:outline-none"
-              aria-label="Notifications"
-            >
-              <Bell size={18} />
-              {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
-              )}
-            </Button>
-            <Dropdown.Popover className="w-72 p-0 bg-card rounded-2xl shadow-xl border border-border z-50">
-              <div className="p-3 border-b border-border flex justify-between items-center bg-card rounded-t-2xl">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm text-foreground">Notifications</span>
-                  {unreadCount > 0 && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 bg-primary/10 text-primary rounded-full">
-                      {unreadCount} new
-                    </span>
-                  )}
-                </div>
-                {notifications.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => markAllAsRead()}
-                      className="text-[11px] text-primary cursor-pointer hover:underline bg-transparent border-none p-0 font-medium"
-                    >
-                      Mark read
-                    </button>
-                    <span className="text-muted-foreground/40">•</span>
-                    <button
-                      type="button"
-                      onClick={() => clearAll()}
-                      className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="p-2 bg-card rounded-b-2xl max-h-64 overflow-y-auto custom-scrollbar space-y-1">
-                {notifications.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-muted-foreground">
-                    No notifications yet
-                  </div>
-                ) : (
-                  notifications.slice(0, 10).map((n) => {
-                    const content = (
-                      <div
-                        className={`p-2.5 rounded-xl transition-colors ${
-                          n.read
-                            ? "bg-transparent hover:bg-secondary/60"
-                            : "bg-primary/[0.04] border border-primary/20 hover:bg-primary/[0.08]"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                            {n.type === "blog" && (
-                              <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                                Blog
-                              </span>
-                            )}
-                            {n.title}
-                          </p>
-                          <span className="text-[10px] text-muted-foreground font-mono shrink-0">
-                            {formatRelativeTime(n.timestamp)}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">{n.message}</p>
-                        {n.link && (
-                          <span className="text-[10px] font-semibold text-primary inline-flex items-center gap-1 mt-1">
-                            Read Article →
-                          </span>
-                        )}
-                      </div>
-                    );
+          {/* 2. Notification Bell -> Opens Half-Screen Bottom Sheet */}
+          <button
+            type="button"
+            onClick={() => {
+              playSound("drawer_open");
+              setIsNotifSheetOpen(true);
+            }}
+            className="relative w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors outline-none cursor-pointer bg-transparent border-none p-0 active:scale-95"
+            aria-label="Notifications"
+          >
+            <Bell size={18} />
+            {effectiveUnreadCount > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+            )}
+          </button>
 
-                    return n.link ? (
-                      <a
-                        key={n.id}
-                        href={n.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block no-underline"
-                      >
-                        {content}
-                      </a>
-                    ) : (
-                      <div key={n.id}>{content}</div>
-                    );
-                  })
-                )}
-              </div>
-            </Dropdown.Popover>
-          </Dropdown.Root>
-
-          {/* 3. User Profile Avatar Dropdown */}
-          <Dropdown.Root>
-            <Button className="outline-none cursor-pointer border-none bg-transparent p-0 focus:outline-none ml-0.5">
-              <PlanAvatarRing plan={user?.tier}>
-                <Avatar
-                  src={
-                    currentAvatar ||
-                    user?.avatarUrl ||
-                    "https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=transparent"
-                  }
-                  alt="User Profile"
-                  size="xs"
-                  className="cursor-pointer"
-                />
-              </PlanAvatarRing>
-            </Button>
-            <Dropdown.Popover className="w-56 p-1.5 bg-card rounded-2xl shadow-xl border border-border z-50">
-              <div className="px-2.5 py-2 border-b border-border mb-1 flex items-center justify-between">
-                <div className="min-w-0 pr-2">
-                  <p className="font-bold text-xs text-foreground truncate">
-                    {user?.fullName || "Trader"}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground truncate">
-                    {user?.email}
-                  </p>
-                </div>
-                <PlanBadge plan={user?.tier} size="sm" />
-              </div>
-              <Dropdown.Menu className="outline-none space-y-0.5">
-                <Dropdown.Item href="/dashboard/settings" label="Profile Settings" />
-                <Dropdown.Item href="/dashboard/settings?tab=subscription" label="Membership & Plan" />
-                <Dropdown.Item href="/dashboard/support" label="Help & Support" />
-                <Dropdown.Separator />
-                <Dropdown.Item
-                  onAction={() => performLogout("/")}
-                  label="Log out"
-                  className="text-rose-600 data-[focused]:bg-rose-50 dark:data-[focused]:bg-rose-500/10 data-[focused]:text-rose-600 cursor-pointer"
-                />
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown.Root>
+          {/* 3. User Profile Avatar -> Opens Mobile Account Bottom Sheet */}
+          <button
+            type="button"
+            onClick={() => {
+              playSound("drawer_open");
+              setIsAccountSheetOpen(true);
+            }}
+            aria-label="Open your account menu"
+            className="outline-none cursor-pointer border-none bg-transparent p-0 focus:outline-none ml-0.5 active:scale-95 transition-transform"
+          >
+            <PlanAvatarRing plan={user?.tier}>
+              <Avatar
+                src={
+                  currentAvatar ||
+                  user?.avatarUrl ||
+                  "https://api.dicebear.com/7.x/notionists/svg?seed=Felix&backgroundColor=transparent"
+                }
+                alt="User Profile"
+                size="xs"
+                className="cursor-pointer"
+              />
+            </PlanAvatarRing>
+          </button>
         </div>
       </div>
+
+      <MobileAccountSheet
+        isOpen={isAccountSheetOpen}
+        onClose={() => setIsAccountSheetOpen(false)}
+        user={user}
+        currentAvatar={currentAvatar}
+        unreadCount={effectiveUnreadCount}
+        notifications={effectiveNotifications}
+        onMarkAllRead={handleMarkRead}
+        onOpenFeedback={(type) => onOpenFeedback?.(type)}
+      />
+
+      {/* Mobile Bottom-Up Notifications Sheet */}
+      {mounted &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {isNotifSheetOpen && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Notifications"
+                className="fixed inset-0 z-[9999] flex flex-col justify-end md:hidden"
+              >
+                <motion.div
+                  variants={scrimVariants}
+                  initial="closed"
+                  animate="open"
+                  exit="closed"
+                  onClick={() => {
+                    playSound("click");
+                    setIsNotifSheetOpen(false);
+                  }}
+                  className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-[2px] cursor-pointer"
+                />
+                <motion.div
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 32, stiffness: 360, mass: 0.9 }}
+                  className="relative z-10 w-full max-h-[58dvh] min-h-[42dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t border-border/80 rounded-t-[26px] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,10px)]"
+                >
+                  <div className="w-full pt-2.5 pb-1.5 flex justify-center">
+                    <div className="w-10 h-1 rounded-full bg-muted-foreground/25" />
+                  </div>
+
+                  <div className="px-5 pb-3 pt-1 flex items-center justify-between border-b border-border/60">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[17px] font-semibold tracking-tight text-foreground">
+                        Notifications
+                      </h2>
+                      {effectiveUnreadCount > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/15 text-primary rounded-full">
+                          {effectiveUnreadCount} new
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {effectiveNotifications.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound("click");
+                              handleMarkRead();
+                            }}
+                            className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            Mark read
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound("click");
+                              clearAll();
+                              handleMarkRead();
+                            }}
+                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("click");
+                          setIsNotifSheetOpen(false);
+                        }}
+                        aria-label="Close notifications"
+                        className="w-8 h-8 rounded-full bg-secondary/90 dark:bg-white/[0.08] flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 cursor-pointer"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2 custom-scrollbar">
+                    {effectiveNotifications.length === 0 ? (
+                      <div className="py-12 text-center text-xs text-muted-foreground">
+                        No notifications yet
+                      </div>
+                    ) : (
+                      effectiveNotifications.slice(0, 15).map((n) => {
+                        const card = (
+                          <div
+                            className={`p-3 rounded-2xl border transition-colors ${
+                              n.read
+                                ? "bg-secondary/35 dark:bg-white/[0.02] border-border/60"
+                                : "bg-primary/[0.06] border-primary/25"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                                {n.type === "blog" && (
+                                  <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                                    Blog
+                                  </span>
+                                )}
+                                {n.title}
+                              </p>
+                              <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                                {formatRelativeTime(n.timestamp)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                              {n.message}
+                            </p>
+                            {n.link && (
+                              <span className="text-[11px] font-semibold text-primary inline-flex items-center gap-1 mt-1.5">
+                                View details →
+                              </span>
+                            )}
+                          </div>
+                        );
+
+                        return n.link ? (
+                          <a
+                            key={n.id}
+                            href={n.link}
+                            target={n.link.startsWith("http") ? "_blank" : undefined}
+                            rel={n.link.startsWith("http") ? "noopener noreferrer" : undefined}
+                            onClick={() => setIsNotifSheetOpen(false)}
+                            className="block no-underline"
+                          >
+                            {card}
+                          </a>
+                        ) : (
+                          <div key={n.id}>{card}</div>
+                        );
+                      })
+                    )}
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </header>
   );
 }

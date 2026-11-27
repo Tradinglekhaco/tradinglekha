@@ -65,3 +65,25 @@ model BroadcastNotification {
   @@map("broadcast_notifications")
 }
 
+model UserFeedback {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  userEmail   String?  @map("user_email") @db.VarChar(255)
+  userName    String?  @map("user_name") @db.VarChar(255)
+  type        String   @default("SUGGESTION") @db.VarChar(30) // SUGGESTION | REPORT
+  category       String   @default("General") @db.VarChar(60)
+  title          String   @db.VarChar(200)
+  description    String   @db.Text
+  secondaryText  String?  @map("secondary_text") @db.Text
+  screenshotUrls String[] @default([]) @map("screenshot_urls")
+  pageUrl        String?  @map("page_url") @db.VarChar(500)
+  status      String   @default("OPEN") @db.VarChar(30) // OPEN | REVIEWED | RESOLVED | DISMISSED
+  adminNote   String?  @map("admin_note") @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type, status])
+  @@index([createdAt(sort: Desc)])
+  @@map("user_feedback")
+}
+

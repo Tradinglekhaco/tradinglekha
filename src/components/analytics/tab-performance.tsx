@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { AnimatedCounter } from "@/components/ui/animated-counter";
 import {
   TrendingUp,
   TrendingDown,
@@ -45,18 +46,51 @@ export function TabPerformance({
 }: TabPerformanceProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
 
-  // 1. Strategies Performance (100% Real User Setups / Strategies - Never Ticker Symbols)
+  // Fetch user's currently active playbooks/setups so deleted/unowned setups never appear
+  const [activeSetups, setActiveSetups] = useState<{ ids: Set<string>; names: Set<string> } | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/setups")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!mounted || !Array.isArray(data)) return;
+        const ids = new Set<string>();
+        const names = new Set<string>();
+        data.forEach((s: any) => {
+          if (s?.id) ids.add(String(s.id));
+          const n = (s?.nameNormalized || s?.name || "").trim().toLowerCase();
+          if (n) names.add(n);
+        });
+        setActiveSetups({ ids, names });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // 1. Strategies Performance (100% Real User Setups Only - No Dummy/Fallback Labels)
   const strategies = useMemo(() => {
+    if (!activeSetups) return [];
     const map = new Map<string, { trades: number; wins: number; pnl: number }>();
     trades.forEach((t) => {
-      const name =
+      const rawName =
         t.setup?.name ||
         t.setupLegacy ||
-        t.setup ||
+        (typeof t.setup === "string" ? t.setup : "") ||
         t.strategy?.name ||
-        t.strategyId ||
         t.playbook?.name ||
-        "Discretionary / No Setup";
+        "";
+      const name = String(rawName).trim();
+      if (!name || name.toLowerCase() === "discretionary / general" || name.toLowerCase() === "discretionary / no setup") {
+        return;
+      }
+
+      const setupId = t.setupId || t.setup?.id;
+      const matchesId = setupId ? activeSetups.ids.has(String(setupId)) : false;
+      const matchesName = activeSetups.names.has(name.toLowerCase());
+      if (!matchesId && !matchesName) return;
+
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const existing = map.get(name) || { trades: 0, wins: 0, pnl: 0 };
       map.set(name, {
@@ -74,19 +108,32 @@ export function TabPerformance({
         pnl: s.pnl,
       }))
       .sort((a, b) => b.trades - a.trades);
-  }, [trades]);
+  }, [trades, activeSetups]);
 
-  // 2. Playbook Report Card (Setup Grades from Real Data - Never Ticker Symbols)
+  // 2. Playbook Report Card (Active User Setups Only - Never Phantom or Deleted Setups)
   const reportCards = useMemo(() => {
+    if (!activeSetups) return [];
     const map = new Map<string, { trades: number; wins: number; pnl: number }>();
     trades.forEach((t) => {
-      const name =
+      const rawName =
         t.setup?.name ||
         t.setupLegacy ||
-        t.setup ||
+        (typeof t.setup === "string" ? t.setup : "") ||
         t.playbook?.name ||
         t.strategy?.name ||
-        "Discretionary / General";
+        "";
+      const name = String(rawName).trim();
+      if (!name || name.toLowerCase() === "discretionary / general" || name.toLowerCase() === "discretionary / no setup") {
+        return;
+      }
+
+      if (activeSetups) {
+        const setupId = t.setupId || t.setup?.id;
+        const matchesId = setupId ? activeSetups.ids.has(String(setupId)) : false;
+        const matchesName = activeSetups.names.has(name.toLowerCase());
+        if (!matchesId && !matchesName) return;
+      }
+
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const existing = map.get(name) || { trades: 0, wins: 0, pnl: 0 };
       map.set(name, {
@@ -117,7 +164,7 @@ export function TabPerformance({
         };
       })
       .sort((a, b) => b.trades - a.trades);
-  }, [trades]);
+  }, [trades, activeSetups]);
 
   // 3. What You Trade (Donut breakdowns for Market & Symbol)
   const whatYouTrade = useMemo(() => {
@@ -377,20 +424,12 @@ export function TabPerformance({
               {strategies.map((strat) => (
                 <div key={strat.name} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <div className="font-semibold text-foreground truncate max-w-[180px] sm:max-w-[240px]">
-                      {strat.name}{" "}
-                      <span className="text-[11px] text-muted-foreground font-normal">
-                        {strat.trades} trades
-                      </span>
+                    <div className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-[260px]">
+                      {strat.name}
                     </div>
-                    <div className="flex items-center gap-3 font-mono shrink-0">
-                      <span className="font-bold text-foreground">{strat.winRate}%</span>
-                      <span
-                        className={`font-bold ${
-                          strat.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
-                        }`}
-                      >
-                        {displayMoney(strat.pnl)}
+                    <div className="flex items-center font-mono shrink-0">
+                      <span className="font-bold text-foreground">
+                        <AnimatedCounter value={strat.winRate} suffix="%" />
                       </span>
                     </div>
                   </div>
@@ -435,16 +474,16 @@ export function TabPerformance({
           </div>
 
           {reportCards.length > 0 ? (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {reportCards.slice(0, 4).map((rc, idx) => (
                 <Link
                   key={idx}
                   href={`/dashboard/playbook?setup=${encodeURIComponent(rc.name)}`}
-                  className="p-3 rounded-2xl bg-secondary/30 border border-border/60 flex items-center justify-between gap-3 hover:border-primary/40 hover:bg-secondary/60 transition-all cursor-pointer group"
+                  className="px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl bg-secondary/35 border border-border/70 flex items-center justify-between gap-3 hover:border-primary/40 hover:bg-secondary/60 transition-all cursor-pointer group"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm shrink-0 transition-transform group-hover:scale-105 ${
+                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-bold font-mono text-sm sm:text-base shrink-0 transition-transform group-hover:scale-105 ${
                         rc.grade.startsWith("A")
                           ? "bg-foreground text-background font-extrabold"
                           : rc.grade === "B"
@@ -454,27 +493,27 @@ export function TabPerformance({
                     >
                       {rc.grade}
                     </div>
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-foreground truncate block group-hover:text-primary transition-colors">
+                    <div className="min-w-0 flex-1">
+                      <span className="text-sm font-bold text-foreground truncate block group-hover:text-primary transition-colors">
                         {rc.name}
                       </span>
-                      <span className="text-[11px] text-muted-foreground font-mono">
-                        {rc.wr}% WR • avg {displayMoney(rc.avg)} • {rc.trades} trades
+                      <span className="text-[11px] text-muted-foreground font-mono truncate block whitespace-nowrap">
+                        <AnimatedCounter value={rc.wr} suffix="% WR" /> • {rc.trades}t • {displayMoney(rc.avg)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="shrink-0 flex items-center gap-2">
+                  <div className="shrink-0 flex items-center gap-2 whitespace-nowrap">
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap ${
                         rc.reliable
                           ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                           : "bg-secondary text-muted-foreground border-border/60"
                       }`}
                     >
-                      {rc.reliable ? "Statistically reliable" : "Low sample"}
+                      {rc.reliable ? "Reliable" : "Low sample"}
                     </span>
-                    <ArrowUpRight size={14} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                    <ArrowUpRight size={14} className="text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
                   </div>
                 </Link>
               ))}
@@ -512,14 +551,14 @@ export function TabPerformance({
           <p className="text-xs text-muted-foreground">Slice size = number of trades</p>
         </div>
 
-        {/* Donut charts row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 py-2">
+        {/* Donut charts row (compact side-by-side) */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 py-2">
           {/* By Market */}
-          <div className="flex flex-col items-center justify-center space-y-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="flex flex-col items-center justify-center space-y-2">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               BY MARKET
             </span>
-            <div className="relative w-36 h-36 flex items-center justify-center">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
                 <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3.5" className="text-secondary" />
                 <circle
@@ -535,29 +574,29 @@ export function TabPerformance({
                   className="text-foreground transition-all duration-700"
                 />
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                <span className="text-lg font-bold font-mono text-foreground leading-none">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-1.5">
+                <span className="text-sm sm:text-base font-bold font-mono text-foreground leading-none">
                   {whatYouTrade.topMarket.pct}%
                 </span>
-                <span className="text-[10px] text-muted-foreground font-semibold mt-0.5 truncate max-w-[90px]">
+                <span className="text-[9px] sm:text-[10px] text-muted-foreground font-semibold mt-0.5 truncate max-w-[66px] sm:max-w-[82px]">
                   {whatYouTrade.topMarket.name}
                 </span>
-                <span className="text-[10px] font-mono font-bold text-emerald-500">
+                <span className="text-[9px] sm:text-[10px] font-mono font-bold text-emerald-500">
                   {displayMoney(whatYouTrade.topMarket.pnl)}
                 </span>
               </div>
             </div>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[10px] sm:text-xs text-muted-foreground text-center truncate max-w-full">
               {whatYouTrade.topMarket.count} trades • {whatYouTrade.topMarket.wr}% WR
             </span>
           </div>
 
           {/* By Symbol */}
-          <div className="flex flex-col items-center justify-center space-y-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="flex flex-col items-center justify-center space-y-2">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               BY SYMBOL
             </span>
-            <div className="relative w-36 h-36 flex items-center justify-center">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
                 <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3.5" className="text-secondary" />
                 <circle
@@ -573,23 +612,23 @@ export function TabPerformance({
                   className="text-foreground transition-all duration-700"
                 />
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                <span className="text-lg font-bold font-mono text-foreground leading-none">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-1.5">
+                <span className="text-sm sm:text-base font-bold font-mono text-foreground leading-none">
                   {whatYouTrade.topSymbol.pct}%
                 </span>
-                <span className="text-[10px] text-muted-foreground font-semibold mt-0.5 truncate max-w-[90px]">
+                <span className="text-[9px] sm:text-[10px] text-muted-foreground font-semibold mt-0.5 truncate max-w-[66px] sm:max-w-[82px]">
                   {whatYouTrade.topSymbol.name}
                 </span>
-                <span className="text-[10px] font-mono font-bold text-emerald-500">
+                <span className="text-[9px] sm:text-[10px] font-mono font-bold text-emerald-500">
                   {displayMoney(whatYouTrade.topSymbol.pnl)}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap justify-center">
-              {whatYouTrade.symbols.slice(0, 3).map((sym) => (
-                <span key={sym.name} className="flex items-center gap-1 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-foreground" />
-                  {sym.name} ({sym.count})
+            <div className="flex items-center gap-2 text-[10px] sm:text-xs text-muted-foreground flex-wrap justify-center">
+              {whatYouTrade.symbols.slice(0, 2).map((sym) => (
+                <span key={sym.name} className="flex items-center gap-1 font-mono truncate max-w-[90px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
+                  <span className="truncate">{sym.name} ({sym.count})</span>
                 </span>
               ))}
             </div>
@@ -672,114 +711,7 @@ export function TabPerformance({
         </div>
       </div>
 
-      {/* 3. Setups by Session Matrix (Real User Data in IST) */}
-      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-foreground">Setups by session</h3>
-          <p className="text-xs text-muted-foreground">
-            Your strategies and setups mapped to Indian market execution hours (IST)
-          </p>
-        </div>
-
-        {sessionMatrix.strategiesRows.length > 0 || sessionMatrix.setupsRows.length > 0 ? (
-          <div className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-xs text-left border-collapse min-w-[600px]">
-              <thead>
-                <tr className="border-b border-border/60 text-muted-foreground text-[11px]">
-                  <th className="py-2.5 px-3 font-semibold">NAME</th>
-                  {sessionMatrix.sessionLabels.map((label) => (
-                    <th key={label} className="py-2.5 px-3 font-semibold text-center">{label}</th>
-                  ))}
-                  <th className="py-2.5 px-3 font-bold text-right text-foreground">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessionMatrix.strategiesRows.length > 0 && (
-                  <>
-                    <tr className="border-b border-border/40">
-                      <td colSpan={6} className="py-2 px-3 text-[10px] font-bold text-muted-foreground uppercase tracking-wider bg-secondary/20">
-                        STRATEGIES
-                      </td>
-                    </tr>
-                    {sessionMatrix.strategiesRows.map((row) => (
-                      <tr key={row.name} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
-                        <td className="py-2.5 px-3 font-medium text-foreground">{row.name}</td>
-                        {sessionMatrix.sessionLabels.map((sess) => {
-                          const val = (row as any)[sess] || 0;
-                          const isZero = val === 0;
-                          const isPos = val > 0;
-                          return (
-                            <td key={sess} className="py-2.5 px-3 text-center">
-                              <span
-                                className={`inline-block px-2.5 py-1 rounded-lg font-mono text-[11px] font-medium ${
-                                  isZero
-                                    ? "text-muted-foreground/40"
-                                    : isPos
-                                    ? "bg-foreground text-background font-bold shadow-xs"
-                                    : "bg-secondary text-muted-foreground font-semibold"
-                                }`}
-                              >
-                                {isZero ? "—" : displayMoney(val)}
-                              </span>
-                            </td>
-                          );
-                        })}
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                          {displayMoney(row.Total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </>
-                )}
-
-                {sessionMatrix.setupsRows.length > 0 && (
-                  <>
-                    <tr className="border-b border-border/40">
-                      <td colSpan={6} className="py-2 px-3 text-[10px] font-bold text-muted-foreground uppercase tracking-wider bg-secondary/20 pt-4">
-                        SETUPS
-                      </td>
-                    </tr>
-                    {sessionMatrix.setupsRows.map((row) => (
-                      <tr key={row.name} className="border-b border-border/20 hover:bg-secondary/20 transition-colors">
-                        <td className="py-2.5 px-3 font-medium text-foreground">{row.name}</td>
-                        {sessionMatrix.sessionLabels.map((sess) => {
-                          const val = (row as any)[sess] || 0;
-                          const isZero = val === 0;
-                          const isPos = val > 0;
-                          return (
-                            <td key={sess} className="py-2.5 px-3 text-center">
-                              <span
-                                className={`inline-block px-2.5 py-1 rounded-lg font-mono text-[11px] font-medium ${
-                                  isZero
-                                    ? "text-muted-foreground/40"
-                                    : isPos
-                                    ? "bg-foreground text-background font-bold shadow-xs"
-                                    : "bg-secondary text-muted-foreground font-semibold"
-                                }`}
-                              >
-                                {isZero ? "—" : displayMoney(val)}
-                              </span>
-                            </td>
-                          );
-                        })}
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                          {displayMoney(row.Total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
-            No session-linked trade records found.
-          </div>
-        )}
-      </div>
-
-      {/* 4. Confluences that pay (100% Real Trade Checklist Telemetry) */}
+      {/* 3. Confluences that pay (100% Real Trade Checklist Telemetry) */}
       <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -814,58 +746,109 @@ export function TabPerformance({
           </div>
         </div>
 
-        {/* Whisker rows */}
-        {confluencesData.length > 0 ? (
-          <div className="space-y-4 pt-2">
-            {confluencesData.map((chip) => (
-              <div key={chip.name} className="flex items-center justify-between gap-4 text-xs">
-                <div className="w-36 sm:w-44 shrink-0">
-                  <span className="font-bold text-foreground block truncate">{chip.name}</span>
-                  <span className="text-[11px] text-muted-foreground">{chip.trades} trades</span>
-                </div>
-
-                {/* Whisker Dumbbell Chart */}
-                <div className="flex-1 relative h-6 flex items-center">
-                  <div className="w-full h-0.5 bg-border/60" />
-
-                  <div
-                    className="absolute h-0.5 bg-foreground"
-                    style={{
-                      left: `${Math.min(chip.withoutWr, chip.withWr)}%`,
-                      width: `${Math.max(2, Math.abs(chip.withWr - chip.withoutWr))}%`,
-                    }}
-                  />
-
-                  {/* Base dot (Without) */}
-                  <div
-                    className="absolute w-2 h-2 rounded-full bg-muted-foreground -translate-x-1"
-                    style={{ left: `${chip.withoutWr}%` }}
-                    title={`Without: ${chip.withoutWr}% WR`}
-                  />
-
-                  {/* Main dot (With) */}
-                  <div
-                    className="absolute w-3 h-3 rounded-full bg-foreground -translate-x-1.5 shadow-xs"
-                    style={{ left: `${chip.withWr}%` }}
-                    title={`With: ${chip.withWr}% WR`}
-                  />
-                </div>
-
-                {/* Right Stats (Single Sign Money) */}
-                <div className="w-28 sm:w-32 shrink-0 text-right font-mono">
-                  <span className="font-bold text-foreground block">{chip.withWr}% WR</span>
-                  <span className={`text-[11px] ${chip.avg >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}`}>
-                    {displayMoney(chip.avg)}
-                  </span>
-                </div>
+        {/* Visual Confluences Graph + Consistent Height Container */}
+        <div className="min-h-[290px] flex flex-col justify-between">
+          {confluencesData.length > 0 ? (
+            <motion.div
+              key={confluenceTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="space-y-4 pt-1"
+            >
+              {/* Grouped BarChart: With Factor vs Without Factor Win Rate */}
+              <div className="h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={confluencesData}
+                    margin={{ top: 10, right: 8, left: -24, bottom: 0 }}
+                    barGap={4}
+                  >
+                    <XAxis
+                      dataKey="name"
+                      stroke="#888888"
+                      fontSize={10}
+                      tickLine={false}
+                      interval={0}
+                      tickFormatter={(v: string) => (v.length > 11 ? `${v.slice(0, 10)}…` : v)}
+                    />
+                    <YAxis
+                      stroke="#888888"
+                      fontSize={10}
+                      tickLine={false}
+                      domain={[0, 100]}
+                      tickFormatter={(val) => `${val}%`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0].payload;
+                        const delta = d.withWr - d.withoutWr;
+                        return (
+                          <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-0.5">
+                            <p className="font-bold text-foreground font-sans">{d.name}</p>
+                            <p className="text-emerald-500 font-bold">With: {d.withWr}% WR ({d.trades}t)</p>
+                            <p className="text-muted-foreground">Without: {d.withoutWr}% WR</p>
+                            <p className={delta >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                              Edge: {delta >= 0 ? `+${delta}%` : `${delta}%`} • Avg {displayMoney(d.avg)}
+                            </p>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar dataKey="withoutWr" name="Without" fill="rgba(148,163,184,0.35)" radius={[4, 4, 0, 0]} maxBarSize={18} />
+                    <Bar dataKey="withWr" name="With" radius={[4, 4, 0, 0]} maxBarSize={18}>
+                      {confluencesData.map((entry, index) => (
+                        <Cell
+                          key={`conf-${index}`}
+                          fill={entry.withWr >= entry.withoutWr ? "#10b981" : "#f43f5e"}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
-            No {confluenceTab} criteria tagged in your trades yet. Complete checklist options when logging trades to view edge attribution.
-          </div>
-        )}
+
+              {/* Legend + Compact Factor Edge Pills */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-border/50">
+                {confluencesData.map((chip) => {
+                  const delta = chip.withWr - chip.withoutWr;
+                  return (
+                    <div
+                      key={chip.name}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/35 border border-border/60 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-foreground truncate block">{chip.name}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {chip.withWr}% WR • {chip.trades}t
+                        </span>
+                      </div>
+                      <div className="shrink-0 flex items-center gap-2 font-mono">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                            delta >= 0
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {delta >= 0 ? `+${delta}%` : `${delta}%`}
+                        </span>
+                        <span className={`text-[11px] font-bold ${chip.avg >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                          {displayMoney(chip.avg)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center py-12 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
+              No {confluenceTab} criteria tagged in your trades yet. Complete checklist options when logging trades to view edge attribution.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

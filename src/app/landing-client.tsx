@@ -26,6 +26,7 @@ import { CinematicHero } from "@/components/hero/cinematic-hero";
 import { StickyStackSection } from "@/components/motion/sticky-stack-section";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { AnimatedNavLinks } from "@/components/animated-nav";
+import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function LandingClient({ user }: { user: any }) {
   const [isLoggedIn, setIsLoggedIn] = useState(!!user);
@@ -70,6 +71,7 @@ export function LandingClient({ user }: { user: any }) {
             {isLoggedIn ? (
               <Link
                 href="/dashboard"
+                onClick={() => markLandingDashboardEntry()}
                 className="text-xs sm:text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
               >
                 Dashboard

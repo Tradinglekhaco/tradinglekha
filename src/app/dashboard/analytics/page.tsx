@@ -71,6 +71,7 @@ import { TabTime } from "@/components/analytics/tab-time";
 import { TabHabits } from "@/components/analytics/tab-habits";
 import { TabInsights } from "@/components/analytics/tab-insights";
 import { TabRisk } from "@/components/analytics/tab-risk";
+import { HorizontalTabSlide } from "@/components/motion/horizontal-tab-slide";
 import {
   ResponsiveContainer,
   BarChart,
@@ -391,24 +392,28 @@ export default function AnalyticsPage() {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState<boolean>(false);
   const [filterState, setFilterState] = useState<AnalyticsFilterState>(DEFAULT_FILTERS);
 
-  // User subscription tier for gating advanced insights without blur
-  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("pro");
+  // User subscription tier for gating advanced insights
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
 
   useEffect(() => {
+    let resolvedTier: "basic" | "pro" | "premium" = "basic";
     if (typeof window !== "undefined") {
       const storedTier = localStorage.getItem("tradinglekha_tier") as any;
       if (storedTier === "premium" || storedTier === "pro" || storedTier === "basic") {
+        resolvedTier = storedTier;
         setUserTier(storedTier);
       }
       const params = new URLSearchParams(window.location.search);
       const tab = params.get("tab");
-      if (tab === "habits") {
-        setActiveTab("habits");
-      } else if (tab === "leak" || tab === "edge") {
-        setActiveTab("habits");
-        setBehavioralTab(tab);
-      } else if (tab && ["overview", "performance", "time", "habits", "insights", "risk"].includes(tab)) {
-        setActiveTab(tab as any);
+      if (resolvedTier !== "basic") {
+        if (tab === "habits") {
+          setActiveTab("habits");
+        } else if (tab === "leak" || tab === "edge") {
+          setActiveTab("habits");
+          setBehavioralTab(tab);
+        } else if (tab && ["overview", "performance", "time", "habits", "insights", "risk"].includes(tab)) {
+          setActiveTab(tab as any);
+        }
       }
     }
 
@@ -1810,76 +1815,79 @@ export default function AnalyticsPage() {
         {/* Left: Title + Analyzed count + Icon-only Filters on the same heading line */}
         <div className="flex flex-col gap-2 w-full lg:w-auto">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">Analytics</h1>
-              <span className="text-[11px] text-muted-foreground font-mono shrink-0">
-                {convertedTrades.length} trades
+            <div className="flex items-baseline gap-2 min-w-0 shrink-0">
+              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+              <span className="text-[11px] sm:text-xs text-muted-foreground font-mono font-semibold px-1.5 py-0.5 rounded-md bg-secondary/70 border border-border/60 shrink-0">
+                {convertedTrades.length}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Date Range Selector Dropdown (Icon-only) */}
-              <MobileDropdown
-                iconOnly
-                hasActiveFilter={filterState.datePreset !== "all"}
-                label={
-                  filterState.datePreset === "all"
-                    ? "All Time"
-                    : filterState.datePreset === "today"
-                    ? "Today"
-                    : filterState.datePreset === "week"
-                    ? "This Week"
-                    : filterState.datePreset === "month"
-                    ? "This Month"
-                    : filterState.datePreset === "last30"
-                    ? "30 Days"
-                    : filterState.datePreset === "ytd"
-                    ? "YTD"
-                    : "Custom"
-                }
-                icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
-                headerTitle="Filter Date Range"
-                headerSubtitle="Select timeframe for analysis"
-                items={[
-                  { id: "all", label: "All Time", isSelected: filterState.datePreset === "all", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "all" })) },
-                  { id: "today", label: "Today", isSelected: filterState.datePreset === "today", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "today" })) },
-                  { id: "week", label: "This Week", isSelected: filterState.datePreset === "week", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "week" })) },
-                  { id: "month", label: "This Month", isSelected: filterState.datePreset === "month", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "month" })) },
-                  { id: "last30", label: "Past 30 Days", isSelected: filterState.datePreset === "last30", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "last30" })) },
-                  { id: "ytd", label: "Year to Date (YTD)", isSelected: filterState.datePreset === "ytd", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "ytd" })) },
-                  { id: "custom", label: "Custom Range...", isSelected: filterState.datePreset === "custom", onSelect: () => setFilterState((prev) => ({ ...prev, datePreset: "custom" })) },
-                ]}
-              />
+              <button
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  setIsFilterModalOpen(true);
+                }}
+                title="Filters"
+                aria-label="Filters"
+                className={`relative p-1.5 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+                  activeFilterCount > 0
+                    ? "bg-primary/10 border-primary/40 text-primary"
+                    : "bg-secondary/80 border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
+                }`}
+              >
+                <SlidersHorizontal size={14} />
+                {activeFilterCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
 
-              {/* Performance / Direction Dropdown (Icon-only) */}
-              <MobileDropdown
-                iconOnly
-                hasActiveFilter={filterState.outcome !== "all" || filterState.direction !== "all"}
-                label={
-                  filterState.outcome === "win"
-                    ? "Winners"
-                    : filterState.outcome === "loss"
-                    ? "Losers"
-                    : filterState.outcome === "breakeven"
-                    ? "Break-even"
-                    : filterState.direction === "long"
-                    ? "Longs"
-                    : filterState.direction === "short"
-                    ? "Shorts"
-                    : "Filter"
-                }
-                icon={<Filter size={14} className="text-primary shrink-0" />}
-                headerTitle="Filter Trade Logs"
-                headerSubtitle="Filter by performance outcome or direction"
-                items={[
-                  { id: "all", label: "All Trades (Clear Filter)", isSelected: filterState.outcome === "all" && filterState.direction === "all", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "all", direction: "all" })) },
-                  { id: "win", label: "Winning Trades", isSelected: filterState.outcome === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "win" })) },
-                  { id: "loss", label: "Losing Trades", isSelected: filterState.outcome === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "loss" })) },
-                  { id: "breakeven", label: "Break-even Trades", isSelected: filterState.outcome === "breakeven", onSelect: () => setFilterState((prev) => ({ ...prev, outcome: "breakeven" })) },
-                  { id: "long", label: "Long (Buy) Only", isSelected: filterState.direction === "long", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "long" })) },
-                  { id: "short", label: "Short (Sell) Only", isSelected: filterState.direction === "short", onSelect: () => setFilterState((prev) => ({ ...prev, direction: "short" })) },
-                ]}
-              />
+              {/* Icon-only Hide P&L */}
+              <button
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  setHidePnl(!hidePnl);
+                }}
+                title={hidePnl ? "Show P&L" : "Hide P&L"}
+                aria-label={hidePnl ? "Show P&L" : "Hide P&L"}
+                className="p-1.5 rounded-xl border text-muted-foreground hover:text-foreground bg-secondary/80 hover:bg-secondary border-border transition-all active:scale-95 cursor-pointer"
+              >
+                {hidePnl ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+
+              {/* Symbol-only Currency Switcher ($ / ₹) */}
+              <div className="flex items-center bg-secondary p-0.5 rounded-xl border border-border">
+                {orderedCurrencies.map((curr) => (
+                  <button
+                    key={curr}
+                    type="button"
+                    onClick={() => handleCurrencyChange(curr)}
+                    className={`px-2 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                      currency === curr
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {curr === "INR" ? "₹" : "$"}
+                  </button>
+                ))}
+              </div>
+
+              {/* Refresh in same heading line */}
+              <button
+                type="button"
+                onClick={() => fetchTrades(true)}
+                disabled={isRefreshing || loading}
+                className="p-1.5 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground border border-border transition-all active:scale-95 cursor-pointer"
+                title="Refresh Data"
+                aria-label="Refresh Data"
+              >
+                <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+              </button>
             </div>
           </div>
 
@@ -1904,8 +1912,8 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        {/* Center: Minimal Pill Navigation Tabs */}
-        <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar">
+        {/* Center: Minimal Pill Navigation Tabs (auto-centers active tab) */}
+        <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar scroll-smooth">
           {[
             { id: "overview", label: "Overview" },
             { id: "performance", label: "Performance" },
@@ -1918,13 +1926,27 @@ export default function AnalyticsPage() {
             return (
               <button
                 key={tab.id}
-                onClick={() => {
+                ref={(el) => {
+                  if (activeTab === tab.id && el) {
+                    el.scrollIntoView({
+                      behavior: "smooth",
+                      inline: "center",
+                      block: "nearest",
+                    });
+                  }
+                }}
+                onClick={(e) => {
                   playSound("click");
                   if (isLocked) {
                     toast.info("Upgrade to Pro or Premium to unlock " + tab.label);
                     return;
                   }
                   setActiveTab(tab.id as any);
+                  e.currentTarget.scrollIntoView({
+                    behavior: "smooth",
+                    inline: "center",
+                    block: "nearest",
+                  });
                 }}
                 className={`relative px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                   activeTab === tab.id
@@ -1950,41 +1972,6 @@ export default function AnalyticsPage() {
           })}
         </div>
 
-        {/* Right: Hide P&L, Currency toggle, Refresh */}
-        <div className="flex items-center gap-2 self-end lg:self-center">
-          <button
-            onClick={() => setHidePnl(!hidePnl)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border transition-all cursor-pointer shadow-2xs"
-          >
-            {hidePnl ? <EyeOff size={13} /> : <Eye size={13} />}
-            <span>{hidePnl ? "Show P&L" : "Hide P&L"}</span>
-          </button>
-
-          <div className="flex items-center bg-secondary p-0.5 rounded-xl border border-border">
-            {orderedCurrencies.map((curr) => (
-              <button
-                key={curr}
-                onClick={() => handleCurrencyChange(curr)}
-                className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                  currency === curr
-                    ? "bg-card text-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {curr}
-              </button>
-            ))}
-          </div>
-
-          <button
-            onClick={() => fetchTrades(true)}
-            disabled={isRefreshing || loading}
-            className="p-1.5 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground border border-border transition-all cursor-pointer"
-            title="Refresh Data"
-          >
-            <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
-          </button>
-        </div>
       </div>
 
       {/* Active Filter Chips */}
@@ -2066,75 +2053,80 @@ export default function AnalyticsPage() {
         </div>
       )}
 
-      {/* 2. Dynamic Tab Sections */}
-      {activeTab === "overview" && (
-        <TabOverview
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-        />
-      )}
+      {/* 2. Dynamic Tab Sections with Smooth Horizontal Slide */}
+      <HorizontalTabSlide
+        activeKey={activeTab}
+        tabOrder={["overview", "performance", "time", "habits", "insights", "risk"]}
+      >
+        {activeTab === "overview" && (
+          <TabOverview
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+          />
+        )}
 
-      {activeTab === "performance" && (
-        <TabPerformance
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-        />
-      )}
+        {activeTab === "performance" && userTier !== "basic" && (
+          <TabPerformance
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+          />
+        )}
 
-      {activeTab === "time" && (
-        <TabTime
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-        />
-      )}
+        {activeTab === "time" && userTier !== "basic" && (
+          <TabTime
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+          />
+        )}
 
-      {activeTab === "habits" && (
-        <TabHabits
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-        />
-      )}
+        {activeTab === "habits" && userTier !== "basic" && (
+          <TabHabits
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+          />
+        )}
 
-      {activeTab === "insights" && (
-        <TabInsights
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-          timeframeLabel={
-            filterState.datePreset === "all"
-              ? "All Time"
-              : filterState.datePreset === "today"
-              ? "Today"
-              : filterState.datePreset === "week"
-              ? "This Week"
-              : filterState.datePreset === "month"
-              ? "This Month"
-              : filterState.datePreset === "last30"
-              ? "30 Days"
-              : filterState.datePreset === "ytd"
-              ? "YTD"
-              : "Custom"
-          }
-        />
-      )}
+        {activeTab === "insights" && userTier !== "basic" && (
+          <TabInsights
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+            timeframeLabel={
+              filterState.datePreset === "all"
+                ? "All Time"
+                : filterState.datePreset === "today"
+                ? "Today"
+                : filterState.datePreset === "week"
+                ? "This Week"
+                : filterState.datePreset === "month"
+                ? "This Month"
+                : filterState.datePreset === "last30"
+                ? "30 Days"
+                : filterState.datePreset === "ytd"
+                ? "YTD"
+                : "Custom"
+            }
+          />
+        )}
 
-      {activeTab === "risk" && (
-        <TabRisk
-          trades={convertedTrades}
-          currencySymbol={currSym}
-          hidePnl={hidePnl}
-          formatMoney={formatMoney}
-        />
-      )}
+        {activeTab === "risk" && userTier !== "basic" && (
+          <TabRisk
+            trades={convertedTrades}
+            currencySymbol={currSym}
+            hidePnl={hidePnl}
+            formatMoney={formatMoney}
+          />
+        )}
+      </HorizontalTabSlide>
 
 
       {/* Deep Behavioral Habit & Discipline Drilldown Modal */}
@@ -2350,6 +2342,14 @@ export default function AnalyticsPage() {
           </div>
         </div>
       )}
+
+      <AnalyticsFiltersModal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        filters={filterState}
+        onApplyFilters={setFilterState}
+        matchingCount={convertedTrades.length}
+      />
 
     </div>
   );

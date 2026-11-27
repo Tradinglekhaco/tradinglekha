@@ -8,6 +8,7 @@ export default function AdminLeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [recalculating, setRecalculating] = useState(false);
   const [data, setData] = useState<any>(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [sponsorForm, setSponsorForm] = useState<any>({
     name: "",
     logoUrl: "",
@@ -63,6 +64,32 @@ export default function AdminLeaderboardPage() {
       toast.error(err.message);
     } finally {
       setRecalculating(false);
+    }
+  };
+
+  const handleReviewVerification = async (
+    requestId: string,
+    decision: "APPROVED" | "REJECTED"
+  ) => {
+    try {
+      const res = await fetch("/api/admin/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "review_verification",
+          requestId,
+          decision,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to review verification request");
+      toast.success(
+        decision === "APPROVED"
+          ? "Trader approved & listed with verified trades!"
+          : "Verification request rejected."
+      );
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message);
     }
   };
 
@@ -329,6 +356,149 @@ export default function AdminLeaderboardPage() {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Verification Requests Queue (Pro & Premium) */}
+      <div className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <ShieldCheck size={18} className="text-emerald-500" />
+              Leaderboard Verification Requests
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Inspect Pro &amp; Premium applicants&apos; trade history before approving their verified leaderboard listing.
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 text-xs font-mono font-bold">
+            {data?.stats?.pendingVerificationsCount || 0} Pending
+          </span>
+        </div>
+
+        <div className="space-y-3">
+          {!data?.verificationRequests?.length ? (
+            <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+              No verification requests yet.
+            </div>
+          ) : (
+            data.verificationRequests.map((vr: any) => {
+              const isExpanded = expandedHistoryId === vr.id;
+              return (
+                <div
+                  key={vr.id}
+                  className="rounded-xl border border-border bg-secondary/20 p-4 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-foreground">{vr.userName}</span>
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-bold">
+                          {vr.tier}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                            vr.status === "APPROVED"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : vr.status === "REJECTED"
+                              ? "bg-rose-500/15 text-rose-500"
+                              : "bg-amber-500/15 text-amber-500"
+                          }`}
+                        >
+                          {vr.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {vr.userEmail} · Broker: <strong className="text-foreground">{vr.brokerName || "N/A"}</strong> ·{" "}
+                        {vr.totalTradesAtReq} trades · {vr.winRateAtReq}% WR · Net P&amp;L: ${vr.netPnlAtReq.toFixed(2)}
+                      </p>
+                      {vr.accountProofNote && (
+                        <p className="text-xs text-foreground/90 bg-card/70 border border-border/60 rounded-lg px-3 py-2 mt-1">
+                          {vr.accountProofNote}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedHistoryId(isExpanded ? null : vr.id)}
+                        className="px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground cursor-pointer"
+                      >
+                        {isExpanded ? "Hide Trade History" : `Inspect Trades (${vr.recentTrades?.length || 0})`}
+                      </button>
+                      {vr.status === "PENDING" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewVerification(vr.id, "APPROVED")}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Approve &amp; List
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewVerification(vr.id, "REJECTED")}
+                            className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-bold cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="pt-2 border-t border-border/60 overflow-x-auto">
+                      {vr.recentTrades?.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-3">No closed trades logged yet.</p>
+                      ) : (
+                        <table className="w-full text-left text-[11px] border-collapse">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3">Symbol</th>
+                              <th className="py-2 pr-3">Side</th>
+                              <th className="py-2 pr-3">Entry → Exit</th>
+                              <th className="py-2 pr-3">P&amp;L</th>
+                              <th className="py-2 pr-3">Grade</th>
+                              <th className="py-2 pr-3">Source</th>
+                              <th className="py-2">Closed</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/50">
+                            {vr.recentTrades.map((t: any) => (
+                              <tr key={t.id}>
+                                <td className="py-1.5 pr-3 font-bold text-foreground">{t.symbol}</td>
+                                <td className="py-1.5 pr-3 font-mono">{t.side}</td>
+                                <td className="py-1.5 pr-3 font-mono text-muted-foreground">
+                                  {t.entryPrice ?? "—"} → {t.exitPrice ?? "—"}
+                                </td>
+                                <td
+                                  className={`py-1.5 pr-3 font-mono font-bold ${
+                                    t.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                                  }`}
+                                >
+                                  {t.pnl >= 0 ? "+" : ""}
+                                  {t.pnl.toFixed(2)} {t.currency || "USD"}
+                                </td>
+                                <td className="py-1.5 pr-3 font-mono">{t.grade || "—"}</td>
+                                <td className="py-1.5 pr-3 uppercase font-mono text-muted-foreground">
+                                  {t.source || "manual"}
+                                </td>
+                                <td className="py-1.5 text-muted-foreground font-mono">
+                                  {t.closedAt ? new Date(t.closedAt).toLocaleDateString() : "—"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
 
       {/* Flagged Submissions Review Table */}

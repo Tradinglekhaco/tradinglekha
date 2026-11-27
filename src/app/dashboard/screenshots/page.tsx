@@ -596,9 +596,14 @@ export default function ScreenshotsPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   setActiveTab(tab.id as any);
                   setSelectedIndex(null);
+                  e.currentTarget.scrollIntoView({
+                    behavior: "smooth",
+                    inline: "center",
+                    block: "nearest",
+                  });
                 }}
                 className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   isActive

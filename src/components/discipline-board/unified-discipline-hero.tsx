@@ -426,13 +426,10 @@ export function UnifiedDisciplineHero({
                     className="flex flex-col items-center justify-center transition-all duration-75 ease-out"
                   >
                     <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                      {Math.round(score)}
+                      <AnimatedScoreValue value={score} duration={500} />
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 sm:mt-1 tabular-nums">
+                    <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 tabular-nums">
                       / 100
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-mono tracking-wider uppercase font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                      {score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated"}
                     </span>
                   </div>
                 )}
