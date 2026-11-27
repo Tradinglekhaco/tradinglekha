@@ -383,13 +383,13 @@ export function UnifiedDisciplineHero({
                       strokeDasharray={ring.circ}
                       initial={{ strokeDashoffset: ring.circ, opacity: 1 }}
                       animate={{
-                        strokeDashoffset: ring.isActive || !ring.hasFocus ? ring.offset : ring.circ,
-                        opacity: ring.hasFocus ? (ring.isActive ? 1 : 0.08) : 1,
+                        strokeDashoffset: ring.offset,
+                        opacity: ring.hasFocus ? (ring.isActive ? 1 : 0.14) : 1,
                         strokeWidth: ring.strokeWidth,
                       }}
                       transition={{
-                        duration: 0.65,
-                        ease: [0.22, 1, 0.36, 1],
+                        duration: 0.18,
+                        ease: "easeOut",
                       }}
                       strokeLinecap="round"
                       fill="transparent"
@@ -422,11 +422,10 @@ export function UnifiedDisciplineHero({
                   </div>
                 ) : (
                   <div
-                    key={`center-overall-${clickPulse.count}`}
                     className="flex flex-col items-center justify-center transition-all duration-75 ease-out"
                   >
                     <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                      <AnimatedScoreValue value={score} duration={500} />
+                      {Math.round(score)}
                     </span>
                     <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 tabular-nums">
                       / 100
@@ -508,10 +507,18 @@ export function UnifiedDisciplineHero({
           </div>
 
           {/* Compact Pillar Weight Tags */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {effectivePillars.map((p) => {
               const isSelected = selectedPillarKey === p.key;
               const isHovered = hoveredKey === p.key;
+              const shortLabel =
+                p.key === "stopLoss"
+                  ? "Stop-loss"
+                  : p.key === "noOvertrading"
+                  ? "No overtrading"
+                  : p.key === "journaling"
+                  ? "Journaling"
+                  : p.label.split(" ")[0];
               return (
                 <button
                   key={p.key}
@@ -519,7 +526,7 @@ export function UnifiedDisciplineHero({
                   onMouseEnter={() => setHoveredKey(p.key)}
                   onMouseLeave={handlePillarHoverLeave}
                   onClick={() => handlePillarClick(p.key)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-mono transition-colors cursor-pointer select-none ${
+                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-mono transition-colors cursor-pointer select-none ${
                     isSelected
                       ? "ring-2 ring-emerald-500/30 border-emerald-500/40 bg-emerald-500/10 text-foreground font-bold"
                       : isHovered
@@ -532,11 +539,7 @@ export function UnifiedDisciplineHero({
                     style={{ backgroundColor: p.color }}
                   />
                   <span>
-                    {p.key === "stopLoss"
-                      ? "Stop-loss"
-                      : p.key === "noOvertrading"
-                      ? "No overtrading"
-                      : p.label.split(" ")[0]}{" "}
+                    {shortLabel}{" "}
                     <span className="font-bold text-foreground">{p.weight}%</span>
                   </span>
                 </button>

@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
-import { Filter, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft, Download } from "lucide-react";
+import { Filter, Calendar, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft, Download } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
@@ -93,6 +93,8 @@ function JournalContent() {
   const [viewingScreenshotTrade, setViewingScreenshotTrade] = useState<any | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
   const [filterType, setFilterType] = useState("all");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
   const [verificationFilter, setVerificationFilter] = useState<"all" | "verified" | "unverified" | "anomalies">("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState<boolean>(true);
@@ -118,6 +120,8 @@ function JournalContent() {
 
     // 1. Reset filters so the targeted trade is guaranteed to be in filteredTrades
     setFilterType("all");
+    setCustomStartDate("");
+    setCustomEndDate("");
     setVerificationFilter("all");
     setExpandedId(tradeParam);
     setTargetedTradeId(tradeParam);
@@ -884,7 +888,7 @@ function JournalContent() {
   // Reset pagination when switching accounts or changing filters
   useEffect(() => {
     setVisibleCount(BATCH_SIZE);
-  }, [activeAccountId, filterType, verificationFilter]);
+  }, [activeAccountId, filterType, verificationFilter, customStartDate, customEndDate]);
 
   // Memoized filter by active portfolio (0ms recalculation on expand/collapse) with deduplication protection
   const accountTrades = useMemo(() => {
@@ -905,8 +909,11 @@ function JournalContent() {
     // 1. Performance / Timeframe filter
     if (filterType !== "all") {
       const now = new Date();
+      const customStart = filterType === "custom" && customStartDate ? new Date(`${customStartDate}T00:00:00`) : null;
+      const customEnd = filterType === "custom" && customEndDate ? new Date(`${customEndDate}T23:59:59.999`) : null;
+
       result = result.filter((trade: any) => {
-        const tradeDate = new Date(trade.openedAt);
+        const tradeDate = new Date(trade.openedAt || trade.entryTime || trade.createdAt);
         if (filterType === "win") return Number(trade.realizedPnl) >= 0;
         if (filterType === "loss") return Number(trade.realizedPnl) < 0;
         if (filterType === "today") return tradeDate.toDateString() === now.toDateString();
@@ -916,6 +923,11 @@ function JournalContent() {
           return diffDays <= 7;
         }
         if (filterType === "month") return tradeDate.getMonth() === now.getMonth() && tradeDate.getFullYear() === now.getFullYear();
+        if (filterType === "custom") {
+          if (customStart && tradeDate < customStart) return false;
+          if (customEnd && tradeDate > customEnd) return false;
+          return true;
+        }
         return true;
       });
     }
@@ -953,7 +965,7 @@ function JournalContent() {
     }
 
     return result;
-  }, [accountTrades, filterType, verificationFilter]);
+  }, [accountTrades, filterType, verificationFilter, customStartDate, customEndDate]);
 
   // Progressive subset (avoids mounting 388 heavy DOM nodes at once)
   const visibleTrades = useMemo(() => {
@@ -1039,7 +1051,7 @@ function JournalContent() {
   // Clear batch selection on portfolio or filter switch
   useEffect(() => {
     setSelectedTradeIds(new Set());
-  }, [activeAccountId, filterType]);
+  }, [activeAccountId, filterType, verificationFilter, customStartDate, customEndDate]);
 
   // Pressing Escape deselects all active items
   useEffect(() => {
@@ -1053,28 +1065,41 @@ function JournalContent() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedTradeIds.size]);
 
-  // Handle CSV export of trades (exports all trades, or selected trades when in batch selection)
+  // Handle CSV export of trades (exports selected trades in view, or all currently filtered trades)
   const handleExportCsv = useCallback(() => {
     if (selectedTradeIds.size > 0) {
-      const selectedTrades = trades.filter((t: any) => selectedTradeIds.has(t.id));
+      const selectedTrades = filteredTrades.filter((t: any) => selectedTradeIds.has(t.id));
       exportTradesToCsv(selectedTrades, {
         filenamePrefix: `Tradinglekha_Selected_Trades`,
       });
     } else {
-      exportTradesToCsv(trades, {
-        filenamePrefix: `Tradinglekha_All_Trades`,
+      const accountSlug = currentAccountLabel.replace(/\s+/g, "_");
+      const filterParts: string[] = [];
+      if (filterType !== "all") {
+        filterParts.push(
+          filterType === "custom"
+            ? `Custom_${customStartDate || "start"}_to_${customEndDate || "end"}`
+            : filterType
+        );
+      }
+      if (verificationFilter !== "all") {
+        filterParts.push(verificationFilter);
+      }
+      const filterSuffix = filterParts.length > 0 ? `_${filterParts.join("_")}` : "";
+      exportTradesToCsv(filteredTrades, {
+        filenamePrefix: `Tradinglekha_${accountSlug}${filterSuffix}_Trades`,
       });
     }
-  }, [selectedTradeIds, trades]);
+  }, [selectedTradeIds, filteredTrades, currentAccountLabel, filterType, verificationFilter, customStartDate, customEndDate]);
 
   // Deep-link auto-export if ?export=csv parameter is provided
   useEffect(() => {
-    if (searchParams.get('export') === 'csv' && trades.length > 0) {
-      exportTradesToCsv(trades, {
-        filenamePrefix: `Tradinglekha_All_Trades`,
+    if (searchParams.get('export') === 'csv' && filteredTrades.length > 0) {
+      exportTradesToCsv(filteredTrades, {
+        filenamePrefix: `Tradinglekha_${currentAccountLabel.replace(/\s+/g, "_")}_Trades`,
       });
     }
-  }, [searchParams, trades]);
+  }, [searchParams, filteredTrades, currentAccountLabel]);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12 transition-all">
@@ -1163,20 +1188,57 @@ function JournalContent() {
                 ? "Today"
                 : filterType === "week"
                 ? "This Week"
-                : "This Month"
+                : filterType === "month"
+                ? "This Month"
+                : "Custom Range"
             }
             icon={<Filter size={14} className="text-primary" />}
             headerTitle="Filter Trade Logs"
-            headerSubtitle="Filter by performance or timeframe"
+            headerSubtitle="Filter by performance, timeframe, or custom dates"
             items={[
-              { id: "all", label: "All Trades (Clear Filter)", isSelected: filterType === "all", onSelect: () => setFilterType("all") },
+              { id: "all", label: "All Trades (Clear Filter)", isSelected: filterType === "all", onSelect: () => { setFilterType("all"); setCustomStartDate(""); setCustomEndDate(""); } },
               { id: "win", label: "Winning Trades", isSelected: filterType === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterType("win") },
               { id: "loss", label: "Losing Trades", isSelected: filterType === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterType("loss") },
               { id: "today", label: "Today", isSelected: filterType === "today", onSelect: () => setFilterType("today") },
               { id: "week", label: "This Week", isSelected: filterType === "week", onSelect: () => setFilterType("week") },
               { id: "month", label: "This Month", isSelected: filterType === "month", onSelect: () => setFilterType("month") },
+              { id: "custom", label: "Custom Date Range...", isSelected: filterType === "custom", icon: <Calendar size={14} className="text-primary" />, onSelect: () => setFilterType("custom") },
             ]}
           />
+
+          {filterType === "custom" && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-secondary/80 px-2.5 py-1 rounded-lg border border-border text-xs animate-in fade-in">
+              <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
+              <input
+                type="date"
+                aria-label="Filter start date"
+                value={customStartDate}
+                max={customEndDate || undefined}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+              />
+              <span className="text-[10px] text-muted-foreground uppercase font-bold">To</span>
+              <input
+                type="date"
+                aria-label="Filter end date"
+                value={customEndDate}
+                min={customStartDate || undefined}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+              />
+              {(customStartDate || customEndDate) && (
+                <button
+                  type="button"
+                  onClick={() => { setCustomStartDate(""); setCustomEndDate(""); }}
+                  className="p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  title="Clear custom dates"
+                  aria-label="Clear custom dates"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Verification Status Filter Dropdown */}
           <MobileDropdown
@@ -1245,9 +1307,9 @@ function JournalContent() {
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={trades.length === 0}
+            disabled={filteredTrades.length === 0}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
-            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades` : "Export trades to CSV"}
+            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades` : `Export ${filteredTrades.length} filtered trades to CSV`}
           >
             <Download size={14} className="text-emerald-500" />
             <span>{selectedTradeIds.size > 0 ? `Export (${selectedTradeIds.size})` : "Export"}</span>
@@ -1651,11 +1713,11 @@ function JournalContent() {
       )}
 
       {/* Mobile Full-Screen Bottom Sheet for Trade Details (Single Hoisted Instance for 60fps performance) */}
-      <div className="sm:hidden">
-        <MobileBottomSheet
-          isOpen={Boolean(selectedMobileTrade)}
-          onClose={() => setExpandedId(null)}
-          title={selectedMobileTrade ? `${selectedMobileTrade.symbol} (${selectedMobileTrade.side === "LONG" ? "Long" : "Short"})` : ""}
+      <MobileBottomSheet
+        isOpen={Boolean(selectedMobileTrade)}
+        onClose={() => setExpandedId(null)}
+        hideOnDesktopClass="sm:hidden"
+        title={selectedMobileTrade ? `${selectedMobileTrade.symbol} (${selectedMobileTrade.side === "LONG" ? "Long" : "Short"})` : ""}
           description={
             selectedMobileTrade
               ? selectedMobileTrade.aiAnalysis ||
@@ -1703,7 +1765,6 @@ function JournalContent() {
             </div>
           )}
         </MobileBottomSheet>
-      </div>
     </div>
   );
 }

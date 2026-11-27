@@ -493,28 +493,59 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
       { label: "Revenge", keywords: ["revenge", "angry", "tilt"], color: "#f43f5e" },
     ];
 
-    return states
+    const matchedIds = new Set<string>();
+    const totalCount = relevantTrades.length;
+
+    const rows = states
       .map((st) => {
         const matching = relevantTrades.filter((t: PsychologyTrade) => {
           const em = String(t.emotion || "").toLowerCase();
           const before = String((t as any).psychology?.beforeMood || "").toLowerCase();
           const after = String((t as any).psychology?.afterMood || "").toLowerCase();
-          return st.keywords.some((kw) => em.includes(kw) || before.includes(kw) || after.includes(kw));
+          const hit = st.keywords.some((kw) => em.includes(kw) || before.includes(kw) || after.includes(kw));
+          if (hit && t.id) matchedIds.add(String(t.id));
+          return hit;
         });
         const count = matching.length;
         const wins = matching.filter((t: PsychologyTrade) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
         const winProb = count > 0 ? Math.round((wins / count) * 100) : 0;
+        const sharePct = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
         const rawPnl = matching.reduce((sum: number, t: PsychologyTrade) => sum + Number(t.realizedPnl ?? t.pnl ?? 0), 0);
         const pnl = currency === "USD" ? Math.round(rawPnl / 83) : rawPnl;
         return {
           state: st.label,
           winProb,
+          sharePct,
           trades: count,
           pnl,
           color: st.color,
         };
       })
       .filter((item) => item.trades > 0);
+
+    // Explicitly account for trades where the user did not select any mood/discipline state
+    const unselected = relevantTrades.filter((t: PsychologyTrade, idx: number) => {
+      if (t.id && matchedIds.has(String(t.id))) return false;
+      const em = String(t.emotion || "").toLowerCase();
+      const before = String((t as any).psychology?.beforeMood || "").toLowerCase();
+      const after = String((t as any).psychology?.afterMood || "").toLowerCase();
+      return !states.some((st) => st.keywords.some((kw) => em.includes(kw) || before.includes(kw) || after.includes(kw)));
+    });
+
+    if (unselected.length > 0) {
+      const wins = unselected.filter((t: PsychologyTrade) => Number(t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+      const rawPnl = unselected.reduce((sum: number, t: PsychologyTrade) => sum + Number(t.realizedPnl ?? t.pnl ?? 0), 0);
+      rows.push({
+        state: "Unselected",
+        winProb: Math.round((wins / unselected.length) * 100),
+        sharePct: totalCount > 0 ? Math.max(0, 100 - rows.reduce((s, r) => s + r.sharePct, 0)) : 0,
+        trades: unselected.length,
+        pnl: currency === "USD" ? Math.round(rawPnl / 83) : rawPnl,
+        color: "#94a3b8",
+      });
+    }
+
+    return rows;
   }, [relevantTrades, currency]);
 
   // Dynamic overall win rate baseline
@@ -809,12 +840,8 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
 
   return (
     <div className="space-y-6 relative">
-      {/* Subdued Watermark Word */}
-      <div className="absolute top-0 right-10 -z-10 select-none pointer-events-none opacity-[0.03] dark:opacity-[0.05] text-[180px] font-black tracking-tighter text-foreground leading-none">
-        Psychology
-      </div>
 
-      {/* Plain-English Visual Mindset Summary */}
+      {/* Compact Highlighted Mindset Summary */}
       {(() => {
         const allEmos = [...positiveEmotionsGap, ...negativeEmotionsGap].filter((e) => e.trades > 0);
         const bestEmo = [...positiveEmotionsGap].filter((e) => e.trades > 0).sort((a, b) => b.withWr - a.withWr)[0];
@@ -822,99 +849,137 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
         const gapDiff = bestEmo && worstEmo ? bestEmo.withWr - worstEmo.withWr : null;
 
         return (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-5 space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
-                Your Best Mindset
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 sm:p-4 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">
+                  Best Mindset
+                </span>
+                {bestEmo && (
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 text-[10px] font-mono font-bold">
+                    {bestEmo.withWr}% WR
+                  </span>
+                )}
               </div>
-              <div className="text-xl font-bold text-foreground">
+              <div className="text-base sm:text-lg font-bold text-foreground truncate">
                 {bestEmo ? bestEmo.name : "Calm & Focused"}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground truncate">
                 {bestEmo
-                  ? `${bestEmo.withWr}% win rate across ${bestEmo.trades} trades (vs ${bestEmo.withoutWr}% otherwise).`
-                  : "Log trades with Calm or Focused tags to measure your peak state."}
+                  ? `${bestEmo.trades} trades vs ${bestEmo.withoutWr}% otherwise`
+                  : "Tag Calm or Focused to track peak state"}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-5 space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-500">
-                Highest Risk Mindset
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3.5 sm:p-4 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-500">
+                  Highest Risk
+                </span>
+                {worstEmo && (
+                  <span className="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-500 text-[10px] font-mono font-bold">
+                    {worstEmo.withWr}% WR
+                  </span>
+                )}
               </div>
-              <div className="text-xl font-bold text-foreground">
-                {worstEmo ? worstEmo.name : "No Tilt Detected"}
+              <div className="text-base sm:text-lg font-bold text-foreground truncate">
+                {worstEmo ? worstEmo.name : "No Tilt"}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground truncate">
                 {worstEmo
-                  ? `${worstEmo.withWr}% win rate across ${worstEmo.trades} trades — avoid entering when feeling ${worstEmo.name.toLowerCase()}.`
-                  : "Great job! No FOMO, Fearful, or Revenge-tagged trades found."}
+                  ? `Avoid trading when ${worstEmo.name.toLowerCase()} (${worstEmo.trades}t)`
+                  : "No FOMO or Revenge trades logged"}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-500">
-                Mindset Advantage
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 sm:p-4 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                  Mindset Edge
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary text-[10px] font-mono font-bold">
+                  {allEmos.length} states
+                </span>
               </div>
-              <div className="text-xl font-bold text-foreground font-mono">
-                {gapDiff !== null ? `${gapDiff >= 0 ? "+" : ""}${gapDiff}% Win Rate` : `${allEmos.length} States`}
+              <div className="text-base sm:text-lg font-bold text-foreground font-mono truncate">
+                {gapDiff !== null ? `${gapDiff >= 0 ? "+" : ""}${gapDiff}% Win Rate` : "Baseline Active"}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground truncate">
                 {gapDiff !== null
-                  ? `Trading in your best state outperforms your worst state by ${Math.abs(gapDiff)} percentage points.`
-                  : "Use the Mood Check-In slider to track how emotions affect your win rate."}
+                  ? `Best state beats worst by ${Math.abs(gapDiff)} pts`
+                  : "Log mood check-ins to compare states"}
               </p>
             </div>
           </div>
         );
       })()}
 
-      {/* Mindset Win Probability Visual (Pro Only, Profile-Scoped Real Data) */}
-      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Mindset Win Probability Visual (Compact, Desktop & Mobile Aligned) */}
+      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-foreground">Mindset win probability</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              How you actually perform and your win probability across each logged emotional state.
+            <h3 className="text-sm sm:text-base font-bold text-foreground">Mindset win probability</h3>
+            <p className="text-[11px] text-muted-foreground">
+              Win rate &amp; P&amp;L across each logged emotional state
             </p>
           </div>
-          <span className="text-[11px] font-mono text-muted-foreground">
-            {mindsetWinProbability.reduce((acc, m) => acc + m.trades, 0)} mood-tagged trades
+          <span className="text-[11px] font-mono text-muted-foreground px-2 py-0.5 rounded-md bg-secondary/70 border border-border/60">
+            {mindsetWinProbability.reduce((acc, m) => acc + m.trades, 0)} tagged trades
           </span>
         </div>
 
         {mindsetWinProbability.length > 0 ? (
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={mindsetWinProbability} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="state" stroke="#888888" fontSize={11} tickLine={false} />
-                <YAxis stroke="#888888" fontSize={11} tickLine={false} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
-                <RechartsTooltip
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const d = payload[0].payload;
-                    return (
-                      <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-0.5">
-                        <p className="font-bold text-foreground font-sans">{d.state}</p>
-                        <p className="text-foreground font-bold">{d.winProb}% Win Probability</p>
-                        <p className="text-muted-foreground">{d.trades} trades</p>
-                        <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
-                          {formatNetPnl(d.pnl, currency)}
-                        </p>
-                      </div>
-                    );
-                  }}
-                />
-                <Bar dataKey="winProb" radius={[6, 6, 0, 0]} maxBarSize={38}>
-                  {mindsetWinProbability.map((entry, idx) => (
-                    <Cell key={`mind-${idx}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+            <div className="lg:col-span-7 h-36 sm:h-40 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={mindsetWinProbability} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                  <XAxis dataKey="state" stroke="#888888" fontSize={10} tickLine={false} />
+                  <YAxis stroke="#888888" fontSize={10} tickLine={false} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+                  <RechartsTooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const d = payload[0].payload;
+                      return (
+                        <div className="bg-popover border border-border p-2 rounded-xl text-xs font-mono shadow-md space-y-0.5">
+                          <p className="font-bold text-foreground font-sans">{d.state}</p>
+                          <p className="text-foreground font-bold">{d.winProb}% Win Rate</p>
+                          <p className="text-muted-foreground">{d.trades} trades ({d.sharePct}% of total)</p>
+                          <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                            {formatNetPnl(d.pnl, currency)}
+                          </p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar dataKey="winProb" radius={[5, 5, 0, 0]} maxBarSize={30}>
+                    {mindsetWinProbability.map((entry, idx) => (
+                      <Cell key={`mind-${idx}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="lg:col-span-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2">
+              {mindsetWinProbability.map((m) => (
+                <div
+                  key={m.state}
+                  className="px-2.5 py-2 rounded-xl bg-secondary/35 border border-border/60 flex items-center justify-between gap-2 text-xs min-w-0"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                    <span className="font-semibold text-foreground truncate">{m.state}</span>
+                  </div>
+                  <span className="font-mono font-bold text-foreground shrink-0">
+                    {m.winProb}% <span className="text-[10px] text-muted-foreground font-normal">({m.sharePct}%)</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-            No mood-tagged trades in this profile yet. Log your state in the check-in popup or trade modal to visualize win probability by mindset.
+          <div className="py-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+            No mood-tagged trades in this profile yet. Log your state in the check-in popup or trade modal to see win probability.
           </div>
         )}
       </div>
@@ -922,48 +987,42 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
       {/* ========================================================================= */}
       {/* 0. VISUAL EMOTION GAP & LIFE TRACKER                                      */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Negative Emotions Card */}
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-foreground">Negative emotions</h3>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Win rate when trading under tilt or anxiety compared to your baseline average.
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-foreground">Negative emotions</h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Win rate under tilt or anxiety vs baseline
             </p>
           </div>
 
-          <div className="space-y-4">
-
+          <div className="space-y-2.5">
             {negativeEmotionsGap.map((emo) => {
               const gap = emo.withWr - emo.withoutWr;
-              const isPositive = gap >= 0;
-              const barWidthPct = Math.min(48, Math.max(6, Math.round((Math.abs(gap) / 100) * 100)));
-
               return (
-                <div key={emo.name} className="space-y-1.5 py-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground text-sm">{emo.name}</span>
-                      <span className="text-[11px] text-muted-foreground">({emo.trades} trades)</span>
+                <div key={emo.name} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-foreground truncate">{emo.name}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">({emo.trades}t)</span>
                     </div>
-                    <div className="flex items-center gap-2 font-mono">
-                      <span className="font-bold text-rose-500">
+                    <div className="flex items-center gap-1.5 font-mono shrink-0">
+                      <span className="font-bold text-rose-500 text-[11px]">
                         {emo.trades > 0 ? `${emo.withWr}% WR` : "No data"}
                       </span>
                       {emo.trades > 0 && (
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            gap < 0
-                              ? "bg-rose-500/15 text-rose-500"
-                              : "bg-emerald-500/15 text-emerald-500"
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            gap < 0 ? "bg-rose-500/15 text-rose-500" : "bg-emerald-500/15 text-emerald-500"
                           }`}
                         >
-                          {gap >= 0 ? `+${gap}%` : `${gap}%`} vs avg
+                          {gap >= 0 ? `+${gap}%` : `${gap}%`}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
                     <div
                       className="h-full rounded-full bg-rose-500 transition-all duration-500"
                       style={{ width: `${emo.trades > 0 ? emo.withWr : 0}%` }}
@@ -975,44 +1034,41 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           </div>
         </div>
 
-        {/* Positive Emotions Card exactly matching Screenshot 1 */}
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-foreground">Positive emotions</h3>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Win rate when trading calm, focused, or confident compared to your baseline average.
+        {/* Positive Emotions Card */}
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-foreground">Positive emotions</h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Win rate when calm, focused, or confident vs baseline
             </p>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {positiveEmotionsGap.map((emo) => {
               const gap = emo.withWr - emo.withoutWr;
-
               return (
-                <div key={emo.name} className="space-y-1.5 py-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground text-sm">{emo.name}</span>
-                      <span className="text-[11px] text-muted-foreground">({emo.trades} trades)</span>
+                <div key={emo.name} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-foreground truncate">{emo.name}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">({emo.trades}t)</span>
                     </div>
-                    <div className="flex items-center gap-2 font-mono">
-                      <span className="font-bold text-emerald-500">
+                    <div className="flex items-center gap-1.5 font-mono shrink-0">
+                      <span className="font-bold text-emerald-500 text-[11px]">
                         {emo.trades > 0 ? `${emo.withWr}% WR` : "No data"}
                       </span>
                       {emo.trades > 0 && (
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            gap >= 0
-                              ? "bg-emerald-500/15 text-emerald-500"
-                              : "bg-amber-500/15 text-amber-500"
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            gap >= 0 ? "bg-emerald-500/15 text-emerald-500" : "bg-amber-500/15 text-amber-500"
                           }`}
                         >
-                          {gap >= 0 ? `+${gap}%` : `${gap}%`} vs avg
+                          {gap >= 0 ? `+${gap}%` : `${gap}%`}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
                     <div
                       className="h-full rounded-full bg-emerald-500 transition-all duration-500"
                       style={{ width: `${emo.trades > 0 ? emo.withWr : 0}%` }}
@@ -1025,129 +1081,130 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
         </div>
       </div>
 
-      {/* Life and your trading card (Image 12) */}
-      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-foreground">Life and your trading</h3>
-          <p className="text-xs text-muted-foreground">
-            Your average P&L per day with it, next to days without it. The bar shows the gap.
-          </p>
+      {/* Life and your trading (Clear Visual Comparison Chart + Mobile-friendly Rows) */}
+      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-foreground">Life and your trading</h3>
+            <p className="text-[11px] text-muted-foreground">
+              Average daily P&amp;L on days with each habit vs days without it
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-xs bg-emerald-500" /> With habit
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-xs bg-muted-foreground/40" /> Without
+            </span>
+          </div>
         </div>
 
-        <div className="space-y-4 pt-1">
-          <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground uppercase border-b border-border/40 pb-1">
-            <span>Life Habit</span>
-            <div className="grid grid-cols-3 gap-2 w-32 sm:w-44 shrink-0 text-right">
-              <span>With</span>
-              <span>Without</span>
-              <span>Days</span>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <div className="lg:col-span-6 h-40 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={lifeHabitsGap.map((h) => ({
+                  name: h.name.split(" ")[0],
+                  fullName: h.name,
+                  withPnl: h.withPnl,
+                  withoutPnl: h.withoutPnl,
+                }))}
+                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                barGap={4}
+              >
+                <XAxis dataKey="name" stroke="#888888" fontSize={10} tickLine={false} />
+                <YAxis stroke="#888888" fontSize={10} tickLine={false} tickFormatter={(v) => `${sym}${v}`} />
+                <RechartsTooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <div className="bg-popover border border-border p-2 rounded-xl text-xs font-mono shadow-md space-y-0.5">
+                        <p className="font-bold text-foreground font-sans">{d.fullName}</p>
+                        <p className="text-emerald-500 font-bold">
+                          With: {d.withPnl >= 0 ? `+${sym}${d.withPnl}` : `-${sym}${Math.abs(d.withPnl)}`}
+                        </p>
+                        <p className="text-muted-foreground">
+                          Without: {d.withoutPnl >= 0 ? `+${sym}${d.withoutPnl}` : `-${sym}${Math.abs(d.withoutPnl)}`}
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="withoutPnl" fill="rgba(148,163,184,0.35)" radius={[4, 4, 0, 0]} maxBarSize={18} />
+                <Bar dataKey="withPnl" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={18} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
 
-          {lifeHabitsGap.map((h) => (
-            <div key={h.name} className="flex items-center justify-between text-xs gap-1 sm:gap-3">
-              <span className="font-medium text-foreground text-xs w-24 sm:w-44 shrink-0 truncate">{h.name}</span>
-
-              {/* Range Whisker Bar */}
-              <div className="flex-1 relative h-5 flex items-center mx-1.5 sm:mx-2 min-w-[32px]">
-                <div className="w-full h-0.5 bg-border/60" />
-                {(() => {
-                  const leftPos = Math.min(Math.max((h.withoutPnl / 1500) * 35 + 50, 10), 90);
-                  const rightPos = Math.min(Math.max((h.withPnl / 1500) * 35 + 50, 10), 90);
-                  const minP = Math.min(leftPos, rightPos);
-                  const widthP = Math.max(Math.abs(rightPos - leftPos), 2);
-                  return (
-                    <>
-                      <div
-                        className="absolute h-0.5 bg-foreground"
-                        style={{
-                          left: `${minP}%`,
-                          width: `${widthP}%`,
-                        }}
-                      />
-                      <div
-                        className="absolute w-2.5 h-2.5 rounded-full bg-foreground shadow-xs -translate-x-1"
-                        style={{ left: `${rightPos}%` }}
-                        title={`With: ${h.withPnl >= 0 ? "+" : ""}${sym}${h.withPnl}`}
-                      />
-                      <div
-                        className="absolute w-2 h-2 rounded-full bg-muted-foreground -translate-x-1"
-                        style={{ left: `${leftPos}%` }}
-                        title={`Without: ${h.withoutPnl >= 0 ? "+" : ""}${sym}${h.withoutPnl}`}
-                      />
-                    </>
-                  );
-                })()}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 w-32 sm:w-44 font-mono text-xs shrink-0 text-right">
-                <span className={`font-bold ${h.withPnl >= 0 ? "text-foreground" : "text-rose-500"}`}>
-                  {h.withPnl >= 0 ? `+${sym}${h.withPnl}` : `-${sym}${Math.abs(h.withPnl)}`}
-                </span>
-                <span className={h.withoutPnl >= 0 ? "text-muted-foreground" : "text-rose-500"}>
-                  {h.withoutPnl >= 0 ? `+${sym}${h.withoutPnl}` : `-${sym}${Math.abs(h.withoutPnl)}`}
-                </span>
-                <span className="text-muted-foreground">{h.days}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="pt-3 border-t border-border/40 text-[11px] text-muted-foreground">
-          Days: with / without. A row counts from 3 days on each side.
+          <div className="lg:col-span-6 space-y-2">
+            {lifeHabitsGap.map((h) => {
+              const delta = h.withPnl - h.withoutPnl;
+              return (
+                <div
+                  key={h.name}
+                  className="px-3 py-2 rounded-xl bg-secondary/35 border border-border/60 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-foreground truncate block">{h.name}</span>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      With {h.withPnl >= 0 ? `+${sym}${h.withPnl}` : `-${sym}${Math.abs(h.withPnl)}`} • Without{" "}
+                      {h.withoutPnl >= 0 ? `+${sym}${h.withoutPnl}` : `-${sym}${Math.abs(h.withoutPnl)}`}
+                    </span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold shrink-0 ${
+                      delta >= 0
+                        ? "bg-emerald-500/15 text-emerald-500"
+                        : "bg-rose-500/15 text-rose-500"
+                    }`}
+                  >
+                    {delta >= 0 ? `+${sym}${delta}` : `-${sym}${Math.abs(delta)}`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 1. AUTOMATED COGNITIVE TELEMETRY RADAR (ZERO MANUAL INPUT REQUIRED)        */}
+      {/* 1. AUTOMATED COGNITIVE TELEMETRY RADAR (SIMPLIFIED & CLEAN HEADER)        */}
       {/* ========================================================================= */}
-      <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-6 relative overflow-hidden">
-        {/* Top Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <Brain size={18} strokeWidth={1.75} />
-              </span>
-              <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles size={13} />
-                Automated Execution Telemetry
-              </span>
-            </div>
-            <h3 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
-              <span>Psychology &amp; Cognitive Radar</span>
+      <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4 relative overflow-hidden">
+        {/* Top Header Row (No Icon Clutter) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="space-y-0.5">
+            <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+              Psychology &amp; Cognitive Radar
             </h3>
             <p className="text-xs text-muted-foreground">
-              Continuously computed from trade cadence, revenge latency, position sizing drift, and stop-loss adherence. No manual logging required.
+              Simple breakdown of your discipline, sizing consistency, and trading pace.
             </p>
           </div>
 
           {/* Real-time Cognitive State Badge */}
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-            <div className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-2 shadow-2xs ${
+            <div className={`px-2.5 py-1 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 ${
               telemetry.stateColor === "rose"
                 ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
                 : telemetry.stateColor === "amber"
                 ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
                 : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
             }`}>
-              <span className={`w-2 h-2 rounded-full animate-pulse ${
+              <span className={`w-2 h-2 rounded-full ${
                 telemetry.stateColor === "rose" ? "bg-rose-500" : telemetry.stateColor === "amber" ? "bg-amber-500" : "bg-emerald-500"
               }`} />
               <span>{telemetry.cognitiveState}</span>
             </div>
-            <span className="text-xs font-mono px-2.5 py-1.5 rounded-xl bg-secondary/80 border border-border text-foreground font-bold">
+            <span className="text-xs font-mono px-2.5 py-1 rounded-xl bg-secondary/80 border border-border text-foreground font-bold">
               {telemetry.score}/100
             </span>
           </div>
         </div>
 
-        {/* Telemetry Summary Description */}
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          {telemetry.description}
-        </p>
-
-        {/* Visual Cognitive Radar Chart + Live Progress Bars */}
+        {/* Visual Cognitive Radar Chart + Simplified Progress Bars */}
         {(() => {
           const revengeScore = Math.max(0, 100 - telemetry.revengeCount * 22);
           const sizingScore = Math.max(0, 100 - telemetry.sizingDriftCount * 20);
@@ -1156,36 +1213,36 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
           const composureScore = Math.max(0, Math.min(100, telemetry.score));
 
           const radarData = [
-            { axis: "Composure", value: composureScore },
-            { axis: "Revenge Guard", value: revengeScore },
-            { axis: "Sizing Control", value: sizingScore },
-            { axis: "Stop Integrity", value: slScore },
-            { axis: "Trade Cadence", value: cadenceScore },
+            { axis: "Calmness", value: composureScore },
+            { axis: "No Revenge", value: revengeScore },
+            { axis: "Size Control", value: sizingScore },
+            { axis: "Stop-Loss", value: slScore },
+            { axis: "Pace", value: cadenceScore },
           ];
 
           const visualBars = [
             {
-              label: "Revenge Guard",
+              label: "No Revenge Trading",
               score: revengeScore,
-              detail: telemetry.revengeCount === 0 ? "0 breaches" : `${telemetry.revengeCount} breaches`,
+              detail: telemetry.revengeCount === 0 ? "No revenge entries" : `${telemetry.revengeCount} quick re-entries`,
               color: revengeScore >= 75 ? "bg-emerald-500" : "bg-rose-500",
             },
             {
-              label: "Sizing Control",
+              label: "Consistent Position Size",
               score: sizingScore,
-              detail: telemetry.sizingDriftCount === 0 ? "Controlled" : `${telemetry.sizingDriftCount} spikes`,
+              detail: telemetry.sizingDriftCount === 0 ? "Steady lot size" : `${telemetry.sizingDriftCount} oversized trades`,
               color: sizingScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
             },
             {
-              label: "Stop-Loss Integrity",
+              label: "Stop-Loss Protection",
               score: slScore,
-              detail: `${telemetry.compliancePct}% defined`,
+              detail: `${telemetry.compliancePct}% trades had a stop`,
               color: slScore >= 85 ? "bg-emerald-500" : "bg-rose-500",
             },
             {
-              label: "Trade Cadence",
+              label: "Healthy Trading Pace",
               score: cadenceScore,
-              detail: telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m gap` : "Measured",
+              detail: telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m between trades` : "Steady pace",
               color: cadenceScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
             },
           ];

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, PanInfo, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
 import { playSound } from "@/lib/sound";
@@ -15,6 +16,7 @@ interface MobileBottomSheetProps {
   maxHeight?: string; // e.g. "max-h-[92dvh]"
   headerRight?: React.ReactNode;
   stickyFooter?: React.ReactNode;
+  hideOnDesktopClass?: string;
 }
 
 export function MobileBottomSheet({
@@ -26,9 +28,15 @@ export function MobileBottomSheet({
   maxHeight = "max-h-[92dvh]",
   headerRight,
   stickyFooter,
+  hideOnDesktopClass = "md:hidden",
 }: MobileBottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragControls = useDragControls();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Lock body scroll when sheet is open
   useEffect(() => {
@@ -59,13 +67,15 @@ export function MobileBottomSheet({
     }
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex flex-col justify-end md:hidden"
+          className={`fixed inset-0 z-50 flex flex-col justify-end ${hideOnDesktopClass}`}
         >
           {/* Dimmed Scrim */}
           <motion.div
@@ -93,7 +103,7 @@ export function MobileBottomSheet({
             dragConstraints={{ top: 0, bottom: 400 }}
             dragElastic={0.08}
             onDragEnd={handleDragEnd}
-            style={{ willChange: "transform", transform: "translateZ(0)" }}
+            style={{ willChange: "transform" }}
             className={`relative w-full ${maxHeight} flex flex-col bg-card border-t border-border rounded-t-2xl shadow-2xl z-10 overflow-hidden touch-pan-y pb-[env(safe-area-inset-bottom,0px)]`}
           >
             {/* Top Drag Handle */}
@@ -161,6 +171,7 @@ export function MobileBottomSheet({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

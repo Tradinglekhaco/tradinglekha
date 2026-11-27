@@ -531,6 +531,22 @@ export function TabOverview({
                     fillOpacity={1}
                     fill="url(#pnlGrad)"
                     className="text-foreground"
+                    dot={(props: any) => {
+                      const { cx, cy, index } = props;
+                      if (typeof cx !== "number" || typeof cy !== "number" || cumulativeData.length === 0) return null;
+                      if (index !== cumulativeData.length - 1) return null;
+                      const lastPnl = cumulativeData[cumulativeData.length - 1]?.cumulativePnl ?? 0;
+                      const dotColor = lastPnl >= 0 ? "#10b981" : "#f43f5e";
+                      return (
+                        <g key={`overview-last-${index}`}>
+                          <circle cx={cx} cy={cy} r={6} fill={dotColor} opacity={0.35}>
+                            <animate attributeName="r" values="4;12;4" dur="1.8s" repeatCount="indefinite" />
+                            <animate attributeName="opacity" values="0.65;0;0.65" dur="1.8s" repeatCount="indefinite" />
+                          </circle>
+                          <circle cx={cx} cy={cy} r={4} fill={dotColor} stroke="hsl(var(--card))" strokeWidth={1.75} />
+                        </g>
+                      );
+                    }}
                   />
                 </AreaChart>
               </ResponsiveContainer>

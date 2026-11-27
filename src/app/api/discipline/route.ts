@@ -6,10 +6,14 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 let cachedCommunityUsers: { data: any[]; timestamp: number } | null = null;
-const COMMUNITY_CACHE_TTL = 3 * 60 * 1000; // 3 minutes cache
+const COMMUNITY_CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache
+
+const disciplineResponseCache = new Map<string, { data: any; timestamp: number }>();
+const DISCIPLINE_CACHE_TTL = 30 * 1000; // 30s fast response cache
 
 export function clearDisciplineApiCache() {
   cachedCommunityUsers = null;
+  disciplineResponseCache.clear();
 }
 
 // Calculate the 6-pillar discipline score for a given set of trades and rules
@@ -285,7 +289,14 @@ export async function GET(req: Request) {
     const timeframeParam = (searchParams.get("timeframe") || "30d").toLowerCase();
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
+    const forceRefresh = searchParams.get("refresh") === "true";
     const weekBounds = getWeekRange(weekParam);
+
+    const discCacheKey = `${user.id}_${accountIdParam || "all"}_${timeframeParam}_${weekBounds.weekKey}_${startDateParam || ""}_${endDateParam || ""}`;
+    const cachedResp = disciplineResponseCache.get(discCacheKey);
+    if (!forceRefresh && cachedResp && Date.now() - cachedResp.timestamp < DISCIPLINE_CACHE_TTL) {
+      return NextResponse.json(cachedResp.data);
+    }
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
 
@@ -344,9 +355,8 @@ export async function GET(req: Request) {
         return cat === accountIdParam || t.accountId === accountIdParam;
       });
 
-      // If specific account filter matched trades, use it; otherwise gracefully fall back to all user trades
-      // so the Execution Quality Dial never displays an empty 0 / "No Data" state
-      relevantUserTrades = filtered.length > 0 ? filtered : userTrades;
+      // Strictly scope to the requested account — never leak trades from other accounts
+      relevantUserTrades = filtered;
     }
 
     // Filter trades by requested timeframe (7d, 30d, 90d, 1y, all, today, week, month, ytd, custom)
@@ -395,9 +405,9 @@ export async function GET(req: Request) {
     // Calculate current user's discipline breakdown
     const userEngine = calculateDisciplineEngine(relevantUserTrades, userRules);
 
-    // Persist discipline score back to User model if changed
+    // Persist discipline score back to User model asynchronously (non-blocking)
     if (user.disciplineScore !== userEngine.disciplineScore && isUuid) {
-      await prisma.user.update({
+      prisma.user.update({
         where: { id: user.id },
         data: { disciplineScore: userEngine.disciplineScore },
       }).catch(() => {});
@@ -689,7 +699,7 @@ export async function GET(req: Request) {
       if (t.hasStop || t.stopLoss) tagsList.push("Stop Protected");
       if (t.followedPlan) tagsList.push("Plan Followed");
 
-      const accountCat = getTradeAccountCategory(t);
+      const accountCat = (accountIdParam && accountIdParam !== "all") ? accountIdParam : getTradeAccountCategory(t);
       const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
 
       const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
@@ -1137,7 +1147,7 @@ export async function GET(req: Request) {
       if (isFollowed) tags.push("Plan Followed");
       else tags.push("Deviation");
 
-      const accountCat = getTradeAccountCategory(t);
+      const accountCat = (accountIdParam && accountIdParam !== "all") ? accountIdParam : getTradeAccountCategory(t);
       const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
 
       const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
@@ -1177,7 +1187,8 @@ export async function GET(req: Request) {
     const overallWins = relevantUserTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
     const overallWinRate = relevantUserTrades.length > 0 ? Math.round((overallWins / relevantUserTrades.length) * 100) : 0;
 
-    return NextResponse.json({
+    // Fetch user trades, accounts & rules
+    const payload = {
       disciplineScore: userEngine.disciplineScore,
       totalTrades: relevantUserTrades.length,
       strategyScore: userEngine.strategyScore,
@@ -1359,7 +1370,9 @@ export async function GET(req: Request) {
           rank: idx + 1,
         })),
       },
-    });
+    };
+    disciplineResponseCache.set(discCacheKey, { data: payload, timestamp: Date.now() });
+    return NextResponse.json(payload);
   } catch (error: any) {
     console.error("Discipline Engine GET error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

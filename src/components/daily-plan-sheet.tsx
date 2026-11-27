@@ -13,14 +13,22 @@ import {
   Trash2,
   ArrowUpRight,
   ArrowDownRight,
+  Copy,
+  Sparkles,
+  BookmarkCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { playSound } from "@/lib/sound";
 import {
   DailyPlanData,
+  DefaultDailyPlanData,
   getDailyPlan,
   saveDailyPlan,
   saveChecklistTemplates,
+  getDefaultDailyPlan,
+  saveDefaultDailyPlan,
+  getPreviousDailyPlan,
+  incrementPlanCopyCount,
   toDateKey,
 } from "@/lib/daily-plan";
 
@@ -31,6 +39,8 @@ interface DailyPlanSheetProps {
   dayTrades?: any[];
   currencySymbol?: string;
   disciplineScore?: number | null;
+  onPlanSaved?: () => void;
+  onRequestLogTrade?: () => void;
 }
 
 export function DailyPlanSheet({
@@ -40,15 +50,24 @@ export function DailyPlanSheet({
   dayTrades = [],
   currencySymbol = "$",
   disciplineScore = null,
+  onPlanSaved,
+  onRequestLogTrade,
 }: DailyPlanSheetProps) {
   const dateKey = toDateKey(date);
   const isToday = dateKey === toDateKey(new Date());
 
   const [plan, setPlan] = useState<DailyPlanData>(() => getDailyPlan(dateKey));
+  const [step, setStep] = useState<"plan" | "trades" | "review">("plan");
+  const [selectedTradeIds, setSelectedTradeIds] = useState<string[]>([]);
+  const [reviewNote, setReviewNote] = useState("");
   const [isWritingPlan, setIsWritingPlan] = useState(false);
   const [draftPlanText, setDraftPlanText] = useState("");
   const [isEditingChecklist, setIsEditingChecklist] = useState(false);
   const [newCheckItem, setNewCheckItem] = useState("");
+  const [previousPlan, setPreviousPlan] = useState<DailyPlanData | null>(null);
+  const [defaultPlan, setDefaultPlan] = useState<DefaultDailyPlanData | null>(null);
+  const [isPrefilledFromDefault, setIsPrefilledFromDefault] = useState(false);
+  const [defaultPromptReason, setDefaultPromptReason] = useState<"frequent_copy" | "first_save" | null>(null);
 
   // Collapsible sections
   const [openPlan, setOpenPlan] = useState(true);
@@ -64,12 +83,55 @@ export function DailyPlanSheet({
   useEffect(() => {
     if (isOpen) {
       const loaded = getDailyPlan(dateKey);
-      setPlan(loaded);
-      setDraftPlanText(loaded.planText);
-      setIsWritingPlan(false);
+      const def = getDefaultDailyPlan();
+      const prev = getPreviousDailyPlan(dateKey);
+      setDefaultPlan(def);
+      setPreviousPlan(prev);
+      setDefaultPromptReason(null);
       setIsEditingChecklist(false);
+
+      const allIds = dayTrades.map((t, i) => String(t.id || `trade-${i}`));
+      setSelectedTradeIds(
+        loaded.selectedTradeIds && loaded.selectedTradeIds.length > 0
+          ? loaded.selectedTradeIds
+          : allIds
+      );
+
+      if (loaded.planText?.trim()) {
+        setPlan(loaded);
+        setDraftPlanText(loaded.planText);
+        setReviewNote(loaded.reviewNote || "");
+        setIsWritingPlan(false);
+        setIsPrefilledFromDefault(false);
+        setStep("trades");
+      } else if (def) {
+        const prefilled: DailyPlanData = {
+          ...loaded,
+          planText: def.planText,
+          bias: def.bias || "No bias",
+          headScore: def.headScore ?? 7,
+          checklist: def.checklist.map((text, idx) => ({
+            id: `chk_${idx}`,
+            text,
+            done: false,
+          })),
+        };
+        setPlan(prefilled);
+        setDraftPlanText(def.planText);
+        setReviewNote("");
+        setIsWritingPlan(false);
+        setIsPrefilledFromDefault(true);
+        setStep("plan");
+      } else {
+        setPlan(loaded);
+        setDraftPlanText("");
+        setReviewNote(loaded.reviewNote || "");
+        setIsWritingPlan(true);
+        setIsPrefilledFromDefault(false);
+        setStep("plan");
+      }
     }
-  }, [isOpen, dateKey]);
+  }, [isOpen, dateKey, dayTrades.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,6 +145,47 @@ export function DailyPlanSheet({
   const completedCount = plan.checklist.filter((c) => c.done).length;
   const totalCount = plan.checklist.length;
 
+  const handleCopyPreviousPlan = () => {
+    if (!previousPlan) return;
+    playSound("click");
+    const copied: DailyPlanData = {
+      ...plan,
+      planText: previousPlan.planText,
+      bias: previousPlan.bias || "No bias",
+      headScore: previousPlan.headScore ?? 7,
+      checklist: previousPlan.checklist.map((item, idx) => ({
+        id: `chk_${idx}_${Date.now()}`,
+        text: item.text,
+        done: false,
+      })),
+    };
+    setPlan(copied);
+    setDraftPlanText(previousPlan.planText);
+    setIsWritingPlan(true);
+    setOpenPlan(true);
+    const copyCount = incrementPlanCopyCount();
+    if (copyCount >= 2 && !defaultPlan) {
+      setDefaultPromptReason("frequent_copy");
+    }
+    toast.success(`Copied plan from ${previousPlan.dateKey}`);
+  };
+
+  const handleSaveAsDefault = () => {
+    const textToSave = (draftPlanText.trim() || plan.planText.trim());
+    if (!textToSave) return;
+    saveDefaultDailyPlan({
+      planText: textToSave,
+      bias: plan.bias || "No bias",
+      headScore: plan.headScore ?? 7,
+      checklist: plan.checklist.map((c) => c.text),
+    });
+    const updatedDefault = getDefaultDailyPlan();
+    setDefaultPlan(updatedDefault);
+    setDefaultPromptReason(null);
+    playSound("success_save");
+    toast.success("Saved as your default daily plan!");
+  };
+
   const handleSavePlanText = () => {
     const updated: DailyPlanData = {
       ...plan,
@@ -91,8 +194,34 @@ export function DailyPlanSheet({
     setPlan(updated);
     saveDailyPlan(updated);
     setIsWritingPlan(false);
+    setIsPrefilledFromDefault(false);
     playSound("success_save");
-    toast.success("Daily plan saved");
+    toast.success("Plan saved — log or select trades next");
+    if (!defaultPlan && updated.planText) {
+      setDefaultPromptReason((prev) => prev || "first_save");
+    }
+    setStep("trades");
+    onPlanSaved?.();
+  };
+
+  const handleCompleteReview = () => {
+    const allDone =
+      plan.checklist.length > 0 && plan.checklist.every((c) => c.done);
+    const updated: DailyPlanData = {
+      ...plan,
+      selectedTradeIds,
+      reviewNote: reviewNote.trim(),
+      dayCompleted: allDone,
+    };
+    setPlan(updated);
+    saveDailyPlan(updated);
+    playSound("success_save");
+    toast.success(
+      allDone
+        ? "Day review completed — disciplined session logged!"
+        : "Day review saved"
+    );
+    onClose();
   };
 
   const toggleChecklistItem = (id: string) => {
@@ -200,8 +329,302 @@ export function DailyPlanSheet({
               </button>
             </div>
 
+            {/* 3-Step Workflow Stepper: Plan -> Trades -> Review */}
+            <div className="px-5 py-2.5 border-b border-border/50 bg-secondary/20">
+              <div className="grid grid-cols-3 gap-1 bg-secondary/70 p-1 rounded-xl border border-border/60">
+                {[
+                  { id: "plan", label: "1. Plan" },
+                  { id: "trades", label: `2. Trades (${dayTrades.length})` },
+                  { id: "review", label: "3. Review" },
+                ].map((s) => {
+                  const active = step === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setStep(s.id as "plan" | "trades" | "review");
+                      }}
+                      className={`relative py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {active && (
+                        <motion.div
+                          layoutId="plan-sheet-step-pill"
+                          className="absolute inset-0 bg-card rounded-lg border border-border/70 shadow-xs"
+                          transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                        />
+                      )}
+                      <span className="relative z-10">{s.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 custom-scrollbar">
+              {defaultPromptReason && !defaultPlan && (
+                <div className="p-3 rounded-2xl border border-primary/30 bg-primary/[0.06] space-y-2 animate-in fade-in">
+                  <div className="flex items-start gap-2">
+                    <Sparkles size={15} className="text-primary shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-foreground">
+                        {defaultPromptReason === "frequent_copy"
+                          ? "Seems like this is the plan you mostly follow."
+                          : "Save this as your default plan?"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {defaultPromptReason === "frequent_copy"
+                          ? "Should we save it as your default plan so it loads automatically each day?"
+                          : "Your default plan will pre-load on new days so you can continue right away."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDefaultPromptReason(null)}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                    >
+                      Not now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveAsDefault}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-foreground text-background text-[11px] font-bold hover:opacity-90 cursor-pointer"
+                    >
+                      <BookmarkCheck size={12} />
+                      <span>Save as Default</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              {step === "trades" && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground">
+                        {dayTrades.length > 0 ? "Select trades to review" : "Log your trade"}
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        {dayTrades.length > 0
+                          ? "Choose all or specific trades from this session, or log a new one."
+                          : "Plan saved! Log your trade for this session to review execution."}
+                      </p>
+                    </div>
+                    {onRequestLogTrade && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("click");
+                          onRequestLogTrade();
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold shrink-0 cursor-pointer hover:opacity-90 active:scale-95 transition-all"
+                      >
+                        <Plus size={13} />
+                        <span>Log Trade</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {dayTrades.length > 0 ? (
+                    <>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-muted-foreground font-mono">
+                          {selectedTradeIds.length}/{dayTrades.length} selected
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedTradeIds(
+                                dayTrades.map((t, i) => String(t.id || `trade-${i}`))
+                              )
+                            }
+                            className="font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            Select all
+                          </button>
+                          <span className="text-border">·</span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTradeIds([])}
+                            className="font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                        {dayTrades.map((t, idx) => {
+                          const tid = String(t.id || `trade-${idx}`);
+                          const checked = selectedTradeIds.includes(tid);
+                          const pnl = Number(t.pnl ?? t.realizedPnl ?? 0);
+                          const isWin = pnl >= 0;
+                          return (
+                            <button
+                              key={tid}
+                              type="button"
+                              onClick={() => {
+                                playSound("toggle");
+                                setSelectedTradeIds((prev) =>
+                                  prev.includes(tid)
+                                    ? prev.filter((id) => id !== tid)
+                                    : [...prev, tid]
+                                );
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-xs transition-colors cursor-pointer ${
+                                checked
+                                  ? "bg-primary/5 border-primary/40"
+                                  : "bg-secondary/30 border-border/60 opacity-75 hover:opacity-100"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+                                    checked
+                                      ? "bg-foreground border-foreground text-background"
+                                      : "border-muted-foreground/40"
+                                  }`}
+                                >
+                                  {checked && <Check size={10} strokeWidth={3} />}
+                                </span>
+                                <span className="font-semibold text-foreground truncate">
+                                  {t.symbol || t.ticker || "Trade"}
+                                </span>
+                                <span className="text-[10px] font-mono uppercase text-muted-foreground">
+                                  {t.direction || t.side || ""}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-mono font-bold ${
+                                  isWin ? "text-emerald-500" : "text-rose-500"
+                                }`}
+                              >
+                                {isWin ? "+" : "-"}
+                                {currencySymbol}
+                                {Math.abs(pnl).toFixed(2)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="py-6 text-center rounded-2xl border border-dashed border-border text-xs text-muted-foreground">
+                      No trades logged for this date yet.
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setStep("plan");
+                      }}
+                      className="px-3.5 py-2 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-xs font-semibold text-foreground cursor-pointer"
+                    >
+                      Back to Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setStep("review");
+                      }}
+                      className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer hover:opacity-90"
+                    >
+                      Next: Review
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {step === "review" && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground">Post-trade checklist &amp; review</h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Reviewing {selectedTradeIds.length} trade{selectedTradeIds.length === 1 ? "" : "s"} against your plan
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-secondary border border-border text-[11px] font-mono font-bold">
+                      {completedCount}/{totalCount}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {plan.checklist.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleChecklistItem(item.id)}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/50 text-left cursor-pointer transition-colors"
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                            item.done
+                              ? "bg-emerald-500 border-emerald-500 text-white"
+                              : "border-muted-foreground/40"
+                          }`}
+                        >
+                          {item.done && <Check size={12} strokeWidth={3} />}
+                        </span>
+                        <span
+                          className={`text-xs sm:text-sm ${
+                            item.done ? "line-through text-muted-foreground" : "text-foreground"
+                          }`}
+                        >
+                          {item.text}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-mono font-semibold uppercase tracking-wider text-muted-foreground block">
+                      Session Reflection (Optional)
+                    </label>
+                    <textarea
+                      value={reviewNote}
+                      onChange={(e) => setReviewNote(e.target.value)}
+                      placeholder="What went well? What would you improve next session?"
+                      rows={3}
+                      className="w-full px-3 py-2.5 rounded-xl bg-secondary/40 border border-border text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary resize-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setStep("trades");
+                      }}
+                      className="px-3.5 py-2 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-xs font-semibold text-foreground cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCompleteReview}
+                      className="px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold cursor-pointer hover:opacity-90 flex items-center gap-1.5"
+                    >
+                      <Check size={13} strokeWidth={2.5} />
+                      <span>Complete Review</span>
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {step === "plan" && (
+                <>
               {/* 1. THE PLAN */}
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -290,7 +713,30 @@ export function DailyPlanSheet({
                         </div>
                       </div>
                       {isWritingPlan ? (
-                        <div className="space-y-2">
+                        <div className="space-y-2.5">
+                          {previousPlan && !plan.planText?.trim() && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={handleCopyPreviousPlan}
+                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-primary/30 bg-primary/[0.06] hover:bg-primary/10 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                              >
+                                <Copy size={13} className="text-primary shrink-0" />
+                                <span className="truncate">Copy Yesterday&apos;s Plan</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSound("click");
+                                  setDraftPlanText("");
+                                }}
+                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                              >
+                                <Pencil size={13} className="text-muted-foreground shrink-0" />
+                                <span>New Plan</span>
+                              </button>
+                            </div>
+                          )}
                           <textarea
                             value={draftPlanText}
                             onChange={(e) => setDraftPlanText(e.target.value)}
@@ -311,14 +757,46 @@ export function DailyPlanSheet({
                           </div>
                         </div>
                       ) : plan.planText ? (
-                        <div
-                          onClick={() => {
-                            setDraftPlanText(plan.planText);
-                            setIsWritingPlan(true);
-                          }}
-                          className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 dark:bg-white/[0.03] text-xs sm:text-sm text-foreground whitespace-pre-wrap leading-relaxed cursor-pointer hover:border-border transition-colors"
-                        >
-                          {plan.planText}
+                        <div className="space-y-2.5">
+                          {isPrefilledFromDefault && (
+                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-primary/[0.06] border border-primary/25 text-[11px]">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                                <BookmarkCheck size={13} />
+                                Loaded from your Default Plan
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDraftPlanText(plan.planText);
+                                  setIsWritingPlan(true);
+                                }}
+                                className="font-semibold text-foreground hover:underline cursor-pointer"
+                              >
+                                Add / Edit
+                              </button>
+                            </div>
+                          )}
+                          <div
+                            onClick={() => {
+                              setDraftPlanText(plan.planText);
+                              setIsWritingPlan(true);
+                            }}
+                            className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 dark:bg-white/[0.03] text-xs sm:text-sm text-foreground whitespace-pre-wrap leading-relaxed cursor-pointer hover:border-border transition-colors"
+                          >
+                            {plan.planText}
+                          </div>
+                          {isPrefilledFromDefault && (
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={handleSavePlanText}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                              >
+                                <Check size={13} />
+                                Proceed with Plan
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <button
@@ -577,6 +1055,8 @@ export function DailyPlanSheet({
                   </div>
                 )}
               </section>
+                </>
+              )}
             </div>
           </motion.div>
         </div>

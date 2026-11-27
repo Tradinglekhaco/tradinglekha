@@ -703,17 +703,15 @@ export function DashboardClientLayout({
               key={pathname}
               initial={{
                 opacity: 0,
-                y: navDirection > 0 ? 34 : -34,
+                y: navDirection > 0 ? 16 : -16,
               }}
               animate={{
                 opacity: 1,
                 y: 0,
               }}
               transition={{
-                type: "spring",
-                stiffness: 290,
-                damping: 30,
-                mass: 0.85,
+                duration: 0.28,
+                ease: [0.22, 1, 0.36, 1],
               }}
               style={{ willChange: "transform, opacity" }}
               className="max-w-[1400px] w-full min-w-0 mx-auto"

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 
 // In-memory cache for ultra-fast response (<10ms)
 const apiCache = new Map<string, { data: any; timestamp: number }>();
-const CACHE_TTL_MS = 60 * 1000; // 60 seconds instant memory cache
+const CACHE_TTL_MS = 120 * 1000; // 120 seconds instant memory cache
 
 export function clearLeaderboardApiCache() {
   apiCache.clear();

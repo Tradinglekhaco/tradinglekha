@@ -10,6 +10,9 @@ export interface DailyPlanData {
   bias?: "No bias" | "Bullish" | "Bearish";
   headScore?: number;
   checklist: ChecklistItem[];
+  dayCompleted?: boolean;
+  selectedTradeIds?: string[];
+  reviewNote?: string;
   updatedAt: string;
 }
 
@@ -22,6 +25,102 @@ export const DEFAULT_CHECKLIST_TEMPLATES: string[] = [
 
 const PLAN_STORAGE_PREFIX = "tradinglekha_daily_plan_";
 const TEMPLATES_STORAGE_KEY = "tradinglekha_checklist_templates";
+const DEFAULT_PLAN_STORAGE_KEY = "tradinglekha_default_daily_plan";
+const COPY_COUNT_STORAGE_KEY = "tradinglekha_plan_copy_count";
+
+export interface DefaultDailyPlanData {
+  planText: string;
+  bias?: "No bias" | "Bullish" | "Bearish";
+  headScore?: number;
+  checklist: string[];
+  updatedAt: string;
+}
+
+export function getDefaultDailyPlan(): DefaultDailyPlanData | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(DEFAULT_PLAN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.planText !== "string" || !parsed.planText.trim()) return null;
+    return {
+      planText: parsed.planText,
+      bias: parsed.bias || "No bias",
+      headScore: typeof parsed.headScore === "number" ? parsed.headScore : 7,
+      checklist: Array.isArray(parsed.checklist) ? parsed.checklist : getChecklistTemplates(),
+      updatedAt: parsed.updatedAt || "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDefaultDailyPlan(data: Omit<DefaultDailyPlanData, "updatedAt">): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      DEFAULT_PLAN_STORAGE_KEY,
+      JSON.stringify({
+        ...data,
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    localStorage.setItem(COPY_COUNT_STORAGE_KEY, "0");
+    window.dispatchEvent(new CustomEvent("dailyPlanUpdated", { detail: { isDefault: true } }));
+  } catch {}
+}
+
+export function getPlanCopyCount(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = localStorage.getItem(COPY_COUNT_STORAGE_KEY);
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 ? num : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementPlanCopyCount(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const next = getPlanCopyCount() + 1;
+    localStorage.setItem(COPY_COUNT_STORAGE_KEY, String(next));
+    return next;
+  } catch {
+    return 0;
+  }
+}
+
+export function getPreviousDailyPlan(currentDateKey: string): DailyPlanData | null {
+  if (typeof window === "undefined") return null;
+  try {
+    // Check yesterday first
+    const [y, m, d] = currentDateKey.split("-").map(Number);
+    if (y && m && d) {
+      const yesterday = new Date(y, m - 1, d - 1);
+      const yKey = toDateKey(yesterday);
+      const yPlan = getDailyPlan(yKey);
+      if (yPlan.planText.trim()) return yPlan;
+    }
+
+    // Fallback: most recent saved plan before currentDateKey
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PLAN_STORAGE_PREFIX)) {
+        const dk = k.slice(PLAN_STORAGE_PREFIX.length);
+        if (dk < currentDateKey) keys.push(dk);
+      }
+    }
+    keys.sort((a, b) => b.localeCompare(a));
+    for (const dk of keys) {
+      const p = getDailyPlan(dk);
+      if (p.planText.trim()) return p;
+    }
+  } catch {}
+  return null;
+}
 
 export function toDateKey(date: Date): string {
   const y = date.getFullYear();

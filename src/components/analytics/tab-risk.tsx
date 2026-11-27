@@ -244,7 +244,11 @@ export function TabRisk({
                       }}
                     >
                       {maeMfeData.points.slice(-30).map((p, idx) => (
-                        <Cell key={`risk-bar-${idx}`} fill={p.dotColor} />
+                        <Cell
+                          key={`risk-bar-${idx}`}
+                          fill={p.signedR >= 0 ? "currentColor" : "#888888"}
+                          className={p.signedR >= 0 ? "text-foreground" : "text-muted-foreground"}
+                        />
                       ))}
                     </Bar>
                   </BarChart>
@@ -267,78 +271,96 @@ export function TabRisk({
             </p>
           </div>
 
-          {/* Drawdown Area Chart matching Screenshot 3 */}
-          <div className="relative h-64 sm:h-80 w-full py-1">
-            {drawdownData.data.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                No drawdown recorded
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={drawdownData.data}
-                  margin={{ top: 16, right: 16, left: 16, bottom: 36 }}
-                >
-                  <defs>
-                    <linearGradient id="ddMonochromeGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#9ca3af" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#6b7280" stopOpacity={0.45} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="tradeIndex" hide />
-                  <YAxis hide domain={["dataMin", 0]} />
-                  <ReferenceLine
-                    y={0}
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    className="text-foreground/80"
-                  />
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const d = payload[0].payload;
-                      return (
-                        <div
-                          className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md cursor-pointer hover:border-foreground/30 transition-colors"
-                          onClick={() => {
-                            if (d.trade) setInspectedTrade(d.trade);
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-muted-foreground font-sans">
-                              Trade #{d.tradeIndex} ({d.trade?.symbol || "TRADE"})
-                            </p>
-                            <span className="text-[10px] text-muted-foreground">Click to inspect</span>
+          {/* Drawdown Area Chart */}
+          <div className="w-full space-y-2">
+            <div className="h-52 sm:h-64 w-full">
+              {drawdownData.data.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                  No drawdown recorded
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={drawdownData.data}
+                    margin={{ top: 16, right: 16, left: 16, bottom: 20 }}
+                  >
+                    <defs>
+                      <linearGradient id="ddMonochromeGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#9ca3af" stopOpacity={0.25} />
+                        <stop offset="100%" stopColor="#6b7280" stopOpacity={0.45} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis dataKey="tradeIndex" hide />
+                    <YAxis hide domain={["dataMin", 0]} />
+                    <ReferenceLine
+                      y={0}
+                      stroke="currentColor"
+                      strokeWidth={1.5}
+                      className="text-foreground/80"
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0].payload;
+                        return (
+                          <div
+                            className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md cursor-pointer hover:border-foreground/30 transition-colors"
+                            onClick={() => {
+                              if (d.trade) setInspectedTrade(d.trade);
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-muted-foreground font-sans">
+                                Trade #{d.tradeIndex} ({d.trade?.symbol || "TRADE"})
+                              </p>
+                              <span className="text-[10px] text-muted-foreground">Click to inspect</span>
+                            </div>
+                            <p className="text-rose-500 font-bold">Drawdown: {displayMoney(d.drawdown)}</p>
                           </div>
-                          <p className="text-rose-500 font-bold">Drawdown: {displayMoney(d.drawdown)}</p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="drawdown"
-                    stroke="#4b5563"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#ddMonochromeGrad)"
-                    className="cursor-pointer"
-                    activeDot={{
-                      r: 5,
-                      fill: "#4b5563",
-                      onClick: (_, event: any) => {
-                        const payload = event?.payload;
-                        if (payload?.trade) setInspectedTrade(payload.trade);
-                      },
-                    }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
+                        );
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="drawdown"
+                      stroke="#4b5563"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#ddMonochromeGrad)"
+                      className="cursor-pointer"
+                      dot={(props: any) => {
+                        const { cx, cy, index } = props;
+                        if (typeof cx !== "number" || typeof cy !== "number") return null;
+                        const minDd = Math.min(...drawdownData.data.map((pt) => pt.drawdown));
+                        const deepestIdx = drawdownData.data.findIndex((pt) => pt.drawdown === minDd);
+                        if (index !== deepestIdx || minDd >= 0) return null;
+                        return (
+                          <g key={`deepest-dot-${index}`}>
+                            <circle cx={cx} cy={cy} r={6} fill="#f43f5e" opacity={0.35}>
+                              <animate attributeName="r" values="4;12;4" dur="1.8s" repeatCount="indefinite" />
+                              <animate attributeName="opacity" values="0.65;0;0.65" dur="1.8s" repeatCount="indefinite" />
+                            </circle>
+                            <circle cx={cx} cy={cy} r={4} fill="#f43f5e" stroke="hsl(var(--card))" strokeWidth={1.75} />
+                          </g>
+                        );
+                      }}
+                      activeDot={{
+                        r: 5,
+                        fill: "#4b5563",
+                        onClick: (_, event: any) => {
+                          const payload = event?.payload;
+                          if (payload?.trade) setInspectedTrade(payload.trade);
+                        },
+                      }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </div>
 
-            {/* Deepest point dot & callout exactly matching Screenshot 3 */}
+            {/* Deepest point dot & callout with clean bottom margin */}
             {drawdownData.data.length > 0 && (
-              <div className="text-center pt-2">
+              <div className="text-center pt-2 pb-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -351,7 +373,10 @@ export function TabRisk({
                       : undefined
                   }
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-neutral-500 group-hover:scale-125 transition-transform" />
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                  </span>
                   <span className="text-sm sm:text-base font-bold font-sans tracking-tight text-foreground group-hover:text-rose-500 transition-colors">
                     Deepest {displayMoney(drawdownData.deepest)}
                   </span>

@@ -103,16 +103,11 @@ export function RiskCalculatorInline({
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              <Calculator size={18} strokeWidth={1.75} />
-            </span>
-            <h3 className="text-xl font-bold text-foreground tracking-tight">
-              Institutional Risk &amp; Position Sizing Workbench
-            </h3>
-          </div>
+          <h3 className="text-lg sm:text-xl font-bold text-foreground tracking-tight">
+            Institutional Risk &amp; Position Sizing Workbench
+          </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Strict capital protection: Calculate lot size from stop-loss distance, never from gut feeling.
+            Calculate exact lot &amp; unit size from your stop-loss distance.
           </p>
         </div>
 
@@ -345,46 +340,62 @@ export function RiskCalculatorInline({
             </div>
           </div>
 
-          {/* Instrument Lot Multiplier */}
-          <div className="p-3 rounded-xl bg-card border border-border space-y-2 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          {/* Instrument Lot / Contract Size Multiplier (Industry-standard segmented + custom input) */}
+          <div className="p-3.5 rounded-xl bg-card border border-border space-y-2.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2 text-xs">
               <div>
-                <span className="font-bold text-foreground block">Lot / Contract Size Multiplier</span>
-                <span className="text-[10px] text-muted-foreground">Select institutional index lot or equity share size</span>
+                <span className="font-bold text-foreground block">Lot / Contract Size</span>
+                <span className="text-[10px] text-muted-foreground">Units per lot or contract</span>
               </div>
-              <div className="flex items-center gap-1.5 font-mono text-xs flex-wrap">
-                {[
-                  { mult: 1, label: "1 (EQ)" },
-                  { mult: 15, label: "15" },
-                  { mult: 25, label: "25" },
-                  { mult: 50, label: "50" },
-                  { mult: 100, label: "100" },
-                ].map((item) => (
-                  <motion.button
+              <div className="flex items-center gap-1.5 font-mono">
+                <input
+                  type="number"
+                  min={1}
+                  value={lotMultiplier}
+                  onChange={(e) => {
+                    const v = Math.max(1, parseInt(e.target.value || "1", 10) || 1);
+                    setLotMultiplier(v);
+                  }}
+                  aria-label="Custom lot multiplier"
+                  className="w-16 h-7 px-2 rounded-lg border border-border bg-secondary/60 text-xs font-bold text-foreground text-right focus:outline-hidden focus:border-primary"
+                />
+                <span className="text-[10px] text-muted-foreground">units/lot</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1 bg-secondary/60 p-1 rounded-xl border border-border/60">
+              {[
+                { mult: 1, label: "1x", sub: "Equity" },
+                { mult: 15, label: "15", sub: "BNF" },
+                { mult: 25, label: "25", sub: "Nifty" },
+                { mult: 50, label: "50", sub: "Fin" },
+                { mult: 100, label: "100", sub: "Opt" },
+              ].map((item) => {
+                const active = lotMultiplier === item.mult;
+                return (
+                  <button
                     key={item.mult}
                     type="button"
-                    whileTap={{ scale: 0.96 }}
                     onClick={() => {
                       playSound("click");
                       setLotMultiplier(item.mult);
                     }}
-                    className={`px-2.5 py-1 rounded-lg border font-mono transition-colors cursor-pointer select-none text-xs ${
-                      lotMultiplier === item.mult
-                        ? "bg-secondary text-foreground border-border font-bold shadow-2xs"
-                        : "bg-muted/40 border-border/60 text-muted-foreground hover:text-foreground hover:border-border"
+                    className={`relative py-1.5 rounded-lg font-mono text-center transition-colors cursor-pointer select-none ${
+                      active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    {item.label}
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-            <div className="pt-1.5 border-t border-border/50 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-muted-foreground">
-              <span><strong className="text-foreground">1 (EQ):</strong> Cash Equity / Crypto</span>
-              <span><strong className="text-foreground">15:</strong> BankNifty</span>
-              <span><strong className="text-foreground">25:</strong> Nifty 50</span>
-              <span><strong className="text-foreground">50:</strong> FinNifty/Midcap</span>
-              <span><strong className="text-foreground">100:</strong> US Options/Higher</span>
+                    {active && (
+                      <motion.div
+                        layoutId="risk-lot-multiplier-pill"
+                        className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                      />
+                    )}
+                    <span className="relative z-10 block text-xs leading-none">{item.label}</span>
+                    <span className="relative z-10 block text-[9px] text-muted-foreground mt-0.5">{item.sub}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

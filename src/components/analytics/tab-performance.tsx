@@ -665,7 +665,11 @@ export function TabPerformance({
                   />
                   <Bar dataKey="pnl" radius={[4, 4, 0, 0]}>
                     {pnlByGrade.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"} />
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.pnl >= 0 ? "currentColor" : "#888888"}
+                        className={entry.pnl >= 0 ? "text-foreground" : "text-muted-foreground"}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
@@ -701,7 +705,11 @@ export function TabPerformance({
                   />
                   <Bar dataKey="winRate" radius={[4, 4, 0, 0]}>
                     {wrByTradeType.map((entry, index) => (
-                      <Cell key={`type-${index}`} fill={entry.winRate >= 50 ? "#10b981" : "#f59e0b"} />
+                      <Cell
+                        key={`type-${index}`}
+                        fill={entry.winRate >= 50 ? "currentColor" : "#888888"}
+                        className={entry.winRate >= 50 ? "text-foreground" : "text-muted-foreground"}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
@@ -796,12 +804,13 @@ export function TabPerformance({
                         );
                       }}
                     />
-                    <Bar dataKey="withoutWr" name="Without" fill="rgba(148,163,184,0.35)" radius={[4, 4, 0, 0]} maxBarSize={18} />
+                    <Bar dataKey="withoutWr" name="Without" fill="rgba(148,163,184,0.3)" radius={[4, 4, 0, 0]} maxBarSize={18} />
                     <Bar dataKey="withWr" name="With" radius={[4, 4, 0, 0]} maxBarSize={18}>
                       {confluencesData.map((entry, index) => (
                         <Cell
                           key={`conf-${index}`}
-                          fill={entry.withWr >= entry.withoutWr ? "#10b981" : "#f43f5e"}
+                          fill={entry.withWr >= entry.withoutWr ? "currentColor" : "#888888"}
+                          className={entry.withWr >= entry.withoutWr ? "text-foreground" : "text-muted-foreground"}
                         />
                       ))}
                     </Bar>

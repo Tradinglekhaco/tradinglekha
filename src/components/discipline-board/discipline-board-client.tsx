@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -1048,84 +1049,62 @@ export function DisciplineBoardClient() {
             })}
           </div>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsRangeMenuOpen((v) => !v)}
-              title="More date ranges"
-              aria-label="More date ranges"
-              className="relative flex items-center justify-center w-8 h-8 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-xs font-semibold text-foreground cursor-pointer transition-colors"
-            >
-              <Calendar size={14} className="text-emerald-500" />
-              {["today", "week", "month", "ytd", "custom"].includes(timeframe) && (
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-card" />
-              )}
-            </button>
+          <div className="flex items-center gap-1.5">
+            <MobileDropdown
+              iconOnly
+              hasActiveFilter={timeframe !== "all"}
+              label={
+                timeframe === "all"
+                  ? "All Time"
+                  : timeframe === "today"
+                  ? "Today"
+                  : timeframe === "week"
+                  ? "7 Days"
+                  : timeframe === "30d"
+                  ? "30 Days"
+                  : timeframe === "month"
+                  ? "This Month"
+                  : timeframe === "ytd"
+                  ? "YTD"
+                  : "Custom"
+              }
+              icon={<Calendar size={14} className="text-primary shrink-0" />}
+              headerTitle="Filter Date Range"
+              headerSubtitle="Filter trades & discipline metrics by timeframe"
+              items={[
+                { id: "all", label: "All Time", isSelected: timeframe === "all", onSelect: () => { playSound("click"); setTimeframe("all"); } },
+                { id: "today", label: "Today", isSelected: timeframe === "today", onSelect: () => { playSound("click"); setTimeframe("today"); } },
+                { id: "week", label: "Past 7 Days", isSelected: timeframe === "week", onSelect: () => { playSound("click"); setTimeframe("week"); } },
+                { id: "30d", label: "Past 30 Days", isSelected: timeframe === "30d", onSelect: () => { playSound("click"); setTimeframe("30d"); } },
+                { id: "month", label: "This Month", isSelected: timeframe === "month", onSelect: () => { playSound("click"); setTimeframe("month"); } },
+                { id: "ytd", label: "Year to Date", isSelected: timeframe === "ytd", onSelect: () => { playSound("click"); setTimeframe("ytd"); } },
+                { id: "custom", label: "Custom Range...", isSelected: timeframe === "custom", onSelect: () => { playSound("click"); setTimeframe("custom"); } },
+              ]}
+            />
 
-            {isRangeMenuOpen && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-card shadow-2xl p-2 z-50 space-y-1">
-                {[
-                  { id: "all", label: "All time" },
-                  { id: "today", label: "Today" },
-                  { id: "week", label: "This week" },
-                  { id: "month", label: "This month" },
-                  { id: "30d", label: "Past 30 days" },
-                  { id: "ytd", label: "Year to date" },
-                  { id: "custom", label: "Custom range" },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      playSound("click");
-                      setTimeframe(opt.id as any);
-                      if (opt.id !== "custom") setIsRangeMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between ${
-                      timeframe === opt.id
-                        ? "bg-emerald-500/15 text-emerald-500"
-                        : "text-foreground hover:bg-secondary"
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {timeframe === opt.id && <Check size={13} />}
-                  </button>
-                ))}
-
-                {timeframe === "custom" && (
-                  <div className="p-2.5 mt-1 border-t border-border/60 space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[10px] text-muted-foreground mb-0.5">Start</label>
-                        <input
-                          type="date"
-                          value={customStartDate}
-                          onChange={(e) => setCustomStartDate(e.target.value)}
-                          className="w-full h-8 px-2 rounded-lg border border-border bg-background text-[11px]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-muted-foreground mb-0.5">End</label>
-                        <input
-                          type="date"
-                          value={customEndDate}
-                          onChange={(e) => setCustomEndDate(e.target.value)}
-                          className="w-full h-8 px-2 rounded-lg border border-border bg-background text-[11px]"
-                        />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsRangeMenuOpen(false);
-                        fetchDisciplineData(undefined, true);
-                      }}
-                      className="w-full py-1.5 rounded-lg bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Apply Custom Range
-                    </button>
-                  </div>
-                )}
+            {timeframe === "custom" && (
+              <div className="flex items-center gap-1.5 bg-secondary/80 px-2 py-1 rounded-xl border border-border text-xs animate-in fade-in">
+                <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+                />
+                <span className="text-[10px] text-muted-foreground uppercase font-bold">To</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="bg-transparent border-none text-foreground font-mono text-xs outline-none cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => fetchDisciplineData(undefined, true)}
+                  className="px-2 py-0.5 rounded-lg bg-foreground text-background text-[10px] font-bold cursor-pointer"
+                >
+                  Apply
+                </button>
               </div>
             )}
           </div>
@@ -1292,11 +1271,19 @@ export function DisciplineBoardClient() {
           </div>
         </div>
       ) : (
-        <>
-          {/* ========================================================================= */}
-          {/* TAB 1: UNIFIED DISCIPLINE OVERVIEW (HERO + GUARDRAILS + TAPE)             */}
-          {/* ========================================================================= */}
-          {activeTab === "overview" && (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -18 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full"
+          >
+            {/* ========================================================================= */}
+            {/* TAB 1: UNIFIED DISCIPLINE OVERVIEW (HERO + GUARDRAILS + TAPE)             */}
+            {/* ========================================================================= */}
+            {activeTab === "overview" && (
             <div className="space-y-6">
               {/* Mobile Slide Switcher (Apple Fitness-style x-axis organization for phone screens) */}
               <div className="flex md:hidden items-center p-1 bg-secondary/80 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar">
@@ -1509,22 +1496,15 @@ export function DisciplineBoardClient() {
 
                             {/* Actions: Open in Trade Logs + Close */}
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <a
-                                href={`/dashboard/journal?trade=${selectedTapeTrade.id}&tradeId=${selectedTapeTrade.id}&account=${selectedTapeTrade.accountCategory || 'profile_1'}&search=${selectedTapeTrade.symbol}`}
-                                onClick={() => {
-                                  const targetAcc = selectedTapeTrade.accountCategory || 'profile_1';
-                                  if (typeof window !== 'undefined') {
-                                    localStorage.setItem('tradinglekha_active_account', targetAcc);
-                                    window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAcc } }));
-                                  }
-                                }}
+                              <Link
+                                href={`/dashboard/journal?trade=${selectedTapeTrade.id}&tradeId=${selectedTapeTrade.id}&account=${activeAccountId}&search=${encodeURIComponent(selectedTapeTrade.symbol || "")}`}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-foreground text-background font-semibold hover:opacity-90 transition-all text-xs cursor-pointer active:scale-95 shadow-xs"
                                 title="Open this trade in Trade Logs"
                               >
                                 <span className="hidden sm:inline">Open in Trade Logs</span>
                                 <span className="sm:hidden text-[11px]">Open</span>
                                 <ArrowUpRight size={13} strokeWidth={1.75} />
-                              </a>
+                              </Link>
                               <button
                                 onClick={() => setSelectedTapeTrade(null)}
                                 className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-secondary dark:hover:bg-[#141514] text-xs cursor-pointer transition-colors"
@@ -2056,20 +2036,13 @@ export function DisciplineBoardClient() {
                                   <span>Unverified</span>
                                 </span>
                               )}
-                              <a
-                                href={`/dashboard/journal?trade=${v.id}&tradeId=${v.id}&account=${v.accountCategory || 'profile_1'}&search=${v.symbol}`}
-                                onClick={() => {
-                                  const targetAcc = v.accountCategory || 'profile_1';
-                                  if (typeof window !== 'undefined') {
-                                    localStorage.setItem('tradinglekha_active_account', targetAcc);
-                                    window.dispatchEvent(new CustomEvent('accountChanged', { detail: { id: targetAcc } }));
-                                  }
-                                }}
+                              <Link
+                                href={`/dashboard/journal?trade=${v.id}&tradeId=${v.id}&account=${activeAccountId}&search=${encodeURIComponent(v.symbol || "")}`}
                                 className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 underline cursor-pointer"
                                 title="Open in Trade Logs"
                               >
                                 View log <ArrowUpRight size={10} />
-                              </a>
+                              </Link>
                             </div>
 
                             <p className="text-xs text-foreground/90 leading-relaxed italic line-clamp-2">
@@ -2150,15 +2123,14 @@ export function DisciplineBoardClient() {
       {/* ========================================================================= */}
       {/* TAB 2: TRADING PSYCHOLOGY TRACKER (MENTAL STATE & RESULTS CORRELATION)     */}
       {/* ========================================================================= */}
-      {activeTab === "psychology" && (
-        <TradingPsychologyTracker
-          currency={currency}
-          activeAccountId={activeAccountId}
-        />
-      )}
-
-
-        </>
+            {activeTab === "psychology" && (
+              <TradingPsychologyTracker
+                currency={currency}
+                activeAccountId={activeAccountId}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       )}
     </div>
   );

@@ -1810,19 +1810,21 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-16 transition-all">
-      {/* 1. Clean Open Header Bar (no outer card block) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Left: Title + Analyzed count + Icon-only Filters on the same heading line */}
-        <div className="flex flex-col gap-2 w-full lg:w-auto">
+      {/* 1. Clean Open Header Bar (Mobile: compact 1-line title + icon controls above slider; Desktop: Title+trades left, Slider middle, Labeled controls right) */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
+        {/* Left: Title + Analyzed count (+ Mobile-only compact icon controls) */}
+        <div className="flex flex-col gap-2 w-full lg:w-auto lg:order-1 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-2 min-w-0 shrink-0">
               <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
-              <span className="text-[11px] sm:text-xs text-muted-foreground font-mono font-semibold px-1.5 py-0.5 rounded-md bg-secondary/70 border border-border/60 shrink-0">
+              <span className="text-[11px] sm:text-xs text-muted-foreground font-mono font-semibold px-1.5 lg:px-2 py-0.5 rounded-md bg-secondary/70 border border-border/60 shrink-0">
                 {convertedTrades.length}
+                <span className="hidden lg:inline"> trades</span>
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Mobile-only compact controls (kept exact) */}
+            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1845,7 +1847,6 @@ export default function AnalyticsPage() {
                 )}
               </button>
 
-              {/* Icon-only Hide P&L */}
               <button
                 type="button"
                 onClick={() => {
@@ -1859,7 +1860,6 @@ export default function AnalyticsPage() {
                 {hidePnl ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
 
-              {/* Symbol-only Currency Switcher ($ / ₹) */}
               <div className="flex items-center bg-secondary p-0.5 rounded-xl border border-border">
                 {orderedCurrencies.map((curr) => (
                   <button
@@ -1877,7 +1877,6 @@ export default function AnalyticsPage() {
                 ))}
               </div>
 
-              {/* Refresh in same heading line */}
               <button
                 type="button"
                 onClick={() => fetchTrades(true)}
@@ -1912,8 +1911,72 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        {/* Center: Minimal Pill Navigation Tabs (auto-centers active tab) */}
-        <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar scroll-smooth">
+        {/* Desktop-only Right Controls with Labels (Filters, Hide P&L, Currency, Refresh) */}
+        <div className="hidden lg:flex items-center gap-2 shrink-0 lg:order-3">
+          <button
+            type="button"
+            onClick={() => {
+              playSound("click");
+              setIsFilterModalOpen(true);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all active:scale-95 cursor-pointer ${
+              activeFilterCount > 0
+                ? "bg-primary/10 border-primary/40 text-primary"
+                : "bg-secondary/80 border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
+            }`}
+          >
+            <SlidersHorizontal size={13} />
+            <span>Filters</span>
+            {activeFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playSound("click");
+              setHidePnl(!hidePnl);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold text-muted-foreground hover:text-foreground bg-secondary/80 hover:bg-secondary border-border transition-all active:scale-95 cursor-pointer"
+          >
+            {hidePnl ? <EyeOff size={13} /> : <Eye size={13} />}
+            <span>{hidePnl ? "Show P&L" : "Hide P&L"}</span>
+          </button>
+
+          <div className="flex items-center bg-secondary p-0.5 rounded-xl border border-border">
+            {orderedCurrencies.map((curr) => (
+              <button
+                key={curr}
+                type="button"
+                onClick={() => handleCurrencyChange(curr)}
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                  currency === curr
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {curr === "INR" ? "₹ INR" : "$ USD"}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fetchTrades(true)}
+            disabled={isRefreshing || loading}
+            className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground border border-border transition-all active:scale-95 cursor-pointer"
+            title="Refresh Data"
+            aria-label="Refresh Data"
+          >
+            <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+          </button>
+        </div>
+
+        {/* Center: Minimal Pill Navigation Tabs (auto-centers active tab on mobile, sits in middle on desktop) */}
+        <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar scroll-smooth lg:order-2 lg:mx-auto">
           {[
             { id: "overview", label: "Overview" },
             { id: "performance", label: "Performance" },

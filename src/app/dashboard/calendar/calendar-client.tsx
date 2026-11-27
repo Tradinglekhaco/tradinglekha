@@ -13,9 +13,10 @@ import {
   DEFAULT_USER_PROFILES,
   filterTradesByAccount,
 } from "@/lib/trade-accounts";
-import { RefreshCw, ListChecks, PenLine, Check, ArrowUpRight, Moon } from "lucide-react";
+import { RefreshCw, ListChecks, PenLine, Check, ArrowUpRight, Moon, ChevronDown } from "lucide-react";
 import { motion } from "framer-motion";
 import { DailyPlanSheet } from "@/components/daily-plan-sheet";
+import { LogTradeModal } from "@/components/log-trade-modal";
 import {
   getDailyPlan,
   saveDailyPlan,
@@ -251,6 +252,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [isPlanSheetOpen, setIsPlanSheetOpen] = useState(false);
+  const [isLogTradeOpen, setIsLogTradeOpen] = useState(false);
+  const [mobileChecklistOpen, setMobileChecklistOpen] = useState(false);
   const [planRevision, setPlanRevision] = useState(0);
 
   useEffect(() => {
@@ -784,8 +787,8 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
               </button>
             </div>
 
-            {/* Currency Switcher */}
-            <div className="flex items-center gap-1 bg-secondary p-1 rounded-xl border border-border relative">
+            {/* Symbol-only Currency Switcher ($ / ₹) */}
+            <div className="flex items-center gap-0.5 bg-secondary p-0.5 rounded-xl border border-border relative">
               {orderedCurrencies.map((curr) => {
                 const isActive = calendarCurrency === curr;
                 return (
@@ -793,7 +796,9 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                     key={curr}
                     type="button"
                     onClick={() => handleCurrencyToggle(curr)}
-                    className={`relative px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                    title={curr}
+                    aria-label={`Switch currency to ${curr}`}
+                    className={`relative px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                       isActive
                         ? "text-foreground font-bold"
                         : "text-muted-foreground hover:text-foreground"
@@ -806,7 +811,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                         transition={{ type: "spring", stiffness: 450, damping: 32 }}
                       />
                     )}
-                    <span className="relative z-10">{curr === 'USD' ? '$ USD' : '₹ INR'}</span>
+                    <span className="relative z-10">{curr === "USD" ? "$" : "₹"}</span>
                   </button>
                 );
               })}
@@ -818,10 +823,11 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                 playSound("click");
                 setIsPlanSheetOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-xs hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+              title="Plan today"
+              aria-label="Plan today"
+              className="w-8 h-8 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-xs hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0"
             >
-              <ListChecks size={14} />
-              <span>Plan today</span>
+              <ListChecks size={15} />
             </button>
             <button className="tc-today" onClick={() => { playSound("click"); setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
             <button className="tc-arrow" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Enter full screen"} title={full ? "Exit full screen" : "Full screen"}>
@@ -870,7 +876,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
           return (
             <motion.div
-              key={`${focusKey}-${planRevision}`}
+              key={focusKey}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22, ease: "easeOut" }}
@@ -928,10 +934,12 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                       playSound("click");
                       setIsPlanSheetOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                    title={isFocusToday ? "Review today" : "Edit plan"}
+                    aria-label={isFocusToday ? "Review today" : "Edit plan"}
+                    className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     <PenLine size={13} />
-                    <span>{isFocusToday ? "Review today" : "Edit plan"}</span>
+                    <span className="hidden sm:inline">{isFocusToday ? "Review today" : "Edit plan"}</span>
                   </button>
                 </div>
               </div>
@@ -942,13 +950,15 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors ${
                       hasPlan
-                        ? "bg-foreground text-background border-foreground"
+                        ? "bg-emerald-500 text-white border-emerald-500"
                         : "bg-secondary/70 text-muted-foreground border-border"
                     }`}
                   >
                     <Check size={14} strokeWidth={2.5} />
                   </div>
-                  <span className="text-[11px] font-medium text-foreground">Plan</span>
+                  <span className={`text-[11px] font-medium ${hasPlan ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-foreground"}`}>
+                    {hasPlan ? "Plan Done" : "Plan"}
+                  </span>
                 </div>
 
                 <div className={`flex-1 h-px mx-2 mb-4 ${hasTrades ? "bg-emerald-500/50" : "bg-border"}`} />
@@ -989,6 +999,12 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-foreground">Your plan</span>
+                      {hasPlan && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <Check size={10} strokeWidth={2.5} />
+                          Plan Completed
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded-full bg-card border border-border text-[10px] font-semibold text-foreground">
                         {dayPlan.bias || "No bias"}
                       </span>
@@ -1015,9 +1031,63 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                     </p>
                   )}
 
-                  {/* Checklist Progress + Quick Toggle */}
+                  {hasPlan && !hasTrades && (
+                    <div className="px-3 py-2 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-foreground font-medium">
+                        Plan saved — ready to log your trade?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("click");
+                          setIsLogTradeOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold shrink-0 cursor-pointer hover:opacity-90"
+                      >
+                        <ArrowUpRight size={11} />
+                        Log Trade
+                      </button>
+                    </div>
+                  )}
+
+                  {hasTrades && hasPlan && !isReviewed && (
+                    <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-amber-700 dark:text-amber-300 font-medium">
+                        Trade logged — did you follow your plan? Check off your rules below.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("success_save");
+                          saveDailyPlan({
+                            ...dayPlan,
+                            dayCompleted: true,
+                            checklist: dayPlan.checklist.map((c) => ({ ...c, done: true })),
+                          });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold shrink-0 cursor-pointer hover:opacity-90"
+                      >
+                        All Followed
+                      </button>
+                    </div>
+                  )}
+
+                  {hasTrades && isReviewed && (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                        <Check size={13} strokeWidth={2.5} />
+                        Disciplined Day · Plan &amp; rules followed
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Checklist Progress + Mobile Dropdown Toggle */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setMobileChecklistOpen((o) => !o)}
+                      className="w-full flex items-center justify-between text-[11px] sm:cursor-default cursor-pointer"
+                    >
                       <span className="text-muted-foreground font-medium">
                         Checklist{" "}
                         <strong className="text-foreground font-mono">
@@ -1029,33 +1099,49 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                           ? "· In progress"
                           : ""}
                       </span>
-                      <div className="flex items-center gap-1">
-                        {dayPlan.checklist.map((c) => (
-                          <span
-                            key={c.id}
-                            className={`h-1 w-3 rounded-full ${
-                              c.done ? "bg-emerald-500" : "bg-muted-foreground/25"
-                            }`}
-                          />
-                        ))}
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1">
+                          {dayPlan.checklist.map((c) => (
+                            <span
+                              key={c.id}
+                              className={`h-1 w-3 rounded-full ${
+                                c.done ? "bg-emerald-500" : "bg-muted-foreground/25"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <ChevronDown
+                          size={14}
+                          className={`sm:hidden text-muted-foreground transition-transform duration-200 ${
+                            mobileChecklistOpen ? "rotate-180" : ""
+                          }`}
+                        />
                       </div>
-                    </div>
+                    </button>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div
+                      className={`${
+                        mobileChecklistOpen ? "grid" : "hidden sm:grid"
+                      } grid-cols-1 sm:grid-cols-2 gap-1.5`}
+                    >
                       {dayPlan.checklist.slice(0, 4).map((item) => (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => {
                             playSound("toggle");
+                            const nextChecklist = dayPlan.checklist.map((c) =>
+                              c.id === item.id ? { ...c, done: !c.done } : c
+                            );
+                            const allDone =
+                              nextChecklist.length > 0 && nextChecklist.every((c) => c.done);
                             saveDailyPlan({
                               ...dayPlan,
-                              checklist: dayPlan.checklist.map((c) =>
-                                c.id === item.id ? { ...c, done: !c.done } : c
-                              ),
+                              dayCompleted: allDone,
+                              checklist: nextChecklist,
                             });
                           }}
-                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-border/60 bg-card/80 hover:bg-card text-left transition-all active:scale-[0.99] cursor-pointer"
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-border/60 bg-card/80 hover:bg-card text-left transition-colors cursor-pointer"
                         >
                           <span
                             className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
@@ -1122,11 +1208,11 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                       </div>
                     </div>
                   ) : (
-                    <div className="py-6 text-center space-y-1">
-                      <p className="text-xs font-medium text-muted-foreground">
-                        No executions logged for {dayNumLabel}
+                    <div className="py-2 sm:py-6 text-center space-y-1">
+                      <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">
+                        No executions for {dayNumLabel}
                       </p>
-                      <p className="text-[11px] text-muted-foreground/70">
+                      <p className="hidden sm:block text-[11px] text-muted-foreground/70">
                         Select another day on the calendar or log a trade to visualize intraday P&amp;L.
                       </p>
                     </div>
@@ -1514,6 +1600,10 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       <DailyPlanSheet
         isOpen={isPlanSheetOpen}
         onClose={() => setIsPlanSheetOpen(false)}
+        onRequestLogTrade={() => {
+          setIsPlanSheetOpen(false);
+          setTimeout(() => setIsLogTradeOpen(true), 180);
+        }}
         date={
           new Date(
             ym.y,
@@ -1533,6 +1623,12 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
           ]?.trades || []
         }
         currencySymbol={calendarCurrency === "INR" ? "₹" : "$"}
+      />
+
+      <LogTradeModal
+        isOpen={isLogTradeOpen}
+        onClose={() => setIsLogTradeOpen(false)}
+        customTrigger={<span className="hidden" />}
       />
     </div>
   );

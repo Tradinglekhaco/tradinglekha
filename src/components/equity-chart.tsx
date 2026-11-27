@@ -187,10 +187,17 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
             animationEasing="ease-out"
             dot={(props: any) => {
               const { cx, cy, index } = props;
-              if (index === chartData.length - 1) {
-                return <circle key="last-point" cx={cx} cy={cy} r={4} fill={lineColor} stroke="hsl(var(--card))" strokeWidth={2} />;
-              }
-              return null;
+              if (typeof cx !== "number" || typeof cy !== "number" || chartData.length === 0) return null;
+              if (index !== chartData.length - 1) return null;
+              return (
+                <g key={`last-point-${index}`}>
+                  <circle cx={cx} cy={cy} r={6} fill={lineColor} opacity={0.35}>
+                    <animate attributeName="r" values="4;12;4" dur="1.8s" repeatCount="indefinite" />
+                    <animate attributeName="opacity" values="0.65;0;0.65" dur="1.8s" repeatCount="indefinite" />
+                  </circle>
+                  <circle cx={cx} cy={cy} r={4} fill={lineColor} stroke="hsl(var(--card))" strokeWidth={2} />
+                </g>
+              );
             }}
             activeDot={{ r: 4, strokeWidth: 2, fill: 'hsl(var(--card))' }}
           />

@@ -21,7 +21,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { DailyPlanSheet } from "@/components/daily-plan-sheet";
-import { getCreativeDailyPrompt, toDateKey } from "@/lib/daily-plan";
+import { getCreativeDailyPrompt, getDailyPlan, getDefaultDailyPlan, toDateKey } from "@/lib/daily-plan";
 import { playSound } from "@/lib/sound";
 import Link from "next/link";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
@@ -41,6 +41,11 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
 
+const LogTradeModal = dynamic(
+  () => import("@/components/log-trade-modal").then((m) => m.LogTradeModal),
+  { ssr: false }
+);
+
 const PremiumFeatureModal = dynamic(
   () => import("@/components/premium-feature-modal").then((m) => m.PremiumFeatureModal),
   { ssr: false }
@@ -53,7 +58,7 @@ import {
   getAccountName, 
   getUserProfiles 
 } from "@/lib/trade-accounts";
-import { useExchangeRate } from "@/lib/exchange-rate";
+import { useExchangeRate, detectTradeCurrency, convertPnl as convertTradePnl } from "@/lib/exchange-rate";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { 
   getClientCache, 
@@ -148,10 +153,25 @@ export default function Home() {
   const [greeting, setGreeting] = useState<string>("Welcome");
   const [userName, setUserName] = useState<string>("Trader");
   const [isPlanSheetOpen, setIsPlanSheetOpen] = useState(false);
-  const [isPromptDismissed, setIsPromptDismissed] = useState(false);
+  const [isPlanLogTradeOpen, setIsPlanLogTradeOpen] = useState(false);
+  const [hasTodayPlan, setHasTodayPlan] = useState(false);
+  const [hasDefaultPlan, setHasDefaultPlan] = useState(false);
 
   const todayDate = useMemo(() => new Date(), []);
+  const todayDateKey = useMemo(() => toDateKey(todayDate), [todayDate]);
   const dailyPrompt = useMemo(() => getCreativeDailyPrompt(todayDate), [todayDate]);
+
+  useEffect(() => {
+    const syncPlanStatus = () => {
+      const todayPlan = getDailyPlan(todayDateKey);
+      const defaultPlan = getDefaultDailyPlan();
+      setHasTodayPlan(Boolean(todayPlan.planText?.trim()));
+      setHasDefaultPlan(Boolean(defaultPlan?.planText?.trim()));
+    };
+    syncPlanStatus();
+    window.addEventListener("dailyPlanUpdated", syncPlanStatus);
+    return () => window.removeEventListener("dailyPlanUpdated", syncPlanStatus);
+  }, [todayDateKey]);
   const formattedTodayDate = useMemo(
     () =>
       todayDate.toLocaleDateString("en-US", {
@@ -486,8 +506,15 @@ export default function Home() {
 
   // Derive displayTrades strictly based on active account and current currency in memory
   const displayTrades = useMemo(() => {
-    const dbTrades = rawTrades.filter((t: any) => !t.id?.startsWith("temp-"));
-    const dedupedRaw = rawTrades.filter((t: any) => {
+    const seenIds = new Set<string>();
+    const uniqueRaw = rawTrades.filter((t: any) => {
+      if (!t || !t.id) return false;
+      if (seenIds.has(t.id)) return false;
+      seenIds.add(t.id);
+      return true;
+    });
+    const dbTrades = uniqueRaw.filter((t: any) => !t.id?.startsWith("temp-"));
+    const dedupedRaw = uniqueRaw.filter((t: any) => {
       if (!t.id?.startsWith("temp-")) return true;
       const hasDbMatch = dbTrades.some((dbT: any) => {
         if (t.brokerTradeId && dbT.brokerTradeId) {
@@ -544,19 +571,15 @@ export default function Home() {
     });
 
     return dateFilteredTrades.map((t: any) => {
-      const origCurr = t.originalCurrency || (t.currency === "INR" ? "INR" : "USD");
-      const rawPnl = Number(
-        t.originalPnl !== undefined && t.originalPnl !== null
-          ? t.originalPnl
-          : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
-      );
-      const converted = convertPnl(rawPnl, origCurr, currency);
+      const origCurr = detectTradeCurrency(t);
+      const rawPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const converted = convertTradePnl(rawPnl, origCurr, currency as "INR" | "USD", liveUsdToInr);
       return {
         ...t,
         realizedPnl: converted,
       };
     });
-  }, [rawTrades, activeAccountId, currency, convertPnl, dashboardDateRange, customStartDate, customEndDate]);
+  }, [rawTrades, activeAccountId, currency, liveUsdToInr, dashboardDateRange, customStartDate, customEndDate]);
 
   // Dynamic account stats memoized - recalculates only when displayTrades changes
   const {
@@ -746,7 +769,7 @@ export default function Home() {
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
 
-      {/* Salutation Welcome Greeting + Inline Creative Prompt + Right-Aligned Plan Button */}
+      {/* Salutation Welcome Greeting + Inline Plan Bar */}
       <div className="px-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Left: Greeting & Today's Date */}
         <div className="shrink-0">
@@ -759,69 +782,53 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Middle (squeezed beside greeting on desktop) + Right (Plan button stays on far right) */}
-        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2.5 flex-1 min-w-0">
-          {!isPromptDismissed && (
-            <motion.div
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22 }}
-              className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/80 bg-card/90 shadow-2xs min-w-0 max-w-full lg:max-w-md"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  setIsPlanSheetOpen(true);
-                }}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
-              >
-                <div className="w-6 h-6 rounded-lg bg-secondary border border-border/70 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
-                  <PenLine size={12} />
-                </div>
-                <p className="text-xs font-medium text-foreground/90 truncate">
-                  {dailyPrompt.headline}
-                </p>
-              </button>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSound("click");
-                    setIsPlanSheetOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
-                >
-                  <span>{dailyPrompt.ctaLabel}</span>
-                  <ArrowRight size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSound("click");
-                    setIsPromptDismissed(true);
-                  }}
-                  aria-label="Dismiss prompt"
-                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              playSound("click");
-              setIsPlanSheetOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 ml-auto lg:ml-0"
+        {/* Plan Bar (Just below greeting on mobile, right-aligned on desktop) */}
+        <div className="flex items-center lg:justify-end flex-1 min-w-0">
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22 }}
+            className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/80 bg-card/90 shadow-2xs w-full lg:w-auto lg:max-w-lg min-w-0"
           >
-            <ListChecks size={14} className="text-primary" />
-            <span>Plan</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound("click");
+                setIsPlanSheetOpen(true);
+              }}
+              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+            >
+              <div className="w-6 h-6 rounded-lg bg-secondary border border-border/70 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
+                <PenLine size={12} />
+              </div>
+              <p className="text-xs font-medium text-foreground/90 truncate" suppressHydrationWarning>
+                {hasTodayPlan
+                  ? "Your plan for today is active — ready to review or update."
+                  : hasDefaultPlan
+                  ? "Your default plan is ready for today."
+                  : dailyPrompt.headline}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playSound("click");
+                setIsPlanSheetOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              {hasTodayPlan || hasDefaultPlan ? (
+                <>
+                  <span className="sm:hidden">Continue</span>
+                  <span className="hidden sm:inline">Continue with the plan</span>
+                </>
+              ) : (
+                <span>{dailyPrompt.ctaLabel}</span>
+              )}
+              <ArrowRight size={12} />
+            </button>
+          </motion.div>
         </div>
       </div>
 
@@ -829,6 +836,10 @@ export default function Home() {
       <DailyPlanSheet
         isOpen={isPlanSheetOpen}
         onClose={() => setIsPlanSheetOpen(false)}
+        onRequestLogTrade={() => {
+          setIsPlanSheetOpen(false);
+          setTimeout(() => setIsPlanLogTradeOpen(true), 180);
+        }}
         date={todayDate}
         dayTrades={rawTrades.filter((t: any) => {
           const d = t.tradeDate || t.createdAt;
@@ -836,6 +847,12 @@ export default function Home() {
           return toDateKey(new Date(d)) === toDateKey(todayDate);
         })}
         currencySymbol={currency === "INR" ? "₹" : "$"}
+      />
+
+      <LogTradeModal
+        isOpen={isPlanLogTradeOpen}
+        onClose={() => setIsPlanLogTradeOpen(false)}
+        customTrigger={<span className="hidden" />}
       />
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}

@@ -709,7 +709,11 @@ export function TabHabits({
                       />
                       <Bar dataKey="cost" radius={[5, 5, 0, 0]} maxBarSize={32}>
                         {categories.map((entry, i) => (
-                          <Cell key={`leak-${i}`} fill={entry.cost > 0 ? entry.color : "rgba(148,163,184,0.25)"} />
+                          <Cell
+                            key={`leak-${i}`}
+                            fill={entry.cost > 0 ? "currentColor" : "rgba(148,163,184,0.25)"}
+                            className={entry.cost > 0 ? "text-foreground" : "text-muted-foreground"}
+                          />
                         ))}
                       </Bar>
                     </BarChart>
@@ -1298,7 +1302,11 @@ export function TabHabits({
                       />
                       <Bar dataKey="cost" radius={[0, 8, 8, 0]} barSize={22}>
                         {mistakeRows.map((_, idx) => (
-                          <Cell key={`mistake-bar-${idx}`} fill={idx === 0 ? "#f43f5e" : idx === 1 ? "#fb7185" : "#f59e0b"} />
+                          <Cell
+                            key={`mistake-bar-${idx}`}
+                            fill={idx === 0 ? "currentColor" : "#888888"}
+                            className={idx === 0 ? "text-foreground" : "text-muted-foreground"}
+                          />
                         ))}
                       </Bar>
                     </BarChart>
@@ -1521,7 +1529,11 @@ export function TabHabits({
                           />
                           <Bar dataKey="pnl" radius={[6, 6, 0, 0]} barSize={32}>
                             {chartRows.map((entry, idx) => (
-                              <Cell key={`mood-pnl-${idx}`} fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"} />
+                              <Cell
+                                key={`mood-pnl-${idx}`}
+                                fill={entry.pnl >= 0 ? "currentColor" : "#888888"}
+                                className={entry.pnl >= 0 ? "text-foreground" : "text-muted-foreground"}
+                              />
                             ))}
                           </Bar>
                         </BarChart>
