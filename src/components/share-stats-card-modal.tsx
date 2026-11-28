@@ -369,7 +369,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
     await new Promise<void>((resolve) => {
       logoImg.onload = () => resolve();
       logoImg.onerror = () => resolve();
-      logoImg.src = isLightTheme ? "/images/logo.png" : "/images/logo1.png";
+      logoImg.src = isLightTheme ? "/images/logo.png?v=20261128" : "/images/logo1.png?v=20261128";
     });
 
     // Render blocks in user-defined drag-and-drop order
@@ -637,7 +637,7 @@ export function ShareStatsCardButton({ user }: { user: any }) {
       return (
         <div className="flex items-center justify-between gap-2">
           <img
-            src={isLightTheme ? "/images/logo.png" : "/images/logo1.png"}
+            src={isLightTheme ? "/images/logo.png?v=20261128" : "/images/logo1.png?v=20261128"}
             alt="Trading Lekha"
             className="h-5 sm:h-6 w-auto object-contain"
           />

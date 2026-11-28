@@ -223,18 +223,22 @@ export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
     }
   }
 
-  // Strip timezone labels at the end (e.g. "10/01/2026 12:02:21 EDT" -> "10/01/2026 12:02:21")
-  const cleanedTz = trimmed.replace(/\s+(EDT|EST|CDT|CST|MDT|MST|PDT|PST|IST|UTC|GMT|Z)$/i, "").trim();
+  // Strip timezone labels/offsets at the end (e.g. "10/01/2026 12:02:21 EDT", "+05:30", "(UTC+3)")
+  const cleanedTz = trimmed
+    .replace(/\s*\((?:UTC|GMT|EST|EDT|CST|CDT|PST|PDT|IST)[^)]*\)\s*$/i, "")
+    .replace(/\s+(EDT|EST|CDT|CST|MDT|MST|PDT|PST|IST|UTC|GMT|Z)$/i, "")
+    .replace(/\s*[+-]\d{2}:?\d{2}$/, "")
+    .trim();
 
-  // Extract AM/PM if present
+  // Extract AM/PM if present (supports "AM", "PM", "am", "pm", "a.m.", "p.m.")
   let isAmPm = false;
   let isPm = false;
   let strWithoutAmPm = cleanedTz;
-  const ampmMatch = cleanedTz.match(/\s*(AM|PM|am|pm)\s*$/);
+  const ampmMatch = cleanedTz.match(/\s*(A\.?M\.?|P\.?M\.?)\s*$/i);
   if (ampmMatch) {
     isAmPm = true;
-    isPm = ampmMatch[1].toUpperCase() === "PM";
-    strWithoutAmPm = cleanedTz.replace(/\s*(AM|PM|am|pm)\s*$/i, "").trim();
+    isPm = ampmMatch[1].toUpperCase().startsWith("P");
+    strWithoutAmPm = cleanedTz.replace(/\s*(A\.?M\.?|P\.?M\.?)\s*$/i, "").trim();
   }
 
   // Helper to adjust hours for AM/PM
@@ -245,8 +249,8 @@ export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
     return hour;
   };
 
-  // 2. Format: YYYY-MM-DD or YYYY.MM.DD or YYYY/MM/DD (e.g. "2026-10-01 10:54:57" or "2026.10.15 14:30:00")
-  const ymdMatch = strWithoutAmPm.match(/^(\d{4})[\/\.-](\d{1,2})[\/\.-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
+  // 2. Format: YYYY-MM-DD or YYYY.MM.DD or YYYY/MM/DD (with space, T, or comma separator before time)
+  const ymdMatch = strWithoutAmPm.match(/^(\d{4})[\/\.-](\d{1,2})[\/\.-](\d{1,2})(?:[\s,T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
   if (ymdMatch) {
     const [, y, mo, d, h = "0", mi = "0", s = "0"] = ymdMatch;
     const finalH = adjustHour(parseInt(h, 10));
@@ -263,9 +267,8 @@ export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
     }
   }
 
-  // 3. Format: DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (Standard for Indian brokers, cTrader, MT4/MT5, Europe)
-  // e.g. "01/10/2026 12:02:21" -> October 1, 2026 (NOT Jan 10)
-  const dmyMatch = strWithoutAmPm.match(/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{4})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
+  // 3. Format: DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (with space, T, or comma separator before time)
+  const dmyMatch = strWithoutAmPm.match(/^(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{4})(?:[\s,T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d+))?)?/);
   if (dmyMatch) {
     const [, p1, p2, y, h = "0", mi = "0", s = "0"] = dmyMatch;
     let day = parseInt(p1, 10);

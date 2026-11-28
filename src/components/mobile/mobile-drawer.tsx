@@ -268,7 +268,6 @@ export function MobileDrawer({
           icon: <PlayCircle size={18} />,
           label: "Trade Replay",
           active: pathname === "/dashboard/replay",
-          isPremium: true,
           badge: "SOON",
         },
       ],
@@ -295,7 +294,6 @@ export function MobileDrawer({
           icon: <GraduationCap size={18} />,
           label: "Coach",
           active: pathname === "/dashboard/coach",
-          isPremium: true,
           badge: "SOON",
         },
       ],
@@ -375,55 +373,43 @@ export function MobileDrawer({
 
             {/* 1. Account Switcher & Quick Action Zone (Clean, no account letter icon) */}
             <div className="px-3 pt-3 pb-2.5 border-b border-border/70 bg-secondary/20 shrink-0 space-y-2">
-              <div
-                onClick={() => {
-                  playSound("toggle");
-                  setIsAccountsExpanded(!isAccountsExpanded);
-                }}
-                className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-card border border-border/80 shadow-xs hover:border-primary/40 active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <div className="min-w-0 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="text-xs font-bold text-foreground truncate">
-                      {activeProfile.name}
+              <div className="rounded-2xl bg-card border border-border/80 shadow-xs overflow-hidden transition-all">
+                <div
+                  onClick={() => {
+                    playSound("toggle");
+                    setIsAccountsExpanded(!isAccountsExpanded);
+                  }}
+                  className="flex items-center justify-between px-3 py-2.5 hover:bg-secondary/30 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  <div className="min-w-0 flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="text-xs font-bold text-foreground truncate">
+                        {activeProfile.name}
+                      </span>
+                      <PlanBadge plan={resolvedTier} size="sm" />
+                    </div>
+                    <span className="text-[10px] text-muted-foreground font-mono truncate">
+                      {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
                     </span>
-                    <PlanBadge plan={resolvedTier} size="sm" />
                   </div>
-                  <span className="text-[10px] text-muted-foreground font-mono truncate">
-                    {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
-                  </span>
+                  <ChevronDown
+                    size={16}
+                    className={`text-muted-foreground shrink-0 transition-transform duration-200 ${
+                      isAccountsExpanded ? "rotate-180 text-foreground" : ""
+                    }`}
+                  />
                 </div>
-                <ChevronDown
-                  size={16}
-                  className={`text-muted-foreground shrink-0 transition-transform duration-200 ${
-                    isAccountsExpanded ? "rotate-180 text-foreground" : ""
-                  }`}
-                />
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  onClose();
-                  onOpenLogTrade();
-                }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <Plus size={14} strokeWidth={2.5} />
-                <span>Log New Trade</span>
-              </button>
-
-              {/* Expandable Account Profiles List */}
-              <AnimatePresence>
-                {isAccountsExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
-                    className="overflow-hidden mt-2 pt-1 border-t border-border/60 space-y-1.5"
-                  >
+                {/* Expandable Account Profiles List (expands in-place inside card above Log New Trade) */}
+                <AnimatePresence>
+                  {isAccountsExpanded && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: "easeOut" }}
+                      className="overflow-hidden px-2 pb-2 pt-1.5 border-t border-border/60 space-y-1.5"
+                    >
                     <div className="text-[10px] font-semibold text-muted-foreground px-1 pb-0.5 flex items-center justify-between">
                       <span>
                         {resolvedTier === "basic"
@@ -570,10 +556,24 @@ export function MobileDrawer({
                       </Link>
                     )}
 
-                    {/* Premium users see all 3 accounts and NO unlock button */}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                      {/* Premium users see all 3 accounts and NO unlock button */}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  onClose();
+                  onOpenLogTrade();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold shadow-xs active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Plus size={14} strokeWidth={2.5} />
+                <span>Log New Trade</span>
+              </button>
             </div>
 
             {/* 2. Modern Grouped Navigation List */}
@@ -607,22 +607,10 @@ export function MobileDrawer({
                             <span className="truncate">{item.label}</span>
 
                             <div className="ml-auto flex items-center gap-1 shrink-0">
-                              {(item as any).isPremium && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
-                                  PREMIUM
+                              {((item as any).isPremium || item.isPro) && (
+                                <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
+                                  ADV
                                 </span>
-                              )}
-
-                              {item.isPro && !(item as any).isPremium && (
-                                resolvedTier === "premium" ? (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
-                                    PREMIUM
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
-                                    PRO
-                                  </span>
-                                )
                               )}
 
                               {item.badge && (

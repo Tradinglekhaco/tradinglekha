@@ -1613,17 +1613,9 @@ export function PlaybookClientPage() {
                     Playbook
                   </h1>
                 </HeadingTooltip>
-                {typeof window !== "undefined" &&
-                (localStorage.getItem("tradinglekha_tier") === "premium" ||
-                  document.cookie.includes("mock_tier=premium")) ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase shrink-0">
-                    PREMIUM
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono uppercase shrink-0">
-                    PRO
-                  </span>
-                )}
+                <span className="text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none shrink-0">
+                  ADV
+                </span>
                 <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5 truncate" suppressHydrationWarning>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <span className="truncate">{getAccountName(activeAccountId)}</span>

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
 import { Filter, Calendar, BookOpen, Trash2, FileText, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Edit, RefreshCw, Zap, ShieldCheck, ShieldAlert, Check, AlertTriangle, Image as ImageIcon, ExternalLink, X, FileSpreadsheet, Hash, Lock, PlayCircle, CheckSquare, ArrowRightLeft, Download } from "lucide-react";
@@ -1447,16 +1448,18 @@ function JournalContent() {
         )}
       </div>
 
-      {/* Floating Batch Action Bar (Redesigned & Shrunk for Mobile) */}
-      <AnimatePresence>
-        {selectedTradeIds.size > 0 && (
-          <motion.div
-            initial={{ y: 60, opacity: 0, scale: 0.95 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 60, opacity: 0, scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 450, damping: 30 }}
-            className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 bg-card/95 backdrop-blur-md border border-border/80 shadow-2xl rounded-full sm:rounded-2xl ring-1 ring-border/40 text-xs sm:text-sm max-w-[94vw]"
-          >
+      {/* Floating Batch Action Bar (Portaled to document.body so it stays inside the viewport on all screens) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {selectedTradeIds.size > 0 && (
+              <motion.div
+                initial={{ y: 60, opacity: 0, scale: 0.95 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 60, opacity: 0, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 450, damping: 30 }}
+                className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-2 sm:gap-3 px-3 py-1.5 sm:px-4 sm:py-2 bg-card/95 backdrop-blur-md border border-border/80 shadow-2xl rounded-full sm:rounded-2xl ring-1 ring-border/40 text-xs sm:text-sm max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar"
+              >
             {/* Selected Count Indicator (e.g. "3 selected") */}
             <div className="flex items-center gap-1.5 pr-2 sm:pr-2.5 border-r border-border shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse shrink-0" />
@@ -1542,8 +1545,10 @@ function JournalContent() {
               </button>
             </div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Batch Delete Confirmation Modal */}
       <AlertDialog open={isBatchDeleteModalOpen} onOpenChange={(open) => !isBatchDeleting && setIsBatchDeleteModalOpen(open)}>

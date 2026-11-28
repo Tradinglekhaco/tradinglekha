@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Check, Minus } from "lucide-react";
+import { useExchangeRate } from "@/lib/exchange-rate";
 
 type CellVal = string | boolean;
 
@@ -124,6 +125,24 @@ function renderCell(val: CellVal) {
 }
 
 export function PricingComparison() {
+  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("INR");
+  const { rate } = useExchangeRate();
+
+  useEffect(() => {
+    const sync = (e?: any) => {
+      const next = e?.detail?.currency || localStorage.getItem("tradinglekha_pricing_currency");
+      if (next === "USD" || next === "INR") setPricingCurrency(next);
+    };
+    sync();
+    window.addEventListener("pricingCurrencyChanged", sync);
+    return () => window.removeEventListener("pricingCurrencyChanged", sync);
+  }, []);
+
+  const fmtPrice = (inr: number, suffix: string) => {
+    if (pricingCurrency === "INR") return `₹${inr.toLocaleString("en-IN")}${suffix}`;
+    return `$${(inr / (rate || 95)).toFixed(2)}${suffix}`;
+  };
+
   return (
     <section id="full-feature-list" className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-12 sm:py-16 font-sans space-y-12 scroll-mt-24">
       {/* Full Feature List */}
@@ -143,15 +162,15 @@ export function PricingComparison() {
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Pro Monthly
-                  <span className="block text-[10px] font-normal text-muted-foreground">₹299/mo</span>
+                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(299, "/mo")}</span>
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Pro Yearly
-                  <span className="block text-[10px] font-normal text-muted-foreground">₹2,499/yr</span>
+                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2499, "/yr")}</span>
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Premium
-                  <span className="block text-[10px] font-normal text-muted-foreground">₹2,799/yr</span>
+                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2799, "/yr")}</span>
                 </th>
               </tr>
             </thead>

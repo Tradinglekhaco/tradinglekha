@@ -813,21 +813,9 @@ export default function Home() {
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm w-full"
               >
                 <span className="text-xs sm:text-sm text-muted-foreground">
-                  Skipped for today — it&apos;ll show again tomorrow. Don&apos;t want daily plan prompts?
+                  Skipped for today — it&apos;ll show again tomorrow.
                 </span>
                 <div className="flex items-center gap-2 shrink-0 ml-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("click");
-                      setDailyPlanEnabled(false);
-                      setShowSkipPrefPrompt(false);
-                      toast.success("Daily Plans turned off. You can turn them back on in Settings.");
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border/70 text-xs font-semibold text-foreground transition-colors cursor-pointer"
-                  >
-                    Don&apos;t show every day
-                  </button>
                   <button
                     type="button"
                     onClick={() => {

@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
 import { playSound } from "@/lib/sound";
 import { LegalDrawer } from "@/components/legal-drawer";
+import { markManualLoginWelcome } from "@/components/welcome-splash";
 
 export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'signup' }) {
   const router = useRouter();
@@ -141,6 +142,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           setCacheUserId(data.userId);
         }
         playSound('success_save');
+        markManualLoginWelcome();
         router.push('/dashboard');
         return;
       }
@@ -202,6 +204,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
 
   // Fallback when OTP email cannot be sent (e.g. Brevo 300/day quota exhausted)
   const handleSkipOtpAndContinue = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     setError('');
     try {
@@ -226,10 +229,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         setCacheUserId(data.userId);
       }
       playSound('success_save');
-      router.push(mode === 'signup' ? '/onboarding/congrats' : '/dashboard');
+      markManualLoginWelcome();
+      window.location.assign(mode === 'signup' ? '/onboarding/congrats' : '/dashboard');
     } catch (err: any) {
       setError(err.message || 'Unable to complete sign in');
-    } finally {
       setIsLoading(false);
     }
   };
@@ -365,6 +368,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
 
         playSound("success_save");
         setIsOtpSuccess(true);
+        markManualLoginWelcome();
         router.push(syncData.redirectTo || (mode === 'signup' ? '/onboarding/congrats' : '/dashboard'));
       }
     } catch (err: any) {
@@ -479,10 +483,19 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 type="button"
                 onClick={handleSkipOtpAndContinue}
                 disabled={isLoading}
-                className="w-full h-11 mt-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                className="w-full h-11 mt-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-60 disabled:pointer-events-none disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
               >
-                {isLoading ? "Signing you in..." : "Skip Verification & Continue"}
-                <ArrowRight size={14} />
+                {isLoading ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Signing you in...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Skip Verification &amp; Continue</span>
+                    <ArrowRight size={14} />
+                  </>
+                )}
               </button>
               <button
                 type="button"

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { Check, CheckCircle2, Zap } from "lucide-react";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import { useExchangeRate } from "@/lib/exchange-rate";
 
 export function PricingSection({
   user,
@@ -19,6 +20,27 @@ export function PricingSection({
 }) {
   const [clientUser, setClientUser] = useState<any>(user || null);
   const [proBilling, setProBilling] = useState<"monthly" | "yearly">("monthly");
+  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("INR");
+  const { rate } = useExchangeRate();
+
+  const handleCurrencySwitch = (nextCurr: "INR" | "USD") => {
+    setPricingCurrency(nextCurr);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("tradinglekha_pricing_currency", nextCurr);
+        window.dispatchEvent(new CustomEvent("pricingCurrencyChanged", { detail: { currency: nextCurr } }));
+      } catch {}
+    }
+  };
+
+  const formatPlanPrice = (inrAmount: number) => {
+    if (inrAmount === 0) return pricingCurrency === "USD" ? "$0" : "₹0";
+    if (pricingCurrency === "INR") {
+      return `₹${inrAmount.toLocaleString("en-IN")}`;
+    }
+    const usdVal = inrAmount / (rate || 95);
+    return `$${usdVal.toFixed(2)}`;
+  };
 
   useEffect(() => {
     try {
@@ -91,7 +113,7 @@ export function PricingSection({
     {
       name: "Essential",
       desc: "Everything you need to start journaling like a pro.",
-      priceText: "₹0",
+      priceText: formatPlanPrice(0),
       period: "/ month",
       billingNote: "Free forever. No card needed.",
       badge: "Free Forever",
@@ -114,12 +136,12 @@ export function PricingSection({
         proBilling === "monthly"
           ? "Full analytics with month-to-month billing."
           : "Same Pro features. Pay once a year and save.",
-      priceText: proBilling === "monthly" ? "₹299" : "₹2,499",
+      priceText: proBilling === "monthly" ? formatPlanPrice(299) : formatPlanPrice(2499),
       period: proBilling === "monthly" ? "/ month" : "/ year",
       billingNote:
         proBilling === "monthly"
           ? "Billed monthly. Cancel anytime."
-          : "Just ₹208/month. Save ₹1,089 vs monthly (30%).",
+          : `Just ${formatPlanPrice(208)}/month. Save ${formatPlanPrice(1089)} vs monthly (30%).`,
       badge: proBilling === "monthly" ? "FLEXIBLE" : "BEST VALUE",
       badgeStyle: "bg-white/20 text-white border border-white/30 backdrop-blur-xs",
       features: [
@@ -137,9 +159,9 @@ export function PricingSection({
     {
       name: "Premium",
       desc: "Replay, coaching and lifetime data for serious traders.",
-      priceText: "₹2,799",
+      priceText: formatPlanPrice(2799),
       period: "/ year",
-      billingNote: "Just ₹233/month. Billed yearly only.",
+      billingNote: `Just ${formatPlanPrice(233)}/month. Billed yearly only.`,
       badge: "MOST POPULAR",
       badgeStyle: "bg-emerald-400 text-zinc-950 font-extrabold shadow-xs",
       features: [
@@ -166,6 +188,34 @@ export function PricingSection({
         <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl mb-3 sm:mb-4">
           One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
         </p>
+
+        {/* Currency Switcher (Default INR -> USD conversion) */}
+        <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs mb-2">
+          {(["INR", "USD"] as const).map((curr) => {
+            const isActive = pricingCurrency === curr;
+            return (
+              <button
+                key={curr}
+                type="button"
+                onClick={() => handleCurrencySwitch(curr)}
+                className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  isActive ? "text-background" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="pricing-currency-pill"
+                    className="absolute inset-0 bg-foreground rounded-full shadow-xs"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <span className="relative z-10 font-mono">
+                  {curr === "INR" ? "₹ INR" : "$ USD"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* User plan status indicator — clean text only, no pill */}
         {loggedIn && (

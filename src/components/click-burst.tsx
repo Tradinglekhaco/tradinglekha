@@ -9,7 +9,7 @@ interface Burst {
   y: number;
 }
 
-const ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+const SUBTLE_ANGLES = [0, 72, 144, 216, 288];
 
 export function ClickBurstEffect() {
   const [bursts, setBursts] = useState<Burst[]>([]);
@@ -17,12 +17,16 @@ export function ClickBurstEffect() {
   useEffect(() => {
     let counter = 0;
     const handlePointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
+      // Desktop mouse clicks only — disabled on mobile/touch devices
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      if (typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches) {
+        return;
+      }
       const id = ++counter;
-      setBursts((prev) => [...prev.slice(-6), { id, x: e.clientX, y: e.clientY }]);
+      setBursts((prev) => [...prev.slice(-4), { id, x: e.clientX, y: e.clientY }]);
       setTimeout(() => {
         setBursts((prev) => prev.filter((b) => b.id !== id));
-      }, 450);
+      }, 520);
     };
 
     window.addEventListener("pointerdown", handlePointerDown, { passive: true });
@@ -32,7 +36,7 @@ export function ClickBurstEffect() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[99999] overflow-hidden"
+      className="hidden md:block pointer-events-none fixed inset-0 z-[99999] overflow-hidden"
     >
       <AnimatePresence>
         {bursts.map((burst) => (
@@ -41,26 +45,26 @@ export function ClickBurstEffect() {
             style={{ left: burst.x, top: burst.y }}
             className="fixed -translate-x-1/2 -translate-y-1/2"
           >
-            {/* Subtle expanding ring */}
+            {/* Soft, smooth expanding ripple */}
             <motion.span
-              initial={{ scale: 0.2, opacity: 0.55 }}
-              animate={{ scale: 1.8, opacity: 0 }}
+              initial={{ scale: 0.35, opacity: 0.32 }}
+              animate={{ scale: 1.65, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.38, ease: "easeOut" }}
-              className="block w-5 h-5 rounded-full border border-emerald-500/60"
+              transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+              className="block w-4 h-4 rounded-full border border-emerald-500/45"
             />
-            {/* 8 radiating micro-sparks */}
-            {ANGLES.map((deg) => {
+            {/* 5 delicate, smooth micro-sparks */}
+            {SUBTLE_ANGLES.map((deg) => {
               const rad = (deg * Math.PI) / 180;
-              const tx = Math.cos(rad) * 20;
-              const ty = Math.sin(rad) * 20;
+              const tx = Math.cos(rad) * 12;
+              const ty = Math.sin(rad) * 12;
               return (
                 <motion.span
                   key={deg}
-                  initial={{ x: 0, y: 0, scale: 1, opacity: 0.85 }}
+                  initial={{ x: 0, y: 0, scale: 0.8, opacity: 0.45 }}
                   animate={{ x: tx, y: ty, scale: 0.2, opacity: 0 }}
-                  transition={{ duration: 0.4, ease: "easeOut" }}
-                  className="absolute left-1/2 top-1/2 w-1 h-1 -ml-0.5 -mt-0.5 rounded-full bg-emerald-400"
+                  transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute left-1/2 top-1/2 w-[2.5px] h-[2.5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/80"
                 />
               );
             })}

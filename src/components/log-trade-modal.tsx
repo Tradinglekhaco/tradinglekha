@@ -1757,14 +1757,22 @@ export function LogTradeModal({
         if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
       }
 
-      // Timestamp assembly with split Date and Time support
+      // Timestamp assembly with split Date and Time support (FundingPips, Quotex, MT4/MT5, cTrader)
       let rawEntryTime = getVal("entryTime");
-      const rawExitTime = getVal("exitTime");
+      let rawExitTime = getVal("exitTime");
       let timeVal = "";
       for (let c = 0; c < row.length; c++) {
         if (c === colMap.entryTime || c === colMap.symbol || c === colMap.entryPrice || c === colMap.size) continue;
         const h = compactHeaders[c] || "";
-        if (h === "tradetime" || h === "time" || h === "ordertime" || h === "filltime" || h === "executiontime") {
+        if (
+          h === "tradetime" ||
+          h === "time" ||
+          h === "ordertime" ||
+          h === "filltime" ||
+          h === "executiontime" ||
+          h === "opentime" ||
+          h === "entrytime"
+        ) {
           timeVal = cleanCell(row[c]);
           break;
         }
@@ -1773,10 +1781,21 @@ export function LogTradeModal({
         rawEntryTime = `${rawEntryTime} ${timeVal}`;
       }
 
-      const normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime) : "";
-      const normalizedEntryTime = rawEntryTime
-        ? safeParseDateToIso(rawEntryTime, normalizedExitTime || undefined)
-        : (normalizedExitTime || "");
+      const isTimeOnly = (v: string) => /^\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\s*(?:AM|PM|am|pm))?$/.test(v.trim());
+      let normalizedEntryTime = "";
+      let normalizedExitTime = "";
+
+      if (rawEntryTime && !isTimeOnly(rawEntryTime)) {
+        normalizedEntryTime = safeParseDateToIso(rawEntryTime);
+        normalizedExitTime = rawExitTime
+          ? safeParseDateToIso(rawExitTime, normalizedEntryTime)
+          : "";
+      } else {
+        normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime) : "";
+        normalizedEntryTime = rawEntryTime
+          ? safeParseDateToIso(rawEntryTime, normalizedExitTime || undefined)
+          : (normalizedExitTime || "");
+      }
       const finalExitTime = normalizedExitTime || normalizedEntryTime;
 
       parsedTrades.push({

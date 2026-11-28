@@ -270,7 +270,6 @@ export function DashboardClientLayout({
           icon: <PlayCircle size={16} />,
           label: "Trade Replay",
           active: activeRoute === "/dashboard/replay",
-          isPremiumFeature: true,
           badge: "SOON",
         },
       ],
@@ -297,7 +296,6 @@ export function DashboardClientLayout({
           icon: <GraduationCap size={16} />,
           label: "Coach",
           active: activeRoute === "/dashboard/coach",
-          isPremiumFeature: true,
           badge: "SOON",
         },
       ],
@@ -466,7 +464,6 @@ export function DashboardClientLayout({
                     <span className="text-sm font-bold text-foreground tracking-tight" suppressHydrationWarning>
                       {greeting}, {firstName}
                     </span>
-                    <PlanBadge plan={user?.tier} size="sm" />
                   </div>
                   <span className="text-[11px] text-muted-foreground hidden lg:inline">
                     Disciplined execution &amp; risk management
@@ -852,20 +849,14 @@ function NavItem({
       {!isCollapsed && (isPremiumFeature || isProFeature || badge) && (
         <div className="relative z-10 ml-auto flex items-center gap-1 shrink-0">
           {isPremiumFeature && (
-            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
-              PREMIUM
+            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
+              ADV
             </span>
           )}
           {isProFeature && !isPremiumFeature && (
-            isPremiumUser ? (
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
-                PREMIUM
-              </span>
-            ) : (
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
-                PRO
-              </span>
-            )
+            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
+              ADV
+            </span>
           )}
           {badge && (
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">

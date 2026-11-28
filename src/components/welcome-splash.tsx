@@ -20,6 +20,13 @@ export function markLandingDashboardEntry() {
   } catch {}
 }
 
+export function markManualLoginWelcome() {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(WELCOME_SOURCE_KEY, "login");
+  } catch {}
+}
+
 export function getLocalDateKey(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -38,13 +45,6 @@ export function consumeWelcomeTrigger(userId?: string | null): "new" | "returnin
     sessionSource = sessionStorage.getItem(WELCOME_SOURCE_KEY);
   } catch {}
 
-  let variant: "new" | "returning" | null = null;
-  if (welcomeParam === "1" || welcomeParam === "new") {
-    variant = "new";
-  } else if (welcomeParam === "back" || sessionSource === "landing") {
-    variant = "returning";
-  }
-
   if (welcomeParam) {
     params.delete("welcome");
     const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
@@ -54,19 +54,35 @@ export function consumeWelcomeTrigger(userId?: string | null): "new" | "returnin
     sessionStorage.removeItem(WELCOME_SOURCE_KEY);
   } catch {}
 
-  if (!variant) return null;
-
   const today = getLocalDateKey();
   const storageKey = `${WELCOME_DATE_PREFIX}${userId || "anon"}`;
+
+  if (welcomeParam === "1" || welcomeParam === "new") {
+    try {
+      localStorage.setItem(storageKey, today);
+    } catch {}
+    return "new";
+  }
+
+  // Always show on explicit manual login (email/password or skip-OTP)
+  if (sessionSource === "login" || welcomeParam === "back") {
+    try {
+      localStorage.setItem(storageKey, today);
+    } catch {}
+    return "returning";
+  }
+
+  // Otherwise show once per day on the user's first visit of the day
   try {
     const lastShown = localStorage.getItem(storageKey);
     if (lastShown === today) {
       return null;
     }
     localStorage.setItem(storageKey, today);
-  } catch {}
-
-  return variant;
+    return "returning";
+  } catch {
+    return null;
+  }
 }
 
 export function WelcomeSplash({
@@ -155,7 +171,7 @@ export function WelcomeSplash({
               initial={{ opacity: 0, filter: "blur(10px)", y: 6 }}
               animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
               transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              className="text-[15px] sm:text-[17px] font-medium tracking-[0.015em] text-[#8390a8]"
+              className="font-serif italic text-xl sm:text-2xl tracking-wide text-[#94a3b8]"
             >
               {greetingLine}
             </motion.p>

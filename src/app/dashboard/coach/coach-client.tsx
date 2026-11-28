@@ -140,9 +140,6 @@ export function CoachFutureClient({
             <span className="bg-foreground text-background font-mono font-bold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded">
               COMING SOON
             </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase">
-              PREMIUM MENTORSHIP
-            </span>
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight mb-2.5">

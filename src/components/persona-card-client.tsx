@@ -562,7 +562,7 @@ export function PersonaCardClient({
           <Link href="/" className="flex items-center gap-2 opacity-90 hover:opacity-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={isDark ? "/images/logo1.png" : "/images/logo.png"}
+              src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
               alt="TradingLekha"
               className="h-6 w-auto object-contain"
             />

@@ -19,14 +19,9 @@ export default async function TradeReplayPage() {
     <div className="w-full flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
-              Trade Replay
-            </h1>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase">
-              PREMIUM
-            </span>
-          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            Trade Replay
+          </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Step through past trades bar-by-bar using the TradingView chart engine.
           </p>

@@ -2034,7 +2034,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch p-0.5">
                 {SUBSCRIPTION_PLANS.map((plan, i) => {
                   const isCurrent = (user?.tier === "premium" && plan.planKey === "premium") || 
                                     (user?.isPro && !user?.tier && plan.planKey === "pro") || 
@@ -2046,10 +2046,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     <div
                       key={plan.name}
                       onClick={() => setSelectedPlanTab(i)}
-                      className={`rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden transition-all duration-200 cursor-pointer border ${
+                      className={`w-full min-w-0 rounded-2xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden transition-all duration-200 cursor-pointer ${
                         isSelected 
-                          ? "bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-400 dark:border-sky-500/50 ring-2 ring-sky-500/25 shadow-xl shadow-sky-500/10 scale-[1.01]" 
-                          : "border-border/80 bg-card hover:border-border"
+                          ? "bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-500 dark:border-sky-400 shadow-md" 
+                          : "border border-border/80 bg-card hover:border-border"
                       }`}
                     >
                       {plan.badge && (
