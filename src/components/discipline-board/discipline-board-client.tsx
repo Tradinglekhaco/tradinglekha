@@ -29,6 +29,7 @@ import {
   Brain,
   FileSpreadsheet,
   CheckSquare,
+  PenLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNetPnl } from "@/lib/utils";
@@ -51,6 +52,13 @@ import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
 import { GuardrailsStatusStrip } from "./guardrails-status-strip";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
+import { DailyPlanSheet } from "@/components/daily-plan-sheet";
+import {
+  DailyPlanData,
+  getDailyPlan,
+  saveDailyPlan,
+  toDateKey,
+} from "@/lib/daily-plan";
 
 const TradingPsychologyTracker = dynamic(
   () => import("./trading-psychology-tracker").then((mod) => mod.TradingPsychologyTracker),
@@ -517,6 +525,19 @@ export function DisciplineBoardClient() {
   }, []);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isDailyPlanOpen, setIsDailyPlanOpen] = useState(false);
+  const todayDateObj = useMemo(() => new Date(), []);
+  const todayPlanKey = useMemo(() => toDateKey(todayDateObj), [todayDateObj]);
+  const [todayPlan, setTodayPlan] = useState<DailyPlanData | null>(null);
+
+  useEffect(() => {
+    const syncTodayPlan = () => {
+      setTodayPlan(getDailyPlan(todayPlanKey));
+    };
+    syncTodayPlan();
+    window.addEventListener("dailyPlanUpdated", syncTodayPlan);
+    return () => window.removeEventListener("dailyPlanUpdated", syncTodayPlan);
+  }, [todayPlanKey]);
   const [isWeeklyLoading, setIsWeeklyLoading] = useState(false);
   const weeklyReqSeq = useRef<number>(0);
   const lastFetchedRef = useRef<number>(0);
@@ -1852,6 +1873,92 @@ export function DisciplineBoardClient() {
               </div>
             </div>
           </div>
+
+          {/* Today's Daily Plan & Pre-Market Checklist (Integrated into Discipline) */}
+          {todayPlan && (
+            <div className={`${mobileOverviewSlide === "commitments" ? "block" : "hidden md:block"} pt-2`}>
+              <div className="p-4 sm:p-6 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-foreground">Today&apos;s Daily Plan</h3>
+                      {todayPlan.planText?.trim() && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <Check size={10} strokeWidth={2.5} />
+                          Plan Saved
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-semibold text-foreground">
+                        {todayPlan.bias || "No bias"}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-mono text-muted-foreground">
+                        Head {todayPlan.headScore ?? 7}/10
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {todayPlan.planText?.trim()
+                        ? todayPlan.planText
+                        : "No pre-market plan written for today yet. Set your bias, key levels, and checklist."}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsDailyPlanOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-center"
+                  >
+                    <PenLine size={13} />
+                    <span>{todayPlan.planText?.trim() ? "Edit Today's Plan" : "Write Today's Plan"}</span>
+                  </button>
+                </div>
+
+                {todayPlan.checklist && todayPlan.checklist.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+                    {todayPlan.checklist.slice(0, 4).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          playSound("toggle");
+                          const nextChecklist = todayPlan.checklist.map((c) =>
+                            c.id === item.id ? { ...c, done: !c.done } : c
+                          );
+                          const allDone =
+                            nextChecklist.length > 0 && nextChecklist.every((c) => c.done);
+                          saveDailyPlan({
+                            ...todayPlan,
+                            dayCompleted: allDone,
+                            checklist: nextChecklist,
+                          });
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border/60 bg-secondary/25 hover:bg-secondary/50 text-left transition-colors cursor-pointer"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                            item.done
+                              ? "bg-emerald-500 border-emerald-500 text-white"
+                              : "border-muted-foreground/40"
+                          }`}
+                        >
+                          {item.done && <Check size={10} strokeWidth={3} />}
+                        </span>
+                        <span
+                          className={`text-[11px] truncate ${
+                            item.done ? "line-through text-muted-foreground" : "text-foreground"
+                          }`}
+                        >
+                          {item.text}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           </LazyViewportSection>
 
           {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
@@ -2132,6 +2239,14 @@ export function DisciplineBoardClient() {
           </motion.div>
         </AnimatePresence>
       )}
+
+      <DailyPlanSheet
+        isOpen={isDailyPlanOpen}
+        onClose={() => setIsDailyPlanOpen(false)}
+        date={todayDateObj}
+        currencySymbol={currency === "INR" ? "₹" : "$"}
+        disciplineScore={score}
+      />
     </div>
   );
 }

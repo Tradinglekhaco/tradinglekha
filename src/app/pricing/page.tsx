@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Pricing & Plans | Tradinglekha",
-  description: "Transparent, trader-friendly plans. Start free forever or upgrade to Pro and Premium with multi-profile isolation, AI Vision scans, and CA tax reports.",
+  description: "Transparent, trader-friendly plans. Start free forever or upgrade to Pro and Premium with multi-profile isolation, Discipline Board, and Trade Replay.",
 };
 
 export default function PricingPage() {

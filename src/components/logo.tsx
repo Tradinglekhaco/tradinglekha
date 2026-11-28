@@ -1,8 +1,6 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import logo from "../../public/images/logo.png";
-import logo1 from "../../public/images/logo1.png";
 
 export function Logo({
   className = "h-9 md:h-11 w-auto",
@@ -12,19 +10,20 @@ export function Logo({
   return (
     <div className="flex items-center">
       <Image
-        src={logo}
+        src="/images/logo.png"
         alt="Tradinglekha Logo"
-        width={180}
-        height={45}
+        width={400}
+        height={100}
         className={`object-contain dark:hidden ${className}`}
         priority
       />
       <Image
-        src={logo1}
+        src="/images/logo1.png"
         alt="Tradinglekha Logo"
-        width={180}
-        height={45}
+        width={400}
+        height={100}
         className={`object-contain hidden dark:block ${className}`}
+        priority
       />
     </div>
   );

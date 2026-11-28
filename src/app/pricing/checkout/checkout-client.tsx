@@ -42,6 +42,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   const [legalDrawerOpen, setLegalDrawerOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
 
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+
   useEffect(() => {
     setIsMounted(true);
 
@@ -52,10 +54,13 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     }
 
     const initialPlan = searchParams.get("plan")?.toLowerCase();
+    const initialCycle = searchParams.get("cycle")?.toLowerCase();
     if (initialPlan === "premium" || initialPlan === "yearly") {
       setSelectedPlan("premium");
+      setBillingCycle("yearly");
     } else {
       setSelectedPlan("pro");
+      setBillingCycle(initialCycle === "yearly" ? "yearly" : "monthly");
     }
 
     const initialCoupon = searchParams.get("coupon")?.toUpperCase();
@@ -71,9 +76,21 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     };
   }, [searchParams]);
 
-  const basePrice = selectedPlan === "pro" ? 199 : 1499;
+  const basePrice =
+    selectedPlan === "premium" ? 2799 : billingCycle === "yearly" ? 2499 : 299;
   const price = basePrice;
-  const billingCycleText = selectedPlan === "pro" ? "Billed monthly" : "Billed yearly (Save 37%)";
+  const billingCycleText =
+    selectedPlan === "premium"
+      ? "Billed yearly"
+      : billingCycle === "yearly"
+      ? "Billed yearly (Save 30%)"
+      : "Billed monthly";
+  const checkoutPlanTitle =
+    selectedPlan === "premium"
+      ? "TradingLekha Premium"
+      : billingCycle === "yearly"
+      ? "TradingLekha Pro Yearly"
+      : "TradingLekha Pro Monthly";
 
   const handleOpenLegal = (tab: "terms" | "refund") => {
     setLegalTab(tab);
@@ -251,148 +268,92 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         }}
       />
 
-      {/* Clean Institutional Header */}
-      <header className="h-20 px-6 sm:px-10 flex items-center justify-between border-b border-border/60 bg-background/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="flex items-center gap-4">
+      {/* Clean Minimalist Header */}
+      <header className="h-16 px-6 sm:px-10 flex items-center justify-between border-b border-border/60 bg-background/90 backdrop-blur-md sticky top-0 z-40">
+        <div className="flex items-center gap-3 overflow-hidden">
           <Link
             href="/pricing"
-            className="p-2 -ml-2 rounded-xl hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
+            className="p-2 -ml-2 rounded-lg hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground cursor-pointer"
             aria-label="Back to Pricing"
           >
             <ArrowLeft size={18} />
           </Link>
-          <Logo className="h-8 w-auto" />
+          <Logo className="h-9 w-auto -ml-2 object-left" />
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground bg-secondary/80 px-3.5 py-1.5 rounded-full border border-border/80">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Lock size={13} className="text-emerald-500" />
-          <span>256-Bit SSL Encrypted Checkout</span>
+          <span>256-Bit SSL Encrypted</span>
         </div>
       </header>
 
       {/* Main Checkout Grid */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
           {/* Left Column: Plan Selection & Razorpay Gateway (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mb-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground mb-1.5">
                 Complete your upgrade
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Choose your billing frequency and pay securely with Razorpay via UPI, Cards, or NetBanking.
+                Select your plan and pay securely via Razorpay (UPI, Cards, or NetBanking).
               </p>
             </div>
 
-            {/* Magnetic Plan Frequency Switcher */}
-            <div className="relative p-1.5 bg-secondary/80 dark:bg-zinc-900/90 rounded-2xl border border-border flex items-center shadow-inner">
-              {/* Option 1: Pro Monthly */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedPlan("pro");
-                  router.replace("?plan=pro", { scroll: false });
-                }}
-                className={`relative z-10 flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors duration-200 flex flex-col items-center justify-center cursor-pointer select-none ${
-                  selectedPlan === "pro"
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {selectedPlan === "pro" && (
-                  <motion.div
-                    layoutId="magnetic-checkout-plan-pill"
-                    className="absolute inset-0 bg-card rounded-xl shadow-xs border border-border"
-                    transition={{
-                      type: "spring",
-                      stiffness: 500,
-                      damping: 38,
+            {/* Single-Line Magnetic Plan Switcher */}
+            <div className="grid grid-cols-3 p-1 bg-secondary/80 dark:bg-zinc-900 rounded-xl border border-border relative">
+              {[
+                { id: "pro-m", label: "Pro Monthly", sub: "₹299 / mo", plan: "pro" as const, cycle: "monthly" as const },
+                { id: "pro-y", label: "Pro Yearly", sub: "₹2,499 / yr", plan: "pro" as const, cycle: "yearly" as const },
+                { id: "premium", label: "Premium", sub: "₹2,799 / yr", plan: "premium" as const, cycle: "yearly" as const },
+              ].map((opt) => {
+                const isActive =
+                  opt.plan === "premium"
+                    ? selectedPlan === "premium"
+                    : selectedPlan === "pro" && billingCycle === opt.cycle;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlan(opt.plan);
+                      setBillingCycle(opt.cycle);
+                      router.replace(`?plan=${opt.plan}&cycle=${opt.cycle}`, { scroll: false });
                     }}
-                  />
-                )}
-                <span className="relative z-20">Pro Monthly</span>
-                <span className="relative z-20 text-[11px] font-mono text-muted-foreground mt-0.5">₹199 / mo</span>
-              </button>
-
-              {/* Option 2: Premium Yearly */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedPlan("premium");
-                  router.replace("?plan=premium", { scroll: false });
-                }}
-                className={`relative z-10 flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors duration-200 flex flex-col items-center justify-center cursor-pointer select-none ${
-                  selectedPlan === "premium"
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {selectedPlan === "premium" && (
-                  <motion.div
-                    layoutId="magnetic-checkout-plan-pill"
-                    className="absolute inset-0 bg-card rounded-xl shadow-xs border border-border"
-                    transition={{
-                      type: "spring",
-                      stiffness: 500,
-                      damping: 38,
-                    }}
-                  />
-                )}
-                <div className="relative z-20 flex items-center gap-1.5">
-                  <span>Premium Yearly</span>
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-mono tracking-tight shadow-xs">
-                    SAVE 37%
-                  </span>
-                </div>
-                <span className="relative z-20 text-[11px] font-mono text-muted-foreground mt-0.5">₹1,499 / yr</span>
-              </button>
+                    className={`relative z-10 py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors flex flex-col items-center justify-center cursor-pointer select-none ${
+                      isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="magnetic-checkout-plan-pill"
+                        className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
+                        transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                      />
+                    )}
+                    <span className="relative z-20">{opt.label}</span>
+                    <span className="relative z-20 text-[11px] font-mono text-muted-foreground mt-0.5">
+                      {opt.sub}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Payment Method Container */}
             <div className="bg-card rounded-2xl border border-border p-6 space-y-5 shadow-xs">
               <div className="flex items-center justify-between border-b border-border/60 pb-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20">
-                    <CreditCard size={18} />
-                  </div>
+                  <CreditCard size={18} className="text-foreground" />
                   <div>
-                    <h3 className="text-sm font-bold text-foreground">Razorpay Secure Checkout</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Razorpay Secure Checkout</h3>
                     <p className="text-xs text-muted-foreground">UPI, Credit/Debit Cards, NetBanking &amp; Wallets</p>
                   </div>
                 </div>
-
-                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                <span className="text-[11px] font-mono text-muted-foreground">
                   RBI Compliant
                 </span>
-              </div>
-
-              {/* Supported Instruments Badges */}
-              <div className="p-4 rounded-xl bg-secondary/30 border border-border/60 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-semibold text-foreground">
-                    Instant Gateway Activation
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="px-2 py-1 rounded bg-card text-[10px] font-bold border border-border text-foreground">
-                    UPI / GPay / PhonePe
-                  </span>
-                  <span className="px-2 py-1 rounded bg-card text-[10px] font-bold border border-border text-foreground">
-                    Visa
-                  </span>
-                  <span className="px-2 py-1 rounded bg-card text-[10px] font-bold border border-border text-foreground">
-                    Mastercard
-                  </span>
-                  <span className="px-2 py-1 rounded bg-card text-[10px] font-bold border border-border text-foreground">
-                    RuPay
-                  </span>
-                  <span className="px-2 py-1 rounded bg-card text-[10px] font-bold border border-border text-foreground">
-                    NetBanking
-                  </span>
-                </div>
               </div>
 
               {/* Terms and Conditions Checkbox */}
@@ -409,7 +370,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                       setAgreeTerms(e.target.checked);
                       if (e.target.checked) setTermsError(false);
                     }}
-                    className="mt-0.5 w-4 h-4 rounded border-border text-emerald-600 focus:ring-emerald-500 accent-emerald-500 cursor-pointer"
+                    className="mt-0.5 w-4 h-4 rounded border-border text-foreground accent-foreground cursor-pointer"
                   />
                   <div className="text-xs text-muted-foreground leading-relaxed">
                     <span>I agree to the </span>
@@ -419,7 +380,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                         e.preventDefault();
                         handleOpenLegal("terms");
                       }}
-                      className="text-foreground font-semibold underline underline-offset-2 hover:text-emerald-500 transition-colors cursor-pointer"
+                      className="text-foreground font-semibold underline underline-offset-2 hover:opacity-80 transition-opacity cursor-pointer"
                     >
                       Terms of Service
                     </button>
@@ -430,11 +391,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                         e.preventDefault();
                         handleOpenLegal("refund");
                       }}
-                      className="text-foreground font-semibold underline underline-offset-2 hover:text-emerald-500 transition-colors cursor-pointer"
+                      className="text-foreground font-semibold underline underline-offset-2 hover:opacity-80 transition-opacity cursor-pointer"
                     >
                       Cancellation &amp; No-Refund Policy
                     </button>
-                    <span>. I understand all purchases are final and non-refundable; I can cancel auto-renewal anytime in Settings.</span>
+                    <span>. All purchases are final; you can cancel auto-renewal anytime in Settings.</span>
                   </div>
                 </label>
               </div>
@@ -444,69 +405,91 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                 type="button"
                 onClick={() => handleRazorpayCheckout(false)}
                 disabled={isProcessing}
-                className="w-full py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-3.5 rounded-xl bg-foreground hover:opacity-90 active:scale-[0.99] text-background font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isProcessing ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Connecting to Razorpay...</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck size={18} />
-                    <span>Pay ₹{price.toLocaleString()} Securely via Razorpay</span>
+                    <ShieldCheck size={16} />
+                    <span>Pay ₹{price.toLocaleString("en-IN")} Securely via Razorpay</span>
                   </>
                 )}
               </button>
 
-              <div className="flex items-center justify-center gap-6 text-[11px] text-muted-foreground font-mono">
+              <div className="flex items-center justify-center gap-5 text-[11px] text-muted-foreground font-mono">
                 <span className="flex items-center gap-1.5">
-                  <Lock size={12} className="text-emerald-500" />
+                  <Lock size={12} />
                   PCI-DSS Certified
                 </span>
-                <span>•</span>
+                <span>·</span>
                 <span className="flex items-center gap-1.5">
-                  <RotateCcw size={12} className="text-emerald-500" />
-                  1-Click Cancel Anytime
+                  <RotateCcw size={12} />
+                  Cancel Anytime
                 </span>
               </div>
-            </div>
-
-            {/* Strict No-Refund & Cancellation Policy Banner */}
-            <div className="p-4 rounded-2xl border border-border/80 bg-card space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                <RotateCcw size={15} className="text-emerald-500" />
-                <span>Strict No-Refund &amp; 1-Click Cancellation Policy</span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                All subscription payments are final and non-refundable upon payment. You can cancel your subscription anytime directly in Settings to prevent auto-renewal. Paid benefits remain active until the end of your billing cycle.
-              </p>
             </div>
           </div>
 
-          {/* Right Column: Order Summary & Feature Breakdown (5 Cols) */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="bg-card rounded-2xl border border-border p-6 shadow-xs space-y-6">
+          {/* Right Column: Order Summary (5 Cols) */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="bg-card rounded-2xl border border-border p-6 shadow-xs space-y-5">
               <div className="flex items-center justify-between border-b border-border/60 pb-4">
-                <h3 className="text-base font-bold text-foreground">Order Summary</h3>
-                <span className="text-xs font-mono font-bold text-muted-foreground">
-                  INR Currency
-                </span>
+                <h3 className="text-sm font-semibold text-foreground">Order Summary</h3>
+                <span className="text-[11px] font-mono text-muted-foreground">INR</span>
               </div>
 
-              {/* Item Details */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-base text-foreground capitalize">
-                    Tradinglekha {selectedPlan}
+              {/* Item Details with In-Place Rolling Text & Price */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-semibold text-base text-foreground overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={checkoutPlanTitle}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block"
+                      >
+                        {checkoutPlanTitle}
+                      </motion.span>
+                    </AnimatePresence>
                   </div>
-                  <div className="text-xs text-muted-foreground">{billingCycleText}</div>
+                  <div className="text-xs text-muted-foreground overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={billingCycleText}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block"
+                      >
+                        {billingCycleText}
+                      </motion.span>
+                    </AnimatePresence>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <div className="font-bold text-2xl font-mono text-foreground">
-                    ₹{price.toLocaleString()}
+                <div className="text-right shrink-0">
+                  <div className="font-semibold text-2xl font-mono text-foreground overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={price}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block"
+                      >
+                        ₹{price.toLocaleString("en-IN")}
+                      </motion.span>
+                    </AnimatePresence>
                   </div>
-                  <div className="text-[10px] text-muted-foreground">Taxes Inclusive</div>
+                  <div className="text-[10px] text-muted-foreground">Taxes inclusive</div>
                 </div>
               </div>
 
@@ -514,89 +497,76 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               <div className="space-y-2.5 pt-4 border-t border-border/60 text-xs">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
-                  <span className="font-mono font-medium text-foreground">₹{basePrice.toLocaleString()}</span>
+                  <span className="font-mono font-medium text-foreground">₹{basePrice.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Setup &amp; Processing Fee</span>
-                  <span className="font-mono font-bold text-emerald-500">₹0 (Free)</span>
+                  <span>Processing Fee</span>
+                  <span className="font-mono font-medium text-foreground">₹0</span>
                 </div>
-                <div className="flex justify-between font-bold text-sm text-foreground pt-3 border-t border-border/60">
-                  <div>
-                    <span>Total Due Today</span>
-                    <span className="block text-[10px] font-normal text-muted-foreground">All taxes included</span>
-                  </div>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-lg">
-                    ₹{price.toLocaleString()}
+                <div className="flex justify-between font-semibold text-sm text-foreground pt-3 border-t border-border/60">
+                  <span>Total Due Today</span>
+                  <span className="font-mono text-lg overflow-hidden inline-flex">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={price}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block"
+                      >
+                        ₹{price.toLocaleString("en-IN")}
+                      </motion.span>
+                    </AnimatePresence>
                   </span>
                 </div>
               </div>
 
-              {/* What gets activated immediately */}
-              <div className="pt-4 border-t border-border/60 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
-                  Activated Immediately
+              {/* Activated Immediately */}
+              <div className="pt-4 border-t border-border/60 space-y-2.5">
+                <h4 className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
+                  Included in plan
                 </h4>
-                <ul className="space-y-2.5 text-xs text-foreground/90">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>
-                      {selectedPlan === "premium" 
-                        ? "3 Isolated Trading Profiles (Equity, F&O, Forex/Crypto)" 
-                        : "2 Isolated Trading Profiles (Primary + Secondary)"}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                <ul className="space-y-2 text-xs text-foreground/90">
+                  <li className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <span>
                       {selectedPlan === "premium"
-                        ? "1,000 AI Vision Screenshot Scans / month"
-                        : "150 AI Vision Screenshot Scans / month"}
+                        ? "3 Isolated Trading Profiles"
+                        : "2 Isolated Trading Profiles"}
                     </span>
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <li className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <span>
                       {selectedPlan === "premium"
-                        ? "Permanent Lifetime Data Archive (Never Pruned)"
-                        : "2-Year Data History Retention"}
+                        ? "AI Vision Screenshot Scans (Coming Soon — Unlimited*)"
+                        : "AI Vision Screenshot Scans (Coming Soon — 100/mo)"}
                     </span>
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <li className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <span>
                       {selectedPlan === "premium"
-                        ? "Clean CSV + Indian CA Tax Report PDF Export"
-                        : "Clean CSV Trade Logs Export"}
+                        ? "Lifetime Trade History (Never Pruned)"
+                        : "2-Year Trade History Retention"}
                     </span>
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>Full Discipline Board with Strict Violation Alerts</span>
+                  <li className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Full Discipline Board, Risk Calculator &amp; Psychology Tracker</span>
                   </li>
                 </ul>
               </div>
-
-              {/* Policy Box */}
-              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-1">
-                <div className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                  <ShieldCheck size={14} />
-                  <span>Strict No-Refund Policy</span>
-                </div>
-                <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  All purchases are final upon payment. You can cancel anytime in Settings to prevent auto-renewal while retaining access until your period end.
-                </p>
-              </div>
             </div>
 
-            {/* Need Help Link */}
             <div className="text-center text-xs text-muted-foreground">
-              Questions or enterprise inquiries?{" "}
+              Questions?{" "}
               <Link href="/contact" className="text-foreground font-semibold hover:underline">
                 Contact billing support
               </Link>
             </div>
           </div>
-
         </div>
       </main>
     </div>

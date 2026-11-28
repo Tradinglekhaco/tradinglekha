@@ -271,6 +271,25 @@ export default function NotesPage() {
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [editingFolder, setEditingFolder] = useState<NoteFolder | null>(null);
   const [folderNameInput, setFolderNameInput] = useState("");
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem("tradinglekha_tier")?.toLowerCase();
+      if (cached === "premium" || cached === "pro" || cached === "basic") {
+        setUserTier(cached);
+      }
+    } catch {}
+    fetch("/api/user/profile")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const t = String(data?.user?.tier || data?.tier || "").toLowerCase();
+        if (t === "premium" || t === "pro" || t === "basic") {
+          setUserTier(t);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // View Layout State: "minimal" (matches user screenshot) vs "grid"
   const [viewLayout, setViewLayout] = useState<"minimal" | "grid">("minimal");
@@ -498,6 +517,15 @@ export default function NotesPage() {
       setFolders(updated);
       toast.success(`Folder renamed to "${trimmed}"`);
     } else {
+      const maxFolders = userTier === "premium" ? Infinity : userTier === "pro" ? 10 : 2;
+      if (folders.length >= maxFolders) {
+        toast.error(
+          userTier === "pro"
+            ? "Pro plan allows up to 10 study note folders. Upgrade to Premium for unlimited folders."
+            : "Essential plan allows up to 2 study note folders. Upgrade to Pro (10) or Premium (Unlimited)."
+        );
+        return;
+      }
       const newFolder: NoteFolder = {
         id: `folder_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         name: trimmed,

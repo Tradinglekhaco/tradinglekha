@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ArrowRight, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
@@ -231,12 +232,30 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
   const [beforeMood, setBeforeMood] = useState<number>(0);
   const [afterMood, setAfterMood] = useState<number>(0);
   const [saving, setSaving] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  // 1. Trigger once per day on first dashboard visit
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const getDismissedKey = (uid: string) => {
+    const today = new Date().toISOString().slice(0, 10);
+    return `tradinglekha_mood_dismissed_${uid}_${today}`;
+  };
+
+  const handleDismiss = () => {
+    if (userId && typeof window !== "undefined" && mode === "daily") {
+      localStorage.setItem(getDismissedKey(userId), "1");
+    }
+    setIsOpen(false);
+  };
+
+  // 1. Trigger once per day on first dashboard visit (unless logged or dismissed today)
   useEffect(() => {
     if (!userId || typeof window === "undefined") return;
     const key = getTodayKey(userId);
-    if (!localStorage.getItem(key)) {
+    const dismissedKey = getDismissedKey(userId);
+    if (!localStorage.getItem(key) && !localStorage.getItem(dismissedKey)) {
       const timer = setTimeout(() => {
         setMode("daily");
         setDailyMood(0);
@@ -246,13 +265,22 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
     }
   }, [userId]);
 
-  // 2. Trigger after adding a trade
+  // 2. Trigger after adding the first trade of the day (do not prompt repeatedly on subsequent trades same day)
   useEffect(() => {
     if (!userId || typeof window === "undefined") return;
+
+    const getTradePromptKey = () => {
+      const today = new Date().toISOString().slice(0, 10);
+      return `tradinglekha_trade_mood_prompted_${userId}_${today}`;
+    };
 
     const handleTradeSaved = (e: any) => {
       const t = e?.detail;
       if (!t) return;
+      const tradePromptKey = getTradePromptKey();
+      if (localStorage.getItem(tradePromptKey)) return;
+      localStorage.setItem(tradePromptKey, "1");
+
       setMode("trade");
       setTradeSymbol(t.symbol || "Trade");
       setTradeId(t.id || "");
@@ -276,6 +304,10 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
     const handleBatchLogged = (e: any) => {
       const trades = e?.detail?.trades;
       if (Array.isArray(trades) && trades.length > 0) {
+        const tradePromptKey = getTradePromptKey();
+        if (localStorage.getItem(tradePromptKey)) return;
+        localStorage.setItem(tradePromptKey, "1");
+
         setMode("trade");
         setTradeSymbol(`${trades.length} CSV trades`);
         setTradeId("");
@@ -389,31 +421,33 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
     mode === "daily" ? dailyMood : tradeStep === "before" ? beforeMood : afterMood;
   const activeColor = MOOD_STEPS[currentValue] || MOOD_STEPS[0];
 
-  return (
+  if (!mounted || typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 backdrop-blur-md p-4">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/30 backdrop-blur-[3px] p-4">
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ type: "spring", stiffness: 380, damping: 30 }}
-            className="relative w-full max-w-[420px] rounded-xl border border-border bg-card p-5 sm:p-6 shadow-2xl overflow-hidden"
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="relative w-full max-w-[420px] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-5 sm:p-6 shadow-md overflow-hidden"
           >
             <div className="relative z-10 space-y-5">
               {/* Top Header */}
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
                 <div>
-                  <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-muted-foreground">
+                  <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     {mode === "daily"
-                      ? "Log your state"
+                      ? "Daily Mindset Check-In"
                       : hasPriorDailyMood
                       ? `Post-trade check-in • ${tradeSymbol}`
                       : tradeStep === "before"
                       ? `Step 1 of 2 • ${tradeSymbol}`
                       : `Step 2 of 2 • ${tradeSymbol}`}
                   </span>
-                  <h3 className="text-sm font-medium text-foreground mt-1">
+                  <h3 className="text-base font-semibold tracking-tight text-foreground mt-1">
                     {mode === "daily"
                       ? "What are you feeling right now?"
                       : tradeStep === "before"
@@ -421,14 +455,14 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                       : "How are you feeling now?"}
                   </h3>
                   {mode === "trade" && hasPriorDailyMood && (
-                    <span className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 rounded-md bg-secondary border border-border text-[11px] font-mono text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 rounded-md bg-secondary/80 border border-border/70 text-[11px] font-mono text-muted-foreground">
                       Before trade: <strong className="text-foreground">{MOOD_STEPS[beforeMood]?.label}</strong>
                     </span>
                   )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={handleDismiss}
                   className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-secondary/80 transition-colors cursor-pointer"
                   aria-label="Close mood check-in"
                 >
@@ -446,22 +480,22 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
               )}
 
               {/* Footer Button */}
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
                 {mode === "trade" && tradeStep === "after" && !hasPriorDailyMood ? (
                   <button
                     type="button"
                     onClick={() => setTradeStep("before")}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
                   >
                     Back
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setIsOpen(false)}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
+                    onClick={handleDismiss}
+                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
                   >
-                    Skip
+                    Skip for today
                   </button>
                 )}
 
@@ -469,7 +503,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setTradeStep("after")}
-                    className="flex-1 max-w-[180px] py-2 px-5 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                    className="flex-1 max-w-[170px] py-2 px-4 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-semibold transition-opacity flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Next</span>
                     <ArrowRight size={14} />
@@ -479,7 +513,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                     type="button"
                     onClick={saveMoodLog}
                     disabled={saving}
-                    className="flex-1 max-w-[180px] py-2 px-5 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                    className="flex-1 max-w-[170px] py-2 px-4 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-semibold transition-opacity flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <CheckCircle2 size={14} />
                     <span>{saving ? "Saving..." : "Save State"}</span>
@@ -490,6 +524,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

@@ -21,7 +21,16 @@ import {
   PenLine,
 } from "lucide-react";
 import { DailyPlanSheet } from "@/components/daily-plan-sheet";
-import { getCreativeDailyPrompt, getDailyPlan, getDefaultDailyPlan, toDateKey } from "@/lib/daily-plan";
+import {
+  getCreativeDailyPrompt,
+  getDailyPlan,
+  getDefaultDailyPlan,
+  getDailyPlanEnabled,
+  setDailyPlanEnabled,
+  getDailyPlanSkippedDate,
+  setDailyPlanSkippedDate,
+  toDateKey,
+} from "@/lib/daily-plan";
 import { playSound } from "@/lib/sound";
 import Link from "next/link";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
@@ -156,6 +165,10 @@ export default function Home() {
   const [isPlanLogTradeOpen, setIsPlanLogTradeOpen] = useState(false);
   const [hasTodayPlan, setHasTodayPlan] = useState(false);
   const [hasDefaultPlan, setHasDefaultPlan] = useState(false);
+  const [dailyPlanEnabled, setDailyPlanEnabledState] = useState(true);
+  const [isPlanSkippedToday, setIsPlanSkippedToday] = useState(false);
+  const [showSkipPrefPrompt, setShowSkipPrefPrompt] = useState(false);
+  const [planPrefsReady, setPlanPrefsReady] = useState(false);
 
   const todayDate = useMemo(() => new Date(), []);
   const todayDateKey = useMemo(() => toDateKey(todayDate), [todayDate]);
@@ -167,10 +180,17 @@ export default function Home() {
       const defaultPlan = getDefaultDailyPlan();
       setHasTodayPlan(Boolean(todayPlan.planText?.trim()));
       setHasDefaultPlan(Boolean(defaultPlan?.planText?.trim()));
+      setDailyPlanEnabledState(getDailyPlanEnabled());
+      setIsPlanSkippedToday(getDailyPlanSkippedDate() === todayDateKey);
+      setPlanPrefsReady(true);
     };
     syncPlanStatus();
     window.addEventListener("dailyPlanUpdated", syncPlanStatus);
-    return () => window.removeEventListener("dailyPlanUpdated", syncPlanStatus);
+    window.addEventListener("dailyPlanPrefsUpdated", syncPlanStatus);
+    return () => {
+      window.removeEventListener("dailyPlanUpdated", syncPlanStatus);
+      window.removeEventListener("dailyPlanPrefsUpdated", syncPlanStatus);
+    };
   }, [todayDateKey]);
   const formattedTodayDate = useMemo(
     () =>
@@ -769,10 +789,143 @@ export default function Home() {
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
 
-      {/* Salutation Welcome Greeting + Inline Plan Bar */}
-      <div className="px-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Left: Greeting & Today's Date */}
-        <div className="shrink-0">
+      {/* Mobile Greeting (Desktop uses the upper topbar greeting only) + Once-a-day Plan Bar */}
+      {(planPrefsReady && ((dailyPlanEnabled && !hasTodayPlan && !isPlanSkippedToday) || showSkipPrefPrompt)) ? (
+        <div className="px-1 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* Left: Greeting & Today's Date (Mobile only) */}
+          <div className="shrink-0 md:hidden">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2" suppressHydrationWarning>
+              <span>{greeting}, {userName}</span>
+              <span className="text-xl">👋</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5" suppressHydrationWarning>
+              {formattedTodayDate}
+            </p>
+          </div>
+
+          {/* Plan Bar or Skip Preference Prompt (Full width on both mobile & desktop) */}
+          <div className="flex items-center flex-1 min-w-0 w-full">
+            {showSkipPrefPrompt ? (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm w-full"
+              >
+                <span className="text-xs sm:text-sm text-muted-foreground">
+                  Skipped for today — it&apos;ll show again tomorrow. Don&apos;t want daily plan prompts?
+                </span>
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setDailyPlanEnabled(false);
+                      setShowSkipPrefPrompt(false);
+                      toast.success("Daily Plans turned off. You can turn them back on in Settings.");
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border/70 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                  >
+                    Don&apos;t show every day
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setShowSkipPrefPrompt(false);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    Keep for tomorrow
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSkipPrefPrompt(false)}
+                    aria-label="Dismiss"
+                    className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm w-full min-w-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    setIsPlanSheetOpen(true);
+                  }}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                >
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-secondary/90 border border-border/70 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
+                    <PenLine size={15} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs sm:text-sm font-semibold text-foreground truncate" suppressHydrationWarning>
+                      {hasDefaultPlan
+                        ? "Your default plan is ready for today."
+                        : dailyPrompt.headline}
+                    </p>
+                    <p className="hidden sm:block text-[11px] text-muted-foreground truncate">
+                      Set your bias, key levels, and pre-market checklist before you trade.
+                    </p>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsPlanSheetOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                  >
+                    {hasDefaultPlan ? (
+                      <span>Continue</span>
+                    ) : (
+                      <span>{dailyPrompt.ctaLabel}</span>
+                    )}
+                    <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setDailyPlanSkippedDate(todayDateKey);
+                      setShowSkipPrefPrompt(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    Skip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setDailyPlanSkippedDate(todayDateKey);
+                      setShowSkipPrefPrompt(true);
+                    }}
+                    aria-label="Close daily plan prompt"
+                    title="Skip for today"
+                    className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Mobile-only greeting when plan bar is hidden */
+        <div className="px-1 shrink-0 md:hidden">
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2" suppressHydrationWarning>
             <span>{greeting}, {userName}</span>
             <span className="text-xl">👋</span>
@@ -781,56 +934,7 @@ export default function Home() {
             {formattedTodayDate}
           </p>
         </div>
-
-        {/* Plan Bar (Just below greeting on mobile, right-aligned on desktop) */}
-        <div className="flex items-center lg:justify-end flex-1 min-w-0">
-          <motion.div
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22 }}
-            className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/80 bg-card/90 shadow-2xs w-full lg:w-auto lg:max-w-lg min-w-0"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                playSound("click");
-                setIsPlanSheetOpen(true);
-              }}
-              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
-            >
-              <div className="w-6 h-6 rounded-lg bg-secondary border border-border/70 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
-                <PenLine size={12} />
-              </div>
-              <p className="text-xs font-medium text-foreground/90 truncate" suppressHydrationWarning>
-                {hasTodayPlan
-                  ? "Your plan for today is active — ready to review or update."
-                  : hasDefaultPlan
-                  ? "Your default plan is ready for today."
-                  : dailyPrompt.headline}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playSound("click");
-                setIsPlanSheetOpen(true);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              {hasTodayPlan || hasDefaultPlan ? (
-                <>
-                  <span className="sm:hidden">Continue</span>
-                  <span className="hidden sm:inline">Continue with the plan</span>
-                </>
-              ) : (
-                <span>{dailyPrompt.ctaLabel}</span>
-              )}
-              <ArrowRight size={12} />
-            </button>
-          </motion.div>
-        </div>
-      </div>
+      )}
 
       {/* Your Plan for Today Sheet */}
       <DailyPlanSheet
@@ -856,7 +960,7 @@ export default function Home() {
       />
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
-      <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border/60 shadow-xs space-y-3">
+      <div className="bg-card/85 backdrop-blur-md p-3.5 sm:p-5 rounded-2xl border border-border/70 shadow-sm space-y-3">
         {/* Row 1: Header + Refresh + Currency Switcher + Date Range Dropdown directly beside Dashboard title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">

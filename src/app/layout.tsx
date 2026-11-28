@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SmoothScroll } from "@/components/smooth-scroll";
+import { ClickBurstEffect } from "@/components/click-burst";
 import { Toaster } from "sonner";
 
 const geistSans = Geist({
@@ -22,12 +23,10 @@ export const metadata: Metadata = {
   description: "Turn your trades into insights, alpha, and performance.",
   icons: {
     icon: [
-      { url: "/favicon.png", type: "image/png" },
-      { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.png", type: "image/png" },
     ],
-    shortcut: "/favicon.png",
-    apple: "/apple-icon.png",
+    shortcut: "/icon.png",
+    apple: "/icon.png",
   },
 };
 
@@ -46,6 +45,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <SmoothScroll>
+            <ClickBurstEffect />
             {children}
           </SmoothScroll>
           <Toaster richColors position="bottom-right" />

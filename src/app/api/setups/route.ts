@@ -57,6 +57,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(existing);
     }
 
+    const tier = String((user as any).tier || ((user as any).isPremium ? "premium" : (user as any).isPro ? "pro" : "basic")).toLowerCase();
+    const maxSetups = tier === "premium" ? Infinity : tier === "pro" ? 10 : 1;
+    const currentCount = await prisma.setup.count({ where: { userId: user.id } });
+    if (currentCount >= maxSetups) {
+      const msg =
+        tier === "pro"
+          ? "Pro plan allows up to 10 playbook setups. Upgrade to Premium for unlimited setups."
+          : "Essential plan allows up to 1 playbook setup. Upgrade to Pro (10 setups) or Premium (Unlimited).";
+      return NextResponse.json({ error: msg }, { status: 403 });
+    }
+
     const created = await prisma.setup.create({
       data: {
         userId: user.id,

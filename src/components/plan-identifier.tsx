@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
+import { Logo } from "@/components/logo";
 
 export type PlanTier = "basic" | "pro" | "premium";
 
@@ -155,8 +156,7 @@ export const PlanAvatarRing = memo(function PlanAvatarRing({
 });
 
 // --------------------------------------------------------------------------
-// 3. <MembershipCard> on the profile page
-// Minimal, clean information bar
+// 3. <MembershipCard> on the profile page — Premium Trader ID Card
 // --------------------------------------------------------------------------
 export interface MembershipCardProps {
   user: any;
@@ -181,36 +181,52 @@ export const MembershipCard = memo(function MembershipCard({
       ? user.totalTrades
       : user?._count?.trades ?? 0;
 
-  let accentLineClass = "";
-  if (tier === "basic") {
-    accentLineClass = "border-t-2 border-t-zinc-400 dark:border-t-zinc-600";
-  } else if (tier === "pro") {
-    accentLineClass = "border-t-2 border-t-blue-500";
-  } else {
-    accentLineClass = "border-t-2 border-t-[#B8913A]";
-  }
+  const displayName = user?.fullName || user?.name || user?.email?.split("@")[0] || "Trader";
+  const username = user?.username ? `@${user.username}` : null;
 
   return (
     <div
       data-plan={tier}
-      className={`flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 sm:px-5 rounded-xl bg-secondary/60 border border-border ${accentLineClass} text-xs ${className}`}
+      className={`relative rounded-2xl border border-zinc-200/90 dark:border-white/10 bg-white dark:bg-[#0D0D10] p-5 sm:p-6 shadow-sm transition-colors ${className}`}
     >
-      {/* Left: Plan in bold letters & Member ID */}
-      <div className="flex items-center gap-3">
-        <span className="text-[11px] font-medium text-muted-foreground uppercase font-mono tracking-wider">
-          PLAN
-        </span>
-        <PlanBadge plan={tier} size="md" />
-        <span className="text-muted-foreground/40">•</span>
-        <span className="font-mono text-muted-foreground">{memberNumber}</span>
+      {/* Top Row: Logo + Tier */}
+      <div className="flex items-center justify-between gap-3 pb-3 overflow-hidden">
+        <Logo className="h-11 sm:h-12 w-auto -my-2.5 object-left" />
+        <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.16em] text-muted-foreground shrink-0">
+          <span>{memberNumber}</span>
+          <span className="text-border">•</span>
+          <PlanBadge plan={tier} size="xs" />
+        </div>
       </div>
 
-      {/* Right: Join Date & Total Trades */}
-      <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
+      {/* Middle Row: Name & Handle */}
+      <div className="flex items-center gap-3.5 py-2">
+        {user?.avatarUrl ? (
+          <img
+            src={user.avatarUrl}
+            alt={displayName}
+            className="w-10 h-10 rounded-full object-cover bg-secondary border border-border/60 shrink-0"
+          />
+        ) : (
+          <div className="w-10 h-10 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-xs font-semibold text-foreground shrink-0">
+            {String(displayName).charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div className="min-w-0">
+          <p className="text-sm font-semibold tracking-tight text-foreground truncate">
+            {displayName}
+          </p>
+          <p className="text-xs text-muted-foreground truncate">
+            {username || user?.email || "Verified Member"}
+          </p>
+        </div>
+      </div>
+
+      {/* Bottom Row: Minimal Footer */}
+      <div className="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-zinc-200/70 dark:border-white/10 text-[11px] text-muted-foreground">
         <span>{memberSince}</span>
-        <span className="text-muted-foreground/40">•</span>
-        <span className="font-semibold text-foreground">
-          {tradesCount} {tradesCount === 1 ? "trade journaled" : "trades journaled"}
+        <span className="font-mono font-medium text-foreground">
+          {tradesCount} {tradesCount === 1 ? "trade" : "trades"}
         </span>
       </div>
     </div>

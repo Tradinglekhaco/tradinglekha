@@ -45,6 +45,17 @@ export function AnimatedNavLinks({
           <Link
             key={link.href + link.label}
             href={link.href}
+            onClick={(e) => {
+              if (pathname === "/" && isHash) {
+                const id = link.href.replace(/^\/?#/, "");
+                const el = document.getElementById(id);
+                if (el) {
+                  e.preventDefault();
+                  el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  window.history.replaceState(null, "", `/#${id}`);
+                }
+              }
+            }}
             onMouseEnter={() => setHoveredIndex(idx)}
             className="relative px-3.5 py-1.5 text-xs lg:text-sm font-semibold rounded-full select-none group transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >

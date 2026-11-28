@@ -24,6 +24,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [useOtpLogin, setUseOtpLogin] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
@@ -119,6 +120,31 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
 
     try {
+      // Direct login without OTP when "Login using OTP" toggle is off
+      if (mode === 'login' && !useOtpLogin) {
+        resetAllClientCaches();
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedInput,
+            password,
+            rememberMe,
+            emailVerified: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Invalid credentials');
+        }
+        if (data.userId) {
+          setCacheUserId(data.userId);
+        }
+        playSound('success_save');
+        router.push('/dashboard');
+        return;
+      }
+
       // 1. Validate credentials (login) or create account (signup) without issuing session yet
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
       const body = mode === 'login'
@@ -547,29 +573,53 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 )}
               </div>
 
-              <div className="w-full flex items-center justify-between px-1 py-1">
+              <div className="w-full flex flex-wrap items-center justify-between gap-3 px-1 py-1">
                 {mode === 'login' ? (
-                  <div
-                    className="flex items-center gap-2.5 cursor-pointer select-none group"
-                    onClick={() => setRememberMe(!rememberMe)}
-                  >
+                  <>
                     <div
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
-                        rememberMe ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
-                      }`}
+                      className="flex items-center gap-2.5 cursor-pointer select-none group"
+                      onClick={() => setRememberMe(!rememberMe)}
                     >
-                      <motion.div
-                        layout
-                        transition={{ type: "spring", stiffness: 600, damping: 30 }}
-                        className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
-                          rememberMe ? 'ml-auto' : 'mr-auto'
+                      <div
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
+                          rememberMe ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
-                      />
+                      >
+                        <motion.div
+                          layout
+                          transition={{ type: "spring", stiffness: 600, damping: 30 }}
+                          className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
+                            rememberMe ? 'ml-auto' : 'mr-auto'
+                          }`}
+                        />
+                      </div>
+                      <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
+                        Remember me
+                      </span>
                     </div>
-                    <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                      Remember me
-                    </span>
-                  </div>
+
+                    <div
+                      className="flex items-center gap-2.5 cursor-pointer select-none group"
+                      onClick={() => setUseOtpLogin(!useOtpLogin)}
+                    >
+                      <div
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
+                          useOtpLogin ? 'bg-primary dark:bg-white' : 'bg-zinc-300 dark:bg-zinc-700'
+                        }`}
+                      >
+                        <motion.div
+                          layout
+                          transition={{ type: "spring", stiffness: 600, damping: 30 }}
+                          className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
+                            useOtpLogin ? 'ml-auto' : 'mr-auto'
+                          }`}
+                        />
+                      </div>
+                      <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
+                        Login using OTP
+                      </span>
+                    </div>
+                  </>
                 ) : (
                   <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer select-none py-1">
                     <input
@@ -611,11 +661,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 {isLoading ? (
                   <>
                     <RefreshCw size={16} className="animate-spin" />
-                    <span>Sending Verification OTP...</span>
+                    <span>
+                      {mode === 'login' && !useOtpLogin
+                        ? 'Signing In...'
+                        : 'Sending Verification OTP...'}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <span>{mode === 'login' ? 'Sign In & Verify OTP' : 'Create Account & Verify OTP'}</span>
+                    <span>
+                      {mode === 'login'
+                        ? useOtpLogin
+                          ? 'Sign In & Verify OTP'
+                          : 'Sign In'
+                        : 'Create Account & Verify OTP'}
+                    </span>
                     <ArrowRight size={16} />
                   </>
                 )}

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import { getDailyPlanEnabled, setDailyPlanEnabled } from "@/lib/daily-plan";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { 
   RefreshCw, 
@@ -206,6 +207,14 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [previewAsPersona, setPreviewAsPersona] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { soundEnabled, toggleSound } = useSound();
+  const [dailyPlansEnabled, setDailyPlansEnabledState] = useState<boolean>(true);
+
+  useEffect(() => {
+    setDailyPlansEnabledState(getDailyPlanEnabled());
+    const syncPrefs = () => setDailyPlansEnabledState(getDailyPlanEnabled());
+    window.addEventListener("dailyPlanPrefsUpdated", syncPrefs);
+    return () => window.removeEventListener("dailyPlanPrefsUpdated", syncPrefs);
+  }, []);
 
   // Synchronize activeTab when query string changes (e.g. from profile dropdown "Membership & Plan")
   useEffect(() => {
@@ -764,12 +773,12 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   // Pricing comparison data matching pricing-section.tsx exactly
   const SUBSCRIPTION_PLANS = [
     {
-      name: "Basic",
-      subtitle: "Habit Builder",
-      desc: "For traders establishing disciplined daily journaling in a single primary market.",
+      name: "Essential",
+      subtitle: "Free Forever",
+      desc: "Everything you need to start journaling like a pro.",
       price: 0,
       period: "forever",
-      billingNote: "Free forever • No credit card required",
+      billingNote: "Free forever • No card needed",
       badge: null,
       badgeColor: "",
       specs: [
@@ -778,41 +787,40 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         { label: "Retention", val: "90 Days" },
       ],
       features: [
-        "1 Primary Trading Profile (India, Forex, Crypto, Gold)",
-        "Custom Profile Renaming & Broker Setup",
+        "1 trading profile (Forex, Crypto, Gold, Indian markets)",
         "10 AI Vision Scans / month",
-        "90-Day Trade History retention (sliding rolling window)",
-        "Strict Single-Profile Isolation (No mixed metrics)",
-        "Basic Discipline Board & Rule Tracker",
-        "Leaderboard Access (Basic Rank)",
+        "90-Day rolling trade history",
+        "Dashboard: net P&L, win %, profit factor",
+        "Trade log: manual entry and CSV import",
+        "Calendar with daily plan and review",
+        "Leaderboard and achievements",
       ],
-      ctaText: "Current Basic Plan",
+      ctaText: "Current Essential Plan",
       ctaHref: "/auth/signup",
       planKey: "basic",
     },
     {
       name: "Pro",
-      subtitle: "Monthly Plan",
-      desc: "Flexible monthly plan for traders seeking 2-year storage and dual isolated portfolios.",
-      price: 199,
+      subtitle: "Monthly ₹299 / Yearly ₹2,499",
+      desc: "Full analytics, Discipline Board, Risk Calculator & Psychology Tracker.",
+      price: 299,
       period: "/mo",
-      billingNote: "Billed monthly • Instant activation • Cancel anytime",
-      badge: "Most Affordable",
+      billingNote: "₹299/mo or ₹2,499/yr (Save 30%) • Cancel anytime",
+      badge: "Flexible / Best Value",
       badgeColor: "bg-sky-600 text-white",
       specs: [
         { label: "Profiles", val: "2 Dual" },
-        { label: "AI Scans", val: "150 / mo" },
-        { label: "Exports", val: "Clean CSV" },
+        { label: "AI Scans", val: "100 / mo" },
+        { label: "Retention", val: "2 Years" },
       ],
       features: [
-        "2 Isolated Trading Profiles (Primary + Secondary)",
-        "Independent Profile Currencies, Rules & Trade Logs",
-        "150 AI Vision Scans / month",
-        "2-Year Trade History retention + 14-day grace period",
-        "Clean CSV Trade Logs Export",
-        "Full Discipline Board (Unlimited rules & alerts)",
-        "Full Leaderboard with Verified Trader Badges",
-        "Multi-Currency Dashboard (INR & USD)",
+        "2 trading profiles (Primary + Secondary)",
+        "100 AI Vision Scans / month",
+        "2-Year trade history retention + 14-day grace",
+        "Advanced analytics: Performance, Time, Habits, Insights & Risk",
+        "Full Discipline Board with Execution Quality Dial",
+        "Risk Calculator with position sizing",
+        "Psychology Tracker with Cognitive Radar",
       ],
       ctaText: "Get Pro Monthly",
       ctaHref: "/pricing/checkout?plan=pro",
@@ -820,26 +828,24 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     },
     {
       name: "Premium",
-      subtitle: "Yearly Plan (Pro Yearly)",
-      desc: "Get upgraded to Premium with Lifetime permanent data storage and Trade Replay engine.",
-      price: 1499,
+      subtitle: "Yearly Plan",
+      desc: "Replay, coaching and lifetime data for serious traders.",
+      price: 2799,
       period: "/yr",
-      billingNote: "Billed ₹1,499 yearly (Just ₹125/mo) • Save 37%",
+      billingNote: "Billed ₹2,799 yearly (Just ₹233/mo)",
       badge: "Most Popular",
       badgeColor: "bg-emerald-500 text-white",
       specs: [
         { label: "Profiles", val: "3 Multi" },
-        { label: "AI Scans", val: "1,000 / mo" },
-        { label: "Engine", val: "Replay TV" },
+        { label: "AI Scans", val: "Unlimited*" },
+        { label: "Retention", val: "Lifetime" },
       ],
       features: [
-        "3 Trading Profiles (Primary + Secondary + Additional)",
-        "1,000 AI Vision Scans / month",
-        "Lifetime Trade History Retention (Permanent Archive, Never Pruned)",
-        "CSV + PDF & CA Tax Reports Export",
-        "Trade Replay & Backtesting (Coming Soon)",
-        "Consolidated Cross-Profile Portfolio Dashboard",
-        "Multi-Market Isolation + Cross-Profile Analytics",
+        "3 trading profiles & Unlimited* AI Vision Scans / month",
+        "Lifetime trade history retention (Never pruned)",
+        "Trade Replay & Coach platform",
+        "P&L card & consolidated cross-profile dashboard",
+        "Unlimited study notes & playbook setups",
         "Priority Support",
       ],
       ctaText: "Get Premium Yearly",
@@ -1640,6 +1646,57 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         </button>
                       </div>
                     ))}
+                  </div>
+                </div>
+                )}
+
+                {/* 5. Daily Plans & Dashboard Preferences */}
+                {!isEditingProfile && (
+                <div id="daily-plans" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                        <CheckCircle2 size={16} className="text-primary" />
+                        <span>5. Daily Plans</span>
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Control whether the once-a-day Daily Plan prompt appears on your Dashboard.
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-secondary border border-border text-foreground">
+                      {dailyPlansEnabled ? "On" : "Off"}
+                    </span>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="text-sm font-bold text-foreground block">Show Daily Plans on Dashboard</span>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {dailyPlansEnabled
+                          ? "Enabled — Prompts once a day when you log in until you complete or skip today's plan."
+                          : "Disabled — Hidden from Dashboard. You can still view or edit your plan anytime in Discipline."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={dailyPlansEnabled}
+                      onClick={() => {
+                        const next = !dailyPlansEnabled;
+                        setDailyPlanEnabled(next);
+                        setDailyPlansEnabledState(next);
+                        toast.success(next ? "Daily Plans turned on." : "Daily Plans turned off.");
+                      }}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        dailyPlansEnabled ? "bg-primary" : "bg-secondary border-border"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                          dailyPlansEnabled ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
                   </div>
                 </div>
                 )}

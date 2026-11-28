@@ -248,6 +248,26 @@ const FAQS: FAQItem[] = [
       </div>
     ),
   },
+  {
+    id: "daily-plans-toggle",
+    category: "general",
+    question: "How do I turn Daily Plans on or off?",
+    shortSummary: "Skip or close Daily Plans for today from the Dashboard, or toggle Daily Plans on/off anytime in Settings.",
+    tags: ["daily plan", "plan", "settings", "skip", "turn on", "turn off", "discipline"],
+    answer: (
+      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
+        <p>
+          <strong className="text-foreground">Once-a-Day Dashboard Prompt:</strong> When Daily Plans are enabled, the prompt appears once a day on your Dashboard when you log in. Once you save today&apos;s plan, it stays hidden until tomorrow.
+        </p>
+        <p>
+          <strong className="text-foreground">Skipping or Turning Off from Dashboard:</strong> Tap <strong className="text-foreground">Skip</strong> or the <strong className="text-foreground">×</strong> icon on the Daily Plan bar (available on both desktop and mobile) to hide it for today—it will appear again tomorrow. You can also select <strong className="text-foreground">Don&apos;t show every day</strong> in the confirmation prompt to turn Daily Plans off completely.
+        </p>
+        <p>
+          <strong className="text-foreground">Turning Daily Plans On or Off in Settings:</strong> Go to <strong className="text-foreground">Settings → Profile &amp; Preferences → 5. Daily Plans</strong> and toggle <strong className="text-foreground">Show Daily Plans on Dashboard</strong> on or off at any time. Even when the Dashboard prompt is off, you can always view and update your Daily Plan inside the <strong className="text-foreground">Discipline</strong> page.
+        </p>
+      </div>
+    ),
+  },
 ];
 
 export default function SupportPage() {

@@ -2,8 +2,8 @@ import { prisma } from "@/lib/prisma";
 
 export const AI_SCAN_QUOTAS = {
   basic: 10,
-  pro: 150,
-  premium: 1000,
+  pro: 100,
+  premium: 10000,
 } as const;
 
 export type PlanTier = keyof typeof AI_SCAN_QUOTAS;
@@ -118,10 +118,10 @@ export async function checkAndConsumeAiScan(
 
     if (currentUsed >= limit) {
       const reason = tier === "premium"
-        ? `You have reached your 1,000 Premium AI vision scans for this month (${limit}/${limit} used). Quota resets on ${resetDate}. Note: CSV trade imports are always 100% free & unlimited for lifetime.`
+        ? `You have reached the fair-use limit for Premium AI vision scans this month (${limit}/${limit} used). Quota resets on ${resetDate}. Note: CSV trade imports are always 100% free & unlimited.`
         : tier === "pro"
-        ? `You have reached your 150 Pro AI vision scans for this month (${limit}/${limit} used). Quota resets on ${resetDate}. Upgrade to Premium for 1,000 scans/month, or continue using unlimited free CSV imports.`
-        : `Free monthly AI vision scan quota reached (${limit}/${limit} used). Quota resets on ${resetDate}. Note: CSV imports are 100% free & unlimited for lifetime! Upgrade to Pro (150/mo) or Premium (1,000/mo) for more AI scans.`;
+        ? `You have reached your 100 Pro AI vision scans for this month (${limit}/${limit} used). Quota resets on ${resetDate}. Upgrade to Premium for Unlimited* scans, or continue using unlimited free CSV imports.`
+        : `Essential monthly AI vision scan quota reached (${limit}/${limit} used). Quota resets on ${resetDate}. Upgrade to Pro (100/mo) or Premium (Unlimited*) for more AI scans.`;
 
       return {
         allowed: false,

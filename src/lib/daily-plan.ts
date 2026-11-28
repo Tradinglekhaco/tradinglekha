@@ -27,6 +27,48 @@ const PLAN_STORAGE_PREFIX = "tradinglekha_daily_plan_";
 const TEMPLATES_STORAGE_KEY = "tradinglekha_checklist_templates";
 const DEFAULT_PLAN_STORAGE_KEY = "tradinglekha_default_daily_plan";
 const COPY_COUNT_STORAGE_KEY = "tradinglekha_plan_copy_count";
+const DAILY_PLAN_ENABLED_KEY = "tradinglekha_daily_plan_enabled";
+const DAILY_PLAN_SKIPPED_DATE_KEY = "tradinglekha_daily_plan_skipped_date";
+
+export function getDailyPlanEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = localStorage.getItem(DAILY_PLAN_ENABLED_KEY);
+    if (raw === "false") return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function setDailyPlanEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(DAILY_PLAN_ENABLED_KEY, enabled ? "true" : "false");
+    window.dispatchEvent(new CustomEvent("dailyPlanPrefsUpdated", { detail: { enabled } }));
+  } catch {}
+}
+
+export function getDailyPlanSkippedDate(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(DAILY_PLAN_SKIPPED_DATE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setDailyPlanSkippedDate(dateKey: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (dateKey) {
+      localStorage.setItem(DAILY_PLAN_SKIPPED_DATE_KEY, dateKey);
+    } else {
+      localStorage.removeItem(DAILY_PLAN_SKIPPED_DATE_KEY);
+    }
+    window.dispatchEvent(new CustomEvent("dailyPlanPrefsUpdated", { detail: { skippedDate: dateKey } }));
+  } catch {}
+}
 
 export interface DefaultDailyPlanData {
   planText: string;

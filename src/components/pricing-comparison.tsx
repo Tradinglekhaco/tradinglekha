@@ -1,289 +1,221 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
-import { Check, X, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
-import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import React from "react";
+import { Check, Minus } from "lucide-react";
 
-interface ComparisonRow {
+type CellVal = string | boolean;
+
+interface FeatureRow {
   feature: string;
-  subfeature?: string;
-  traderSync: string | React.ReactNode;
-  edgewonk: string | React.ReactNode;
-  tradeZella: string | React.ReactNode;
-  trademetria: string | React.ReactNode;
-  tradinglekha: string;
-  badge?: string;
+  essential: CellVal;
+  proMonthly: CellVal;
+  proYearly: CellVal;
+  premium: CellVal;
 }
 
-const COMPARISON_DATA: ComparisonRow[] = [
+interface FeatureCategory {
+  title: string;
+  rows: FeatureRow[];
+}
+
+const FULL_FEATURE_LIST: FeatureCategory[] = [
   {
-    feature: "Free Indian Broker sync, no limit",
-    subfeature: "Zerodha, Dhan, AngelOne, Fyers, Upstox",
-    traderSync: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    edgewonk: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    tradeZella: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    trademetria: "30 orders a month",
-    tradinglekha: "Yes, Unlimited",
+    title: "Profiles and data",
+    rows: [
+      { feature: "Trading profiles", essential: "1", proMonthly: "2", proYearly: "2", premium: "3" },
+      { feature: "Trade history retention", essential: "90 days rolling", proMonthly: "2 years + 14-day grace", proYearly: "2 years + 14-day grace", premium: "Lifetime" },
+      { feature: "Broker sync", essential: "1", proMonthly: "2", proYearly: "2", premium: "3" },
+      { feature: "Screenshot gallery (per month)", essential: "10", proMonthly: "100", proYearly: "100", premium: "Unlimited*" },
+      { feature: "Multi-currency support", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Consolidated cross-profile dashboard", essential: false, proMonthly: false, proYearly: false, premium: true },
+      { feature: "Full data export", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "PC and mobile support", essential: true, proMonthly: true, proYearly: true, premium: true },
+    ],
   },
   {
-    feature: "Free plan, forever",
-    subfeature: "Full daily journaling with 90-day retention",
-    traderSync: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    edgewonk: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    tradeZella: <X className="w-4 h-4 text-muted-foreground/60 mx-auto" />,
-    trademetria: "Limited",
-    tradinglekha: "Yes, Forever",
+    title: "Dashboard, logging and planning",
+    rows: [
+      { feature: "Dashboard: net P&L, win %, day win %, best / worst trade, equity curve, profit factor", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Trade log: manual entry and CSV import", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Trade grade, emotion and pre-trade checklist logging", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Calendar with daily plan and review", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Share your trade as a card", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Study notes (folders)", essential: "2", proMonthly: "10", proYearly: "10", premium: "Unlimited" },
+    ],
   },
   {
-    feature: "Base price",
-    subfeature: "Transparent pricing without hidden lock-ins",
-    traderSync: "$29.95/mo",
-    edgewonk: "$197/16mo",
-    tradeZella: "$35/mo",
-    trademetria: "Free / $19.95/mo",
-    tradinglekha: "Free / ₹199/mo",
+    title: "Analytics",
+    rows: [
+      { feature: "Overview: total P&L, win rate, profit factor, execution radar, setups that pay vs cost", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Performance: win rate by strategy, trade grade, trade type, confluences", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Time: session clock, hour by weekday heatmap, hold time", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Habits: automated behavioral audit, what-if rules, mistake cost, emotion log", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Insights: hold times, discipline, time of day, best setup, win streaks", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Risk: R-multiple profile, equity drawdown, prop firm challenge tracker", essential: false, proMonthly: true, proYearly: true, premium: true },
+    ],
   },
   {
-    feature: "AI Coach & Execution Audits",
-    subfeature: "Reviews your full psychological journey",
-    traderSync: "Yes",
-    edgewonk: "–",
-    tradeZella: "Yes",
-    trademetria: "Pro plan",
-    tradinglekha: "Reads your whole journal",
-    badge: "Coach",
+    title: "Discipline Board, Risk Calculator, Psychology Tracker",
+    rows: [
+      { feature: "Full Discipline Board with Execution Quality Dial (6 weighted pillars)", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Active session guardrails and live protection", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Patterns in your trades and \"when your discipline slips\" heatmap", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Weekly commitments and recent trade verdicts", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Risk Calculator with position sizing", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Psychology Tracker with Cognitive Radar", essential: false, proMonthly: true, proYearly: true, premium: true },
+    ],
   },
   {
-    feature: "AI cites your real trade records",
-    subfeature: "Direct evidence links to timestamps & tickets",
-    traderSync: "Partly",
-    edgewonk: "–",
-    tradeZella: "Yes",
-    trademetria: "–",
-    tradinglekha: "Key claims linked",
-    badge: "Audit",
+    title: "Playbook and community",
+    rows: [
+      { feature: "Playbook setups", essential: "Up to 1", proMonthly: "Up to 10 + report card", proYearly: "Up to 10 + report card", premium: "Unlimited*" },
+      { feature: "Leaderboard and achievements", essential: true, proMonthly: true, proYearly: true, premium: true },
+    ],
   },
   {
-    feature: "Prop desk consistency & payout rules",
-    subfeature: "Apex, Topstep, FundedNext drawdown buffer",
-    traderSync: "Limited",
-    edgewonk: "–",
-    tradeZella: "Consistency",
-    trademetria: "–",
-    tradinglekha: "Each firm's own rules",
+    title: "Premium tools",
+    rows: [
+      { feature: "Trade Replay", essential: false, proMonthly: false, proYearly: false, premium: true },
+      { feature: "Coach platform", essential: false, proMonthly: false, proYearly: false, premium: true },
+      { feature: "P&L card", essential: false, proMonthly: false, proYearly: false, premium: true },
+      { feature: "Regular Premium feature updates", essential: false, proMonthly: false, proYearly: false, premium: true },
+    ],
   },
   {
-    feature: "Multi-Account Isolation",
-    subfeature: "Independent Indian F&O, Forex & Prop slots",
-    traderSync: "–",
-    edgewonk: "–",
-    tradeZella: "–",
-    trademetria: "–",
-    tradinglekha: "2 to 3 Isolated Profiles",
-    badge: "Profiles",
-  },
-  {
-    feature: "Indian CA Tax & STT Reports",
-    subfeature: "Automated turnover & STT breakdown for ITR-3",
-    traderSync: "–",
-    edgewonk: "–",
-    tradeZella: "–",
-    trademetria: "–",
-    tradinglekha: "Clean CSV + CA Tax PDF",
-  },
-  {
-    feature: "AI Vision Screenshot Scanner",
-    subfeature: "Parses broker P&L screenshots instantly",
-    traderSync: "–",
-    edgewonk: "–",
-    tradeZella: "–",
-    trademetria: "–",
-    tradinglekha: "150 - 1,000 / mo",
-  },
-  {
-    feature: "Behavioral Leak Waterfall",
-    subfeature: "Quantifies exact rupee cost of FOMO & Revenge",
-    traderSync: "Partly",
-    edgewonk: "–",
-    tradeZella: "Yes",
-    trademetria: "–",
-    tradinglekha: "Automated Leak Radar",
-    badge: "Habits",
-  },
-  {
-    feature: "Interactive P&L Calendar",
-    subfeature: "Daily win rate, trade volume, and returns",
-    traderSync: "Yes",
-    edgewonk: "Yes",
-    tradeZella: "Yes",
-    trademetria: "Yes",
-    tradinglekha: "Yes, Interactive",
-  },
-  {
-    feature: "Trade Replay & Backtesting",
-    subfeature: "Bar-by-bar historical market playback",
-    traderSync: "–",
-    edgewonk: "–",
-    tradeZella: "Yes",
-    trademetria: "–",
-    tradinglekha: "Yes (Premium)",
+    title: "Support",
+    rows: [
+      { feature: "Support", essential: "Email", proMonthly: "Email", proYearly: "Email", premium: "Priority" },
+    ],
   },
 ];
 
+const DATA_RETENTION_ROWS = [
+  {
+    plan: "Essential",
+    storage: "90 days rolling",
+    pruning: "Sliding window: day 91 drops day 1",
+    grace: "None",
+    exportOpt: "Full data export",
+  },
+  {
+    plan: "Pro (Monthly and Yearly)",
+    storage: "2 years (730 days)",
+    pruning: "Protected while subscription is active",
+    grace: "14-day grace window",
+    exportOpt: "Full data export",
+  },
+  {
+    plan: "Premium",
+    storage: "Lifetime permanent",
+    pruning: "Zero pruning, permanent archive",
+    grace: "Permanent safety",
+    exportOpt: "Full data export",
+  },
+];
+
+function renderCell(val: CellVal) {
+  if (val === true) {
+    return <Check size={14} className="text-emerald-600 dark:text-emerald-400 mx-auto" strokeWidth={2.5} />;
+  }
+  if (val === false) {
+    return <Minus size={14} className="text-muted-foreground/50 mx-auto" />;
+  }
+  return <span className="text-xs font-medium text-foreground">{val}</span>;
+}
+
 export function PricingComparison() {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState<"basic" | "pro" | "premium">("pro");
-
-  const visibleRows = isExpanded ? COMPARISON_DATA : COMPARISON_DATA.slice(0, 7);
-
-  const handleOpenPlan = (plan: "basic" | "pro" | "premium") => {
-    setSelectedPlan(plan);
-    setIsModalOpen(true);
-  };
-
   return (
-    <section id="matrix" className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-16 sm:py-24 font-sans">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* ========================================================================= */}
-        {/* LEFT COLUMN: TITLE, SUBTITLE & CTA BUTTON (Matching reference image)      */}
-        {/* ========================================================================= */}
-        <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-28">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.12]">
-            Every other journal <br className="hidden sm:inline" />
-            sees a losing trade. <br />
-            <span className="text-emerald-500">Tradinglekha sees why you took it.</span>
-          </h2>
+    <section id="full-feature-list" className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-12 sm:py-16 font-sans space-y-12 scroll-mt-24">
+      {/* Full Feature List */}
+      <div>
+        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mb-5">
+          Full feature list
+        </h2>
 
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            Every price below was read off that company&apos;s own pricing page, not off a review site. The journal itself is free here, and stays free.
-          </p>
-
-          <div className="pt-2">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-foreground text-background text-xs sm:text-sm font-bold shadow-md hover:bg-foreground/90 transition-all cursor-pointer group active:scale-95"
-            >
-              <span>Open the journal</span>
-              <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* RIGHT COLUMN: COMPARISON TABLE WITH ELEVATED TRADINGLEKHA COLUMN */}
-        {/* ========================================================================= */}
-        <div className="lg:col-span-8 overflow-x-auto no-scrollbar -mx-4 sm:mx-0 px-4 sm:px-0">
-          <div className="min-w-[720px] relative">
-            <table className="w-full text-left border-collapse table-fixed">
-              <thead>
-                <tr className="border-b border-border/80">
-                  <th className="w-[30%] pb-4 pl-3 font-semibold text-sm text-muted-foreground">Feature</th>
-                  <th className="w-[14%] pb-4 text-center font-semibold text-sm text-muted-foreground">TraderSync</th>
-                  <th className="w-[14%] pb-4 text-center font-semibold text-sm text-muted-foreground">Edgewonk</th>
-                  <th className="w-[14%] pb-4 text-center font-semibold text-sm text-muted-foreground">TradeZella</th>
-                  <th className="w-[14%] pb-4 text-center font-semibold text-sm text-muted-foreground">Trademetria</th>
-                  <th className="w-[24%] p-0">
-                    <div className="rounded-t-2xl bg-blue-600 dark:bg-blue-600 text-white p-3.5 sm:p-4 text-center shadow-lg border-t border-x border-blue-400/40">
-                      <div className="text-base sm:text-lg font-black tracking-tight text-white">
-                        Tradinglekha
-                      </div>
-                      <span className="inline-block mt-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-200">
-                        Live Platform
-                      </span>
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {visibleRows.map((row, idx) => (
-                  <tr key={idx} className="group hover:bg-secondary/40 transition-colors">
-                    {/* Feature Name */}
-                    <td className="py-4 pl-3 pr-3 align-middle">
-                      <div className="font-bold text-sm sm:text-base text-foreground leading-snug">
-                        {row.feature}
-                      </div>
-                      {row.subfeature && (
-                        <div className="text-xs text-muted-foreground mt-1 font-normal leading-tight">
-                          {row.subfeature}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Competitor Columns */}
-                    <td className="py-4 px-2 text-center text-muted-foreground font-semibold text-xs sm:text-sm align-middle">
-                      {row.traderSync}
-                    </td>
-                    <td className="py-4 px-2 text-center text-muted-foreground font-semibold text-xs sm:text-sm align-middle">
-                      {row.edgewonk}
-                    </td>
-                    <td className="py-4 px-2 text-center text-muted-foreground font-semibold text-xs sm:text-sm align-middle">
-                      {row.tradeZella}
-                    </td>
-                    <td className="py-4 px-2 text-center text-muted-foreground font-semibold text-xs sm:text-sm align-middle">
-                      {row.trademetria}
-                    </td>
-
-                    {/* Aligned Native Tradinglekha Column Cell */}
-                    <td className="p-0 bg-blue-600 dark:bg-blue-600 border-x border-blue-400/30 align-middle">
-                      <div className="px-3 py-3.5 flex flex-col items-center justify-center text-center">
-                        <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold text-white leading-tight">
-                          <Check size={15} className="stroke-[3] text-white shrink-0" />
-                          <span>{row.tradinglekha}</span>
-                        </div>
-                        {row.badge && (
-                          <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/20 text-white border border-white/30">
-                            {row.badge}
-                          </span>
-                        )}
-                      </div>
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
+          <table className="w-full min-w-[780px] text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border bg-secondary/50 text-xs">
+                <th className="py-3.5 px-4 font-bold text-foreground w-[40%]">Feature</th>
+                <th className="py-3.5 px-3 text-center font-bold text-foreground">
+                  Essential
+                  <span className="block text-[10px] font-normal text-muted-foreground">Free</span>
+                </th>
+                <th className="py-3.5 px-3 text-center font-bold text-foreground">
+                  Pro Monthly
+                  <span className="block text-[10px] font-normal text-muted-foreground">₹299/mo</span>
+                </th>
+                <th className="py-3.5 px-3 text-center font-bold text-foreground">
+                  Pro Yearly
+                  <span className="block text-[10px] font-normal text-muted-foreground">₹2,499/yr</span>
+                </th>
+                <th className="py-3.5 px-3 text-center font-bold text-foreground">
+                  Premium
+                  <span className="block text-[10px] font-normal text-muted-foreground">₹2,799/yr</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {FULL_FEATURE_LIST.map((category) => (
+                <React.Fragment key={category.title}>
+                  <tr className="bg-secondary/40 border-b border-border/70">
+                    <td colSpan={5} className="py-2.5 px-4 text-xs font-bold text-foreground">
+                      {category.title}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={5} className="py-3" />
-                  <td className="p-0">
-                    <div className="rounded-b-2xl bg-blue-600 dark:bg-blue-600 p-3.5 text-center shadow-xl border-b border-x border-blue-400/40">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPlan("pro")}
-                        className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-blue-50 text-blue-700 font-extrabold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer"
-                      >
-                        Start for free
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-
-          {/* Bottom Controls: Expand rows toggle & Disclaimers */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 mt-3 border-t border-border/80">
-            <button
-              type="button"
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs sm:text-sm font-bold text-foreground transition-colors cursor-pointer w-fit shadow-xs"
-            >
-              <span>{isExpanded ? "Show less" : `Show all ${COMPARISON_DATA.length} comparison rows`}</span>
-              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-
-            <p className="text-xs text-muted-foreground/80 leading-relaxed max-w-lg">
-              Pricing and features checked against each company&apos;s own site, 2026. &quot;–&quot; means we could not find it on their site or they lack it. A Tradinglekha cell indicates free access or plan inclusion. Spot something out of date? Tell us and we will fix it.
-            </p>
-          </div>
+                  {category.rows.map((row) => (
+                    <tr key={row.feature} className="border-b border-border/50 last:border-b-0 hover:bg-secondary/20 transition-colors">
+                      <td className="py-2.5 px-4 text-xs text-foreground/90">{row.feature}</td>
+                      <td className="py-2.5 px-3 text-center">{renderCell(row.essential)}</td>
+                      <td className="py-2.5 px-3 text-center">{renderCell(row.proMonthly)}</td>
+                      <td className="py-2.5 px-3 text-center">{renderCell(row.proYearly)}</td>
+                      <td className="py-2.5 px-3 text-center">{renderCell(row.premium)}</td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
         </div>
+        <p className="text-[11px] text-muted-foreground mt-2.5">
+          Prices in INR. Premium is billed yearly only. *Fair-use limits apply.
+        </p>
       </div>
 
-      <PlanCheckoutModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        initialPlan={selectedPlan}
-      />
+      {/* Data Retention & Storage Window */}
+      <div>
+        <h3 className="text-xl font-bold tracking-tight text-foreground mb-1">
+          Data retention &amp; safety
+        </h3>
+        <p className="text-xs sm:text-sm text-muted-foreground mb-4">
+          How long your trade history is kept on each plan, and the support you get.
+        </p>
+
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
+          <table className="w-full min-w-[720px] text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-border bg-secondary/50">
+                <th className="py-3 px-4 font-bold text-foreground">Plan</th>
+                <th className="py-3 px-4 font-bold text-foreground">Storage window</th>
+                <th className="py-3 px-4 font-bold text-foreground">Pruning policy</th>
+                <th className="py-3 px-4 font-bold text-foreground">Grace window</th>
+                <th className="py-3 px-4 font-bold text-foreground">Export</th>
+              </tr>
+            </thead>
+            <tbody>
+              {DATA_RETENTION_ROWS.map((r) => (
+                <tr key={r.plan} className="border-b border-border/50 last:border-b-0">
+                  <td className="py-3 px-4 font-semibold text-foreground">{r.plan}</td>
+                  <td className="py-3 px-4 text-foreground/90">{r.storage}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{r.pruning}</td>
+                  <td className="py-3 px-4 text-foreground/90">{r.grace}</td>
+                  <td className="py-3 px-4 text-foreground/90">{r.exportOpt}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
   );
 }
