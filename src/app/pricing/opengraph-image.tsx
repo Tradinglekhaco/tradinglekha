@@ -65,8 +65,18 @@ export default async function PricingOpenGraphImage() {
 
         {/* Minimal Center Headline */}
         <div style={{ display: "flex", flexDirection: "column", gap: "18px", maxWidth: "880px" }}>
-          <div style={{ fontSize: 64, fontWeight: 900, lineHeight: 1.08, letterSpacing: "-0.03em" }}>
-            Invest in your{" "}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              columnGap: "18px",
+              fontSize: 64,
+              fontWeight: 900,
+              lineHeight: 1.08,
+              letterSpacing: "-0.03em",
+            }}
+          >
+            <span>Invest in your</span>
             <span style={{ color: "#10B981" }}>trading edge.</span>
           </div>
           <div style={{ fontSize: 24, color: "#A1A1AA", lineHeight: 1.4 }}>
