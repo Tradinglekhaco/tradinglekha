@@ -1134,7 +1134,7 @@ export default function Home() {
           },
           { 
             label: "Trade win %", tooltip: "Percentage of total trades that resulted in a profit.", 
-            detail: `${displayTrades.length} in account`, 
+            detail: `${displayTrades.length} TR`, 
             value: Number(activeWinRate.toFixed(1)), 
             suffix: "%",
             chart: null

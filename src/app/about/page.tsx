@@ -12,6 +12,7 @@ import {
   CheckCircle2, 
   Lock 
 } from "lucide-react";
+import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -41,28 +42,9 @@ export default function AboutPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-hidden relative flex flex-col justify-between">
+    <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-clip relative flex flex-col justify-between">
       
-      {/* Floating Premium Navbar */}
-      <header className="fixed top-6 left-1/2 -translate-x-1/2 w-[95%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/70 dark:bg-zinc-950/70 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex items-center justify-between px-5 md:px-6 py-3 md:py-4 transition-all">
-        <Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 block scale-[1.35] origin-left ml-2 w-max">
-          <Logo className="h-7 md:h-9 w-auto" />
-        </Link>
-        <AnimatedNavLinks
-          links={[
-            { label: "Features", href: "/#features" },
-            { label: "Community", href: "/#community" },
-            { label: "Reviews", href: "/#reviews" },
-            { label: "Pricing", href: "/pricing" },
-            { label: "About", href: "/about" },
-            { label: "Contact", href: "/contact" },
-          ]}
-        />
-        <div className="flex items-center gap-4 shrink-0">
-          <ThemeToggle />
-          <PublicNavAuth />
-        </div>
-      </header>
+      <PublicNavbar />
 
       <main className="pt-32 pb-16 flex flex-col items-center flex-1">
         

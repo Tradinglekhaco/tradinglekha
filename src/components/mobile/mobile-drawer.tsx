@@ -268,6 +268,7 @@ export function MobileDrawer({
           icon: <PlayCircle size={18} />,
           label: "Trade Replay",
           active: pathname === "/dashboard/replay",
+          isPremium: true,
           badge: "SOON",
         },
       ],
@@ -287,12 +288,14 @@ export function MobileDrawer({
           icon: <Trophy size={18} />,
           label: "Leaderboard",
           active: pathname === "/dashboard/leaderboard",
+          isPro: true,
         },
         {
           href: "/dashboard/coach",
           icon: <GraduationCap size={18} />,
           label: "Coach",
           active: pathname === "/dashboard/coach",
+          isPremium: true,
           badge: "SOON",
         },
       ],
@@ -340,10 +343,10 @@ export function MobileDrawer({
             style={{ willChange: "transform", transform: "translateZ(0)" }}
             className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
           >
-            {/* Top Header: Hamburger Button + Logo matching MobileTopBar YouTube-style in exact position */}
+            {/* Top Header: Close Button + Enlarged Logo matching MobileTopBar */}
             <div 
               onPointerDown={(e) => e.stopPropagation()} 
-              className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center border-b border-border bg-card shrink-0 select-none"
+              className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center justify-between border-b border-border/80 bg-card/95 backdrop-blur-md shrink-0 select-none"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <button
@@ -356,41 +359,39 @@ export function MobileDrawer({
                     onClose();
                   }}
                   aria-label="Close navigation menu"
-                  className="w-11 h-11 -ml-1 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-foreground hover:bg-secondary/80 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary touch-manipulation cursor-pointer shrink-0"
                 >
-                  <X size={22} className="text-foreground" />
+                  <X size={20} className="text-foreground" />
                 </button>
 
-                <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 py-1" title="Tradinglekha Dashboard">
-                  <Logo className="h-7 w-auto object-contain" />
+                <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 overflow-hidden py-0.5" title="Tradinglekha Dashboard">
+                  <Logo className="h-11 sm:h-12 w-auto object-contain -my-2 -ml-1" />
                 </Link>
               </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/70 pr-1">
+                Swipe left
+              </span>
             </div>
 
-            {/* 1. Account Switcher Section (At the very top) */}
-            <div className="p-3 border-b border-border bg-secondary/35 shrink-0">
+            {/* 1. Account Switcher & Quick Action Zone (Clean, no account letter icon) */}
+            <div className="px-3 pt-3 pb-2.5 border-b border-border/70 bg-secondary/20 shrink-0 space-y-2">
               <div
                 onClick={() => {
                   playSound("toggle");
                   setIsAccountsExpanded(!isAccountsExpanded);
                 }}
-                className="flex items-center justify-between p-2 rounded-xl bg-card border border-border/80 shadow-2xs hover:border-primary/40 active:scale-[0.99] transition-all cursor-pointer"
+                className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-card border border-border/80 shadow-xs hover:border-primary/40 active:scale-[0.99] transition-all cursor-pointer"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/25 flex items-center justify-center font-bold text-xs text-primary shrink-0">
-                    {activeProfile.name?.charAt(0) || "P"}
-                  </div>
-                  <div className="min-w-0 flex flex-col">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span className="text-xs font-bold text-foreground truncate">
-                        {activeProfile.name}
-                      </span>
-                      <PlanBadge plan={resolvedTier} size="sm" />
-                    </div>
-                    <span className="text-[10px] text-muted-foreground font-mono truncate">
-                      {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <div className="flex items-center gap-2 truncate">
+                    <span className="text-xs font-bold text-foreground truncate">
+                      {activeProfile.name}
                     </span>
+                    <PlanBadge plan={resolvedTier} size="sm" />
                   </div>
+                  <span className="text-[10px] text-muted-foreground font-mono truncate">
+                    {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
+                  </span>
                 </div>
                 <ChevronDown
                   size={16}
@@ -399,6 +400,19 @@ export function MobileDrawer({
                   }`}
                 />
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playSound("click");
+                  onClose();
+                  onOpenLogTrade();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold shadow-xs active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Plus size={14} strokeWidth={2.5} />
+                <span>Log New Trade</span>
+              </button>
 
               {/* Expandable Account Profiles List */}
               <AnimatePresence>
@@ -562,101 +576,104 @@ export function MobileDrawer({
               </AnimatePresence>
             </div>
 
-            {/* 2. Main Navigation List (Fast Hardware-Accelerated Rendering) */}
-            <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4 custom-scrollbar">
-              <div className="space-y-4">
+            {/* 2. Modern Grouped Navigation List */}
+            <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-3.5 custom-scrollbar">
+              <div className="space-y-3.5">
                 {navSections.map((section) => (
-                  <div key={section.title} className="space-y-1">
-                    <div className="px-2 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
+                  <div key={section.title} className="space-y-1.5">
+                    <div className="px-2 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
                       {section.title}
                     </div>
-                    {section.items.map((item) => (
-                      <div key={item.href}>
-                        <Link
-                          href={item.href}
-                          onClick={() => handleNavClick(item.href)}
-                          className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 touch-manipulation cursor-pointer active:scale-[0.97] ${
-                            item.active
-                              ? "bg-secondary text-foreground font-bold shadow-2xs border border-border/60"
-                              : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
-                          }`}
-                        >
-                          {/* Animated Left Indicator Bar for active item */}
-                          {item.active && (
-                            <div className="absolute left-0 top-2 bottom-2 w-1 bg-primary rounded-r-full" />
-                          )}
-
-                          <span
-                            className={`shrink-0 transition-transform duration-150 group-hover:scale-110 ${
-                              item.active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                    <div className="rounded-2xl bg-secondary/30 border border-border/50 p-1.5 space-y-0.5">
+                      {section.items.map((item) => (
+                        <div key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => handleNavClick(item.href)}
+                            className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-150 touch-manipulation cursor-pointer active:scale-[0.98] ${
+                              item.active
+                                ? "bg-background text-foreground font-bold shadow-xs border border-border/80"
+                                : "text-muted-foreground hover:text-foreground hover:bg-background/60"
                             }`}
                           >
-                            {item.icon}
-                          </span>
-
-                          <span className="truncate group-hover:translate-x-0.5 transition-transform duration-150">{item.label}</span>
-
-                          {item.isPro && (
-                            <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
-                              PRO
+                            <span
+                              className={`shrink-0 transition-transform duration-150 group-hover:scale-110 ${
+                                item.active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                              }`}
+                            >
+                              {item.icon}
                             </span>
-                          )}
 
-                          {item.badge && (
-                            <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
-                              {item.badge}
-                            </span>
-                          )}
-                        </Link>
-                      </div>
-                    ))}
+                            <span className="truncate">{item.label}</span>
+
+                            <div className="ml-auto flex items-center gap-1 shrink-0">
+                              {(item as any).isPremium && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
+                                  PREMIUM
+                                </span>
+                              )}
+
+                              {item.isPro && !(item as any).isPremium && (
+                                resolvedTier === "premium" ? (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
+                                    PREMIUM
+                                  </span>
+                                ) : (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
+                                    PRO
+                                  </span>
+                                )
+                              )}
+
+                              {item.badge && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </div>
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
 
                 {/* 3. Secondary Nav Section */}
-                <div className="space-y-1 pt-2 border-t border-border/60">
-                  <div className="px-2 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
+                <div className="space-y-1.5">
+                  <div className="px-2 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
                     Account & Support
                   </div>
-                  <div>
+                  <div className="rounded-2xl bg-secondary/30 border border-border/50 p-1.5 space-y-0.5">
                     <Link
                       href="/dashboard/settings"
                       onClick={() => handleNavClick("/dashboard/settings")}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
                         pathname === "/dashboard/settings"
-                          ? "bg-secondary text-foreground font-bold"
-                          : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                          ? "bg-background text-foreground font-bold shadow-xs border border-border/80"
+                          : "text-muted-foreground hover:text-foreground hover:bg-background/60"
                       }`}
                     >
-                      <Settings size={18} className="text-muted-foreground shrink-0" />
+                      <Settings size={17} className="text-muted-foreground shrink-0" />
                       <span>Settings & Profile</span>
                     </Link>
-                  </div>
-                  <div>
                     <Link
                       href="/dashboard/settings?tab=subscription"
                       onClick={() => handleNavClick("/dashboard/settings?tab=subscription")}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                        pathname === "/dashboard/settings"
-                          ? "bg-secondary text-foreground font-bold"
-                          : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-                      }`}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-foreground hover:bg-background/60 transition-all cursor-pointer"
                     >
-                      <CreditCard size={18} className="text-muted-foreground shrink-0" />
+                      <CreditCard size={17} className="text-muted-foreground shrink-0" />
                       <span>Membership & Plans</span>
                     </Link>
-                  </div>
-                  <div>
                     <Link
                       href="/dashboard/support"
                       onClick={() => handleNavClick("/dashboard/support")}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
                         pathname === "/dashboard/support"
-                          ? "bg-secondary text-foreground font-bold"
-                          : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                          ? "bg-background text-foreground font-bold shadow-xs border border-border/80"
+                          : "text-muted-foreground hover:text-foreground hover:bg-background/60"
                       }`}
                     >
-                      <HelpCircle size={18} className="text-muted-foreground shrink-0" />
+                      <HelpCircle size={17} className="text-muted-foreground shrink-0" />
                       <span>Help & Support Desk</span>
                     </Link>
                   </div>
@@ -664,20 +681,16 @@ export function MobileDrawer({
               </div>
             </nav>
 
-            {/* 4. Drawer Footer */}
-            <div className="p-3.5 border-t border-border bg-secondary/40 shrink-0 space-y-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
-              {/* Sound Effects Toggle Row */}
-              <div className="flex items-center justify-between gap-2 px-1">
-                <span className="text-xs text-muted-foreground font-medium">In-App Audio Chimes</span>
-
-                {/* Sound Effects Toggle Button */}
+            {/* 4. Compact Bottom Utility Dock */}
+            <div className="p-3 border-t border-border/80 bg-card/95 backdrop-blur-md shrink-0 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => toggleSound()}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer active:scale-[0.98] ${
                     soundEnabled
                       ? "bg-primary/10 border-primary/30 text-primary"
-                      : "bg-secondary border-border text-muted-foreground"
+                      : "bg-secondary/60 border-border text-muted-foreground"
                   }`}
                   title={soundEnabled ? "Disable audio chimes" : "Enable audio chimes"}
                 >
@@ -693,20 +706,19 @@ export function MobileDrawer({
                     </>
                   )}
                 </button>
-              </div>
 
-              {/* Log Out Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  performLogout("/");
-                }}
-                className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-rose-500/20 bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold transition-all cursor-pointer"
-              >
-                <LogOut size={14} />
-                <span>Log Out</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    performLogout("/");
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold transition-all cursor-pointer active:scale-[0.98]"
+                >
+                  <LogOut size={14} />
+                  <span>Log Out</span>
+                </button>
+              </div>
             </div>
           </motion.aside>
         </div>

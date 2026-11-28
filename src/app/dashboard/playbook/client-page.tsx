@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
+import { HeadingTooltip } from "@/components/lightswind/tooltip";
 import {
   ResponsiveContainer,
   RadarChart,
@@ -1601,168 +1602,196 @@ export function PlaybookClientPage() {
       ) : (
         <>
           {/* ========================================================================= */}
-          {/* TOP INSTITUTIONAL BAR: CURRENCY, ACCOUNT, MISSED, + CREATE (NO SHARED)     */}
+          {/* HEADER TITLE, VIEW TOGGLE, CURRENCY SLIDER & FILTERS                      */}
           {/* ========================================================================= */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-border/80">
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-sm text-foreground tracking-tight">Playbook Setups</span>
-              <span className="text-xs text-muted-foreground font-mono">({filteredStrategies.length})</span>
-            </div>
+          <div className="space-y-3">
+            {/* Row 1: Heading + Account Pill + Grid/List View Toggle & Currency Symbol Slider */}
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/80">
+              <div className="flex items-center gap-2 min-w-0">
+                <HeadingTooltip tip="Build, organize, and track your custom trading setups and rule checklists to see which setups generate your real edge." side="bottom">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground shrink-0">
+                    Playbook
+                  </h1>
+                </HeadingTooltip>
+                {typeof window !== "undefined" &&
+                (localStorage.getItem("tradinglekha_tier") === "premium" ||
+                  document.cookie.includes("mock_tier=premium")) ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase shrink-0">
+                    PREMIUM
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono uppercase shrink-0">
+                    PRO
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5 truncate" suppressHydrationWarning>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="truncate">{getAccountName(activeAccountId)}</span>
+                </span>
+              </div>
 
-            {/* Global Action Bar */}
-            <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto justify-end">
-              {/* Currency Toggle */}
-              <button
-            type="button"
-            onClick={toggleCurrency}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-mono font-semibold transition-colors cursor-pointer shadow-xs"
-            title="Toggle Currency (USD / INR)"
-          >
-            <span className="text-muted-foreground">{currency === "USD" ? "$" : "₹"}</span>
-            <span>{currency}</span>
-          </button>
-
-          {/* Account Filter Badge */}
-          <div className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="font-mono text-foreground font-semibold">
-              {activeAccountId === "profile_1" ? "Primary Acc" : activeAccountId === "profile_2" ? "Pro Growth" : "Apex VIP"}
-            </span>
-          </div>
-
-          {/* View Mode Toggle */}
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-secondary/80 border border-border">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                viewMode === "grid"
-                  ? "bg-foreground text-background shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Grid Cards View"
-            >
-              <LayoutGrid size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                viewMode === "table"
-                  ? "bg-foreground text-background shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Table View"
-            >
-              <List size={14} />
-            </button>
-          </div>
-
-          {/* Missed Trades Action Pill */}
-          <button
-            type="button"
-            onClick={() => {
-              setMissedSetupId(strategies[0]?.id || "");
-              setIsMissedModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            <Clock size={13} className="text-amber-500" />
-            <span>Missed trades</span>
-            <span className="font-mono text-[10px] bg-secondary px-1.5 py-0.2 rounded border border-border">
-              {counts.totalMissed}
-            </span>
-          </button>
-
-          {/* + New Setup Primary Button */}
-          <button
-            type="button"
-            onClick={handleOpenCreateDrawer}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            <Plus size={14} strokeWidth={2.5} />
-            <span>New setup</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ========================================================================= */}
-      {/* HEADER TITLE, SUBTITLE & LIVE SEARCH / STATUS FILTER TOOLBAR              */}
-      {/* ========================================================================= */}
-      <div className="space-y-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Playbook
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{getAccountName(activeAccountId)}</span>
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Create your own setups, name them anything, and see which ones make you money.
-          </p>
-        </div>
-
-        {/* Filter Controls Row */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
-          {/* Status Tabs: All, Active, Paused, Archived */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-            {[
-              { id: "all", label: `All setups ${counts.all}` },
-              { id: "active", label: `Active (${counts.active})` },
-              { id: "paused", label: `Paused (${counts.paused})` },
-              { id: "archived", label: `Archived (${counts.archived})` },
-            ].map((tab) => {
-              const isActive = statusFilter === tab.id;
-              return (
+              {/* Controls beside heading: Grid/List Toggle, Currency Symbol Slider, Missed Trades */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* Currency Symbol Slider ($ / ₹) */}
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                    isActive
-                      ? "bg-foreground text-background shadow-xs"
-                      : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/80"
-                  }`}
+                  onClick={toggleCurrency}
+                  title="Toggle Currency (USD / INR)"
+                  aria-label="Toggle Currency"
+                  className="relative inline-flex items-center p-0.5 rounded-xl bg-secondary/80 border border-border cursor-pointer shadow-xs"
                 >
-                  {tab.label}
+                  <span
+                    className={`px-2 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                      currency === "INR"
+                        ? "bg-foreground text-background shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    ₹
+                  </span>
+                  <span
+                    className={`px-2 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                      currency === "USD"
+                        ? "bg-foreground text-background shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    $
+                  </span>
                 </button>
-              );
-            })}
-          </div>
 
-          {/* Search Bar & Sort Dropdown */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search setups..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-3 py-1.5 text-xs outline-none focus:border-foreground transition-colors"
-              />
+                {/* Grid / List View Toggle */}
+                <div className="inline-flex items-center p-0.5 rounded-xl bg-secondary/80 border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      viewMode === "grid"
+                        ? "bg-foreground text-background shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                    title="Grid Cards View"
+                    aria-label="Grid View"
+                  >
+                    <LayoutGrid size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("table")}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      viewMode === "table"
+                        ? "bg-foreground text-background shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                    title="List View"
+                    aria-label="List View"
+                  >
+                    <List size={14} />
+                  </button>
+                </div>
+
+                {/* Missed Trades Pill (Desktop inline, Mobile compact) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMissedSetupId(strategies[0]?.id || "");
+                    setIsMissedModalOpen(true);
+                  }}
+                  title="Missed trades"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shadow-xs"
+                >
+                  <Clock size={13} className="text-amber-500" />
+                  <span>Missed trades</span>
+                  <span className="font-mono text-[10px] bg-secondary px-1.5 py-0.2 rounded border border-border">
+                    {counts.totalMissed}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 text-xs text-muted-foreground bg-secondary/50 border border-border rounded-xl px-2.5 py-1.5 shrink-0">
-              <span className="hidden sm:inline">Sort:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-transparent text-xs font-semibold text-foreground outline-none cursor-pointer"
-              >
-                <option value="name" className="bg-card text-foreground">Name A-Z</option>
-                <option value="pnl" className="bg-card text-foreground">Realized P&L</option>
-                <option value="winRate" className="bg-card text-foreground">Win Rate</option>
-                <option value="trades" className="bg-card text-foreground">Trade Count</option>
-                <option value="missed" className="bg-card text-foreground">Missed Trades</option>
-              </select>
+            {/* Filter Controls Row (Below Heading) */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+              {/* Status Tabs: All, Active, Paused, Archived + Mobile Missed Trades */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+                {[
+                  { id: "all", label: `All setups ${counts.all}` },
+                  { id: "active", label: `Active (${counts.active})` },
+                  { id: "paused", label: `Paused (${counts.paused})` },
+                  { id: "archived", label: `Archived (${counts.archived})` },
+                ].map((tab) => {
+                  const isActive = statusFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                        isActive
+                          ? "bg-foreground text-background shadow-xs"
+                          : "bg-secondary/60 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/80"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMissedSetupId(strategies[0]?.id || "");
+                    setIsMissedModalOpen(true);
+                  }}
+                  className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shrink-0"
+                >
+                  <Clock size={12} className="text-amber-500" />
+                  <span>Missed</span>
+                  <span className="font-mono text-[10px] bg-secondary px-1 rounded border border-border">
+                    {counts.totalMissed}
+                  </span>
+                </button>
+              </div>
+
+              {/* Search Bar, Compact Sort Dropdown & Icon-Only + Button */}
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 sm:w-52">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    placeholder="Search setups..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-secondary/50 border border-border rounded-xl pl-8 pr-2.5 py-1.5 text-xs outline-none focus:border-foreground transition-colors"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 text-[11px] text-muted-foreground bg-secondary/50 border border-border rounded-xl px-2 py-1.5 shrink-0">
+                  <span className="hidden sm:inline">Sort:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="bg-transparent text-[11px] font-semibold text-foreground outline-none cursor-pointer max-w-[92px] sm:max-w-none"
+                  >
+                    <option value="name" className="bg-card text-foreground">Name A-Z</option>
+                    <option value="pnl" className="bg-card text-foreground">Realized P&L</option>
+                    <option value="winRate" className="bg-card text-foreground">Win Rate</option>
+                    <option value="trades" className="bg-card text-foreground">Trade Count</option>
+                    <option value="missed" className="bg-card text-foreground">Missed Trades</option>
+                  </select>
+                </div>
+
+                {/* Compact + New Setup Icon Button beside Sort */}
+                <button
+                  type="button"
+                  onClick={handleOpenCreateDrawer}
+                  aria-label="New setup"
+                  title="New setup"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-foreground text-background hover:bg-foreground/90 transition-all active:scale-95 cursor-pointer shadow-xs shrink-0"
+                >
+                  <Plus size={15} strokeWidth={2.5} />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
           {/* ========================================================================= */}
           {/* VIEW MODE 1: GRID CARDS VIEW (NO SHUFFLE ANIMATION, CLEAN & CLICKABLE)   */}

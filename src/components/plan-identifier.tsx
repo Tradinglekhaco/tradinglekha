@@ -16,24 +16,24 @@ export interface PlanStyleConfig {
 export const PLAN_STYLES: Record<PlanTier, PlanStyleConfig> = {
   basic: {
     id: "basic",
-    label: "Basic",
-    badgeLabel: "BASIC",
-    color: "#8A8A8A",
+    label: "Essential",
+    badgeLabel: "Essential",
+    color: "#71717A",
     ringColor: "#8A8A8A",
   },
   pro: {
     id: "pro",
     label: "Pro",
-    badgeLabel: "PRO",
+    badgeLabel: "Pro",
     color: "#2563EB", // Blue
     ringColor: "#2563EB",
   },
   premium: {
     id: "premium",
     label: "Premium",
-    badgeLabel: "PREMIUM",
-    color: "#B8913A", // Golden
-    ringColor: "#B8913A",
+    badgeLabel: "Premium",
+    color: "#C8962E", // Metallic Gold
+    ringColor: "#C8962E",
   },
 };
 
@@ -66,10 +66,10 @@ export function formatMemberSince(dateInput?: string | Date | null): string {
 
 // --------------------------------------------------------------------------
 // 1. <PlanBadge plan size />
-// Clean, crisp bold letters:
-// Basic: Gray
-// Pro: Blue
-// Premium: Golden
+// Glossy metallic pill tabs:
+// Essential (Basic): Frosted Neutral Gray with subtle sheen
+// Pro: Rich Glossy Blue with specular highlight
+// Premium: Brushed Metallic Gold with specular highlight
 // --------------------------------------------------------------------------
 export interface PlanBadgeProps {
   plan?: string | null;
@@ -85,33 +85,43 @@ export const PlanBadge = memo(function PlanBadge({
   const tier = normalizePlan(plan);
   const config = PLAN_STYLES[tier];
 
-  let colorClass = "";
+  let pillClass = "";
   if (tier === "basic") {
-    // Gray
-    colorClass = "text-zinc-500 dark:text-zinc-400";
+    pillClass =
+      "bg-gradient-to-b from-zinc-100 to-zinc-200/95 text-zinc-700 border border-zinc-300/80 shadow-[0_1px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.85)] dark:from-zinc-700/90 dark:to-zinc-800/95 dark:text-zinc-100 dark:border-zinc-600/70 dark:shadow-[0_1px_4px_rgba(0,0,0,0.3),inset_0_1px_1px_rgba(255,255,255,0.15)]";
   } else if (tier === "pro") {
-    // Blue
-    colorClass = "text-blue-600 dark:text-blue-400";
+    pillClass =
+      "bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white border border-blue-400/50 shadow-[0_2px_10px_rgba(37,99,235,0.35),inset_0_1px_1px_rgba(255,255,255,0.45)]";
   } else {
-    // Golden
-    colorClass = "text-[#B8913A] dark:text-[#D4AF57]";
+    pillClass =
+      "bg-gradient-to-br from-[#F3D06B] via-[#C8962E] to-[#9E7018] text-zinc-950 border border-[#F8E08E]/60 shadow-[0_2px_10px_rgba(200,150,46,0.35),inset_0_1px_1px_rgba(255,255,255,0.6)]";
   }
 
   const sizeClass =
     size === "lg"
-      ? "text-sm"
+      ? "text-xs px-3.5 py-1"
       : size === "md"
-      ? "text-xs"
+      ? "text-[11px] px-3 py-0.5"
       : size === "xs"
-      ? "text-[9px]"
-      : "text-[11px]";
+      ? "text-[9px] px-2 py-0.5"
+      : "text-[10px] px-2.5 py-0.5";
 
   return (
     <span
       data-plan={tier}
-      className={`font-bold font-mono tracking-wider uppercase select-none ${sizeClass} ${colorClass} ${className}`}
+      className={`relative inline-flex items-center justify-center overflow-hidden rounded-full font-bold tracking-wide select-none leading-none shrink-0 ${sizeClass} ${pillClass} ${className}`}
     >
-      {config.badgeLabel}
+      {/* Top glossy highlight */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent rounded-t-full"
+      />
+      {/* Diagonal specular shine */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-y-2 left-[12%] w-[38%] rotate-[22deg] bg-gradient-to-r from-transparent via-white/25 to-transparent"
+      />
+      <span className="relative z-10">{config.badgeLabel}</span>
     </span>
   );
 });

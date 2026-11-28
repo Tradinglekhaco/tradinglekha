@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import { formatSmartCompactPnl } from "@/lib/utils";
+import { HeadingTooltip } from "@/components/lightswind/tooltip";
 import {
   TrendingUp,
   TrendingDown,
@@ -344,9 +345,11 @@ export function TabOverview({
 
         {/* Avg Win / RR */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-            Avg Win / RR
-          </span>
+          <HeadingTooltip tip="Average Risk-Reward (R-multiple) earned on winning trades relative to your initial stop-loss risk." side="bottom">
+            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
+              Avg Win / RR
+            </span>
+          </HeadingTooltip>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
             <AnimatedCounter value={stats.avgRr} decimals={2} suffix="R" />
           </div>
@@ -355,9 +358,11 @@ export function TabOverview({
 
         {/* Profit Factor */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-            Profit Factor
-          </span>
+          <HeadingTooltip tip="Total gross profits divided by total gross losses. Above 1.5 indicates a healthy positive expectancy." side="bottom">
+            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
+              Profit Factor
+            </span>
+          </HeadingTooltip>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
             <AnimatedCounter value={stats.profitFactor} decimals={2} />
           </div>
@@ -445,7 +450,9 @@ export function TabOverview({
         <div className="lg:col-span-7 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-bold text-foreground">Cumulative P&L</h3>
+              <HeadingTooltip tip="Running total of your realized P&L across every closed trade in the selected timeframe." side="bottom">
+                <h3 className="text-sm font-bold text-foreground">Cumulative P&L</h3>
+              </HeadingTooltip>
               <p className="text-xs text-muted-foreground">
                 Account equity trajectory over trades in this view
               </p>
@@ -562,7 +569,9 @@ export function TabOverview({
         <div className="lg:col-span-5 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <div>
-              <h3 className="text-sm font-bold text-foreground">Execution Radar</h3>
+              <HeadingTooltip tip="6-axis radar measuring Win Rate, Profit Factor, Avg Win/Loss, Consistency, Risk Control, and Discipline." side="bottom">
+                <h3 className="text-sm font-bold text-foreground">Execution Radar</h3>
+              </HeadingTooltip>
               <p className="text-xs text-muted-foreground">
                 6-axis multi-factor discipline &amp; edge telemetry
               </p>
@@ -671,7 +680,9 @@ export function TabOverview({
       <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-bold text-foreground">Setups That Pay vs Cost</h3>
+            <HeadingTooltip tip="Ranks your Playbook setups from highest net profit to biggest drawdown so you can double down on your edge." side="bottom">
+              <h3 className="text-sm font-bold text-foreground">Setups That Pay vs Cost</h3>
+            </HeadingTooltip>
             <p className="text-xs text-muted-foreground">
               Ranked setup performance derived directly from your execution records
             </p>

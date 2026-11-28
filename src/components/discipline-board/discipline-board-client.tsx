@@ -36,7 +36,7 @@ import { formatNetPnl } from "@/lib/utils";
 import { useExchangeRate, convertPnl } from "@/lib/exchange-rate";
 import { MobileDropdown, MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { getActiveCurrency } from "@/lib/currency";
-import { PlanBadge } from "@/components/plan-identifier";
+import { HeadingTooltip } from "@/components/lightswind/tooltip";
 import { 
   getClientCache, 
   setClientCache, 
@@ -1017,12 +1017,27 @@ export function DisciplineBoardClient() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
           <div className="flex items-center gap-3 mb-1 flex-wrap">
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
-              Discipline Board
-            </h1>
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-secondary/60 border border-border shadow-2xs">
-              <PlanBadge plan="pro" size="xs" />
-            </div>
+            <HeadingTooltip tip="Track your 6 weighted execution pillars, daily rule adherence, and psychological discipline. Hover on desktop or tap on mobile." side="bottom">
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
+                Discipline Board
+              </h1>
+            </HeadingTooltip>
+            {(() => {
+              const isPremiumUser =
+                mounted &&
+                typeof window !== "undefined" &&
+                (localStorage.getItem("tradinglekha_tier") === "premium" ||
+                  document.cookie.includes("mock_tier=premium"));
+              return isPremiumUser ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase">
+                  PREMIUM
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono uppercase">
+                  PRO
+                </span>
+              );
+            })()}
             <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>

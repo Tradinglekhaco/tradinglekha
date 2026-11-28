@@ -270,6 +270,7 @@ export function DashboardClientLayout({
           icon: <PlayCircle size={16} />,
           label: "Trade Replay",
           active: activeRoute === "/dashboard/replay",
+          isPremiumFeature: true,
           badge: "SOON",
         },
       ],
@@ -289,12 +290,14 @@ export function DashboardClientLayout({
           icon: <Trophy size={16} />,
           label: "Leaderboard",
           active: activeRoute === "/dashboard/leaderboard",
+          isProFeature: true,
         },
         {
           href: "/dashboard/coach",
           icon: <GraduationCap size={16} />,
           label: "Coach",
           active: activeRoute === "/dashboard/coach",
+          isPremiumFeature: true,
           badge: "SOON",
         },
       ],
@@ -362,6 +365,8 @@ export function DashboardClientLayout({
               active={item.active}
               onClick={() => navigateWithDirection(item.href)}
               isProFeature={item.isProFeature}
+              isPremiumFeature={(item as any).isPremiumFeature}
+              isPremiumUser={user?.tier === "premium" || user?.isPremium}
               badge={item.badge}
             />
           ))}
@@ -765,6 +770,8 @@ function NavItem({
   active = false,
   onClick,
   isProFeature,
+  isPremiumFeature,
+  isPremiumUser = false,
   badge,
   isCollapsed = false,
 }: {
@@ -774,6 +781,8 @@ function NavItem({
   active?: boolean;
   onClick?: () => void;
   isProFeature?: boolean;
+  isPremiumFeature?: boolean;
+  isPremiumUser?: boolean;
   badge?: string;
   isCollapsed?: boolean;
 }) {
@@ -835,20 +844,35 @@ function NavItem({
       </span>
 
       {/* Hover indicator dot when not active & no badge */}
-      {!isCollapsed && !active && !isProFeature && !badge && (
+      {!isCollapsed && !active && !isProFeature && !isPremiumFeature && !badge && (
         <span className="relative z-10 ml-auto w-1.5 h-1.5 rounded-full bg-foreground/40 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-150" />
       )}
 
-      {/* Badges for Pro features or Coming Soon */}
-      {!isCollapsed && isProFeature && (
-        <span className="relative z-10 ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
-          PRO
-        </span>
-      )}
-      {!isCollapsed && badge && (
-        <span className="relative z-10 ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
-          {badge}
-        </span>
+      {/* Badges for Pro / Premium features or Coming Soon */}
+      {!isCollapsed && (isPremiumFeature || isProFeature || badge) && (
+        <div className="relative z-10 ml-auto flex items-center gap-1 shrink-0">
+          {isPremiumFeature && (
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
+              PREMIUM
+            </span>
+          )}
+          {isProFeature && !isPremiumFeature && (
+            isPremiumUser ? (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono">
+                PREMIUM
+              </span>
+            ) : (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono">
+                PRO
+              </span>
+            )
+          )}
+          {badge && (
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
+              {badge}
+            </span>
+          )}
+        </div>
       )}
     </button>
   );

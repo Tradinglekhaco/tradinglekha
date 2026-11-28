@@ -104,6 +104,19 @@ const Tooltip: React.FC<TooltipProps> = ({
     };
   }, []);
 
+  // Dismiss tooltip when tapping/clicking outside on mobile or desktop
+  React.useEffect(() => {
+    if (!open) return;
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      if (triggerRef.current && triggerRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDownOutside);
+    return () => document.removeEventListener("pointerdown", handlePointerDownOutside);
+  }, [open, setOpen]);
+
   const handleMouseEnter = React.useCallback(() => {
     if (disabled || !content) return;
     if (hideTimeoutRef.current) {
@@ -187,10 +200,18 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
       [ref, triggerRef]
     );
 
+    const handleClick = (e: React.MouseEvent<HTMLElement>) => {
+      if (asChild && React.isValidElement(children)) {
+        (children.props as any)?.onClick?.(e);
+      }
+      context.setOpen((prev) => !prev);
+    };
+
     const triggerProps = {
       ref: combinedRef,
       onMouseEnter: context.handleMouseEnter,
       onMouseLeave: context.handleMouseLeave,
+      onClick: handleClick,
       onFocus: () => context.setOpen(true),
       onBlur: () => context.setOpen(false),
     };
@@ -396,6 +417,28 @@ const TooltipContentDisplay = () => {
       )}
     </AnimatePresence>,
     document.body
+  );
+};
+
+export const HeadingTooltip: React.FC<{
+  children: React.ReactNode;
+  tip: React.ReactNode;
+  side?: "top" | "right" | "bottom" | "left";
+  className?: string;
+  showIndicator?: boolean;
+}> = ({ children, tip, side = "bottom", className, showIndicator = true }) => {
+  return (
+    <Tooltip content={tip} side={side} maxWidth="18rem">
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 cursor-help select-none",
+          showIndicator && "decoration-dotted underline-offset-4 hover:underline",
+          className
+        )}
+      >
+        {children}
+      </span>
+    </Tooltip>
   );
 };
 

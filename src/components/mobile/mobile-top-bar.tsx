@@ -76,8 +76,8 @@ export function MobileTopBar({
             )}
           </button>
 
-          <Link href="/dashboard" className="flex items-center cursor-pointer shrink-0 py-0.5" title="Tradinglekha Dashboard">
-            <Logo className="h-9 sm:h-10 w-auto object-contain scale-[1.1] origin-left" />
+          <Link href="/dashboard" className="flex items-center cursor-pointer shrink-0 overflow-hidden py-0.5" title="Tradinglekha Dashboard">
+            <Logo className="h-11 sm:h-12 w-auto object-contain -my-2 -ml-1" />
           </Link>
         </div>
 

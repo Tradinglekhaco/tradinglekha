@@ -471,6 +471,18 @@ export default function LeaderboardPage() {
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Leaderboard
             </h1>
+            {(verifyStatus?.tier === "premium" ||
+              (typeof window !== "undefined" &&
+                (localStorage.getItem("tradinglekha_tier") === "premium" ||
+                  document.cookie.includes("mock_tier=premium")))) ? (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 tracking-wider font-mono uppercase">
+                PREMIUM
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25 tracking-wider font-mono uppercase">
+                PRO
+              </span>
+            )}
             <MobileDropdown
               iconOnly
               hasActiveFilter={period !== "allTime"}

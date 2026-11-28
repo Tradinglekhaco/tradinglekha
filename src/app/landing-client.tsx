@@ -25,7 +25,7 @@ import { motion } from "framer-motion";
 import { CinematicHero } from "@/components/hero/cinematic-hero";
 import { StickyStackSection } from "@/components/motion/sticky-stack-section";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
-import { AnimatedNavLinks } from "@/components/animated-nav";
+import { PublicNavbar } from "@/components/public-navbar";
 import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function LandingClient({ user }: { user: any }) {
@@ -34,15 +34,31 @@ export function LandingClient({ user }: { user: any }) {
   useEffect(() => {
     if (user) {
       setIsLoggedIn(true);
-      return;
+    } else {
+      const cachedUser =
+        typeof window !== "undefined" &&
+        (localStorage.getItem("tradinglekha_user") ||
+          localStorage.getItem("tradinglekha_tier") ||
+          localStorage.getItem("tradinglekha_user_profiles"));
+      if (cachedUser) {
+        setIsLoggedIn(true);
+      }
     }
-    const cachedUser =
-      typeof window !== "undefined" &&
-      (localStorage.getItem("tradinglekha_user") ||
-        localStorage.getItem("tradinglekha_tier") ||
-        localStorage.getItem("tradinglekha_user_profiles"));
-    if (cachedUser) {
-      setIsLoggedIn(true);
+
+    if (typeof window !== "undefined") {
+      try {
+        const targetId = sessionStorage.getItem("tradinglekha_scroll_target");
+        if (targetId) {
+          sessionStorage.removeItem("tradinglekha_scroll_target");
+          setTimeout(() => {
+            const el = document.getElementById(targetId);
+            if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "start" });
+              window.history.replaceState(null, "", `/#${targetId}`);
+            }
+          }, 160);
+        }
+      } catch {}
     }
   }, [user]);
 
@@ -51,49 +67,7 @@ export function LandingClient({ user }: { user: any }) {
       <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
 
-        {/* Floating Premium Navbar */}
-        <header className="fixed top-3 sm:top-4 md:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-3.5 sm:px-5 md:px-6 py-2 sm:py-2.5 md:py-3.5 transition-all">
-          <Link href="/" className="flex-shrink-0 transition-opacity hover:opacity-90 flex items-center" title="Tradinglekha Home">
-            <Logo className="h-7 sm:h-8 md:h-9 w-auto object-contain" />
-          </Link>
-          <AnimatedNavLinks
-            links={[
-              { label: "Features", href: "/#features" },
-              { label: "Community", href: "/#community" },
-              { label: "Reviews", href: "/#reviews" },
-              { label: "Pricing", href: "/pricing" },
-              { label: "About", href: "/about" },
-              { label: "Contact", href: "/contact" },
-            ]}
-          />
-          <div className="flex items-center gap-2 sm:gap-3.5">
-            <ThemeToggle />
-            {isLoggedIn ? (
-              <Link
-                href="/dashboard"
-                onClick={() => markLandingDashboardEntry()}
-                className="text-xs sm:text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
-              >
-                Dashboard
-              </Link>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/auth/login"
-                  className="hidden sm:inline-flex text-xs sm:text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:text-foreground px-3 py-2 transition-colors whitespace-nowrap"
-                >
-                  Log in
-                </Link>
-                <Link
-                  href="/auth/signup"
-                  className="text-xs sm:text-sm font-bold text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white hover:opacity-90 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all shadow-sm whitespace-nowrap active:scale-95"
-                >
-                  Get Started
-                </Link>
-              </div>
-            )}
-          </div>
-        </header>
+        <PublicNavbar isLoggedIn={isLoggedIn} />
 
         <main className="w-full flex flex-col items-center relative z-10 overflow-x-clip">
           <CinematicHero user={user} />

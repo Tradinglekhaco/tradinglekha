@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
 export interface NavLinkItem {
@@ -28,6 +28,7 @@ export function AnimatedNavLinks({
   className?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   return (
@@ -46,13 +47,21 @@ export function AnimatedNavLinks({
             key={link.href + link.label}
             href={link.href}
             onClick={(e) => {
-              if (pathname === "/" && isHash) {
+              if (isHash) {
                 const id = link.href.replace(/^\/?#/, "");
-                const el = document.getElementById(id);
-                if (el) {
+                if (pathname === "/") {
+                  const el = document.getElementById(id);
+                  if (el) {
+                    e.preventDefault();
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    window.history.replaceState(null, "", `/#${id}`);
+                  }
+                } else {
                   e.preventDefault();
-                  el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  window.history.replaceState(null, "", `/#${id}`);
+                  try {
+                    sessionStorage.setItem("tradinglekha_scroll_target", id);
+                  } catch {}
+                  router.push("/");
                 }
               }
             }}

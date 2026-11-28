@@ -25,6 +25,7 @@ import {
 } from "recharts";
 import { TradeDetailModal } from "@/components/trade-detail-modal";
 import { PropFirmTracker } from "@/components/prop-firm-tracker";
+import { HeadingTooltip } from "@/components/lightswind/tooltip";
 
 interface TabRiskProps {
   trades: any[];
@@ -176,7 +177,9 @@ export function TabRisk({
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <h3 className="text-base font-bold text-foreground">R-Multiple Execution Profile</h3>
+              <HeadingTooltip tip="Shows how many trades closed at each R-multiple (profit/loss relative to initial stop-loss risk)." side="bottom">
+                <h3 className="text-base font-bold text-foreground">R-Multiple Execution Profile</h3>
+              </HeadingTooltip>
               <div className="flex items-center gap-3 text-[11px] font-medium text-muted-foreground">
                 <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Win</span>
                 <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> 2R+ Runner</span>
@@ -265,7 +268,9 @@ export function TabRisk({
         {/* Right: Equity Drawdown Area Chart (Exactly matching Screenshot 3) */}
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
           <div className="mb-2">
-            <h3 className="text-base font-bold text-foreground">Equity Drawdown</h3>
+            <HeadingTooltip tip="Measures how far your account equity fell below its highest peak before recovering." side="bottom">
+              <h3 className="text-base font-bold text-foreground">Equity Drawdown</h3>
+            </HeadingTooltip>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
               How far below your best P&L you were, day by day. The line at the top means a new high.
             </p>

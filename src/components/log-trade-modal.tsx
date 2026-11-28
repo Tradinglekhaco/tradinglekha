@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, PanInfo, useDragControls } from "framer-motion";
 import { createPortal } from "react-dom";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import {
@@ -2796,13 +2796,51 @@ export function LogTradeModal({
 
   // Check if form has unsaved changes before closing
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
-  const isDirty = Boolean(symbol || entryPrice || exitPrice || size || notes);
-  const handleSafeClose = () => {
+  const [isMobileSheet, setIsMobileSheet] = useState(false);
+  const sheetDragControls = useDragControls();
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setIsMobileSheet(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  const isDirty = Boolean(
+    symbol ||
+      entryPrice ||
+      exitPrice ||
+      size ||
+      notes ||
+      stakeAmount ||
+      positiveNotes ||
+      negativeNotes
+  );
+  const handleSafeClose = useCallback(() => {
     if (isDirty && typeof window !== "undefined" && !existingTrade) {
       setShowDiscardConfirm(true);
       return;
     }
     setIsOpen(false);
+  }, [isDirty, existingTrade, setIsOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleSafeClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, handleSafeClose]);
+
+  const handleSheetDragEnd = (_: any, info: PanInfo) => {
+    if (!isMobileSheet) return;
+    if (info.offset.y > 90 || info.velocity.y > 320) {
+      handleSafeClose();
+    }
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -2836,48 +2874,99 @@ export function LogTradeModal({
   return (
     <>
       {triggerElement}
-      {isOpen &&
-        mounted &&
+      {mounted &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            onClick={handleBackdropClick}
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) handleSafeClose();
-            }}
-            className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/65 dark:bg-black/80 sm:backdrop-blur-md animate-in fade-in duration-200 touch-manipulation"
-            data-lenis-prevent="true"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              style={{ willChange: "transform, opacity", transform: "translateZ(0)" }}
-              className="bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[92dvh] sm:max-h-[92vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 pb-[env(safe-area-inset-bottom,0px)]"
-            >
-              {/* Drag Handle on Mobile */}
-              <div className="w-full flex sm:hidden items-center justify-center pt-2.5 pb-1 shrink-0">
-                <div className="w-12 h-1 bg-muted-foreground/30 rounded-full" />
-              </div>
+          <AnimatePresence>
+            {isOpen && (
+              <div
+                className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-6 touch-manipulation"
+                data-lenis-prevent="true"
+              >
+                {/* Dimmed Scrim */}
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  onClick={handleBackdropClick}
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) handleSafeClose();
+                  }}
+                  className="fixed inset-0 bg-black/65 dark:bg-black/80 sm:backdrop-blur-md cursor-pointer"
+                />
 
-              {/* Header */}
-              <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex justify-between items-center bg-card shrink-0">
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-foreground">
-                    {existingTrade ? `Edit Trade — ${symbol || existingTrade.symbol}` : "Log Execution"}
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-1 sm:line-clamp-none">
-                    {existingTrade ? `Modifying existing trade record (${existingTrade.symbol || 'Trade'}). Changes update this trade directly in your journal.` : "Enter trade metrics, import from broker CSV, or extract from screenshot."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSafeClose}
-                  aria-label="Close trade log form"
-                  className="relative z-20 p-2 rounded-xl bg-secondary/70 hover:bg-muted text-muted-foreground hover:text-foreground transition-all active:scale-95 cursor-pointer touch-manipulation shrink-0"
+                <motion.div
+                  key={isMobileSheet ? "trade-mobile-sheet" : "trade-desktop-modal"}
+                  initial={
+                    isMobileSheet
+                      ? { y: "100%", opacity: 0.9 }
+                      : { y: 18, scale: 0.97, opacity: 0 }
+                  }
+                  animate={
+                    isMobileSheet
+                      ? { y: 0, opacity: 1 }
+                      : { y: 0, scale: 1, opacity: 1 }
+                  }
+                  exit={
+                    isMobileSheet
+                      ? { y: "100%", opacity: 0.9 }
+                      : { y: 12, scale: 0.97, opacity: 0 }
+                  }
+                  transition={{
+                    type: "spring",
+                    stiffness: 380,
+                    damping: 34,
+                    mass: 0.85,
+                  }}
+                  drag={isMobileSheet ? "y" : false}
+                  dragControls={sheetDragControls}
+                  dragListener={false}
+                  dragConstraints={{ top: 0, bottom: 500 }}
+                  dragElastic={{ top: 0, bottom: 0.2 }}
+                  onDragEnd={handleSheetDragEnd}
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  style={{ willChange: "transform, opacity" }}
+                  className="relative z-10 bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col h-[92dvh] sm:h-auto sm:max-h-[92vh] pb-[env(safe-area-inset-bottom,0px)] sm:pb-0"
                 >
-                  <X size={18} />
-                </button>
-              </div>
+                  {/* Drag Handle on Mobile */}
+                  <div
+                    onPointerDown={(e) => {
+                      if (isMobileSheet) sheetDragControls.start(e);
+                    }}
+                    className="w-full flex sm:hidden items-center justify-center pt-2.5 pb-1 shrink-0 cursor-grab active:cursor-grabbing touch-none select-none"
+                  >
+                    <div className="w-12 h-1 bg-muted-foreground/30 rounded-full" />
+                  </div>
+
+                  {/* Header */}
+                  <div
+                    onPointerDown={(e) => {
+                      if (!isMobileSheet) return;
+                      if ((e.target as HTMLElement)?.closest("button, a, input, select")) return;
+                      sheetDragControls.start(e);
+                    }}
+                    className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex justify-between items-center bg-card shrink-0 select-none"
+                  >
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-foreground">
+                        {existingTrade ? `Edit Trade — ${symbol || existingTrade.symbol}` : "Log Execution"}
+                      </h2>
+                      <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-1 sm:line-clamp-none">
+                        {existingTrade ? `Modifying existing trade record (${existingTrade.symbol || 'Trade'}). Changes update this trade directly in your journal.` : "Enter trade metrics, import from broker CSV, or extract from screenshot."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={handleSafeClose}
+                      aria-label="Close trade log form"
+                      className="relative z-20 p-2 rounded-xl bg-secondary/70 hover:bg-muted text-muted-foreground hover:text-foreground transition-all active:scale-95 cursor-pointer touch-manipulation shrink-0"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
 
               {/* Mobile Account & Currency Subheader */}
               <div className="flex sm:hidden items-center justify-between border-b border-border bg-secondary/30 px-3 py-2 gap-2 shrink-0">
@@ -5193,7 +5282,7 @@ export function LogTradeModal({
                   )}
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* High-Resolution Screenshot Lightbox Viewer */}
             <TradeScreenshotModal
@@ -5205,7 +5294,9 @@ export function LogTradeModal({
               currency={tradeCurrency}
               tradeDate={entryTime}
             />
-          </div>,
+              </div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
 

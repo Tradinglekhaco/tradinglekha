@@ -65,6 +65,7 @@ import {
   DEFAULT_FILTERS,
 } from "@/components/analytics/analytics-filters-modal";
 import { AnalyticsFiltersDropdown } from "@/components/analytics/analytics-filters-dropdown";
+import { HeadingTooltip } from "@/components/lightswind/tooltip";
 import { TabOverview } from "@/components/analytics/tab-overview";
 import { TabPerformance } from "@/components/analytics/tab-performance";
 import { TabTime } from "@/components/analytics/tab-time";
@@ -1816,7 +1817,9 @@ export default function AnalyticsPage() {
         <div className="flex flex-col gap-2 w-full lg:w-auto lg:order-1 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-2 min-w-0 shrink-0">
-              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+              <HeadingTooltip tip="Deep performance telemetry across your trades, time windows, risk multiples, and execution habits. Hover on desktop or tap on mobile." side="bottom">
+                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
+              </HeadingTooltip>
               <span className="text-[11px] sm:text-xs text-muted-foreground font-mono font-semibold px-1.5 lg:px-2 py-0.5 rounded-md bg-secondary/70 border border-border/60 shrink-0">
                 {convertedTrades.length}
                 <span className="hidden lg:inline"> trades</span>
@@ -1978,12 +1981,12 @@ export default function AnalyticsPage() {
         {/* Center: Minimal Pill Navigation Tabs (auto-centers active tab on mobile, sits in middle on desktop) */}
         <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar scroll-smooth lg:order-2 lg:mx-auto">
           {[
-            { id: "overview", label: "Overview" },
-            { id: "performance", label: "Performance" },
-            { id: "time", label: "Time" },
-            { id: "habits", label: "Habits" },
-            { id: "insights", label: "Insights" },
-            { id: "risk", label: "Risk" },
+            { id: "overview", label: "Overview", tip: "High-level P&L, win rate, Avg Win / RR, Profit Factor, equity curve, and execution radar." },
+            { id: "performance", label: "Performance", tip: "Strategy win rates, Playbook report card, traded instruments, and profitable confluences." },
+            { id: "time", label: "Time", tip: "Session rankings, hour-by-weekday heatmaps, and hold-time profitability." },
+            { id: "habits", label: "Habits", tip: "Rule adherence, day shape, trade number impact, sizing ladder, and mistake cost analysis." },
+            { id: "insights", label: "Insights", tip: "AI-surfaced behavioral patterns, biases, and actionable edge recommendations." },
+            { id: "risk", label: "Risk", tip: "R-Multiple execution distribution, underwater equity drawdown, and prop-firm risk tracking." },
           ].map((tab) => {
             const isLocked = userTier === "basic" && tab.id !== "overview";
             return (
@@ -2026,10 +2029,12 @@ export default function AnalyticsPage() {
                     transition={{ type: "spring", stiffness: 450, damping: 35 }}
                   />
                 )}
-                <span className="relative z-10 inline-flex items-center gap-1.5">
-                  {isLocked && <Lock size={11} className="text-amber-500 shrink-0" />}
-                  {tab.label}
-                </span>
+                <HeadingTooltip tip={tab.tip} side="bottom" showIndicator={false}>
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {isLocked && <Lock size={11} className="text-amber-500 shrink-0" />}
+                    {tab.label}
+                  </span>
+                </HeadingTooltip>
               </button>
             );
           })}
