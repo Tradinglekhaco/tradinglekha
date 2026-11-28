@@ -77,6 +77,7 @@ export function DashboardClientLayout({
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
   const [showWelcomeSplash, setShowWelcomeSplash] = useState(false);
   const [welcomeVariant, setWelcomeVariant] = useState<"new" | "returning">("returning");
+  const hasCheckedWelcomeRef = useRef(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [feedbackType, setFeedbackType] = useState<FeedbackType>("SUGGESTION");
 
@@ -85,7 +86,13 @@ export function DashboardClientLayout({
     setFeedbackModalOpen(true);
   }, []);
 
+  const handleWelcomeComplete = useCallback(() => {
+    setShowWelcomeSplash(false);
+  }, []);
+
   useEffect(() => {
+    if (hasCheckedWelcomeRef.current) return;
+    hasCheckedWelcomeRef.current = true;
     const trigger = consumeWelcomeTrigger(user?.id);
     if (trigger) {
       setWelcomeVariant(trigger);
@@ -754,7 +761,7 @@ export function DashboardClientLayout({
         isOpen={showWelcomeSplash}
         name={(user?.fullName || user?.username || "Trader").split(" ")[0]}
         variant={welcomeVariant}
-        onComplete={() => setShowWelcomeSplash(false)}
+        onComplete={handleWelcomeComplete}
       />
     </div>
   );

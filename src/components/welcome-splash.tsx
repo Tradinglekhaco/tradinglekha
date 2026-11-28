@@ -1,7 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Instrument_Serif } from "next/font/google";
 import { motion, AnimatePresence } from "framer-motion";
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["italic"],
+  display: "swap",
+});
 
 interface WelcomeSplashProps {
   isOpen: boolean;
@@ -92,25 +100,27 @@ export function WelcomeSplash({
   onComplete,
 }: WelcomeSplashProps) {
   const [exiting, setExiting] = useState(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     if (!isOpen) return;
     setExiting(false);
 
-    // Hold crisp text then fade out around ~3.4s, completing at ~3.85s (matching 4s reference)
+    // Hold crisp text then smoothly dissolve into the dashboard
     const exitTimer = setTimeout(() => {
       setExiting(true);
-    }, 3350);
+    }, 2700);
 
     const doneTimer = setTimeout(() => {
-      onComplete();
-    }, 3850);
+      onCompleteRef.current();
+    }, 3280);
 
     return () => {
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
     };
-  }, [isOpen, onComplete]);
+  }, [isOpen]);
 
   const greetingLine = variant === "new" ? "Welcome," : "Welcome back,";
 
@@ -119,72 +129,84 @@ export function WelcomeSplash({
       {isOpen && !exiting && (
         <motion.div
           key="welcome-splash-overlay"
-          initial={{ opacity: 0 }}
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, filter: "blur(8px)", scale: 1.015 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-[10000] bg-[#07090e] text-white flex items-center justify-center overflow-hidden select-none"
+          exit={{ opacity: 0, filter: "blur(10px)", scale: 1.015 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-[10000] bg-[#080a0f] text-white flex items-center justify-center overflow-hidden select-none"
           aria-live="polite"
         >
-          {/* Top-left subtle organic ambient sheen */}
+          {/* Top-left subtle organic silk / liquid sheen */}
           <motion.div
-            initial={{ opacity: 0.25, scale: 0.96 }}
-            animate={{ opacity: 0.55, scale: 1.03 }}
-            transition={{ duration: 3.4, ease: "easeOut" }}
-            className="pointer-events-none absolute -top-32 -left-32 w-[620px] h-[520px] rounded-full"
+            initial={{ opacity: 0.35, scale: 0.98, x: -10, y: -10 }}
+            animate={{ opacity: 0.65, scale: 1.04, x: 0, y: 0 }}
+            transition={{ duration: 2.8, ease: "easeOut" }}
+            className="pointer-events-none absolute -top-36 -left-36 w-[680px] h-[540px]"
             style={{
               background:
-                "radial-gradient(ellipse at 35% 35%, rgba(45, 58, 92, 0.24) 0%, rgba(22, 29, 48, 0.12) 45%, transparent 72%)",
-              filter: "blur(36px)",
+                "radial-gradient(ellipse at 28% 28%, rgba(56, 72, 112, 0.24) 0%, rgba(24, 32, 54, 0.14) 42%, transparent 72%)",
+              filter: "blur(40px)",
             }}
           />
 
-          {/* Subtle curved wave highlight in top-left */}
-          <div
-            className="pointer-events-none absolute -top-20 -left-24 w-[520px] h-[360px] opacity-30"
+          {/* Layered curved silk ribbon highlights in top-left */}
+          <motion.div
+            initial={{ opacity: 0.18, rotate: -16 }}
+            animate={{ opacity: 0.36, rotate: -12 }}
+            transition={{ duration: 3.0, ease: "easeOut" }}
+            className="pointer-events-none absolute -top-24 -left-28 w-[560px] h-[340px]"
             style={{
               background:
-                "radial-gradient(120% 80% at 15% 20%, rgba(148, 163, 184, 0.12) 0%, transparent 60%)",
-              transform: "rotate(-14deg)",
-              filter: "blur(24px)",
+                "radial-gradient(110% 70% at 20% 25%, rgba(148, 163, 184, 0.14) 0%, rgba(100, 116, 139, 0.05) 45%, transparent 70%)",
+              filter: "blur(26px)",
+            }}
+          />
+
+          {/* Subtle center radial depth vignette */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.14) 0%, transparent 55%)",
             }}
           />
 
           {/* Bottom-right subtle radial dot-matrix pattern */}
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.65 }}
-            transition={{ duration: 1.4, ease: "easeOut" }}
-            className="pointer-events-none absolute bottom-0 right-0 w-[340px] h-[240px] sm:w-[440px] sm:h-[300px]"
+            animate={{ opacity: 0.72 }}
+            transition={{ duration: 1.3, ease: "easeOut" }}
+            className="pointer-events-none absolute bottom-0 right-0 w-[340px] h-[240px] sm:w-[460px] sm:h-[320px]"
             style={{
-              backgroundImage: "radial-gradient(rgba(226, 232, 240, 0.28) 1px, transparent 1px)",
-              backgroundSize: "12px 12px",
-              maskImage: "radial-gradient(ellipse at 100% 100%, black 10%, transparent 74%)",
+              backgroundImage: "radial-gradient(rgba(203, 213, 225, 0.26) 1px, transparent 1px)",
+              backgroundSize: "11px 11px",
+              maskImage: "radial-gradient(ellipse at 100% 100%, black 8%, transparent 72%)",
               WebkitMaskImage:
-                "radial-gradient(ellipse at 100% 100%, black 10%, transparent 74%)",
+                "radial-gradient(ellipse at 100% 100%, black 8%, transparent 72%)",
             }}
           />
 
           {/* Center Greeting */}
           <div className="relative z-10 flex flex-col items-center text-center px-6">
             <motion.p
-              initial={{ opacity: 0, filter: "blur(10px)", y: 6 }}
-              animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-              className="font-serif italic text-xl sm:text-2xl tracking-wide text-[#94a3b8]"
+              initial={{ opacity: 0, filter: "blur(12px)", y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, filter: "blur(0px)", y: 0, scale: 1 }}
+              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+              className={`${instrumentSerif.className} italic text-2xl sm:text-[30px] tracking-[0.01em] text-[#8294b0] leading-none`}
             >
               {greetingLine}
             </motion.p>
 
             <motion.h1
-              initial={{ opacity: 0, filter: "blur(16px)", scale: 0.96, y: 4 }}
+              initial={{ opacity: 0, filter: "blur(18px)", scale: 0.95, y: 6 }}
               animate={{ opacity: 1, filter: "blur(0px)", scale: 1, y: 0 }}
               transition={{
-                duration: 1.05,
-                delay: 0.38,
-                ease: [0.22, 1, 0.36, 1],
+                duration: 0.95,
+                delay: 0.26,
+                ease: [0.16, 1, 0.3, 1],
               }}
-              className="mt-1.5 text-3xl sm:text-[42px] font-bold tracking-tight text-white leading-tight"
+              className="mt-2 text-4xl sm:text-[50px] font-bold tracking-[-0.03em] text-white leading-[1.08]"
+              style={{ textShadow: "0 0 36px rgba(255, 255, 255, 0.08)" }}
             >
               {name}
             </motion.h1>
