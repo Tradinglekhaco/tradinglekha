@@ -26,6 +26,8 @@ import {
   VolumeX,
   X,
   Lock,
+  Crown,
+  ShieldCheck,
   Pencil,
   Clock,
 } from "lucide-react";
@@ -48,14 +50,12 @@ interface MobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   user: any;
-  onOpenLogTrade: () => void;
 }
 
 export function MobileDrawer({
   isOpen,
   onClose,
   user,
-  onOpenLogTrade,
 }: MobileDrawerProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -64,6 +64,7 @@ export function MobileDrawer({
   const [profiles, setProfiles] = useState<UserProfileAccount[]>([]);
   const [activeAccountId, setActiveAccountId] = useState("profile_1");
   const drawerRef = useRef<HTMLDivElement>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Rename account state
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
@@ -84,6 +85,7 @@ export function MobileDrawer({
       ? "pro"
       : "basic");
 
+  const isProOrPremium = resolvedTier === "pro" || resolvedTier === "premium";
   const maxAllowedSlots = resolvedTier === "premium" ? 3 : resolvedTier === "pro" ? 2 : 1;
   const visibleProfiles = profiles.slice(0, maxAllowedSlots);
 
@@ -226,6 +228,7 @@ export function MobileDrawer({
           icon: <BarChart3 size={18} />,
           label: "Analytics",
           active: pathname === "/dashboard/analytics",
+          isPro: true,
         },
         {
           href: "/dashboard/calendar",
@@ -249,7 +252,6 @@ export function MobileDrawer({
           icon: <BookOpen size={18} />,
           label: "Playbook",
           active: pathname === "/dashboard/playbook",
-          isPro: true,
         },
         {
           href: "/dashboard/notes",
@@ -281,13 +283,15 @@ export function MobileDrawer({
           label: "Discipline Board",
           active: pathname === "/dashboard/discipline-board",
           isPro: true,
+          showLock: true,
         },
         {
           href: "/dashboard/leaderboard",
           icon: <Trophy size={18} />,
           label: "Leaderboard",
           active: pathname === "/dashboard/leaderboard",
-          isPro: true,
+          showLock: true,
+          activeBadgeIcon: "crown" as const,
         },
         {
           href: "/dashboard/coach",
@@ -329,28 +333,32 @@ export function MobileDrawer({
             initial="closed"
             animate="open"
             exit="closed"
-            drag="x"
-            dragConstraints={{ left: -300, right: 0 }}
-            dragElastic={0.12}
-            onDragEnd={(_, info) => {
-              if (info.offset.x < -80 || info.velocity.x < -300) {
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+            }}
+            onTouchEnd={(e) => {
+              const start = touchStartRef.current;
+              touchStartRef.current = null;
+              const t = e.changedTouches[0];
+              if (!start || !t) return;
+              const dx = t.clientX - start.x;
+              const dy = t.clientY - start.y;
+              if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
                 playSound("drawer_close");
                 onClose();
               }
             }}
             style={{ willChange: "transform", transform: "translateZ(0)" }}
-            className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden touch-pan-y"
+            className="relative w-[min(86vw,320px)] h-[100dvh] flex flex-col bg-card border-r border-border shadow-2xl z-10 overflow-hidden"
           >
             {/* Top Header: Close Button + Enlarged Logo matching MobileTopBar */}
-            <div 
-              onPointerDown={(e) => e.stopPropagation()} 
+            <div
               className="h-14 pt-[env(safe-area-inset-top,0px)] px-3 flex items-center justify-between border-b border-border/80 bg-card/95 backdrop-blur-md shrink-0 select-none"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     playSound("drawer_close");
@@ -366,9 +374,6 @@ export function MobileDrawer({
                   <Logo className="h-11 sm:h-12 w-auto object-contain -my-2 -ml-1" />
                 </Link>
               </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground/70 pr-1">
-                Swipe left
-              </span>
             </div>
 
             {/* 1. Account Switcher & Quick Action Zone (Clean, no account letter icon) */}
@@ -561,19 +566,6 @@ export function MobileDrawer({
                   )}
                 </AnimatePresence>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  onClose();
-                  onOpenLogTrade();
-                }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs font-bold shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <Plus size={14} strokeWidth={2.5} />
-                <span>Log New Trade</span>
-              </button>
             </div>
 
             {/* 2. Modern Grouped Navigation List */}
@@ -606,16 +598,28 @@ export function MobileDrawer({
 
                             <span className="truncate">{item.label}</span>
 
-                            <div className="ml-auto flex items-center gap-1 shrink-0">
-                              {((item as any).isPremium || item.isPro) && (
+                            <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                              {((item as any).isPremium || (item as any).isPro) && (
                                 <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
                                   ADV
                                 </span>
                               )}
 
-                              {item.badge && (
+                              {(item as any).showLock && !isProOrPremium && (
+                                <Lock size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                              )}
+
+                              {(item as any).showLock && isProOrPremium && (item as any).activeBadgeIcon === "shield" && (
+                                <ShieldCheck size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                              )}
+
+                              {(item as any).showLock && isProOrPremium && (item as any).activeBadgeIcon === "crown" && (
+                                <Crown size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                              )}
+
+                              {(item as any).badge && (
                                 <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
-                                  {item.badge}
+                                  {(item as any).badge}
                                 </span>
                               )}
                             </div>

@@ -215,12 +215,13 @@ const CalendarDayCell = React.memo(function CalendarDayCell({
 function parseCalendarDateParts(dateVal: any): { year: number; month: number; day: number } | null {
   if (!dateVal) return null;
   if (typeof dateVal === "string") {
-    const match = dateVal.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
+    // Only use literal YYYY-MM-DD for date-only strings (no time/timezone component)
+    const dateOnlyMatch = dateVal.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
       return {
-        year: parseInt(match[1], 10),
-        month: parseInt(match[2], 10) - 1,
-        day: parseInt(match[3], 10),
+        year: parseInt(dateOnlyMatch[1], 10),
+        month: parseInt(dateOnlyMatch[2], 10) - 1,
+        day: parseInt(dateOnlyMatch[3], 10),
       };
     }
   }
@@ -247,21 +248,18 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Dynamic user profile accounts state (synced with user's customized account names)
   const [profiles, setProfiles] = useState<UserProfileAccount[]>(() => {
-    const fromStorage = getUserProfiles();
     if (initialAccounts && Array.isArray(initialAccounts) && initialAccounts.length > 0) {
-      return fromStorage.map((p, idx) => {
-        const matchingDb = initialAccounts[idx];
-        return {
-          ...p,
-          name: p.name !== DEFAULT_USER_PROFILES[idx]?.name ? p.name : (matchingDb?.name || p.name),
-        };
-      });
+      return DEFAULT_USER_PROFILES.map((p, idx) => ({
+        ...p,
+        name: initialAccounts[idx]?.name || p.name,
+      }));
     }
-    return fromStorage;
+    return DEFAULT_USER_PROFILES;
   });
 
   // Listen to live account profile rename events & sync from DB
   useEffect(() => {
+    setProfiles(getUserProfiles());
     syncUserProfilesFromApi().then((profs) => {
       if (Array.isArray(profs) && profs.length > 0) {
         setProfiles(profs);
@@ -586,7 +584,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
     if (!filteredTrades) return out;
 
     filteredTrades.forEach((t) => {
-      const parts = parseCalendarDateParts(t.openedAt || t.closedAt || t.entryTime);
+      const parts = parseCalendarDateParts(t.entryTime || t.openedAt || t.closedAt || t.createdAt);
       if (parts && parts.year === y && parts.month === m) {
         const d = parts.day;
         if (!out[d]) {
@@ -641,7 +639,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
         const isBroker = Boolean(t.brokerTradeId) || source.startsWith("broker_") || Boolean(brokerName);
         const isCsv = source === "csv_import" || source === "csv" || Boolean(meta.csvFileName);
 
-        const tradeDate = new Date(t.openedAt || t.closedAt || t.entryTime || 0);
+        const tradeDate = new Date(t.entryTime || t.openedAt || t.closedAt || t.createdAt || 0);
         const tradeMinutes = !isNaN(tradeDate.getTime()) ? tradeDate.getHours() * 60 + tradeDate.getMinutes() : 0;
 
         out[d].trades.push({

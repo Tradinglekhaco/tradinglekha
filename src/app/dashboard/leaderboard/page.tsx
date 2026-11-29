@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { 
@@ -416,48 +417,43 @@ export default function LeaderboardPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all">
 
-      {/* Sticky Leaderboard Verification Bar for Pro & Premium Users */}
+      {/* Compact Leaderboard Verification Bar for Pro & Premium Users */}
       {verifyStatus?.isPro && !verifyStatus.isVerifiedTrader && (
-        <div className="sticky top-2 z-30 rounded-2xl border border-emerald-500/30 bg-card/95 backdrop-blur-xl px-4 py-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-500 shrink-0">
-              <ShieldCheck size={18} />
+        <div className="sticky top-2 z-30 rounded-xl border border-emerald-500/20 bg-card/90 backdrop-blur-xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-sm flex items-center justify-between gap-2.5 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
+              <ShieldCheck size={15} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-xs sm:text-sm font-bold text-foreground truncate">
-                  {verifyStatus.request?.status === "PENDING"
-                    ? "Verification Under Review"
-                    : verifyStatus.request?.status === "REJECTED"
-                    ? "Verification Request Declined"
-                    : "Get Verified for the Public Leaderboard"}
-                </p>
-                <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                  {verifyStatus.tier.toUpperCase()}
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+              <p className="text-xs font-semibold text-foreground truncate">
                 {verifyStatus.request?.status === "PENDING"
-                  ? "An admin is reviewing your trade history to approve your verified leaderboard listing."
+                  ? "Verification Under Review"
                   : verifyStatus.request?.status === "REJECTED"
-                  ? verifyStatus.request?.adminNote || "Please update your proof details and re-apply."
-                  : "Submit your account for admin trade-history verification so your verified trades appear publicly."}
+                  ? "Verification Declined"
+                  : "Get Verified for Leaderboard"}
+              </p>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {verifyStatus.request?.status === "PENDING"
+                  ? "Reviewing your trade history for public listing."
+                  : verifyStatus.request?.status === "REJECTED"
+                  ? verifyStatus.request?.adminNote || "Update proof details and re-apply."
+                  : "Verify your trade history to appear publicly."}
               </p>
             </div>
           </div>
 
           {verifyStatus.request?.status === "PENDING" ? (
-            <span className="px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-xs font-bold shrink-0 self-start sm:self-center">
-              Pending Review
+            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-semibold shrink-0 whitespace-nowrap">
+              Pending
             </span>
           ) : (
             <button
               type="button"
               onClick={() => setShowRequestVerifyModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-center"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <ShieldCheck size={14} />
-              {verifyStatus.request?.status === "REJECTED" ? "Re-apply" : "Get Verified"}
+              <ShieldCheck size={13} />
+              <span>{verifyStatus.request?.status === "REJECTED" ? "Re-apply" : "Get Verified"}</span>
             </button>
           )}
         </div>
@@ -1300,85 +1296,106 @@ export default function LeaderboardPage() {
         )}
       </AnimatePresence>
 
-      {/* Request Leaderboard Verification Modal (Pro & Premium) */}
-      <AnimatePresence>
-        {showRequestVerifyModal && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, y: 30, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.98 }}
-              className="bg-card border border-border rounded-t-3xl sm:rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-foreground text-base flex items-center gap-2">
-                    <ShieldCheck className="text-emerald-500" size={18} />
-                    Request Leaderboard Verification
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Admins review your trade history before listing your verified stats.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRequestVerifyModal(false)}
-                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+      {/* Request Leaderboard Verification Modal (Bottom-sheet on mobile, centered on desktop) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {showRequestVerifyModal && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setShowRequestVerifyModal(false)}
+                className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm"
+              >
+                <motion.div
+                  initial={{ y: "100%", opacity: 0.8 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: "100%", opacity: 0 }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-card border-t sm:border border-border rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto space-y-4"
                 >
-                  <X size={16} />
-                </button>
-              </div>
+                  {/* Mobile Sheet Handle */}
+                  <div className="w-10 h-1 rounded-full bg-border mx-auto -mt-1 mb-1 sm:hidden" />
 
-              <form onSubmit={handleSubmitVerificationRequest} className="space-y-3.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Broker / Prop Firm Name
-                  </label>
-                  <input
-                    type="text"
-                    value={verifyBrokerName}
-                    onChange={(e) => setVerifyBrokerName(e.target.value)}
-                    placeholder="e.g. Zerodha, Dhan, Topstep, FTMO, MT5"
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  />
-                </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
+                        <ShieldCheck size={18} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-foreground text-sm sm:text-base leading-tight">
+                          Get Verified for Leaderboard
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Admins review your trade history before public listing.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRequestVerifyModal(false)}
+                      aria-label="Close modal"
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer shrink-0"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Account &amp; Proof Details
-                  </label>
-                  <textarea
-                    value={verifyProofNote}
-                    onChange={(e) => setVerifyProofNote(e.target.value)}
-                    placeholder="Describe your account type, broker sync or payout proof links so admins can verify your trades..."
-                    rows={3}
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30 resize-none"
-                  />
-                </div>
+                  <form onSubmit={handleSubmitVerificationRequest} className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Broker / Prop Firm Name
+                      </label>
+                      <input
+                        type="text"
+                        value={verifyBrokerName}
+                        onChange={(e) => setVerifyBrokerName(e.target.value)}
+                        placeholder="e.g. Zerodha, Dhan, Topstep, FTMO, MT5"
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-secondary/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 transition-all"
+                      />
+                    </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowRequestVerifyModal(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingVerify}
-                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
-                  >
-                    {submittingVerify ? "Submitting..." : "Submit for Review"}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Account &amp; Proof Details
+                      </label>
+                      <textarea
+                        value={verifyProofNote}
+                        onChange={(e) => setVerifyProofNote(e.target.value)}
+                        placeholder="Share your account type, broker sync status, or payout proof link..."
+                        rows={3}
+                        required
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-secondary/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 resize-none transition-all"
+                      />
+                    </div>
+
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowRequestVerifyModal(false)}
+                        className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submittingVerify}
+                        className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+                      >
+                        {submittingVerify ? "Submitting..." : "Submit for Review"}
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Verification Standards Modal */}
       {showVerificationModal && (

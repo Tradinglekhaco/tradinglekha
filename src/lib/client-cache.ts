@@ -15,6 +15,7 @@ type CacheEntry<T> = {
 };
 
 const memoryCache = new Map<string, CacheEntry<any>>();
+const reloadHandledUrls = new Set<string>();
 
 const ACTIVE_USER_ID_KEY = "tradinglekha_active_user_id";
 let activeCacheUserId: string | null = null;
@@ -831,10 +832,14 @@ export async function dedupedFetch<T = any>(
     return res.json();
   }
 
-  // If forceRefresh is requested or if a browser reload occurred, bypass stale RAM/localStorage cache
-  const shouldForce = forceRefresh || isBrowserReload();
+  // On initial browser reload, revalidate once per URL without destroying subsequent SPA navigation cache
+  const isInitialReloadForUrl = isBrowserReload() && !reloadHandledUrls.has(url);
+  if (isInitialReloadForUrl) {
+    reloadHandledUrls.add(url);
+  }
+  const shouldForce = forceRefresh || isInitialReloadForUrl;
 
-  if (shouldForce) {
+  if (forceRefresh) {
     etagMap.delete(url);
     if (typeof window !== "undefined") {
       try {
@@ -843,7 +848,7 @@ export async function dedupedFetch<T = any>(
         sessionStorage.setItem("tl_etags", JSON.stringify(obj));
       } catch {}
     }
-  } else if (cacheTtlMs > 0) {
+  } else if (!shouldForce && cacheTtlMs > 0) {
     // Check ultra-fast RAM memory cache first for trades (0.0001ms)
     if (url.startsWith("/api/trades")) {
       const mem = getTradesFromMemory();
@@ -893,17 +898,14 @@ export async function dedupedFetch<T = any>(
         // 2. Try to find cached entry in memory or sessionStorage
         let cached = getClientCache<T>(url, 24 * 60 * 60 * 1000);
 
-        // 3. Fallback to localStorage for trades if sessionStorage was cleared
+        // 3. Fallback to user-scoped localStorage for trades if sessionStorage was cleared
         if (cached === null && url.startsWith("/api/trades") && typeof window !== "undefined") {
           try {
-            const rawLocal = localStorage.getItem("tradinglekha_trades");
-            if (rawLocal) {
-              const parsed = JSON.parse(rawLocal);
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                cached = parsed as T;
-                setTradesInMemory(parsed);
-                setClientCache(url, cached, tags);
-              }
+            const stored = getStoredTrades();
+            if (Array.isArray(stored) && stored.length > 0) {
+              cached = stored as T;
+              setTradesInMemory(stored);
+              setClientCache(url, cached, tags);
             }
           } catch {}
         }

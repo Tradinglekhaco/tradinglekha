@@ -385,8 +385,22 @@ const TEMPLATES = [
   },
 ];
 
-export function PlaybookClientPage() {
-  const [strategies, setStrategies] = useState<PlaybookStrategy[]>(DEFAULT_STRATEGIES);
+export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }) {
+  const effectiveTier = useMemo(() => {
+    const normalized = String(userTier || "basic").toLowerCase();
+    if (normalized === "premium" || normalized === "pro") return normalized;
+    if (typeof window !== "undefined") {
+      const lsTier = localStorage.getItem("tradinglekha_tier");
+      if (lsTier === "premium" || lsTier === "pro") return lsTier;
+    }
+    return "basic";
+  }, [userTier]);
+
+  const maxPlaybooks = effectiveTier === "premium" ? Infinity : effectiveTier === "pro" ? 10 : 1;
+
+  const [strategies, setStrategies] = useState<PlaybookStrategy[]>(() =>
+    effectiveTier === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES
+  );
   const [activeStrategyId, setActiveStrategyId] = useState<string>("breakout");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "archived">("all");
@@ -534,9 +548,10 @@ export function PlaybookClientPage() {
     }
 
     // Default setups for newly initialized account
-    setStrategies(DEFAULT_STRATEGIES);
-    setActiveStrategyId(DEFAULT_STRATEGIES[0].id);
-  }, [activeAccountId]);
+    const initial = effectiveTier === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES;
+    setStrategies(initial);
+    setActiveStrategyId(initial[0].id);
+  }, [activeAccountId, effectiveTier]);
 
   const saveStrategies = (updated: PlaybookStrategy[]) => {
     setStrategies(updated);
@@ -878,6 +893,16 @@ export function PlaybookClientPage() {
       saveStrategies(updated);
       toast.success("Setup updated successfully!");
     } else {
+      // Enforce tier playbook limit: Basic = 1, Pro (monthly/yearly) = 10, Premium = Unlimited
+      if (strategies.length >= maxPlaybooks) {
+        toast.error(
+          effectiveTier === "pro"
+            ? "Pro plan allows up to 10 playbooks. Upgrade to Premium for unlimited playbooks."
+            : "Basic plan allows 1 playbook. Upgrade to Pro (10 playbooks) or Premium (Unlimited)."
+        );
+        return;
+      }
+
       // Create new
       const newStrat: PlaybookStrategy = {
         id: `setup-${Date.now()}`,

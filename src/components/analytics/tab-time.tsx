@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Clock, Globe, TrendingUp, TrendingDown, ArrowRight } from "lucide-react";
+import { Clock, Globe, TrendingUp, TrendingDown, ArrowRight, Sparkles } from "lucide-react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -36,6 +36,32 @@ const MARKET_TIMEZONES: MarketTzOption[] = [
   { id: "LONDON", label: "London", marketNote: "LSE / London Forex", iana: "Europe/London" },
   { id: "TOKYO", label: "Tokyo", marketNote: "TSE / Asia Forex", iana: "Asia/Tokyo" },
 ];
+
+interface PopularSessionDef {
+  id: string;
+  name: string;
+  startUtcMin: number;
+  endUtcMin: number;
+}
+
+const POPULAR_SESSIONS: PopularSessionDef[] = [
+  { id: "india", name: "India (NSE / BSE)", startUtcMin: 3 * 60 + 45, endUtcMin: 10 * 60 },
+  { id: "tokyo", name: "Tokyo / Asia", startUtcMin: 0, endUtcMin: 9 * 60 },
+  { id: "london", name: "London Session", startUtcMin: 8 * 60, endUtcMin: 17 * 60 },
+  { id: "london_ny", name: "London–NY Overlap", startUtcMin: 13 * 60, endUtcMin: 17 * 60 },
+  { id: "new_york", name: "New York Session", startUtcMin: 13 * 60, endUtcMin: 22 * 60 },
+  { id: "sydney", name: "Sydney Session", startUtcMin: 22 * 60, endUtcMin: 7 * 60 },
+];
+
+function isInUtcWindow(utcMin: number, startMin: number, endMin: number): boolean {
+  if (startMin > endMin) return utcMin >= startMin || utcMin < endMin;
+  return utcMin >= startMin && utcMin < endMin;
+}
+
+function formatUtcMinuteInOffset(utcMin: number, offsetMinutes: number): string {
+  const shifted = ((utcMin + offsetMinutes) % 1440 + 1440) % 1440;
+  return `${String(Math.floor(shifted / 60)).padStart(2, "0")}:${String(shifted % 60).padStart(2, "0")}`;
+}
 
 function getTzInfo(iana: string): { code: string; offsetLabel: string; offsetMinutes: number } {
   try {
@@ -193,6 +219,50 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
 
     return { hours, bestHour, worstHour };
   }, [trades, marketConfig.iana, offsetDiffMinutes]);
+
+  // 1b. Best Popular Trading Session for You (based on real trade timestamps)
+  const sessionAnalysis = useMemo(() => {
+    const rows = POPULAR_SESSIONS.map((s) => {
+      let pnl = 0;
+      let count = 0;
+      let wins = 0;
+
+      trades.forEach((t) => {
+        const raw = t.entryTime || t.openedAt || t.createdAt;
+        if (!raw) return;
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return;
+        const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes();
+        if (isInUtcWindow(utcMin, s.startUtcMin, s.endUtcMin)) {
+          const tradePnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+          pnl += tradePnl;
+          count++;
+          if (tradePnl > 0) wins++;
+        }
+      });
+
+      const winRate = count > 0 ? Math.round((wins / count) * 100) : 0;
+      const marketHours = `${formatUtcMinuteInOffset(s.startUtcMin, marketInfo.offsetMinutes)} – ${formatUtcMinuteInOffset(s.endUtcMin, marketInfo.offsetMinutes)} ${marketInfo.code}`;
+      const localHours = `${formatUtcMinuteInOffset(s.startUtcMin, localInfo.offsetMinutes)} – ${formatUtcMinuteInOffset(s.endUtcMin, localInfo.offsetMinutes)} ${localInfo.code}`;
+
+      return {
+        id: s.id,
+        name: s.name,
+        pnl,
+        count,
+        winRate,
+        marketHours,
+        localHours,
+      };
+    });
+
+    const active = rows.filter((r) => r.count > 0);
+    const bestSession = active.length
+      ? [...active].sort((a, b) => b.pnl - a.pnl)[0]
+      : null;
+
+    return { rows: [...rows].sort((a, b) => b.pnl - a.pnl), bestSession };
+  }, [trades, marketInfo, localInfo]);
 
   // 2. Weekday × Hour Heatmap (Mon–Fri in Selected Market Timezone)
   const weekdayHeatmap = useMemo(() => {
@@ -408,6 +478,92 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
           ) : (
             <p className="text-sm text-muted-foreground py-2">No trades logged yet.</p>
           )}
+        </div>
+      </div>
+
+      {/* 1b. Best Trading Session for You */}
+      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Sparkles size={15} className="text-emerald-500" />
+              <h3 className="text-sm font-bold text-foreground">
+                Best Trading Session for You
+              </h3>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Based on your actual trade timing across popular global sessions
+            </p>
+          </div>
+
+          {sessionAnalysis.bestSession && (
+            <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3 shrink-0">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  Most Valuable Session for You
+                </p>
+                <p className="text-sm font-bold text-foreground">
+                  {sessionAnalysis.bestSession.name}
+                </p>
+              </div>
+              <div className="text-right font-mono pl-2 border-l border-emerald-500/20">
+                <p className={`text-sm font-bold ${sessionAnalysis.bestSession.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                  {displayMoney(sessionAnalysis.bestSession.pnl)}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {sessionAnalysis.bestSession.winRate}% WR • {sessionAnalysis.bestSession.count}t
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {sessionAnalysis.rows.map((s, idx) => {
+            const isBest = sessionAnalysis.bestSession?.id === s.id;
+            const rankNum = `0${idx + 1}`;
+            return (
+              <div
+                key={s.id}
+                className={`rounded-2xl p-3.5 border flex items-center justify-between gap-3 ${
+                  isBest
+                    ? "bg-emerald-500/[0.06] border-emerald-500/30"
+                    : "bg-secondary/35 border-border/60"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                        isBest
+                          ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                          : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      #{rankNum}
+                    </span>
+                    <p className="text-xs font-bold text-foreground truncate">{s.name}</p>
+                  </div>
+                  <p className="text-[10px] font-mono text-muted-foreground mt-1">
+                    {s.marketHours}
+                  </p>
+                  {!isSameAsLocal && (
+                    <p className="text-[10px] font-mono text-muted-foreground/80">
+                      Local: {s.localHours}
+                    </p>
+                  )}
+                </div>
+                <div className="text-right font-mono shrink-0">
+                  <p className={`text-xs font-bold ${s.count === 0 ? "text-muted-foreground" : s.pnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                    {s.count > 0 ? displayMoney(s.pnl) : "—"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {s.count}t{s.count > 0 ? ` • ${s.winRate}%` : ""}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

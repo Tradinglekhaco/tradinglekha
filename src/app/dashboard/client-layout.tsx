@@ -30,6 +30,9 @@ import {
   Image as ImageIcon,
   FileText,
   Globe,
+  Lock,
+  Crown,
+  ShieldCheck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoLink } from "@/components/logo";
@@ -235,6 +238,7 @@ export function DashboardClientLayout({
           icon: <BarChart3 size={16} />,
           label: "Analytics",
           active: activeRoute === "/dashboard/analytics",
+          isProFeature: true,
         },
         {
           href: "/dashboard/calendar",
@@ -258,7 +262,6 @@ export function DashboardClientLayout({
           icon: <BookOpen size={16} />,
           label: "Playbook",
           active: activeRoute === "/dashboard/playbook",
-          isProFeature: true,
         },
         {
           href: "/dashboard/notes",
@@ -290,13 +293,15 @@ export function DashboardClientLayout({
           label: "Discipline Board",
           active: activeRoute === "/dashboard/discipline-board",
           isProFeature: true,
+          showLock: true,
         },
         {
           href: "/dashboard/leaderboard",
           icon: <Trophy size={16} />,
           label: "Leaderboard",
           active: activeRoute === "/dashboard/leaderboard",
-          isProFeature: true,
+          showLock: true,
+          activeBadgeIcon: "crown" as const,
         },
         {
           href: "/dashboard/coach",
@@ -360,21 +365,31 @@ export function DashboardClientLayout({
               {section.title}
             </div>
           )}
-          {section.items.map((item) => (
-            <NavItem
-              key={item.href}
-              href={item.href}
-              isCollapsed={collapsed}
-              icon={item.icon}
-              label={item.label}
-              active={item.active}
-              onClick={() => navigateWithDirection(item.href)}
-              isProFeature={item.isProFeature}
-              isPremiumFeature={(item as any).isPremiumFeature}
-              isPremiumUser={user?.tier === "premium" || user?.isPremium}
-              badge={item.badge}
-            />
-          ))}
+          {section.items.map((item) => {
+            const isProOrPremium = Boolean(
+              user?.isPro ||
+                user?.isPremium ||
+                user?.tier === "pro" ||
+                user?.tier === "premium"
+            );
+            return (
+              <NavItem
+                key={item.href}
+                href={item.href}
+                isCollapsed={collapsed}
+                icon={item.icon}
+                label={item.label}
+                active={item.active}
+                onClick={() => navigateWithDirection(item.href)}
+                isProFeature={(item as any).isProFeature}
+                isPremiumFeature={(item as any).isPremiumFeature}
+                showLock={(item as any).showLock}
+                isLocked={!isProOrPremium}
+                activeBadgeIcon={(item as any).activeBadgeIcon}
+                badge={(item as any).badge}
+              />
+            );
+          })}
         </div>
       ))}
     </div>
@@ -433,10 +448,6 @@ export function DashboardClientLayout({
           isOpen={isMobileMenuOpen}
           onClose={() => setIsMobileMenuOpen(false)}
           user={user}
-          onOpenLogTrade={() => {
-            setIsMobileMenuOpen(false);
-            setIsLogTradeModalOpen(true);
-          }}
         />
 
         {/* Main Content */}
@@ -775,7 +786,9 @@ function NavItem({
   onClick,
   isProFeature,
   isPremiumFeature,
-  isPremiumUser = false,
+  showLock = false,
+  isLocked = false,
+  activeBadgeIcon,
   badge,
   isCollapsed = false,
 }: {
@@ -786,7 +799,9 @@ function NavItem({
   onClick?: () => void;
   isProFeature?: boolean;
   isPremiumFeature?: boolean;
-  isPremiumUser?: boolean;
+  showLock?: boolean;
+  isLocked?: boolean;
+  activeBadgeIcon?: "shield" | "crown";
   badge?: string;
   isCollapsed?: boolean;
 }) {
@@ -848,22 +863,26 @@ function NavItem({
       </span>
 
       {/* Hover indicator dot when not active & no badge */}
-      {!isCollapsed && !active && !isProFeature && !isPremiumFeature && !badge && (
+      {!isCollapsed && !active && !isProFeature && !isPremiumFeature && !showLock && !badge && (
         <span className="relative z-10 ml-auto w-1.5 h-1.5 rounded-full bg-foreground/40 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-150" />
       )}
 
       {/* Badges for Pro / Premium features or Coming Soon */}
-      {!isCollapsed && (isPremiumFeature || isProFeature || badge) && (
-        <div className="relative z-10 ml-auto flex items-center gap-1 shrink-0">
-          {isPremiumFeature && (
+      {!isCollapsed && (isPremiumFeature || isProFeature || showLock || badge) && (
+        <div className="relative z-10 ml-auto flex items-center gap-1.5 shrink-0">
+          {(isPremiumFeature || isProFeature) && (
             <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
               ADV
             </span>
           )}
-          {isProFeature && !isPremiumFeature && (
-            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
-              ADV
-            </span>
+          {showLock && isLocked && (
+            <Lock size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+          )}
+          {showLock && !isLocked && activeBadgeIcon === "shield" && (
+            <ShieldCheck size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+          )}
+          {showLock && !isLocked && activeBadgeIcon === "crown" && (
+            <Crown size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
           )}
           {badge && (
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">
