@@ -8,6 +8,7 @@ import { aiRateLimit } from "@/lib/rate-limit";
 import { checkAndConsumeAiScan, getAiScanUsage } from "@/lib/ai-quota";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { uploadTradeScreenshot } from "@/lib/screenshots/upload-service";
+import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 
 export async function GET() {
   try {
@@ -28,7 +29,12 @@ const extractionSchema = z.object({
   symbol: z.string().describe("Ticker symbol (e.g. RELIANCE, NIFTY24OCT, BTCUSDT, EURUSD, USCrude (OTC))"),
   side: z.enum(["LONG", "SHORT"]).describe("Trade direction: MUST BE 'LONG' for Buy/Bought/B/Call/CE/Long/Bullish/Green/Up orders. MUST BE 'SHORT' for Sell/Sold/S/Put/PE/Short/Bearish/Red/Down orders.").default("LONG"),
   currency: z.string().default("USD"),
-  timeframe: z.string().nullish().transform((v) => v || "5m").default("5m").describe("Execution timeframe (e.g. 1m, 5m, 15m, 1h, 4h, 1D)"),
+  timeframe: z
+    .string()
+    .nullish()
+    .transform((v) => normalizeTimeframe(v))
+    .optional()
+    .describe("Chart timeframe if visibly shown (e.g. 1m, 3m, 5m, 15m, 30m, 1h, 4h, 1D), otherwise null"),
   size: z.coerce.number().describe("Quantity/lot/stake size"),
   stake: z.coerce.number().optional().nullable().describe("Stake or investment amount (for binary options)"),
   payoutPercent: z.coerce.number().optional().nullable().describe("Payout % for binary options (e.g. 93, 85)"),
@@ -346,19 +352,27 @@ export async function POST(req: Request) {
           screenshotPromise,
         ]);
 
+        const resolvedTimeframe =
+          normalizeTimeframe(result.object.timeframe) ||
+          deriveTimeframeFromTiming(result.object.entryTime, result.object.exitTime);
+        const finalObject = {
+          ...result.object,
+          timeframe: resolvedTimeframe ?? undefined,
+        };
+
         // Fast synchronous integrity check (0.01ms offline math/polarity)
         const integrityCheck = verifyTradeIntegrity({
-          symbol: result.object.symbol,
-          side: result.object.side,
-          assetClass: result.object.assetClass,
-          entryPrice: result.object.entryPrice,
-          exitPrice: result.object.exitPrice,
-          size: result.object.size,
-          fees: result.object.fees,
-          realizedPnl: result.object.realizedPnl,
-          entryTime: result.object.entryTime,
-          exitTime: result.object.exitTime,
-          brokerName: result.object.brokerDetected,
+          symbol: finalObject.symbol,
+          side: finalObject.side,
+          assetClass: finalObject.assetClass,
+          entryPrice: finalObject.entryPrice,
+          exitPrice: finalObject.exitPrice,
+          size: finalObject.size,
+          fees: finalObject.fees,
+          realizedPnl: finalObject.realizedPnl,
+          entryTime: finalObject.entryTime,
+          exitTime: finalObject.exitTime,
+          brokerName: finalObject.brokerDetected,
           source: "ocr_vision",
         });
 
@@ -366,8 +380,8 @@ export async function POST(req: Request) {
           data: {
             userId: user.id,
             modelVersion: "gpt-4o-mini",
-            originalData: { ...result.object, integrityCheck } as any,
-            confidenceScore: result.object.confidenceScore,
+            originalData: { ...finalObject, integrityCheck } as any,
+            confidenceScore: finalObject.confidenceScore,
           },
         });
 

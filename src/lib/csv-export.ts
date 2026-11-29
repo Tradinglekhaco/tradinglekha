@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
+import { resolveTradeTimeframe } from "@/lib/timeframe";
 
 export interface CsvExportOptions {
   filenamePrefix?: string;
@@ -56,8 +57,7 @@ export function exportTradesToCsv(trades: any[], options?: CsvExportOptions): bo
       "Exit Time",
       "Symbol",
       "Side",
-      "Trade Mode",
-      "Asset Class",
+      "Trade Type",
       "Timeframe",
       "Quantity / Size",
       "Entry Price",
@@ -122,13 +122,16 @@ export function exportTradesToCsv(trades: any[], options?: CsvExportOptions): bo
         grossPnl = String(netPnl + fees);
       }
 
-      // Trade mode
-      const tradeMode =
-        t.tradeMode ||
-        t.tradeMetadata?.tradeMode ||
-        (t.assetClass === "Binary Options" || t.assetClass === "Binary" ? "BINARY" : "REGULAR");
+      // Trade type (unified single column)
+      const isBinaryTrade =
+        t.tradeMode === "BINARY" ||
+        t.tradeMetadata?.tradeMode === "BINARY" ||
+        t.assetClass === "Binary Options" ||
+        t.assetClass === "Binary";
+      const tradeType = isBinaryTrade
+        ? "Binary Options"
+        : (t.assetClass || t.tradeType || t.tradeMetadata?.tradeType || "Equity");
 
-      const isBinaryTrade = tradeMode === "BINARY" || t.assetClass === "Binary";
       const riskAmount = isBinaryTrade
         ? (t.tradeMetadata?.stake ?? t.tradeMetadata?.amount ?? (Number(t.riskAmount) > 1 ? t.riskAmount : null) ?? t.riskAmount ?? "")
         : (t.riskAmount !== undefined && t.riskAmount !== null ? t.riskAmount : (t.tradeMetadata?.stake ?? ""));
@@ -141,9 +144,8 @@ export function exportTradesToCsv(trades: any[], options?: CsvExportOptions): bo
         formatCsvDateTime(exitTime),
         t.symbol || "",
         t.side || "",
-        tradeMode,
-        t.assetClass || "Equity",
-        t.timeframe || "",
+        tradeType,
+        resolveTradeTimeframe(t) || "",
         t.size ?? "",
         t.entryPrice ?? "",
         t.exitPrice ?? "",

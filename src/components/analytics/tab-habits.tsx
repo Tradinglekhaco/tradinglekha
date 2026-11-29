@@ -119,8 +119,9 @@ export function TabHabits({
     const dayPnl: Record<string, number> = {};
 
     const curveData = sorted.map((t, idx) => {
-      const d = new Date(t.entryTime || t.openedAt || t.createdAt || Date.now());
-      const dateStr = !isNaN(d.getTime()) ? d.toISOString().split("T")[0] : `day-${idx}`;
+      const rawDate = t.entryTime || t.openedAt || t.createdAt;
+      const d = rawDate ? new Date(rawDate) : null;
+      const dateStr = d && !isNaN(d.getTime()) ? d.toISOString().split("T")[0] : `day-${idx}`;
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
 
       actualRunning += pnl;
@@ -467,14 +468,27 @@ export function TabHabits({
   // 6. No-trade days calculated from user's calendar date span
   const noTradeDays = useMemo(() => {
     if (trades.length === 0) return { satOut: 0, followedRules: 0 };
-    const dates = trades.map((t) => new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime()).filter(Boolean);
+    const dates = trades
+      .map((t) => {
+        const raw = t.entryTime || t.openedAt || t.createdAt;
+        return raw ? new Date(raw).getTime() : 0;
+      })
+      .filter((ts) => ts > 0 && !isNaN(ts));
+    if (dates.length === 0) return { satOut: 0, followedRules: 0 };
     const minDate = Math.min(...dates);
     const maxDate = Math.max(...dates);
     const daySpan = Math.max(1, Math.round((maxDate - minDate) / 86400000));
 
     // Active trade dates
     const tradeDays = new Set(
-      trades.map((t) => new Date(t.entryTime || t.openedAt || t.createdAt || 0).toISOString().split("T")[0])
+      trades
+        .map((t) => {
+          const raw = t.entryTime || t.openedAt || t.createdAt;
+          if (!raw) return null;
+          const d = new Date(raw);
+          return !isNaN(d.getTime()) ? d.toISOString().split("T")[0] : null;
+        })
+        .filter(Boolean)
     );
 
     const satOut = Math.max(0, daySpan - tradeDays.size);

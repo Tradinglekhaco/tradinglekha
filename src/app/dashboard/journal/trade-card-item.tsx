@@ -23,6 +23,7 @@ import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { ExpandedTradeDetails } from "./expanded-trade-details";
 import { playSound } from "@/lib/sound";
 import { formatSmartCompactPnl } from "@/lib/utils";
+import { resolveTradeTimeframe } from "@/lib/timeframe";
 
 export interface TradeCardItemProps {
   trade: any;
@@ -526,6 +527,20 @@ export const TradeCardItem = memo(function TradeCardItem({
                 <span>CSV</span>
               </span>
             )}
+
+            {/* Real Timeframe Pill */}
+            {(() => {
+              const tf = resolveTradeTimeframe(trade);
+              if (!tf) return null;
+              return (
+                <span
+                  className="inline-flex items-center text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary/70 text-foreground border border-border/70 shrink-0"
+                  title="Trade Timeframe"
+                >
+                  {tf}
+                </span>
+              );
+            })()}
 
             {/* Trade Screenshot Indicator Pill */}
             {trade.screenshotUrl && (

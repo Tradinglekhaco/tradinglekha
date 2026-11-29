@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { motion, AnimatePresence, PanInfo, useDragControls } from "framer-motion";
 import { createPortal } from "react-dom";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
+import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 import {
   Plus,
   ChevronDown,
@@ -1825,7 +1826,10 @@ export function LogTradeModal({
         realizedPnl: extractedPnl,
         riskAmount: extractedRisk,
         riskReward: extractedRr,
-        timeframe: getVal("timeframe") || "5m",
+        timeframe:
+          normalizeTimeframe(getVal("timeframe")) ||
+          deriveTimeframeFromTiming(normalizedEntryTime, finalExitTime) ||
+          "",
         assetClass: isBinaryMode ? "Binary" : (getVal("assetClass") || (detectedCurrency === "INR" ? "Indian Equities" : "Forex/CFD")),
         currency: detectedCurrency,
         selected: true,
@@ -2095,7 +2099,10 @@ export function LogTradeModal({
             : exit
             ? (entry - exit) * s - f
             : 0,
-        timeframe: t.timeframe || "5m",
+        timeframe:
+          normalizeTimeframe(t.timeframe) ||
+          deriveTimeframeFromTiming(parsedOpenedAt, finalClosedAt) ||
+          null,
         setup: isCurrentTrade && setup.trim() ? setup.trim() : (typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : (t.setup || null)),
         entryReason: isCurrentTrade && (notes.trim() || selectedBehavioralTag) ? (notes.trim() || selectedBehavioralTag) : (t.notes || null),
         emotion: isCurrentTrade && emotion ? emotion : (t.emotion || "Disciplined"),

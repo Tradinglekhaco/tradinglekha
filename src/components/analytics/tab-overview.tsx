@@ -130,14 +130,28 @@ export function TabOverview({
     });
 
     let running = 0;
+    const currentYear = new Date().getFullYear();
     return sorted.map((t, idx) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       running += pnl;
-      const d = new Date(t.entryTime || t.openedAt || t.createdAt || Date.now());
-      const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const rawExecDate = t.entryTime || t.openedAt || t.closedAt || t.exitTime;
+      const rawDate = rawExecDate || t.createdAt;
+      const d = rawDate ? new Date(rawDate) : null;
+      const isValidDate = d && !isNaN(d.getTime());
+      const label = isValidDate
+        ? d.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            ...(d.getFullYear() !== currentYear ? { year: "numeric" } : {}),
+          })
+        : "No date";
+      const timeLabel = isValidDate
+        ? d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
+        : "";
       return {
         tradeIndex: idx + 1,
-        dateLabel: label,
+        dateLabel: rawExecDate ? label : `${label} (logged)`,
+        timeLabel,
         symbol: t.symbol || "TRADE",
         tradePnl: pnl,
         cumulativePnl: running,
@@ -503,7 +517,7 @@ export function TabOverview({
                       return (
                         <div className="bg-popover text-popover-foreground border border-border p-2.5 rounded-xl shadow-lg text-xs font-mono space-y-1">
                           <p className="text-muted-foreground font-sans font-medium">
-                            Trade #{d.tradeIndex} • {d.dateLabel}
+                            Trade #{d.tradeIndex} • {d.dateLabel}{d.timeLabel ? ` ${d.timeLabel}` : ""}
                           </p>
                           <p className="font-bold text-foreground font-sans">{d.symbol}</p>
                           <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40">

@@ -11,6 +11,7 @@
  */
 
 import { ParsedCsvTrade } from "@/components/log-trade-modal";
+import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 
 export interface RawExecutionFill {
   rowNumber: number;
@@ -220,7 +221,11 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           target: null,
           riskAmount: Number((entryPrice * matchQty).toFixed(2)),
           riskReward: null,
-          timeframe: fill.timeframe || head.timeframe || "5m",
+          timeframe:
+            normalizeTimeframe(fill.timeframe) ||
+            normalizeTimeframe(head.timeframe) ||
+            deriveTimeframeFromTiming(entryTime, exitTime) ||
+            "",
           selected: true,
         });
 
@@ -280,7 +285,7 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         target: null,
         riskAmount: Number((openItem.price * openItem.remainingQty).toFixed(2)),
         riskReward: null,
-        timeframe: openItem.timeframe || "5m",
+        timeframe: normalizeTimeframe(openItem.timeframe) || "",
         selected: true,
       });
     }

@@ -7,6 +7,7 @@ import { generateTradeFingerprint, findExistingDbTrades } from "@/lib/csv/trade-
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { clearDisciplineApiCache } from "@/app/api/discipline/route";
+import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 
 const tradeSchema = z.object({
   symbol: z.string().min(1),
@@ -751,7 +752,7 @@ async function processBatchTrades(user: any, items: any[]) {
       rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
       hasStop: sl !== null,
       hasTarget: tp !== null,
-      timeframe: item.timeframe || "5m",
+      timeframe: normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null,
       entryTime,
       exitTime,
       openedAt: entryTime,

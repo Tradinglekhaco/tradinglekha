@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { resolveTradeTimeframe } from "@/lib/timeframe";
 import {
   TrendingUp,
   TrendingDown,
@@ -333,6 +334,30 @@ export function TabPerformance({
     }));
 
     return { sessionLabels, strategiesRows, setupsRows };
+  }, [trades]);
+
+  // 6b. Performance by Real Timeframe
+  const timeframeRows = useMemo(() => {
+    const tfMap = new Map<string, { pnl: number; wins: number; count: number }>();
+    trades.forEach((t) => {
+      const tf = resolveTradeTimeframe(t) || "Unspecified";
+      const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const existing = tfMap.get(tf) || { pnl: 0, wins: 0, count: 0 };
+      tfMap.set(tf, {
+        pnl: existing.pnl + pnl,
+        wins: existing.wins + (pnl > 0 ? 1 : 0),
+        count: existing.count + 1,
+      });
+    });
+
+    return Array.from(tfMap.entries())
+      .map(([timeframe, d]) => ({
+        timeframe,
+        pnl: d.pnl,
+        count: d.count,
+        winRate: d.count > 0 ? Math.round((d.wins / d.count) * 100) : 0,
+      }))
+      .sort((a, b) => b.pnl - a.pnl);
   }, [trades]);
 
   // 7. Confluences that pay (Real trade confluences, confirmations, checklist options)
@@ -858,6 +883,50 @@ export function TabPerformance({
             </div>
           )}
         </div>
+      </div>
+
+      {/* 2b. Performance by Timeframe */}
+      <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Performance by Timeframe</h3>
+            <p className="text-xs text-muted-foreground">
+              Net P&amp;L and win rate broken down by each trade&apos;s actual timeframe
+            </p>
+          </div>
+        </div>
+
+        {timeframeRows.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {timeframeRows.map((row) => (
+              <div
+                key={row.timeframe}
+                className="rounded-2xl bg-secondary/35 border border-border/60 p-3.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-card border border-border text-xs font-mono font-bold text-foreground">
+                    <Clock size={11} className="text-muted-foreground" />
+                    {row.timeframe}
+                  </span>
+                  <p className="text-[11px] font-mono text-muted-foreground mt-1.5">
+                    {row.count} trades • {row.winRate}% WR
+                  </p>
+                </div>
+                <span
+                  className={`font-mono text-sm font-bold shrink-0 ${
+                    row.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                  }`}
+                >
+                  {displayMoney(row.pnl)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-2xl">
+            No timeframe data available for the selected trades.
+          </div>
+        )}
       </div>
     </div>
   );

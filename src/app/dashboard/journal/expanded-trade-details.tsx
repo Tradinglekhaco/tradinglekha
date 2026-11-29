@@ -4,6 +4,7 @@ import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckC
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
 import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
+import { resolveTradeTimeframe } from "@/lib/timeframe";
 
 export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, onOpenScreenshot }: { trade: any; onOpenScreenshot?: () => void }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -241,6 +242,15 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         <span className="px-2.5 py-1 rounded-md bg-card text-primary font-mono text-xs font-bold border border-border">
           {isINR ? "INR (₹)" : "USD ($)"}
         </span>
+        {(() => {
+          const tf = resolveTradeTimeframe(trade);
+          if (!tf) return null;
+          return (
+            <span className="px-2.5 py-1 rounded-md bg-card text-foreground font-mono text-xs font-bold border border-border">
+              TF: {tf}
+            </span>
+          );
+        })()}
         {(() => {
           const setupDisplay = typeof trade.setup === "object" && trade.setup !== null ? trade.setup.name : (trade.setup || trade.setupLegacy);
           if (!setupDisplay) return null;
