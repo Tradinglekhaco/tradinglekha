@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
 import { Check, Minus, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 
 type CellVal = string | boolean;
@@ -43,7 +44,8 @@ function renderCell(val: CellVal) {
 
 export function ComparisonSection() {
   const [isExpanded, setIsExpanded] = useState(false);
-  const visibleRows = isExpanded ? QUICK_COMPARE_ROWS : QUICK_COMPARE_ROWS.slice(0, 7);
+  const initialRows = QUICK_COMPARE_ROWS.slice(0, 7);
+  const extraRows = QUICK_COMPARE_ROWS.slice(7);
 
   return (
     <section id="matrix" className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 py-16 sm:py-24 font-sans">
@@ -98,12 +100,12 @@ export function ComparisonSection() {
                   </th>
                   <th className="py-4 px-3 text-center text-xs font-bold text-emerald-500 w-[17%] bg-emerald-500/10 rounded-t-2xl border-t border-x border-emerald-500/20">
                     Premium
-                    <span className="block text-[10px] font-normal text-emerald-600 dark:text-emerald-400">₹2,799/yr</span>
+                    <span className="block text-[10px] font-normal text-emerald-600 dark:text-emerald-400">Coming Soon</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row, idx) => (
+                {initialRows.map((row, idx) => (
                   <tr
                     key={row.feature}
                     className={`border-t border-border/60 ${idx % 2 === 0 ? "bg-card/40" : "bg-transparent"}`}
@@ -121,6 +123,46 @@ export function ComparisonSection() {
                 ))}
               </tbody>
             </table>
+
+            <AnimatePresence initial={false}>
+              {isExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <table className="w-full text-left border-collapse table-fixed">
+                    <colgroup>
+                      <col className="w-[36%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[17%]" />
+                    </colgroup>
+                    <tbody>
+                      {extraRows.map((row, idx) => (
+                        <tr
+                          key={row.feature}
+                          className={`border-t border-border/60 ${(idx + initialRows.length) % 2 === 0 ? "bg-card/40" : "bg-transparent"}`}
+                        >
+                          <td className="py-3.5 px-4 text-xs sm:text-sm font-medium text-foreground">
+                            {row.feature}
+                          </td>
+                          <td className="py-3.5 px-2 text-center">{renderCell(row.essential)}</td>
+                          <td className="py-3.5 px-2 text-center">{renderCell(row.proMonthly)}</td>
+                          <td className="py-3.5 px-2 text-center">{renderCell(row.proYearly)}</td>
+                          <td className="py-3.5 px-3 text-center bg-emerald-500/5 border-x border-emerald-500/20">
+                            {renderCell(row.premium)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className="mt-4 flex justify-center">
               <button

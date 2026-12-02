@@ -19,6 +19,7 @@ import {
   Bell,
   Inbox,
   IdCard,
+  Tag,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -46,6 +47,7 @@ export function AdminClientLayout({
       items: [
         { href: "/admin/users", icon: <Users size={16} />, label: "Users & Access" },
         { href: "/admin/promoter", icon: <IdCard size={16} />, label: "Promoter ID Cards" },
+        { href: "/admin/promo-codes", icon: <Tag size={16} />, label: "Promo Codes" },
         { href: "/admin/subscriptions", icon: <Receipt size={16} />, label: "Subscriptions & Billing" },
       ],
     },

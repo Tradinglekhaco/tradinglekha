@@ -58,8 +58,8 @@ export async function getUserRetentionStatus(userId: string): Promise<RetentionS
       // Still active: Premium gets Lifetime storage, Pro gets 2 years
       effectiveRetentionDays = tier === "premium" ? -1 : RETENTION_DAYS.pro;
       daysUntilExpiry = diffDays;
-      if (diffDays <= 5) {
-        renewalUrgent = true; // Plan about to end in <= 5 days
+      if (diffDays <= 7) {
+        renewalUrgent = true; // Plan about to end in <= 7 days
       }
     } else {
       // Subscription ended!

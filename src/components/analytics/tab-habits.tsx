@@ -498,8 +498,159 @@ export function TabHabits({
     };
   }, [trades]);
 
+  // 7. Top Highlight Cards: "Your best setup" & "Your costliest habit" (100% Real Trades)
+  const { bestSetup, costliestHabit } = useMemo(() => {
+    const setupMap = new Map<string, { pnl: number; wins: number; count: number }>();
+    const habitMap = new Map<string, { pnl: number; wins: number; count: number }>();
+
+    trades.forEach((t) => {
+      const pnl = Number(t.pnl ?? t.netPnl ?? t.realizedPnl ?? 0);
+      const isWin = pnl > 0;
+
+      // Group by setup
+      const rawSetup =
+        (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) ||
+        t.setupLegacy ||
+        t.strategy ||
+        t.tradeMetadata?.setup;
+      const setupKey = rawSetup ? String(rawSetup).trim() : "";
+      if (setupKey && !["none", "n/a", "null", "undefined"].includes(setupKey.toLowerCase())) {
+        const cur = setupMap.get(setupKey) || { pnl: 0, wins: 0, count: 0 };
+        setupMap.set(setupKey, {
+          pnl: cur.pnl + pnl,
+          wins: cur.wins + (isWin ? 1 : 0),
+          count: cur.count + 1,
+        });
+      }
+
+      // Group by habit / mistake / plan break
+      const habitsForTrade: string[] = [];
+      if (t.followedPlan === false) habitsForTrade.push("Breaking your plan");
+      if (Array.isArray(t.mistakes)) {
+        t.mistakes.forEach((m: any) => {
+          if (m && String(m).trim()) habitsForTrade.push(String(m).trim());
+        });
+      }
+      if (
+        t.emotion &&
+        ["anxious", "fomo", "regret", "revenge", "tilted", "greedy", "fearful"].includes(
+          String(t.emotion).trim().toLowerCase()
+        )
+      ) {
+        habitsForTrade.push(String(t.emotion).trim());
+      }
+
+      Array.from(new Set(habitsForTrade)).forEach((h) => {
+        const cur = habitMap.get(h) || { pnl: 0, wins: 0, count: 0 };
+        habitMap.set(h, {
+          pnl: cur.pnl + pnl,
+          wins: cur.wins + (isWin ? 1 : 0),
+          count: cur.count + 1,
+        });
+      });
+    });
+
+    const setupsArr = Array.from(setupMap.entries())
+      .map(([name, d]) => {
+        const winRate = d.count > 0 ? Math.round((d.wins / d.count) * 100) : 0;
+        const grade = winRate >= 70 ? "A+" : winRate >= 55 ? "A" : winRate >= 45 ? "B" : "C";
+        return { name, pnl: d.pnl, count: d.count, winRate, grade };
+      })
+      .sort((a, b) => b.pnl - a.pnl);
+
+    const habitsArr = Array.from(habitMap.entries())
+      .filter(([, d]) => d.pnl < 0)
+      .map(([name, d]) => ({
+        name,
+        pnl: d.pnl,
+        count: d.count,
+        winRate: d.count > 0 ? Math.round((d.wins / d.count) * 100) : 0,
+      }))
+      .sort((a, b) => a.pnl - b.pnl);
+
+    let resolvedCostliest = habitsArr[0] || null;
+    if (!resolvedCostliest && auditResult.recentMistakes.length > 0) {
+      const detectedMap = new Map<string, { cost: number; count: number }>();
+      auditResult.recentMistakes.forEach((m) => {
+        const label = m.badge || m.reason;
+        if (!label) return;
+        const cur = detectedMap.get(label) || { cost: 0, count: 0 };
+        detectedMap.set(label, {
+          cost: cur.cost + Math.abs(Number(m.cost || 0)),
+          count: cur.count + 1,
+        });
+      });
+      const worstDetected = Array.from(detectedMap.entries())
+        .filter(([, d]) => d.cost > 0)
+        .sort((a, b) => b[1].cost - a[1].cost)[0];
+      if (worstDetected) {
+        resolvedCostliest = {
+          name: worstDetected[0],
+          pnl: -worstDetected[1].cost,
+          count: worstDetected[1].count,
+          winRate: 0,
+        };
+      }
+    }
+
+    return {
+      bestSetup: setupsArr[0] || null,
+      costliestHabit: resolvedCostliest,
+    };
+  }, [trades, auditResult.recentMistakes]);
+
   return (
     <div className="space-y-6 relative">
+      {/* Top Highlight Cards: Your best setup & Your costliest habit */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
+              Your best setup
+            </h3>
+            <p className="text-sm text-muted-foreground mt-1">
+              {bestSetup
+                ? `${bestSetup.name}, ${bestSetup.winRate}% won over ${bestSetup.count} ${
+                    bestSetup.count === 1 ? "trade" : "trades"
+                  }`
+                : "Tag setups on your trades to see your top setup."}
+            </p>
+          </div>
+          {bestSetup && (
+            <div className="flex items-center gap-3">
+              <span className="px-3 py-1 rounded-full bg-secondary text-foreground text-xs font-semibold border border-border/70">
+                {bestSetup.grade}
+              </span>
+              <span className="text-base sm:text-lg font-semibold font-mono text-foreground">
+                {displayMoney(bestSetup.pnl)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
+              Your costliest habit
+            </h3>
+            <p className="text-sm text-muted-foreground mt-1">
+              {costliestHabit
+                ? `${costliestHabit.name}, ${costliestHabit.winRate}% won over ${costliestHabit.count} ${
+                    costliestHabit.count === 1 ? "trade" : "trades"
+                  }`
+                : "No costly habits or plan breaks detected yet."}
+            </p>
+          </div>
+          {costliestHabit && (
+            <div className="flex items-center gap-3">
+              <span className="px-3.5 py-1 rounded-full bg-secondary text-foreground text-sm font-semibold font-mono border border-border/70">
+                {displayMoney(costliestHabit.pnl)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* 0. Automated Behavioral Audit & Recent Mistakes Engine */}
       <div className="rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5 overflow-hidden">
         {/* Header & Scope Filter (No icon before title, concise subtitle) */}

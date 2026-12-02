@@ -1,0 +1,119 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getUser } from "@/lib/auth";
+import { getPromoCodes, savePromoCodes, PromoCodeRecord } from "@/lib/promo-codes";
+
+function isAdmin(user: any): boolean {
+  const r = String(user?.role || "").toLowerCase();
+  return r === "admin" || r === "superadmin";
+}
+
+export async function GET() {
+  const user = await getUser();
+  if (!user || !isAdmin(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const codes = await getPromoCodes();
+  return NextResponse.json({ codes });
+}
+
+export async function POST(req: NextRequest) {
+  const user = await getUser();
+  if (!user || !isAdmin(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const code = String(body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const discountPercent = Math.min(100, Math.max(1, Number(body.discountPercent) || 0));
+    const assignedTo = String(body.assignedTo || "").trim() || "Unassigned";
+    const commissionPercent = Math.min(100, Math.max(0, Number(body.commissionPercent) || 0));
+    const maxUses =
+      body.maxUses === "" || body.maxUses === null || body.maxUses === undefined
+        ? null
+        : Math.max(1, Math.floor(Number(body.maxUses)));
+
+    if (!code || code.length < 3) {
+      return NextResponse.json({ error: "Promo code must be at least 3 characters." }, { status: 400 });
+    }
+
+    const existing = await getPromoCodes();
+    if (existing.some((c) => c.code.toUpperCase() === code)) {
+      return NextResponse.json({ error: `Promo code "${code}" already exists.` }, { status: 409 });
+    }
+
+    const newRecord: PromoCodeRecord = {
+      id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      code,
+      discountPercent,
+      assignedTo,
+      commissionPercent,
+      maxUses,
+      usedCount: 0,
+      totalRevenueInr: 0,
+      totalDiscountInr: 0,
+      totalCommissionInr: 0,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+      usages: [],
+    };
+
+    const updated = [newRecord, ...existing];
+    await savePromoCodes(updated);
+    return NextResponse.json({ code: newRecord, codes: updated }, { status: 201 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed to create promo code" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const user = await getUser();
+  if (!user || !isAdmin(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const id = String(body.id || "");
+    const codes = await getPromoCodes();
+    const idx = codes.findIndex((c) => c.id === id);
+    if (idx === -1) {
+      return NextResponse.json({ error: "Promo code not found" }, { status: 404 });
+    }
+
+    codes[idx] = {
+      ...codes[idx],
+      ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
+      ...(body.assignedTo !== undefined ? { assignedTo: String(body.assignedTo).trim() } : {}),
+      ...(body.discountPercent !== undefined
+        ? { discountPercent: Math.min(100, Math.max(1, Number(body.discountPercent))) }
+        : {}),
+      ...(body.commissionPercent !== undefined
+        ? { commissionPercent: Math.min(100, Math.max(0, Number(body.commissionPercent))) }
+        : {}),
+      ...(body.maxUses !== undefined
+        ? { maxUses: body.maxUses === null || body.maxUses === "" ? null : Math.max(1, Math.floor(Number(body.maxUses))) }
+        : {}),
+    };
+
+    await savePromoCodes(codes);
+    return NextResponse.json({ code: codes[idx], codes });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed to update promo code" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const user = await getUser();
+  if (!user || !isAdmin(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+
+  const codes = await getPromoCodes();
+  const updated = codes.filter((c) => c.id !== id);
+  await savePromoCodes(updated);
+  return NextResponse.json({ codes });
+}

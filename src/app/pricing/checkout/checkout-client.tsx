@@ -76,9 +76,59 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     };
   }, [searchParams]);
 
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPercent: number } | null>(null);
+  const [promoError, setPromoError] = useState("");
+  const [validatingPromo, setValidatingPromo] = useState(false);
+
+  useEffect(() => {
+    const initialPromo = searchParams.get("promo");
+    if (initialPromo) {
+      const clean = initialPromo.trim().toUpperCase();
+      setPromoInput(clean);
+      fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.valid) setAppliedPromo({ code: d.code, discountPercent: d.discountPercent });
+        })
+        .catch(() => {});
+    }
+  }, [searchParams]);
+
+  const handleApplyPromo = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    if (!clean) return;
+    setValidatingPromo(true);
+    setPromoError("");
+    try {
+      const res = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedPromo(null);
+        setPromoError(data.error || "Invalid promo code.");
+      } else {
+        setAppliedPromo({ code: data.code, discountPercent: data.discountPercent });
+        setPromoError("");
+      }
+    } catch {
+      setPromoError("Failed to validate promo code.");
+    } finally {
+      setValidatingPromo(false);
+    }
+  };
+
   const basePrice =
     selectedPlan === "premium" ? 2799 : billingCycle === "yearly" ? 2499 : 299;
-  const price = basePrice;
+  const discountInr = appliedPromo ? Math.round((basePrice * appliedPromo.discountPercent) / 100) : 0;
+  const price = Math.max(1, basePrice - discountInr);
   const billingCycleText =
     selectedPlan === "premium"
       ? "Billed yearly"
@@ -127,8 +177,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           plan: selectedPlan,
-          billingCycle: selectedPlan === "premium" ? "yearly" : "monthly",
-          coupon: appliedCoupon,
+          billingCycle: billingCycle,
+          promoCode: appliedPromo?.code || undefined,
         }),
       });
 
@@ -168,6 +218,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
                   plan: selectedPlan,
+                  promoCode: appliedPromo?.code || undefined,
+                  discountInr,
                 }),
               });
 
@@ -304,9 +356,9 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
             {/* Single-Line Magnetic Plan Switcher */}
             <div className="grid grid-cols-3 p-1 bg-secondary/80 dark:bg-zinc-900 rounded-xl border border-border relative">
               {[
-                { id: "pro-m", label: "Pro Monthly", sub: "₹299 / mo", plan: "pro" as const, cycle: "monthly" as const },
-                { id: "pro-y", label: "Pro Yearly", sub: "₹2,499 / yr", plan: "pro" as const, cycle: "yearly" as const },
-                { id: "premium", label: "Premium", sub: "₹2,799 / yr", plan: "premium" as const, cycle: "yearly" as const },
+                { id: "pro-m", label: "Pro Monthly", sub: "₹299 / mo", plan: "pro" as const, cycle: "monthly" as const, disabled: false },
+                { id: "pro-y", label: "Pro Yearly", sub: "₹2,499 / yr", plan: "pro" as const, cycle: "yearly" as const, disabled: false },
+                { id: "premium", label: "Premium", sub: "Coming Soon", plan: "premium" as const, cycle: "yearly" as const, disabled: true },
               ].map((opt) => {
                 const isActive =
                   opt.plan === "premium"
@@ -316,13 +368,19 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={opt.disabled}
                     onClick={() => {
+                      if (opt.disabled) return;
                       setSelectedPlan(opt.plan);
                       setBillingCycle(opt.cycle);
                       router.replace(`?plan=${opt.plan}&cycle=${opt.cycle}`, { scroll: false });
                     }}
-                    className={`relative z-10 py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors flex flex-col items-center justify-center cursor-pointer select-none ${
-                      isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                    className={`relative z-10 py-2.5 px-3 rounded-lg text-xs font-semibold transition-colors flex flex-col items-center justify-center select-none ${
+                      opt.disabled
+                        ? "opacity-50 cursor-not-allowed text-muted-foreground"
+                        : isActive
+                        ? "text-foreground cursor-pointer"
+                        : "text-muted-foreground hover:text-foreground cursor-pointer"
                     }`}
                   >
                     {isActive && (
@@ -503,7 +561,63 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   <span>Processing Fee</span>
                   <span className="font-mono font-medium text-foreground">₹0</span>
                 </div>
-                <div className="flex justify-between font-semibold text-sm text-foreground pt-3 border-t border-border/60">
+                {appliedPromo && discountInr > 0 && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span>Promo ({appliedPromo.code} · {appliedPromo.discountPercent}% off)</span>
+                    <span className="font-mono">-₹{discountInr.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Promo Code Input in Order Summary */}
+              <div className="pt-3 border-t border-border/60 space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleApplyPromo();
+                      }
+                    }}
+                    placeholder="Promo code"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono uppercase text-foreground outline-none focus:border-primary"
+                  />
+                  {appliedPromo ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedPromo(null);
+                        setPromoInput("");
+                        setPromoError("");
+                      }}
+                      className="px-3 py-2 rounded-xl bg-secondary text-xs font-semibold text-foreground cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleApplyPromo}
+                      disabled={validatingPromo || !promoInput.trim()}
+                      className="px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {validatingPromo ? "..." : "Apply"}
+                    </button>
+                  )}
+                </div>
+                {promoError && <p className="text-[11px] text-rose-500">{promoError}</p>}
+                {appliedPromo && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                    {appliedPromo.code} applied · {appliedPromo.discountPercent}% off (-₹{discountInr.toLocaleString("en-IN")})
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2.5 pt-3 border-t border-border/60 text-xs">
+                <div className="flex justify-between font-semibold text-sm text-foreground">
                   <span>Total Due Today</span>
                   <span className="font-mono text-lg overflow-hidden inline-flex">
                     <AnimatePresence mode="wait" initial={false}>

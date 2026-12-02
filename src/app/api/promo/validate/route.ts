@@ -1,0 +1,22 @@
+import { NextRequest, NextResponse } from "next/server";
+import { validatePromoCode } from "@/lib/promo-codes";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const result = await validatePromoCode(body.code);
+
+    if (!result.valid || !result.promo) {
+      return NextResponse.json({ valid: false, error: result.error || "Invalid promo code." }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      valid: true,
+      code: result.promo.code,
+      discountPercent: result.promo.discountPercent,
+      assignedTo: result.promo.assignedTo,
+    });
+  } catch (err: any) {
+    return NextResponse.json({ valid: false, error: err?.message || "Validation failed" }, { status: 500 });
+  }
+}

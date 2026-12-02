@@ -396,7 +396,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     return "basic";
   }, [userTier]);
 
-  const maxPlaybooks = effectiveTier === "premium" ? Infinity : effectiveTier === "pro" ? 10 : 1;
+  const maxPlaybooks = effectiveTier === "premium" ? 40 : effectiveTier === "pro" ? 10 : 1;
 
   const [strategies, setStrategies] = useState<PlaybookStrategy[]>(() =>
     effectiveTier === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES
@@ -893,12 +893,14 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
       saveStrategies(updated);
       toast.success("Setup updated successfully!");
     } else {
-      // Enforce tier playbook limit: Basic = 1, Pro (monthly/yearly) = 10, Premium = Unlimited
+      // Enforce tier playbook limit: Basic = 1, Pro (monthly/yearly) = 10, Premium = 40 (fair-use cap)
       if (strategies.length >= maxPlaybooks) {
         toast.error(
-          effectiveTier === "pro"
-            ? "Pro plan allows up to 10 playbooks. Upgrade to Premium for unlimited playbooks."
-            : "Basic plan allows 1 playbook. Upgrade to Pro (10 playbooks) or Premium (Unlimited)."
+          effectiveTier === "premium"
+            ? "Fair-use cap of 40 playbook setups reached on Premium."
+            : effectiveTier === "pro"
+            ? "Pro plan allows up to 10 playbooks. Upgrade to Premium for unlimited* playbooks."
+            : "Basic plan allows 1 playbook. Upgrade to Pro (10 playbooks) or Premium (Unlimited*)."
         );
         return;
       }

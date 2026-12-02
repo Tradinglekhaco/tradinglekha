@@ -860,10 +860,34 @@ export function LogTradeModal({
     );
   });
 
+  const isExistingPricingUnchanged = (() => {
+    if (!existingTrade) return false;
+    const origPnl = existingTrade.realizedPnl ?? existingTrade.pnl;
+    if (origPnl === undefined || origPnl === null || isNaN(Number(origPnl))) return false;
+    const origEntry = existingTrade.entryPrice !== undefined && existingTrade.entryPrice !== null ? Number(existingTrade.entryPrice) : NaN;
+    const origExit = existingTrade.exitPrice !== undefined && existingTrade.exitPrice !== null ? Number(existingTrade.exitPrice) : NaN;
+    const origSize = existingTrade.size !== undefined && existingTrade.size !== null ? Number(existingTrade.size) : NaN;
+    const origMult = existingTrade.multiplier !== undefined && existingTrade.multiplier !== null ? Number(existingTrade.multiplier) : 1;
+    const origFees = existingTrade.fees !== undefined && existingTrade.fees !== null ? Number(existingTrade.fees) : 0;
+    const origSide = existingTrade.side || "LONG";
+
+    return (
+      side === origSide &&
+      parseFloat(entryPrice) === origEntry &&
+      parseFloat(exitPrice) === origExit &&
+      parseFloat(size) === origSize &&
+      (parseFloat(multiplier) || 1) === origMult &&
+      (parseFloat(fees) || 0) === origFees
+    );
+  })();
+
   // Dynamic Realized P&L Calculation for Visual Feedback
   const calcNormalPnl = (() => {
     if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
       return currentCsvTrade.realizedPnl;
+    }
+    if (isExistingPricingUnchanged) {
+      return Number(existingTrade.realizedPnl ?? existingTrade.pnl);
     }
     const e = parseFloat(entryPrice);
     const ex = parseFloat(exitPrice);
@@ -2599,7 +2623,9 @@ export function LogTradeModal({
       tradePayload.target = target ? parseFloat(target) : null;
       tradePayload.riskAmount = riskAmount ? parseFloat(riskAmount) : null;
       tradePayload.riskReward = riskReward ? parseFloat(riskReward) : null;
-      tradePayload.realizedPnl = side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f;
+      tradePayload.realizedPnl = isExistingPricingUnchanged
+        ? Number(existingTrade.realizedPnl ?? existingTrade.pnl)
+        : (side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f);
       const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
       const matchedProf = profs.find((p) => p.id === targetAccount);
       const targetAccName = matchedProf?.name || getAccountName(targetAccount);

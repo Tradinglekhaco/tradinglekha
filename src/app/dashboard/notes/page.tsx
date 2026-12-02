@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
-import { dedupedFetch, getTradesFromMemory } from "@/lib/client-cache";
+import { dedupedFetch, getTradesFromMemory, getCacheUserId } from "@/lib/client-cache";
 import { formatNetPnl } from "@/lib/utils";
 import { addNotification } from "@/lib/notifications";
 import { filterTradesByAccount, getAccountName, getUserProfiles } from "@/lib/trade-accounts";
@@ -79,60 +79,20 @@ export interface UnifiedNote {
 }
 
 const DEFAULT_NOTE_FOLDERS: NoteFolder[] = [
-  { id: "london", name: "London" },
-  { id: "general", name: "General Study" },
-  { id: "psychology", name: "Psychology & Discipline" },
-  { id: "playbook", name: "Playbook & Setups" },
-  { id: "risk", name: "Risk Management" },
+  { id: "new_folder", name: "New Folder" },
 ];
 
-const INITIAL_STUDY_NOTES: UserPersonalNote[] = [
-  {
-    id: "study_init_1",
-    title: "The Judas swing, trade recap",
-    content: "Before the open London low taken one to two minutes before 9:30. A big objective, done. Looking for displacement away from liquidity pool.",
-    sentiment: "positive",
-    date: "2026-09-26",
-    createdAt: Date.now() - 50 * 86400000,
-    tags: ["London", "Judas Swing", "Liquidity"],
-    folderId: "london",
-  },
-  {
-    id: "study_init_2",
-    title: "SMT: NQ against ES",
-    content: "SMT: NQ against ES When one index takes a high and the other does not, the move is sustained. Divergence gives institutional confirmation.",
-    sentiment: "positive",
-    date: "2026-09-24",
-    createdAt: Date.now() - 52 * 86400000,
-    tags: ["SMT", "NQ", "ES", "Divergence"],
-    folderId: "london",
-  },
-  {
-    id: "study_init_3",
-    title: "Gaps and inversions",
-    content: "Gaps and inversions A fair value gap is the empty space a fast candle leaves behind. Price often rebalances and respects inverted FVG as support.",
-    sentiment: "general",
-    date: "2026-09-21",
-    createdAt: Date.now() - 55 * 86400000,
-    tags: ["FVG", "Inversion", "Price Action"],
-    folderId: "london",
-  },
-  {
-    id: "study_init_4",
-    title: "Order blocks, episode 1",
-    content: "Order blocks The last opposite candle before the move that broke structure. Only the one that caused the displacement with volume is valid.",
-    sentiment: "general",
-    date: "2026-09-12",
-    createdAt: Date.now() - 64 * 86400000,
-    tags: ["Order Blocks", "Structure", "Displacement"],
-    folderId: "london",
-  },
-];
+const INITIAL_STUDY_NOTES: UserPersonalNote[] = [];
+
+function getScopedUserPrefix(): string {
+  return getCacheUserId() || "anon";
+}
 
 function getLocalNoteFolders(accountId: string = "profile_1"): NoteFolder[] {
   if (typeof window === "undefined") return DEFAULT_NOTE_FOLDERS;
   try {
-    const raw = localStorage.getItem(`tradinglekha_note_folders_${accountId}`);
+    const uid = getScopedUserPrefix();
+    const raw = localStorage.getItem(`tradinglekha_note_folders_${uid}_${accountId}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -144,8 +104,19 @@ function getLocalNoteFolders(accountId: string = "profile_1"): NoteFolder[] {
 function saveLocalNoteFolders(folders: NoteFolder[], accountId: string = "profile_1") {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(`tradinglekha_note_folders_${accountId}`, JSON.stringify(folders));
+    const uid = getScopedUserPrefix();
+    localStorage.setItem(`tradinglekha_note_folders_${uid}_${accountId}`, JSON.stringify(folders));
   } catch {}
+}
+
+function syncNotesToDb(accountId: string, folders?: NoteFolder[], notes?: UserPersonalNote[]) {
+  if (typeof window === "undefined") return;
+  fetch("/api/notes", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+    body: JSON.stringify({ accountId, folders, notes }),
+  }).catch((err) => console.warn("Background note sync failed:", err));
 }
 
 function getNoteFingerprint(n: { title?: string; content?: string; date?: string; sentiment?: string }): string {
@@ -183,20 +154,13 @@ function countWords(str: string): number {
 function getLocalPersonalNotes(accountId: string = "profile_1"): UserPersonalNote[] {
   if (typeof window === "undefined") return [];
   try {
-    const scopedKey = `tradinglekha_user_notes_${accountId}`;
+    const uid = getScopedUserPrefix();
+    const scopedKey = `tradinglekha_user_notes_${uid}_${accountId}`;
     const raw = localStorage.getItem(scopedKey);
     let items: any[] = [];
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) items = parsed;
-    }
-    // Fallback for profile_1 to legacy key only if scoped key is empty
-    if (items.length === 0 && accountId === "profile_1") {
-      const legacyRaw = localStorage.getItem("tradinglekha_user_notes");
-      if (legacyRaw) {
-        const parsed = JSON.parse(legacyRaw);
-        if (Array.isArray(parsed)) items = parsed;
-      }
     }
     // Strict deduplication by unique ID and content fingerprint
     const seenIds = new Set<string>();
@@ -231,11 +195,9 @@ function saveLocalPersonalNotes(notes: UserPersonalNote[], accountId: string = "
       seenFingerprints.add(fp);
       deduped.push(n);
     }
-    const scopedKey = `tradinglekha_user_notes_${accountId}`;
+    const uid = getScopedUserPrefix();
+    const scopedKey = `tradinglekha_user_notes_${uid}_${accountId}`;
     localStorage.setItem(scopedKey, JSON.stringify(deduped));
-    if (accountId === "profile_1") {
-      localStorage.setItem("tradinglekha_user_notes", JSON.stringify(deduped));
-    }
     window.dispatchEvent(new CustomEvent("personalNotesUpdated", { detail: { accountId, notes: deduped } }));
   } catch (err) {
     console.error("Failed to save personal notes:", err);
@@ -350,10 +312,34 @@ export default function NotesPage() {
     };
   }, []);
 
-  // Sync personal notes & folders strictly for the active account
+  // Sync personal notes & folders strictly for the active account (0ms cache + immediate DB sync)
   useEffect(() => {
-    setPersonalNotes(getLocalPersonalNotes(activeAccountId));
-    setFolders(getLocalNoteFolders(activeAccountId));
+    const localNotes = getLocalPersonalNotes(activeAccountId);
+    const localFolders = getLocalNoteFolders(activeAccountId);
+    setPersonalNotes(localNotes);
+    setFolders(localFolders);
+
+    let cancelled = false;
+    fetch(`/api/notes?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const dbFolders: NoteFolder[] =
+          Array.isArray(data.folders) && data.folders.length > 0 ? data.folders : DEFAULT_NOTE_FOLDERS;
+        const dbNotes: UserPersonalNote[] = Array.isArray(data.notes) ? data.notes : [];
+
+        // If DB has notes or custom folders, use DB as cross-device source of truth
+        if (dbNotes.length > 0 || (dbFolders.length > 0 && JSON.stringify(dbFolders) !== JSON.stringify(DEFAULT_NOTE_FOLDERS))) {
+          saveLocalNoteFolders(dbFolders, activeAccountId);
+          saveLocalPersonalNotes(dbNotes, activeAccountId);
+          setFolders(dbFolders);
+          setPersonalNotes(dbNotes);
+        } else if (localNotes.length > 0) {
+          // Migrate any offline local notes up to DB
+          syncNotesToDb(activeAccountId, localFolders, localNotes);
+        }
+      })
+      .catch(() => {});
 
     const handleNotesUpdate = (e: any) => {
       if (!e.detail?.accountId || e.detail.accountId === activeAccountId) {
@@ -362,6 +348,7 @@ export default function NotesPage() {
     };
     window.addEventListener("personalNotesUpdated", handleNotesUpdate);
     return () => {
+      cancelled = true;
       window.removeEventListener("personalNotesUpdated", handleNotesUpdate);
     };
   }, [activeAccountId]);
@@ -452,7 +439,7 @@ export default function NotesPage() {
     }
 
     return result;
-  }, [allNotes, quickDateRange, selectedDate, sentimentFilter, searchQuery]);
+  }, [allNotes, selectedFolderId, quickDateRange, selectedDate, sentimentFilter, searchQuery]);
 
   // Counts
   const counts = useMemo(() => {
@@ -587,14 +574,17 @@ export default function NotesPage() {
       const updated = folders.map((f) => (f.id === editingFolder.id ? { ...f, name: trimmed } : f));
       saveLocalNoteFolders(updated, activeAccountId);
       setFolders(updated);
+      syncNotesToDb(activeAccountId, updated, personalNotes);
       toast.success(`Folder renamed to "${trimmed}"`);
     } else {
-      const maxFolders = userTier === "premium" ? Infinity : userTier === "pro" ? 10 : 2;
+      const maxFolders = userTier === "premium" ? 40 : userTier === "pro" ? 10 : 2;
       if (folders.length >= maxFolders) {
         toast.error(
-          userTier === "pro"
-            ? "Pro plan allows up to 10 study note folders. Upgrade to Premium for unlimited folders."
-            : "Essential plan allows up to 2 study note folders. Upgrade to Pro (10) or Premium (Unlimited)."
+          userTier === "premium"
+            ? "Fair-use cap of 40 study note folders reached."
+            : userTier === "pro"
+            ? "Pro plan allows up to 10 study note folders. Upgrade to Premium for unlimited* folders."
+            : "Essential plan allows up to 2 study note folders. Upgrade to Pro (10) or Premium (Unlimited*)."
         );
         return;
       }
@@ -605,6 +595,7 @@ export default function NotesPage() {
       const updated = [...folders, newFolder];
       saveLocalNoteFolders(updated, activeAccountId);
       setFolders(updated);
+      syncNotesToDb(activeAccountId, updated, personalNotes);
       setSelectedFolderId(newFolder.id);
       toast.success(`Folder "${trimmed}" created!`);
     }
@@ -622,14 +613,15 @@ export default function NotesPage() {
   }>({ open: false, title: "", description: "", confirmLabel: "Delete", onConfirm: () => {} });
 
   const handleDeleteFolder = (folderId: string, folderName: string) => {
-    if (folderId === "general") {
-      toast.error("Default folder cannot be deleted");
+    if (folders.length <= 1) {
+      toast.error("At least one folder is required. You can rename it instead.");
       return;
     }
+    const fallbackFolder = folders.find((f) => f.id !== folderId) || folders[0];
     setConfirmState({
       open: true,
       title: `Delete "${folderName}"?`,
-      description: `Notes inside "${folderName}" will be safely moved to General Study.`,
+      description: `Notes inside "${folderName}" will be safely moved to "${fallbackFolder.name}".`,
       confirmLabel: "Delete Folder",
       onConfirm: () => {
         const updatedFolders = folders.filter((f) => f.id !== folderId);
@@ -637,10 +629,11 @@ export default function NotesPage() {
         setFolders(updatedFolders);
 
         const updatedNotes = personalNotes.map((n) =>
-          (n.folderId || "general") === folderId ? { ...n, folderId: "general" } : n
+          (n.folderId || fallbackFolder.id) === folderId ? { ...n, folderId: fallbackFolder.id } : n
         );
         saveLocalPersonalNotes(updatedNotes, activeAccountId);
         setPersonalNotes(updatedNotes);
+        syncNotesToDb(activeAccountId, updatedFolders, updatedNotes);
 
         if (selectedFolderId === folderId) {
           setSelectedFolderId("all");
@@ -669,6 +662,7 @@ export default function NotesPage() {
     try {
       // Determine folder ID (either selected existing or newly typed)
       let targetFolderId = formFolderId;
+      let nextFoldersForSync = folders;
       if (modalFolderMode === "new") {
         const trimmedNewName = modalNewFolderName.trim();
         if (!trimmedNewName) {
@@ -687,6 +681,7 @@ export default function NotesPage() {
           const nextFolders = [...folders, newFolderObj];
           saveLocalNoteFolders(nextFolders, activeAccountId);
           setFolders(nextFolders);
+          nextFoldersForSync = nextFolders;
           targetFolderId = newFolderObj.id;
         }
       }
@@ -707,12 +702,13 @@ export default function NotesPage() {
                 sentiment: formSentiment,
                 date: formDate,
                 tags,
-                folderId: targetFolderId || "general",
+                folderId: targetFolderId || folders[0]?.id || "new_folder",
               }
             : pn
         );
         saveLocalPersonalNotes(updated, activeAccountId);
         setPersonalNotes(updated);
+        syncNotesToDb(activeAccountId, nextFoldersForSync, updated);
         toast.success("Note updated successfully");
       } else {
         // Prevent duplicate creation of the same note
@@ -740,11 +736,12 @@ export default function NotesPage() {
           date: formDate,
           createdAt: Date.now(),
           tags,
-          folderId: targetFolderId || "general",
+          folderId: targetFolderId || folders[0]?.id || "new_folder",
         };
         const updated = [newNote, ...personalNotes.filter((p) => p.id !== newNote.id)];
         saveLocalPersonalNotes(updated, activeAccountId);
         setPersonalNotes(updated);
+        syncNotesToDb(activeAccountId, nextFoldersForSync, updated);
 
         addNotification({
           type: "trade_added",
@@ -771,6 +768,7 @@ export default function NotesPage() {
         const updated = personalNotes.filter((pn) => pn.id !== id);
         saveLocalPersonalNotes(updated, activeAccountId);
         setPersonalNotes(updated);
+        syncNotesToDb(activeAccountId, folders, updated);
         toast.info("Study note deleted");
         setConfirmState((prev) => ({ ...prev, open: false }));
       },

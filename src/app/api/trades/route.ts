@@ -9,6 +9,59 @@ import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 
+const historicalFxCache = new Map<string, number>();
+
+async function getHistoricalUsdInrRate(dateInput?: Date | string | null): Promise<number> {
+  const parsed = dateInput ? new Date(dateInput) : new Date();
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const rawKey = validDate.toISOString().slice(0, 10);
+  const dateKey = rawKey > todayKey ? todayKey : rawKey;
+
+  const cached = historicalFxCache.get(dateKey);
+  if (cached && cached > 0) return cached;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(`https://api.frankfurter.app/${dateKey}?from=USD&to=INR`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      const rate = Number(json?.rates?.INR);
+      if (Number.isFinite(rate) && rate > 0) {
+        const rounded = Number(rate.toFixed(2));
+        historicalFxCache.set(dateKey, rounded);
+        return rounded;
+      }
+    }
+  } catch {}
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      const rate = Number(json?.rates?.INR);
+      if (Number.isFinite(rate) && rate > 0) {
+        const rounded = Number(rate.toFixed(2));
+        historicalFxCache.set(dateKey, rounded);
+        return rounded;
+      }
+    }
+  } catch {}
+
+  return 95.0;
+}
+
 const tradeSchema = z.object({
   symbol: z.string().min(1),
   side: z.enum(["LONG", "SHORT"]),
@@ -149,6 +202,7 @@ export async function GET(req: NextRequest) {
       setupRecord: t.setup,
       accountCategory: cat,
       accountCategorySlot: cat,
+      usdInrRate: Number(meta.usdInrRate || meta.fxRate) || null,
       accountName: t.account?.name || (cat === "profile_2" ? "Secondary Account" : cat === "profile_3" ? "Additional Account" : "Primary Account"),
     };
   });
@@ -459,6 +513,10 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     source: isDirectBroker ? (data.source?.startsWith("broker_") ? data.source : `broker_${connectedBroker?.brokerName || "sync"}`) : (data.source || "manual"),
   });
 
+  const historicalUsdInrRate =
+    Number((data.tradeMetadata as any)?.usdInrRate || (data.tradeMetadata as any)?.fxRate) ||
+    (await getHistoricalUsdInrRate(entryTime));
+
   const trade = await prisma.trade.create({
     data: {
       userId: user.id,
@@ -481,6 +539,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
         accountCategory: targetCategory,
         accountId: targetCategory,
         accountName: targetAccountName,
+        usdInrRate: historicalUsdInrRate,
         integrityCheck,
         verificationStatus: integrityCheck.status,
         ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
@@ -730,6 +789,10 @@ async function processBatchTrades(user: any, items: any[]) {
       source: item.source || "csv_import",
     });
 
+    const batchUsdInrRate =
+      Number(item.tradeMetadata?.usdInrRate || item.tradeMetadata?.fxRate) ||
+      (await getHistoricalUsdInrRate(entryTime));
+
     preparedTrades.push({
       userId: user.id,
       accountId: targetAcc.id,
@@ -779,6 +842,7 @@ async function processBatchTrades(user: any, items: any[]) {
         accountCategory: targetCat,
         accountId: targetCat,
         accountName: targetAcc.name,
+        usdInrRate: batchUsdInrRate,
         brokerTradeId: resolvedBrokerTradeId,
         brokerName: item.brokerName || null,
         integrityCheck,

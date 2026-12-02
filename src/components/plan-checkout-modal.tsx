@@ -42,6 +42,10 @@ export function PlanCheckoutModal({
   const [country, setCountry] = useState("India");
   const [isCountryOpen, setIsCountryOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPercent: number } | null>(null);
+  const [promoError, setPromoError] = useState("");
+  const [validatingPromo, setValidatingPromo] = useState(false);
   const countryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,6 +96,38 @@ export function PlanCheckoutModal({
       : billingCycle === "yearly"
       ? 2499
       : 299;
+
+  const discountAmount =
+    appliedPromo && basePrice > 0
+      ? Math.round((basePrice * appliedPromo.discountPercent) / 100)
+      : 0;
+  const finalPrice = Math.max(basePrice > 0 ? 1 : 0, basePrice - discountAmount);
+
+  const handleApplyPromo = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    if (!clean) return;
+    setValidatingPromo(true);
+    setPromoError("");
+    try {
+      const res = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        setAppliedPromo(null);
+        setPromoError(data.error || "Invalid promo code.");
+      } else {
+        setAppliedPromo({ code: data.code, discountPercent: data.discountPercent });
+        setPromoError("");
+      }
+    } catch {
+      setPromoError("Could not validate promo code.");
+    } finally {
+      setValidatingPromo(false);
+    }
+  };
 
   const planFeatures = {
     pro: [
@@ -153,7 +189,8 @@ export function PlanCheckoutModal({
       return;
     }
 
-    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&autoOpen=true`);
+    const promoQuery = appliedPromo ? `&promo=${encodeURIComponent(appliedPromo.code)}` : "";
+    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&autoOpen=true${promoQuery}`);
     onClose();
   };
 
@@ -320,14 +357,14 @@ export function PlanCheckoutModal({
                 <span className="text-2xl font-semibold text-zinc-900 dark:text-white font-mono tracking-tight overflow-hidden inline-flex">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
-                      key={basePrice}
+                      key={finalPrice}
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
                       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                       className="inline-block"
                     >
-                      ₹{basePrice.toLocaleString("en-IN")}.00
+                      ₹{finalPrice.toLocaleString("en-IN")}.00
                     </motion.span>
                   </AnimatePresence>
                 </span>
@@ -370,7 +407,65 @@ export function PlanCheckoutModal({
                   <span>Payment</span>
                   <span className="text-zinc-500 dark:text-zinc-400">UPI, Cards, NetBanking</span>
                 </div>
+                {appliedPromo && discountAmount > 0 && (
+                  <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span>Promo ({appliedPromo.code} · {appliedPromo.discountPercent}% off)</span>
+                    <span className="font-mono">-₹{discountAmount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
               </div>
+
+              {/* Promo Code Input */}
+              {selectedPlan !== "basic" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                    Promo Code
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleApplyPromo();
+                        }
+                      }}
+                      placeholder="Enter code"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-xs font-mono uppercase text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400"
+                    />
+                    {appliedPromo ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedPromo(null);
+                          setPromoInput("");
+                          setPromoError("");
+                        }}
+                        className="px-3 py-2 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleApplyPromo}
+                        disabled={validatingPromo || !promoInput.trim()}
+                        className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {validatingPromo ? "..." : "Apply"}
+                      </button>
+                    )}
+                  </div>
+                  {promoError && <p className="text-[11px] text-rose-500">{promoError}</p>}
+                  {appliedPromo && (
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      {appliedPromo.code} applied ({appliedPromo.discountPercent}% off)
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Animated Premium Country Dropdown */}
               <div className="space-y-1.5" ref={countryRef}>

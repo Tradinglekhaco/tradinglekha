@@ -67,7 +67,7 @@ import {
   getAccountName, 
   getUserProfiles 
 } from "@/lib/trade-accounts";
-import { useExchangeRate, detectTradeCurrency, convertPnl as convertTradePnl } from "@/lib/exchange-rate";
+import { useExchangeRate, detectTradeCurrency, convertPnl as convertTradePnl, getTradeFxRate } from "@/lib/exchange-rate";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { 
   getClientCache, 
@@ -345,21 +345,17 @@ export default function Home() {
       }
     } catch {}
 
-    const isReload = isBrowserReload();
-    if (isReload) {
-      setLoading(true);
-      fetchDashboardData(true);
-    } else if (initialTrades.length > 0) {
+    if (initialTrades.length > 0) {
       const normalized = initialTrades.map(normalizeTrade);
       rawTradesRef.current = normalized;
       setRawTrades(normalized);
       setLoading(false); // Instantly display without delay!
-      if (hasUserChangePending()) {
-        fetchDashboardData(false); // Background silent 304 revalidation
+      if (isBrowserReload() || hasUserChangePending()) {
+        fetchDashboardData(false); // Silent background 304/SWR revalidation
       }
     } else {
       setLoading(true);
-      fetchDashboardData(true);
+      fetchDashboardData(false);
     }
 
     // Multi-Device Instant Sync: silent 304 revalidation when switching tabs or focusing window
@@ -593,7 +589,12 @@ export default function Home() {
     return dateFilteredTrades.map((t: any) => {
       const origCurr = detectTradeCurrency(t);
       const rawPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const converted = convertTradePnl(rawPnl, origCurr, currency as "INR" | "USD", liveUsdToInr);
+      const converted = convertTradePnl(
+        rawPnl,
+        origCurr,
+        currency as "INR" | "USD",
+        getTradeFxRate(t, liveUsdToInr)
+      );
       return {
         ...t,
         realizedPnl: converted,

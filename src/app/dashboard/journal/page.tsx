@@ -317,22 +317,17 @@ function JournalContent() {
       }
     } catch {}
 
-    const isReload = isBrowserReload();
-    if (isReload) {
-      // Browser reload (F5 / mobile pull-to-refresh) -> force re-fetch latest data from database
-      setLoading(true);
-      fetchTradesFromDB(true);
-    } else if (initialTrades.length > 0) {
+    if (initialTrades.length > 0) {
       tradesRef.current = initialTrades;
       setTrades(initialTrades);
       setLoading(false); // Instantly render cached trades at 0.0ms!
-      // Only silent revalidate if user mutations occurred or cache expired
-      if (hasUserChangePending()) {
+      // Silent SWR background revalidation if reloaded or user mutations occurred
+      if (isBrowserReload() || hasUserChangePending()) {
         fetchTradesFromDB(false);
       }
     } else {
       setLoading(true);
-      fetchTradesFromDB(true);
+      fetchTradesFromDB(false);
     }
 
     // Multi-Device Instant Sync: silent 304 ETag revalidation when switching tabs or focusing window

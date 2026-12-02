@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { Inter } from "next/font/google";
 import Link from "next/link";
@@ -44,7 +44,13 @@ import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Button } from "react-aria-components";
 import { performLogout } from "@/lib/auth-client";
-import { setCacheUserId } from "@/lib/client-cache";
+import {
+  setCacheUserId,
+  dedupedFetch,
+  setTradesInMemory,
+  setStoredTrades,
+  DB_SYNC_INTERVAL_MS,
+} from "@/lib/client-cache";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { MoodCheckinModal } from "@/components/mood-checkin-modal";
 import { DailyLossAlertBanner } from "@/components/daily-loss-alert-banner";
@@ -93,7 +99,7 @@ export function DashboardClientLayout({
     setShowWelcomeSplash(false);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hasCheckedWelcomeRef.current) return;
     hasCheckedWelcomeRef.current = true;
     const trigger = consumeWelcomeTrigger(user?.id);
@@ -101,6 +107,23 @@ export function DashboardClientLayout({
       setWelcomeVariant(trigger);
       setShowWelcomeSplash(true);
     }
+  }, [user?.id]);
+
+  // Pre-warm /api/trades immediately on layout mount (runs behind WelcomeSplash & on slow mobile links)
+  useEffect(() => {
+    if (!user?.id) return;
+    setCacheUserId(user.id);
+    dedupedFetch<any[]>("/api/trades", {
+      tags: ["trades"],
+      cacheTtlMs: DB_SYNC_INTERVAL_MS,
+    })
+      .then((trades) => {
+        if (Array.isArray(trades)) {
+          setTradesInMemory(trades);
+          setStoredTrades(trades, user.id);
+        }
+      })
+      .catch(() => {});
   }, [user?.id]);
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
   const [broadcasts, setBroadcasts] = useState<any[]>([]);
@@ -339,6 +362,18 @@ export function DashboardClientLayout({
     }
   }, [pathname, navRouteOrder]);
 
+  // Prefetch all dashboard sidebar routes on mount so side nav transitions are instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      navRouteOrder.forEach((href) => {
+        try {
+          router.prefetch(href);
+        } catch {}
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [navRouteOrder, router]);
+
   const navigateWithDirection = useCallback(
     (href: string) => {
       const nextIdx = navRouteOrder.indexOf(href);
@@ -349,12 +384,11 @@ export function DashboardClientLayout({
       }
       setOptimisticPath(href);
       setIsMobileMenuOpen(false);
-      router.push(href);
     },
-    [navRouteOrder, activeRoute, router]
+    [navRouteOrder, activeRoute]
   );
 
-  const NavLinks = ({ collapsed = false }: { collapsed?: boolean }) => (
+  const renderNavLinks = (collapsed = false) => (
     <div className="space-y-4 pb-2">
       {navSections.map((section, idx) => (
         <div key={section.title} className="space-y-1">
@@ -409,7 +443,7 @@ export function DashboardClientLayout({
               className="flex-1 px-3 space-y-1 overflow-y-auto custom-scrollbar"
               data-lenis-prevent="true"
             >
-              <NavLinks collapsed={isCollapsed} />
+              {renderNavLinks(isCollapsed)}
             </nav>
 
             <div className="p-4 border-t border-border bg-secondary/50 flex flex-col gap-3">
@@ -722,15 +756,15 @@ export function DashboardClientLayout({
             <motion.div
               key={pathname}
               initial={{
-                opacity: 0,
-                y: navDirection > 0 ? 16 : -16,
+                opacity: 0.75,
+                y: navDirection > 0 ? 6 : -6,
               }}
               animate={{
                 opacity: 1,
                 y: 0,
               }}
               transition={{
-                duration: 0.28,
+                duration: 0.14,
                 ease: [0.22, 1, 0.36, 1],
               }}
               style={{ willChange: "transform, opacity" }}
@@ -815,8 +849,9 @@ function NavItem({
   };
 
   return (
-    <button
-      type="button"
+    <Link
+      href={href}
+      prefetch={true}
       onClick={handleClick}
       className={`w-full text-left group relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 ease-out overflow-hidden select-none cursor-pointer active:scale-[0.97] ${
         isCollapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2"
@@ -891,6 +926,6 @@ function NavItem({
           )}
         </div>
       )}
-    </button>
+    </Link>
   );
 }

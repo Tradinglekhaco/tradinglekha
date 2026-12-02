@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createRazorpayOrder, getRazorpayKeys } from "@/lib/razorpay";
+import { validatePromoCode } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
@@ -15,15 +16,34 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const rawPlan = String(body.plan || "pro").toLowerCase().trim();
-    const billingCycle = rawPlan === "premium" || body.billingCycle === "yearly" ? "yearly" : "monthly";
+    if (rawPlan === "premium") {
+      return NextResponse.json(
+        { error: "Premium plan is coming soon and cannot be purchased yet." },
+        { status: 400 }
+      );
+    }
+    const billingCycle = body.billingCycle === "yearly" ? "yearly" : "monthly";
 
     // Server-enforced pricing (tamper-proof):
-    // Pro Monthly = INR 199 (19900 paise)
-    // Premium Yearly = INR 1,499 (149900 paise)
-    // Flat pricing: all taxes included, no coupons active for now
-    const tier = billingCycle === "yearly" || rawPlan === "premium" ? "premium" : "pro";
-    const amountInInr = tier === "premium" ? 1499 : 199;
+    // Pro Monthly = INR 299, Pro Yearly = INR 2,499
+    const tier = "pro";
+    const baseAmountInr = billingCycle === "yearly" ? 2499 : 299;
 
+    let appliedPromoCode: string | null = null;
+    let discountPercent = 0;
+    let discountInr = 0;
+
+    if (body.promoCode && String(body.promoCode).trim()) {
+      const check = await validatePromoCode(body.promoCode);
+      if (!check.valid || !check.promo) {
+        return NextResponse.json({ error: check.error || "Invalid promo code." }, { status: 400 });
+      }
+      appliedPromoCode = check.promo.code;
+      discountPercent = check.promo.discountPercent;
+      discountInr = Math.round((baseAmountInr * discountPercent) / 100);
+    }
+
+    const amountInInr = Math.max(1, baseAmountInr - discountInr);
     const amountInPaise = amountInInr * 100;
 
     const receipt = `rcpt_${tier}_${user.id.substring(0, 8)}_${Date.now()}`;
@@ -38,6 +58,9 @@ export async function POST(req: Request) {
         userEmail: user.email || "",
         plan: tier,
         billingCycle,
+        promoCode: appliedPromoCode || "",
+        discountPercent: String(discountPercent),
+        discountInr: String(discountInr),
       },
     });
 

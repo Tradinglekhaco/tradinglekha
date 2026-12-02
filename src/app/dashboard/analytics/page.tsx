@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTheme } from "next-themes";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
-import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
+import { useExchangeRate, detectTradeCurrency, convertPnl, getTradeFxRate } from "@/lib/exchange-rate";
 import { 
   dedupedFetch, 
   reconcileTrades, 
@@ -938,7 +938,7 @@ export default function AnalyticsPage() {
     return filteredTrades.map((t) => {
       const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
-      const convPnl = convertPnl(origPnl, origCurr, currency, rate);
+      const convPnl = convertPnl(origPnl, origCurr, currency, getTradeFxRate(t, rate));
 
       return {
         ...t,
@@ -1311,7 +1311,7 @@ export default function AnalyticsPage() {
   const totalBrokerage = useMemo(() => {
     return convertedTrades.reduce((acc, t) => {
       const fee = Number(t.fees || (t as any).brokerage || 0);
-      return acc + (fee > 0 ? convertPnl(fee, detectTradeCurrency(t), currency, rate) : 0);
+      return acc + (fee > 0 ? convertPnl(fee, detectTradeCurrency(t), currency, getTradeFxRate(t, rate)) : 0);
     }, 0);
   }, [convertedTrades, currency, rate]);
 
@@ -1430,7 +1430,7 @@ export default function AnalyticsPage() {
     return accountTrades.reduce((acc, t) => {
       const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
-      return acc + convertPnl(origPnl, origCurr, currency, rate);
+      return acc + convertPnl(origPnl, origCurr, currency, getTradeFxRate(t, rate));
     }, 0);
   }, [accountTrades, currency, rate]);
 
@@ -1444,7 +1444,7 @@ export default function AnalyticsPage() {
       if (!d || d.getFullYear() !== currentYear || d.getMonth() !== currentMonth) return acc;
       const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const origCurr = detectTradeCurrency(t);
-      return acc + convertPnl(origPnl, origCurr, currency, rate);
+      return acc + convertPnl(origPnl, origCurr, currency, getTradeFxRate(t, rate));
     }, 0);
   }, [accountTrades, currency, rate]);
 

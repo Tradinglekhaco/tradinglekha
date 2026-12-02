@@ -34,6 +34,20 @@ export function detectTradeCurrency(trade: any): 'USD' | 'INR' {
   return 'USD';
 }
 
+export function getTradeFxRate(trade: any, fallbackRate: number): number {
+  const candidates = [
+    trade?.usdInrRate,
+    trade?.tradeMetadata?.usdInrRate,
+    trade?.tradeMetadata?.fxRate,
+    trade?.fxRate,
+  ];
+  for (const c of candidates) {
+    const num = Number(c);
+    if (Number.isFinite(num) && num > 0) return num;
+  }
+  return fallbackRate > 0 ? fallbackRate : DEFAULT_RATE;
+}
+
 export function convertPnl(
   amount: number,
   fromCurr: 'USD' | 'INR',

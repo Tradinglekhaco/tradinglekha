@@ -312,12 +312,12 @@ export function UnifiedDisciplineHero({
   })();
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-xs relative overflow-hidden transition-all duration-300">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center relative z-10">
+    <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden transition-all duration-300">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center relative z-10">
         {/* ========================================================================= */}
         {/* LEFT COLUMN: CONCENTRIC ACTIVITY DIAL & DISCIPLINE SCORE (5 COLS)         */}
         {/* ========================================================================= */}
-        <div className="lg:col-span-5 flex flex-col items-center lg:items-start space-y-5 lg:border-r lg:border-border lg:pr-8">
+        <div className="lg:col-span-5 flex flex-col items-center lg:items-start space-y-3 lg:border-r lg:border-border lg:pr-6">
           {/* Header Row */}
           <div className="w-full flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -331,7 +331,7 @@ export function UnifiedDisciplineHero({
           </div>
 
           {/* Activity Dial & Interactive Center Display */}
-          <div className="w-full flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-5 sm:gap-6 py-1">
+          <div className="w-full flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 py-0">
             {/* 6 Concentric Execution Rings with fluid sweep animations */}
             <div
               className="relative inline-flex items-center justify-center shrink-0 group select-none cursor-pointer"
@@ -345,7 +345,7 @@ export function UnifiedDisciplineHero({
             >
               <svg
                 viewBox={`0 0 ${dialSize} ${dialSize}`}
-                className="w-[170px] h-[170px] sm:w-[204px] sm:h-[204px] -rotate-90 transform"
+                className="w-[148px] h-[148px] sm:w-[176px] sm:h-[176px] -rotate-90 transform"
               >
                 {rings.map((ring) => (
                   <g
@@ -455,8 +455,8 @@ export function UnifiedDisciplineHero({
         {/* ========================================================================= */}
         {/* RIGHT COLUMN: 6 WEIGHTED PARAMETERS INTERACTIVE MATRIX (7 COLS)           */}
         {/* ========================================================================= */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="flex items-center justify-between border-b border-border pb-2.5">
+        <div className="lg:col-span-7 space-y-2">
+          <div className="flex items-center justify-between border-b border-border pb-2">
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
               6 Weighted Execution Pillars
             </h3>
@@ -565,7 +565,7 @@ export function UnifiedDisciplineHero({
           </div>
 
           {/* Desktop: Apple Health / Samsung Health style metric tiles */}
-          <div className="hidden md:grid md:grid-cols-2 gap-3 pt-1">
+          <div className="hidden md:grid md:grid-cols-2 gap-2 pt-0.5">
             {effectivePillars.map((p) => {
               const isSelected = selectedPillarKey === p.key;
               const isHovered = hoveredKey === p.key;
@@ -578,7 +578,7 @@ export function UnifiedDisciplineHero({
                   onMouseEnter={() => setHoveredKey(p.key)}
                   onMouseLeave={handlePillarHoverLeave}
                   onClick={() => handlePillarClick(p.key)}
-                  className={`p-3.5 rounded-2xl border transition-colors duration-150 cursor-pointer select-none relative overflow-hidden ${
+                  className={`p-2.5 rounded-xl border transition-colors duration-150 cursor-pointer select-none relative overflow-hidden ${
                     isSelected
                       ? "ring-2 ring-emerald-500/30 border-emerald-500/40 bg-emerald-500/[0.05] shadow-sm"
                       : isHovered
@@ -587,12 +587,12 @@ export function UnifiedDisciplineHero({
                   }`}
                 >
                   {/* Top row: Icon + Title + Score % */}
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${styles.bg} ${styles.text}`}
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${styles.bg} ${styles.text}`}
                       >
-                        {getPillarIcon(p.key, 15)}
+                        {getPillarIcon(p.key, 13)}
                       </span>
                       <div className="min-w-0">
                         <span className="text-xs font-bold text-foreground block truncate leading-tight">
@@ -606,7 +606,7 @@ export function UnifiedDisciplineHero({
 
                     <div className="text-right shrink-0">
                       <span
-                        className="text-sm font-black font-mono tabular-nums leading-none block"
+                        className="text-xs font-black font-mono tabular-nums leading-none block"
                         style={{ color: p.color }}
                       >
                         {pct}%
@@ -618,7 +618,7 @@ export function UnifiedDisciplineHero({
                   </div>
 
                   {/* Apple Health style rounded progress track */}
-                  <div className="h-2 w-full bg-neutral-200/80 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-neutral-200/80 dark:bg-white/[0.08] rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{
@@ -633,7 +633,7 @@ export function UnifiedDisciplineHero({
           </div>
 
           {/* Stable-Height Active Pillar Info Bar (prevents hover jitter when nothing is selected) */}
-          <div className="min-h-[42px] p-2.5 rounded-xl bg-secondary/40 border border-border flex items-center justify-between gap-3 text-xs text-foreground">
+          <div className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-secondary/40 border border-border flex items-center justify-between gap-3 text-xs text-foreground">
             <div className="flex items-center gap-2 text-muted-foreground min-w-0">
               <div className="w-5 h-5 rounded-md bg-card border border-border flex items-center justify-center shrink-0 text-foreground shadow-2xs">
                 <Info size={12} strokeWidth={1.75} />

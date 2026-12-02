@@ -30,6 +30,8 @@ import {
   ShieldCheck,
   Pencil,
   Clock,
+  Sparkles,
+  ArrowUpRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/logo";
@@ -42,6 +44,8 @@ import {
   renameAccount,
 } from "@/lib/trade-accounts";
 import { performLogout } from "@/lib/auth-client";
+import { getActiveCurrency, getCurrencyBreakdown } from "@/lib/currency";
+import { dedupedFetch } from "@/lib/client-cache";
 import { useSound } from "@/hooks/use-sound";
 import { playSound } from "@/lib/sound";
 import { drawerVariants, scrimVariants } from "@/lib/motion";
@@ -61,9 +65,42 @@ export function MobileDrawer({
   const router = useRouter();
   const { soundEnabled, toggleSound } = useSound();
   const [isAccountsExpanded, setIsAccountsExpanded] = useState(false);
+  const [isUpgradeExpanded, setIsUpgradeExpanded] = useState(false);
+  const [expiryInfo, setExpiryInfo] = useState<{ daysUntilExpiry: number | null; renewalUrgent: boolean; isGracePeriod: boolean } | null>(null);
   const [profiles, setProfiles] = useState<UserProfileAccount[]>([]);
   const [activeAccountId, setActiveAccountId] = useState("profile_1");
+  const [displayCurrency, setDisplayCurrency] = useState<"USD" | "INR">("USD");
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    dedupedFetch<any>("/api/jobs/data-retention", {
+      cacheTtlMs: 2 * 60 * 1000,
+      tags: ["subscription", "retention"],
+      silent401: true,
+    })
+      .then((res) => {
+        if (res && typeof res === "object" && "tier" in res) {
+          setExpiryInfo({
+            daysUntilExpiry: res.daysUntilExpiry ?? null,
+            renewalUrgent: Boolean(res.renewalUrgent),
+            isGracePeriod: Boolean(res.isGracePeriod),
+          });
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
+  useEffect(() => {
+    const syncCurr = () => setDisplayCurrency(getActiveCurrency());
+    syncCurr();
+    window.addEventListener("currencyChanged", syncCurr);
+    window.addEventListener("accountChanged", syncCurr);
+    return () => {
+      window.removeEventListener("currencyChanged", syncCurr);
+      window.removeEventListener("accountChanged", syncCurr);
+    };
+  }, [isOpen]);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Rename account state
@@ -207,10 +244,7 @@ export function MobileDrawer({
 
   const handleNavClick = (href: string) => {
     playSound("click");
-    // 120ms intentional delay to ensure touch ripple and feedback is felt before closing
-    setTimeout(() => {
-      onClose();
-    }, 120);
+    onClose();
   };
 
   const navSections = [
@@ -394,7 +428,7 @@ export function MobileDrawer({
                       <PlanBadge plan={resolvedTier} size="sm" />
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono truncate">
-                      {activeProfile.marketType || "Trading Account"} • {activeProfile.currency || "USD"}
+                      {activeProfile.marketType || "Trading Account"} • {displayCurrency}
                     </span>
                   </div>
                   <ChevronDown
@@ -497,7 +531,10 @@ export function MobileDrawer({
                             <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                             <span className="truncate text-xs">{acc.name}</span>
                             <span className="text-[10px] opacity-60 font-mono shrink-0">
-                              ({acc.currency || "USD"})
+                              ({(() => {
+                                const bd = getCurrencyBreakdown(undefined, acc.id);
+                                return bd.counts.INR + bd.counts.USD > 0 ? bd.dominant : (acc.id === activeAccountId ? displayCurrency : (acc.currency || "USD"));
+                              })()})
                             </span>
                           </div>
 
@@ -566,6 +603,105 @@ export function MobileDrawer({
                   )}
                 </AnimatePresence>
               </div>
+
+              {/* 7-Day Plan Expiry / Grace Period Card on Mobile */}
+              {expiryInfo && (expiryInfo.isGracePeriod || (expiryInfo.renewalUrgent && expiryInfo.daysUntilExpiry !== null)) && (
+                <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
+                  <div>
+                    <p className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                      {expiryInfo.isGracePeriod ? "Plan Expired" : "Renew your plan"}
+                    </p>
+                    <p className="text-[11px] text-amber-700/85 dark:text-amber-200/85">
+                      {expiryInfo.isGracePeriod
+                        ? "Your plan ended. Renew now to keep your data."
+                        : `Your plan ends in ${expiryInfo.daysUntilExpiry} ${expiryInfo.daysUntilExpiry === 1 ? "day" : "days"}.`}
+                    </p>
+                  </div>
+                  <Link
+                    href="/pricing"
+                    onClick={() => handleNavClick("/pricing")}
+                    className="block w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold text-center transition-colors"
+                  >
+                    Renew Plan
+                  </Link>
+                </div>
+              )}
+
+              {/* Upgrade Plan Card: shown only to Essential (basic) and Pro users, hidden for Premium */}
+              {resolvedTier !== "premium" && (
+                <div className="rounded-2xl bg-emerald-500/[0.08] border border-emerald-500/25 p-3 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsUpgradeExpanded((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Sparkles size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                          {resolvedTier === "pro" ? "Upgrade to Premium" : "Unlock your full potential"}
+                        </p>
+                        <p className="text-[11px] text-emerald-700/75 dark:text-emerald-300/75 truncate">
+                          {resolvedTier === "pro"
+                            ? "See what's coming in Premium."
+                            : "Get access to advanced trading tools."}
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight
+                      size={14}
+                      className={`text-emerald-600 dark:text-emerald-400 shrink-0 transition-transform ${
+                        isUpgradeExpanded ? "rotate-90" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence>
+                    {isUpgradeExpanded && (
+                      <motion.ul
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        className="overflow-hidden space-y-1 pt-1 border-t border-emerald-500/20 text-[11px] text-emerald-800 dark:text-emerald-200"
+                      >
+                        {(resolvedTier === "pro"
+                          ? [
+                              "Trade Replay & Coach Access",
+                              "Lifetime trade history & 3 profiles",
+                              "Unlimited* playbooks & screenshots",
+                              "P&L card, Persona profile & Priority support",
+                            ]
+                          : [
+                              "Advanced Analytics (Time, Habits, Risk)",
+                              "Full Discipline Board & Cognitive Radar",
+                              "Up to 10 Playbooks & 100 Screenshots/mo",
+                              "2 Trading Profiles & 2 Broker Syncs",
+                            ]
+                        ).map((feat) => (
+                          <li key={feat} className="flex items-center gap-1.5">
+                            <Check size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </motion.ul>
+                    )}
+                  </AnimatePresence>
+
+                  {resolvedTier === "pro" ? (
+                    <div className="w-full py-2 px-3 rounded-xl bg-emerald-700/20 text-emerald-800 dark:text-emerald-200 text-xs font-bold text-center">
+                      Premium Coming Soon
+                    </div>
+                  ) : (
+                    <Link
+                      href="/pricing"
+                      onClick={() => handleNavClick("/pricing")}
+                      className="block w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold text-center transition-colors"
+                    >
+                      Upgrade Plan
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 2. Modern Grouped Navigation List */}

@@ -204,6 +204,7 @@ export function clearTradesMemory(): void {
 export function resetAllClientCaches(): void {
   clearTradesMemory();
   memoryCache.clear();
+  reloadHandledUrls.clear();
   etagMap.clear();
   inFlightRequests.clear();
   recentlyDeletedTradeIds.clear();
@@ -222,17 +223,9 @@ export function resetAllClientCaches(): void {
         const k = localStorage.key(i);
         if (
           k &&
-          (k === "tradinglekha_trades" ||
-            k === "tradinglekha_trades_ts" ||
-            k.startsWith("tradinglekha_trades_") ||
-            k === "tradinglekha_user" ||
-            k === "tradinglekha_token" ||
-            k === "tradinglekha_tier" ||
-            k === "tradinglekha_active_account" ||
-            k === "tradinglekha_user_profiles" ||
-            k === "tradinglekha_currency" ||
-            k === ACTIVE_USER_ID_KEY ||
-            k.startsWith("tl_cache_"))
+          (k.startsWith("tradinglekha_") ||
+            k.startsWith("tl_") ||
+            k.startsWith("discipline_"))
         ) {
           keysToRemove.push(k);
         }

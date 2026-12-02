@@ -17,6 +17,7 @@ export async function GET() {
     const rows = await prisma.broadcastNotification.findMany({
       where: {
         createdAt: { gte: thirtyDaysAgo },
+        type: { not: "__PROMO_CODES_STORE__" },
         ...(isVerifiedUser ? {} : { audience: "ALL" }),
       },
       orderBy: { createdAt: "desc" },

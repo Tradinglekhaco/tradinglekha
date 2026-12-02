@@ -15,6 +15,7 @@ export async function GET() {
     }
 
     const notifications = await prisma.broadcastNotification.findMany({
+      where: { type: { not: "__PROMO_CODES_STORE__" } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });

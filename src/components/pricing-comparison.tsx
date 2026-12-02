@@ -138,9 +138,10 @@ export function PricingComparison() {
     return () => window.removeEventListener("pricingCurrencyChanged", sync);
   }, []);
 
-  const fmtPrice = (inr: number, suffix: string) => {
+  const fmtPrice = (inr: number, suffix: string, usdOverride?: number) => {
     if (pricingCurrency === "INR") return `₹${inr.toLocaleString("en-IN")}${suffix}`;
-    return `$${(inr / (rate || 95)).toFixed(2)}${suffix}`;
+    const usdVal = usdOverride !== undefined ? usdOverride : inr / (rate || 95);
+    return `$${usdVal.toFixed(2)}${suffix}`;
   };
 
   return (
@@ -162,15 +163,15 @@ export function PricingComparison() {
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Pro Monthly
-                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(299, "/mo")}</span>
+                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(299, "/mo", 3.49)}</span>
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Pro Yearly
-                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2499, "/yr")}</span>
+                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2499, "/yr", 26.99)}</span>
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
                   Premium
-                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2799, "/yr")}</span>
+                  <span className="block text-[10px] font-semibold text-amber-500">Coming Soon</span>
                 </th>
               </tr>
             </thead>

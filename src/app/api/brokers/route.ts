@@ -147,6 +147,21 @@ export async function POST(req: NextRequest) {
         },
       });
     } else {
+      const tier = String((user as any).tier || ((user as any).isPremium ? "premium" : (user as any).isPro ? "pro" : "basic")).toLowerCase();
+      const maxBrokers = tier === "premium" ? 3 : tier === "pro" ? 2 : 1;
+      const currentBrokerCount = await prisma.brokerConnection.count({ where: { userId: user.id } });
+      if (currentBrokerCount >= maxBrokers) {
+        return NextResponse.json(
+          {
+            error:
+              tier === "pro"
+                ? "Pro plan allows up to 2 broker sync connections."
+                : "Essential plan allows 1 broker sync connection. Upgrade to Pro for 2 broker syncs.",
+          },
+          { status: 403 }
+        );
+      }
+
       connection = await prisma.brokerConnection.create({
         data: {
           userId: user.id,

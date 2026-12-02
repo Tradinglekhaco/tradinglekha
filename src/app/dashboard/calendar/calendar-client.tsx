@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatCompactNumber } from "@/lib/utils";
-import { useExchangeRate, detectTradeCurrency, convertPnl } from "@/lib/exchange-rate";
+import { useExchangeRate, detectTradeCurrency, convertPnl, getTradeFxRate } from "@/lib/exchange-rate";
 import { 
   getTradeAccountCategory, 
   getUserProfiles, 
@@ -606,7 +606,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
             ? t.originalPnl
             : (t.realizedPnl !== undefined && t.realizedPnl !== null ? t.realizedPnl : (t.pnl || 0))
         );
-        const convPnl = convertPnl(rawPnl, origCurr, calendarCurrency, rate);
+        const convPnl = convertPnl(rawPnl, origCurr, calendarCurrency, getTradeFxRate(t, rate));
 
         out[d].pnl += convPnl;
         if (convPnl > 0) out[d].wins += 1;

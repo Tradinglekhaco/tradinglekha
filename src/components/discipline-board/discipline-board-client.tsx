@@ -437,6 +437,7 @@ export function DisciplineBoardClient() {
   const [submittingRule, setSubmittingRule] = useState(false);
   const [currency, setCurrency] = useState<"USD" | "INR">("INR");
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("all");
+  const [showAllVerdicts, setShowAllVerdicts] = useState(false);
   const [hoveredTapeItem, setHoveredTapeItem] = useState<TapeItem | null>(null);
   const [selectedTapeTrade, setSelectedTapeTrade] = useState<TapeItem | null>(null);
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
@@ -1731,7 +1732,7 @@ export function DisciplineBoardClient() {
           <LazyViewportSection minHeight="240px">
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
-            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col justify-between space-y-5 shadow-xs max-w-full overflow-hidden`}>
+            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3 shadow-xs max-w-full overflow-hidden`}>
               <div>
                 <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
               </div>
@@ -2105,9 +2106,9 @@ export function DisciplineBoardClient() {
               )}
 
               {/* Trade verdicts list */}
-              <div className="divide-y divide-border space-y-3 max-h-[600px] overflow-y-auto pr-1">
+              <div className={`divide-y divide-border space-y-3 ${showAllVerdicts ? "max-h-[600px]" : "max-h-[360px]"} overflow-y-auto pr-1`}>
                 {filteredVerdicts.length > 0 ? (
-                  filteredVerdicts.map((v) => {
+                  (showAllVerdicts ? filteredVerdicts : filteredVerdicts.slice(0, 3)).map((v) => {
                     const isFollowed = v.verdict === "FOLLOWED";
 
                     return (
@@ -2197,6 +2198,16 @@ export function DisciplineBoardClient() {
                   </div>
                 )}
               </div>
+
+              {filteredVerdicts.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllVerdicts((prev) => !prev)}
+                  className="w-full py-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  {showAllVerdicts ? "Show less" : `Show more (${filteredVerdicts.length - 3} more)`}
+                </button>
+              )}
 
               {/* Bottom status note */}
               <div className="pt-3 border-t border-border text-[11px] text-muted-foreground flex items-center justify-between">

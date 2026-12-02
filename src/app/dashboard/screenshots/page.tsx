@@ -33,7 +33,7 @@ import {
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
 import { SiteConfirmModal } from '@/components/ui/site-confirm-modal';
-import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades } from '@/lib/client-cache';
+import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades, getCacheUserId } from '@/lib/client-cache';
 import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
 import { toast } from 'sonner';
 
@@ -52,7 +52,8 @@ export interface StudyScreenshot {
 function getLocalStudyScreenshots(accountId: string = "profile_1"): StudyScreenshot[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(`tradinglekha_study_screenshots_${accountId}`);
+    const uid = getCacheUserId() || "anon";
+    const raw = localStorage.getItem(`tradinglekha_study_screenshots_${uid}_${accountId}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
@@ -64,8 +65,19 @@ function getLocalStudyScreenshots(accountId: string = "profile_1"): StudyScreens
 function saveLocalStudyScreenshots(list: StudyScreenshot[], accountId: string = "profile_1") {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(`tradinglekha_study_screenshots_${accountId}`, JSON.stringify(list));
+    const uid = getCacheUserId() || "anon";
+    localStorage.setItem(`tradinglekha_study_screenshots_${uid}_${accountId}`, JSON.stringify(list));
   } catch {}
+}
+
+function syncStudyScreenshotsToDb(accountId: string, screenshots: StudyScreenshot[]) {
+  if (typeof window === "undefined") return;
+  fetch("/api/study-screenshots", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+    body: JSON.stringify({ accountId, screenshots }),
+  }).catch((err) => console.warn("Background screenshot sync failed:", err));
 }
 
 // Real-world trade examples with TradingView terminal captures
@@ -253,6 +265,23 @@ export default function ScreenshotsPage() {
   const [studyNotes, setStudyNotes] = useState("");
   const [studyImageUrl, setStudyImageUrl] = useState("");
   const [studyDate, setStudyDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem("tradinglekha_tier")?.toLowerCase();
+      if (cached === "premium" || cached === "pro" || cached === "basic") {
+        setUserTier(cached);
+      }
+    } catch {}
+    fetch("/api/user/profile")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const t = String(data?.user?.tier || data?.tier || "").toLowerCase();
+        if (t === "premium" || t === "pro" || t === "basic") setUserTier(t);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setStudyScreenshots(getLocalStudyScreenshots(activeAccountId));
@@ -266,6 +295,24 @@ export default function ScreenshotsPage() {
     }
     if (!studyImageUrl.trim()) {
       toast.error("Please provide an image URL or upload a file");
+      return;
+    }
+
+    const maxMonthlyScreenshots = userTier === "premium" ? 500 : userTier === "pro" ? 100 : 10;
+    const targetMonth = (studyDate || new Date().toISOString().split("T")[0]).slice(0, 7);
+    const monthlyStudyCount = studyScreenshots.filter((s) => (s.date || "").startsWith(targetMonth)).length;
+    const monthlyTradeCount = trades.filter((t) =>
+      String(t.openedAt || t.entryTime || "").startsWith(targetMonth)
+    ).length;
+
+    if (monthlyStudyCount + monthlyTradeCount >= maxMonthlyScreenshots) {
+      toast.error(
+        userTier === "premium"
+          ? "Fair-use cap of 500 screenshots per month reached."
+          : userTier === "pro"
+          ? "Pro plan allows up to 100 screenshots per month."
+          : "Essential plan allows up to 10 screenshots per month. Upgrade to Pro for 100/month."
+      );
       return;
     }
 
@@ -284,6 +331,7 @@ export default function ScreenshotsPage() {
     const updated = [newStudy, ...studyScreenshots];
     saveLocalStudyScreenshots(updated, activeAccountId);
     setStudyScreenshots(updated);
+    syncStudyScreenshotsToDb(activeAccountId, updated);
     toast.success("Study screenshot saved!");
 
     setIsStudyModalOpen(false);
@@ -304,6 +352,7 @@ export default function ScreenshotsPage() {
     const updated = studyScreenshots.filter((s) => s.id !== pendingDeleteStudyId);
     saveLocalStudyScreenshots(updated, activeAccountId);
     setStudyScreenshots(updated);
+    syncStudyScreenshotsToDb(activeAccountId, updated);
     setSelectedIndex(null);
     setPendingDeleteStudyId(null);
     toast.info("Study screenshot deleted");
@@ -353,6 +402,30 @@ export default function ScreenshotsPage() {
       window.removeEventListener("accountProfilesUpdated", onAccountChanged);
     };
   }, []);
+
+  // Sync Study Screenshots from cache (0ms) + DB for cross-device consistency
+  useEffect(() => {
+    const localStudy = getLocalStudyScreenshots(activeAccountId);
+    setStudyScreenshots(localStudy);
+
+    let cancelled = false;
+    fetch(`/api/study-screenshots?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.screenshots)) return;
+        if (data.screenshots.length > 0) {
+          saveLocalStudyScreenshots(data.screenshots, activeAccountId);
+          setStudyScreenshots(data.screenshots);
+        } else if (localStudy.length > 0) {
+          syncStudyScreenshotsToDb(activeAccountId, localStudy);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAccountId]);
 
   // Load user trades from API & keep updated with smart delta reconciliation
   useEffect(() => {
@@ -585,7 +658,7 @@ export default function ScreenshotsPage() {
 
       {/* Category Switcher Tabs: All Screenshots vs Trades Screenshots vs Personal Study Screenshots */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar">
+        <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar relative">
           {[
             { id: "ALL", label: `All Screenshots (${tabCounts.all})` },
             { id: "TRADES", label: `Trades Screenshots (${tabCounts.trades})` },
@@ -605,13 +678,20 @@ export default function ScreenshotsPage() {
                     block: "nearest",
                   });
                 }}
-                className={`flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                className={`relative flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-card text-foreground shadow-xs border border-border font-bold"
+                    ? "text-foreground font-bold"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {tab.label}
+                {isActive && (
+                  <motion.div
+                    layoutId="screenshots-category-pill"
+                    className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}

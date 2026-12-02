@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
+import { recordPromoCodeUsage } from "@/lib/promo-codes";
 import { cookies } from "next/headers";
 
 export async function POST(req: Request) {
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, plan } = body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, plan, promoCode, discountInr } = body;
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return NextResponse.json(
@@ -87,6 +88,22 @@ export async function POST(req: Request) {
         refundEligibleUntil,
       },
     });
+
+    // 4. Record promo code usage & partner commission if a promo code was applied
+    if (promoCode && typeof promoCode === "string" && promoCode.trim()) {
+      const tx = await prisma.paymentTransaction.findFirst({
+        where: { orderId: razorpay_order_id },
+        select: { amount: true },
+      });
+      await recordPromoCodeUsage({
+        code: promoCode,
+        userId: user.id,
+        email: user.email || "",
+        plan: tier,
+        amountPaidInr: tx?.amount ? Number(tx.amount) : 0,
+        discountInr: Number(discountInr) || 0,
+      }).catch(() => {});
+    }
 
     // 4. Reset monthly AI vision scans quota on upgrade
     await prisma.user.update({

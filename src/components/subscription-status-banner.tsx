@@ -113,7 +113,7 @@ export function SubscriptionStatusBanner() {
     );
   }
 
-  // 2. Urgent Renewal Warning: Pro Plan Ending Soon (<= 5 days)
+  // 2. Urgent Renewal Warning: Plan Ending Soon (<= 7 days)
   if (data.renewalUrgent && data.daysUntilExpiry !== null) {
     return (
       <AnimatePresence>
@@ -133,7 +133,11 @@ export function SubscriptionStatusBanner() {
                   Upcoming Renewal Alert
                 </p>
                 <p className="text-sm font-medium text-foreground">
-                  Your Pro Plan is about to end in <span className="font-bold text-amber-400">{data.daysUntilExpiry} days</span>. Renew now to avoid losing 2-year storage and 150 AI scans/month.
+                  Your {data.tier === "premium" ? "Premium" : "Pro"} Plan is about to end in{" "}
+                  <span className="font-bold text-amber-400">
+                    {data.daysUntilExpiry} {data.daysUntilExpiry === 1 ? "day" : "days"}
+                  </span>
+                  . Renew now to keep your plan benefits uninterrupted.
                 </p>
               </div>
             </div>
