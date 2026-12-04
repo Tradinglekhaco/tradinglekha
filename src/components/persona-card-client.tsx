@@ -49,14 +49,23 @@ import {
 } from "@/lib/persona-palettes";
 
 export interface SerializedPersonaTrade {
+  accountId?: string | null;
   realizedPnl: number;
   date: string | null; // ISO string
   followedPlan?: boolean | null;
 }
 
+export interface PersonaAccountOption {
+  id: string;
+  name: string;
+  currency: string;
+  tradeCount: number;
+}
+
 export interface PersonaCardClientProps {
   isDemo: boolean;
   isOwner: boolean;
+  embedded?: boolean;
   currentHost: string;
   username: string;
   initialFullName: string;
@@ -66,6 +75,8 @@ export interface PersonaCardClientProps {
   subPlan: string;
   disciplineScore: number;
   currency: "USD" | "INR";
+  accounts?: PersonaAccountOption[];
+  defaultAccountId?: string | null;
   trades: SerializedPersonaTrade[];
   initialConfig: PublicProfileConfigState;
 }
@@ -185,6 +196,7 @@ function swapItems<T>(arr: T[], idxA: number, idxB: number): T[] {
 export function PersonaCardClient({
   isDemo,
   isOwner,
+  embedded = false,
   currentHost,
   username,
   initialFullName,
@@ -194,6 +206,8 @@ export function PersonaCardClient({
   subPlan,
   disciplineScore,
   currency,
+  accounts = [],
+  defaultAccountId = null,
   trades,
   initialConfig,
 }: PersonaCardClientProps) {
@@ -266,15 +280,26 @@ export function PersonaCardClient({
     [config.cardColor]
   );
 
-  // Filter trades by selected timeline
+  const activeAccountId = config.selectedAccountId ?? defaultAccountId ?? null;
+  const activeAccount = useMemo(
+    () => accounts.find((a) => a.id === activeAccountId) || null,
+    [accounts, activeAccountId]
+  );
+
+  // Filter trades by selected account (defaulting to most-traded main account) and timeline
   const filteredTrades = useMemo(() => {
+    const accountFiltered =
+      !isDemo && activeAccountId && activeAccountId !== "ALL" && accounts.length > 0
+        ? trades.filter((t) => t.accountId === activeAccountId)
+        : trades;
+
     const mode = config.timeline?.mode || "ALL";
-    if (mode === "ALL") return trades;
+    if (mode === "ALL") return accountFiltered;
 
     const now = Date.now();
     const currentYear = new Date().getFullYear();
 
-    return trades.filter((t) => {
+    return accountFiltered.filter((t) => {
       if (!t.date) return false;
       const time = new Date(t.date).getTime();
       if (isNaN(time)) return false;
@@ -290,7 +315,7 @@ export function PersonaCardClient({
       }
       return true;
     });
-  }, [trades, config.timeline]);
+  }, [isDemo, activeAccountId, accounts.length, trades, config.timeline]);
 
   // Compute live stats from filteredTrades (never show fake data for real owners, even while editing)
   const metrics = useMemo(() => {
@@ -810,11 +835,11 @@ export function PersonaCardClient({
 
   return (
     <div
-      className={`min-h-screen relative overflow-hidden flex flex-col transition-colors duration-300 ${
+      className={`${embedded ? "relative rounded-3xl" : "min-h-screen relative"} overflow-hidden flex flex-col transition-colors duration-300 ${
         isDark ? "dark bg-[#09090b] text-zinc-100" : "bg-[#f8fafc] text-slate-900"
       }`}
     >
-      <div ref={grainientWrapRef} className="fixed inset-0 z-0">
+      <div ref={grainientWrapRef} className={`${embedded ? "absolute" : "fixed"} inset-0 z-0`}>
         <Grainient
           key={`${isDark ? "dark" : "light"}-${activeGrainient.id}`}
           colors={isDark ? activeGrainient.dark : activeGrainient.light}
@@ -842,17 +867,19 @@ export function PersonaCardClient({
         />
       </div>
 
-      <div className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 flex-1 flex flex-col">
+      <div className={`relative z-10 w-full max-w-5xl mx-auto ${embedded ? "px-3 sm:px-5 py-4" : "px-4 sm:px-6 py-5 sm:py-8"} flex-1 flex flex-col`}>
         {/* Top Navigation & Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-7">
-          <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.15] origin-left ml-1">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
-              alt="TradingLekha"
-              className="h-8 md:h-9 w-auto object-contain"
-            />
-          </Link>
+        <div className={`flex flex-wrap items-center ${embedded ? "justify-end" : "justify-between"} gap-2 sm:gap-3 ${embedded ? "mb-3" : "mb-5 sm:mb-7"}`}>
+          {!embedded && (
+            <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.15] origin-left ml-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
+                alt="TradingLekha"
+                className="h-8 md:h-9 w-auto object-contain"
+              />
+            </Link>
+          )}
 
           <div className="flex items-center gap-2 flex-wrap">
             {/* Light / Dark Mode Toggle */}
@@ -886,16 +913,18 @@ export function PersonaCardClient({
 
             {isOwner ? (
               <>
-                <Link
-                  href="/dashboard?welcome=1"
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                    isDark
-                      ? "border-white/15 text-zinc-200 hover:bg-white/10"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
-                  }`}
-                >
-                  Dashboard
-                </Link>
+                {!embedded && (
+                  <Link
+                    href="/dashboard?welcome=1"
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      isDark
+                        ? "border-white/15 text-zinc-200 hover:bg-white/10"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
+                    }`}
+                  >
+                    Dashboard
+                  </Link>
+                )}
                 {!editing ? (
                   <button
                     type="button"
@@ -981,6 +1010,36 @@ export function PersonaCardClient({
                 </div>
               </div>
 
+              {/* Trading Account Selector (defaults to most-traded main account) */}
+              {accounts.length > 0 && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    Account:
+                  </span>
+                  <select
+                    value={activeAccountId || "ALL"}
+                    onChange={(e) =>
+                      setConfig((p) => ({
+                        ...p,
+                        selectedAccountId: e.target.value,
+                      }))
+                    }
+                    className={`max-w-full min-w-0 px-2.5 py-1 rounded-xl text-xs font-semibold border outline-none cursor-pointer ${
+                      isDark
+                        ? "bg-zinc-950 border-white/15 text-zinc-100"
+                        : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({acc.tradeCount} trades)
+                      </option>
+                    ))}
+                    {accounts.length > 1 && <option value="ALL">All Accounts Combined</option>}
+                  </select>
+                </div>
+              )}
+
               {/* Public / Private Visibility */}
               <button
                 type="button"
@@ -1055,6 +1114,17 @@ export function PersonaCardClient({
               />
 
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+                {activeAccount && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                      isDark
+                        ? "bg-white/[0.06] border-white/15 text-zinc-200"
+                        : "bg-white/80 border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    <span>{activeAccount.name}</span>
+                  </span>
+                )}
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
                     isDark
@@ -1097,9 +1167,9 @@ export function PersonaCardClient({
             </div>
 
             {/* Card Body: Mobile (vertical stack) vs Desktop (2-col split) */}
-            <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:gap-7 items-stretch">
-              {/* LEFT / TOP: Avatar, Score Meter, Name, Handle, Bio, Socials */}
-              <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+            <div className="relative z-10 p-4 sm:p-7 flex flex-col lg:grid lg:grid-cols-12 gap-5 lg:gap-7 items-stretch min-w-0">
+              {/* LEFT / TOP: Avatar, Name, Handle, Bio, Socials */}
+              <div className="lg:col-span-5 flex flex-col justify-between space-y-4 min-w-0">
                 <div className="space-y-4">
                   {/* Avatar + Score Segmented Bar */}
                   <div className="flex items-end justify-between gap-3">
@@ -1320,7 +1390,7 @@ export function PersonaCardClient({
                                   },
                                 }))
                               }
-                              className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
                                 isDark
                                   ? "bg-zinc-950 border-white/15 text-zinc-100"
                                   : "bg-slate-50 border-slate-200 text-slate-900"
@@ -1340,7 +1410,7 @@ export function PersonaCardClient({
                                   },
                                 }))
                               }
-                              className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
                                 isDark
                                   ? "bg-zinc-950 border-white/15 text-zinc-100"
                                   : "bg-slate-50 border-slate-200 text-slate-900"
@@ -1437,9 +1507,9 @@ export function PersonaCardClient({
                     <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
                       Social Links &amp; Order
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
                       {orderedSocials.map((key, idx) => (
-                        <div key={key} className="flex items-center gap-1.5">
+                        <div key={key} className="flex items-center gap-1.5 min-w-0">
                           <div className="flex items-center gap-0.5 shrink-0">
                             <button
                               type="button"
@@ -1552,7 +1622,7 @@ export function PersonaCardClient({
                                 }
                               }}
                               placeholder="Add edge point..."
-                              className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
                                 isDark
                                   ? "bg-zinc-950 border-white/15 text-zinc-100"
                                   : "bg-slate-50 border-slate-200 text-slate-900"
@@ -1621,7 +1691,7 @@ export function PersonaCardClient({
                                 }
                               }}
                               placeholder="Add risk rule..."
-                              className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
                                 isDark
                                   ? "bg-zinc-950 border-white/15 text-zinc-100"
                                   : "bg-slate-50 border-slate-200 text-slate-900"
@@ -1657,24 +1727,25 @@ export function PersonaCardClient({
         </div>
       </div>
 
-      {/* Share Persona Window / Modal */}
+      {/* Share Persona Window / Mobile Bottom Sheet */}
       {shareModalOpen && (
         <div
           data-lenis-prevent="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overscroll-contain"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 backdrop-blur-sm overscroll-contain"
           onClick={() => setShareModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             data-lenis-prevent="true"
-            className={`w-full max-w-xl max-h-[90vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
+            className={`w-full max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 ${
               isDark
                 ? "bg-zinc-950 border-white/15 text-white"
                 : "bg-white border-slate-200 text-slate-900"
             }`}
           >
+            <div className="w-10 h-1 rounded-full bg-zinc-400/40 mx-auto mt-2.5 sm:hidden shrink-0" />
             <div
-              className={`shrink-0 flex items-center justify-between px-6 py-4 border-b ${
+              className={`shrink-0 flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 border-b ${
                 isDark ? "border-white/10" : "border-slate-200"
               }`}
             >
@@ -1700,7 +1771,7 @@ export function PersonaCardClient({
 
             <div
               data-lenis-prevent="true"
-              className="flex-1 min-h-0 p-6 space-y-5 overflow-y-auto overscroll-contain"
+              className="flex-1 min-h-0 p-5 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] sm:pb-6 space-y-5 overflow-y-auto overscroll-contain"
               style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
             >
               {/* Card Screenshot Preview */}

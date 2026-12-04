@@ -47,6 +47,7 @@ export interface PublicProfileConfigState {
   socials?: PublicProfileSocials;
   socialsOrder?: SocialPlatformKey[];
   timeline?: PersonaTimelineConfig;
+  selectedAccountId?: string | null;
   focusPoints?: string[];
   riskRules?: string[];
 }

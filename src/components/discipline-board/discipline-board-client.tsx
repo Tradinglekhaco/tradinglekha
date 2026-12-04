@@ -1710,7 +1710,9 @@ export function DisciplineBoardClient() {
                             } else {
                               setActivePatternId(pat.id);
                               setVerdictFilter("all");
-                              document.getElementById("recent-verdicts-section")?.scrollIntoView({ behavior: "smooth" });
+                              setTimeout(() => {
+                                document.getElementById("recent-verdicts-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                              }, 50);
                             }
                           }}
                           className={`underline hover:text-foreground cursor-pointer font-medium ${
@@ -1966,9 +1968,9 @@ export function DisciplineBoardClient() {
 
           {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
           <LazyViewportSection minHeight="260px">
-          <div className={`${mobileOverviewSlide === "rings" ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2`}>
+          <div className={`${(mobileOverviewSlide === "rings" || mobileOverviewSlide === "patterns") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2`}>
             {/* Left Card: What you write when it matters */}
-            <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-5 shadow-xs">
+            <div className={`${mobileOverviewSlide === "rings" ? "block" : "hidden md:block"} lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-5 shadow-xs`}>
               <div>
                 <h3 className="text-sm font-bold text-foreground">What you write when it matters</h3>
               </div>

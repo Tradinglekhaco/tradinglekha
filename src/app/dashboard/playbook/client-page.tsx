@@ -1666,7 +1666,9 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                 </span>
                 <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5 truncate" suppressHydrationWarning>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="truncate">{getAccountName(activeAccountId)}</span>
+                  <span className="truncate" suppressHydrationWarning>
+                    {mounted ? getAccountName(activeAccountId) : "Primary Account"}
+                  </span>
                 </span>
               </div>
 

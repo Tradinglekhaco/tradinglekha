@@ -7,7 +7,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Play } from 'lucide-react';
 import { MagneticButton } from '@/components/motion/magnetic-button';
-import { PredictiveArc } from '../ui/predictive-arc';
 import { markLandingDashboardEntry } from '@/components/welcome-splash';
 
 
@@ -56,10 +55,6 @@ export function CinematicHero({ user }: { user: any }) {
   }, [user]);
   return (
     <div className="relative w-full z-10">
-      <div className="fixed inset-0 pointer-events-none z-[-2]">
-        <PredictiveArc />
-      </div>
-
       {/* Sticky Text Section on desktop, Natural flow on mobile */}
       <div className="relative min-h-[82vh] md:sticky md:top-0 md:h-screen w-full flex flex-col items-center justify-start pt-28 sm:pt-36 md:pt-[22vh] pb-12 md:pb-0 pointer-events-auto z-0">
         <motion.section 

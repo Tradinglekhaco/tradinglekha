@@ -131,8 +131,17 @@ export default async function PublicTraderProfilePage({
             orderBy: { createdAt: "desc" },
             take: 1,
           },
+          accounts: {
+            select: {
+              id: true,
+              name: true,
+              currency: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
           trades: {
             select: {
+              accountId: true,
               realizedPnl: true,
               currency: true,
               symbol: true,
@@ -258,6 +267,31 @@ export default async function PublicTraderProfilePage({
     return val;
   };
 
+  const accountTradeCounts = new Map<string, number>();
+  if (!isDemo && user) {
+    for (const t of user.trades) {
+      if (t.accountId) {
+        accountTradeCounts.set(t.accountId, (accountTradeCounts.get(t.accountId) || 0) + 1);
+      }
+    }
+  }
+
+  const personaAccounts =
+    !isDemo && user
+      ? (user.accounts || []).map((acc) => ({
+          id: acc.id,
+          name: acc.name,
+          currency: acc.currency || currency,
+          tradeCount: accountTradeCounts.get(acc.id) || 0,
+        }))
+      : [];
+
+  const mostTradedAccount =
+    personaAccounts.length > 0
+      ? [...personaAccounts].sort((a, b) => b.tradeCount - a.tradeCount)[0]
+      : null;
+  const defaultAccountId = mostTradedAccount?.id || null;
+
   const serializedTrades =
     !isDemo && user
       ? user.trades.map((t) => {
@@ -267,6 +301,7 @@ export default async function PublicTraderProfilePage({
           ).toUpperCase();
           const rawPnl = Number(t.realizedPnl ?? 0);
           return {
+            accountId: t.accountId ?? null,
             realizedPnl: Number(convertPnl(rawPnl, nativeCurr, currency).toFixed(2)),
             date: d ? new Date(d).toISOString() : null,
             followedPlan: t.followedPlan ?? null,
@@ -289,6 +324,7 @@ export default async function PublicTraderProfilePage({
     socials: cfg.socials || {},
     socialsOrder: (cfg as any).socialsOrder,
     timeline: (cfg as any).timeline || { mode: "ALL" },
+    selectedAccountId: (cfg as any).selectedAccountId ?? defaultAccountId,
     focusPoints: (cfg as any).focusPoints,
     riskRules: (cfg as any).riskRules,
   };
@@ -313,6 +349,8 @@ export default async function PublicTraderProfilePage({
       subPlan={subPlan}
       disciplineScore={disciplineScore}
       currency={currency}
+      accounts={personaAccounts}
+      defaultAccountId={defaultAccountId}
       trades={serializedTrades}
       initialConfig={initialConfig}
     />

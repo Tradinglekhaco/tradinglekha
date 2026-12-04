@@ -1199,6 +1199,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   <PersonaCardClient
                     isDemo={false}
                     isOwner={true}
+                    embedded={true}
                     currentHost={typeof window !== "undefined" ? window.location.host : "tradinglekha.com"}
                     username={username || user?.username || "trader"}
                     initialFullName={fullName || user?.fullName || "Trader"}

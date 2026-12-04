@@ -2,7 +2,9 @@
 import Image from "next/image";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useTheme } from "next-themes";
 import { ThemeToggle } from "@/components/theme-toggle";
+import Aurora from "@/components/Aurora";
 import dynamic from "next/dynamic";
 
 import { ComparisonSection } from "@/components/comparison-section";
@@ -30,6 +32,14 @@ import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function LandingClient({ user }: { user: any }) {
   const [isLoggedIn, setIsLoggedIn] = useState(!!user);
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isLightMode = mounted && resolvedTheme !== "dark";
 
   useEffect(() => {
     if (user) {
@@ -65,7 +75,27 @@ export function LandingClient({ user }: { user: any }) {
   return (
     <>
       <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
-        <div className="fixed inset-0 pointer-events-none z-0 bg-[url('/grid.svg')] opacity-20" />
+        <div className="fixed inset-0 pointer-events-none z-0">
+          <Aurora
+            colorStops={isLightMode ? ["#059669", "#0d9488", "#2563eb"] : ["#1effa0", "#14c8b4", "#3a7bff"]}
+            amplitude={1.65}
+            blend={0.85}
+            height={0.45}
+            speed={1}
+            glow={0.6}
+            scale={1}
+            brightness={1}
+            layers={1}
+            direction="top"
+            opacity={1}
+            mouseInteraction
+            intro
+            lightMode={isLightMode}
+            time={undefined}
+            dpr={undefined}
+            style={{ width: "100%", height: "100%" }}
+          />
+        </div>
 
         <PublicNavbar isLoggedIn={isLoggedIn} />
 
