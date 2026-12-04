@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { toPng } from "html-to-image";
 import {
   ShieldCheck,
   TrendingUp,
@@ -29,8 +30,11 @@ import {
   Globe,
   Lock,
   Sparkles,
+  Share2,
+  Download,
+  ExternalLink,
 } from "lucide-react";
-import { LivePersonaBackground } from "@/components/live-persona-backgrounds";
+import Grainient from "@/components/Grainient";
 import { formatSmartCompactPnl } from "@/lib/utils";
 import {
   PERSONA_COLOR_PALETTES,
@@ -47,6 +51,7 @@ import {
 export interface SerializedPersonaTrade {
   realizedPnl: number;
   date: string | null; // ISO string
+  followedPlan?: boolean | null;
 }
 
 export interface PersonaCardClientProps {
@@ -64,6 +69,50 @@ export interface PersonaCardClientProps {
   trades: SerializedPersonaTrade[];
   initialConfig: PublicProfileConfigState;
 }
+
+const GRAINIENT_PRESETS: Array<{
+  id: string;
+  label: string;
+  swatch: string;
+  dark: string[];
+  light: string[];
+}> = [
+  {
+    id: "orange",
+    label: "Sunset Orange",
+    swatch: "#f97316",
+    dark: ["#120f17", "#2a0f0a", "#9a3412", "#f97316", "#fed7aa"],
+    light: ["#fed7aa", "#fdba74", "#fb923c", "#f97316", "#ea580c"],
+  },
+  {
+    id: "emerald",
+    label: "Emerald Mint",
+    swatch: "#10b981",
+    dark: ["#071310", "#0b2920", "#047857", "#10b981", "#a7f3d0"],
+    light: ["#a7f3d0", "#6ee7b7", "#34d399", "#10b981", "#059669"],
+  },
+  {
+    id: "blue",
+    label: "Ocean Blue",
+    swatch: "#3b82f6",
+    dark: ["#090d16", "#0f1e3d", "#1d4ed8", "#3b82f6", "#bfdbfe"],
+    light: ["#bfdbfe", "#93c5fd", "#60a5fa", "#3b82f6", "#2563eb"],
+  },
+  {
+    id: "violet",
+    label: "Royal Violet",
+    swatch: "#8b5cf6",
+    dark: ["#120d1a", "#251442", "#6d28d9", "#8b5cf6", "#ddd6fe"],
+    light: ["#ddd6fe", "#c4b5fd", "#a78bfa", "#8b5cf6", "#7c3aed"],
+  },
+  {
+    id: "rose",
+    label: "Rose Crimson",
+    swatch: "#f43f5e",
+    dark: ["#170b10", "#3b0d1e", "#be123c", "#f43f5e", "#fecdd3"],
+    light: ["#fecdd3", "#fda4af", "#fb7185", "#f43f5e", "#e11d48"],
+  },
+];
 
 const SOCIAL_META: Record<
   SocialPlatformKey,
@@ -154,6 +203,11 @@ export function PersonaCardClient({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
+  const [generatingShot, setGeneratingShot] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const grainientWrapRef = useRef<HTMLDivElement>(null);
   const [selectedStat, setSelectedStat] = useState<StatBlockKey | null>(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [avatarGenderTab, setAvatarGenderTab] = useState<"male" | "female">("male");
@@ -207,6 +261,11 @@ export function PersonaCardClient({
     [config.cardColor]
   );
 
+  const activeGrainient = useMemo(
+    () => GRAINIENT_PRESETS.find((g) => g.id === config.cardColor) || GRAINIENT_PRESETS[0],
+    [config.cardColor]
+  );
+
   // Filter trades by selected timeline
   const filteredTrades = useMemo(() => {
     const mode = config.timeline?.mode || "ALL";
@@ -233,9 +292,9 @@ export function PersonaCardClient({
     });
   }, [trades, config.timeline]);
 
-  // Compute live stats from filteredTrades (or demo values)
+  // Compute live stats from filteredTrades (never show fake data for real owners, even while editing)
   const metrics = useMemo(() => {
-    if (isDemo) {
+    if (isDemo && !isOwner) {
       return {
         netPnl: 18420,
         winRate: 68,
@@ -286,6 +345,18 @@ export function PersonaCardClient({
       grossLoss,
     };
   }, [isDemo, filteredTrades]);
+
+  // Live discipline score for the selected timeline (uses actual Discipline Engine score on All Time)
+  const liveDisciplineScore = useMemo(() => {
+    if (isDemo && !isOwner) return disciplineScore;
+    if (!config.timeline?.mode || config.timeline.mode === "ALL") return disciplineScore;
+    const evaluated = filteredTrades.filter(
+      (t) => t.followedPlan === true || t.followedPlan === false
+    );
+    if (evaluated.length === 0) return disciplineScore;
+    const followed = evaluated.filter((t) => t.followedPlan === true).length;
+    return Math.round((followed / evaluated.length) * 100);
+  }, [isDemo, isOwner, config.timeline?.mode, filteredTrades, disciplineScore]);
 
   const orderedStats = useMemo(() => {
     const base = config.statsOrder && config.statsOrder.length > 0 ? config.statsOrder : DEFAULT_STATS_ORDER;
@@ -340,6 +411,193 @@ export function PersonaCardClient({
       setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Could not copy link");
+    }
+  };
+
+  const getShareUrl = useCallback(() => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : `https://${currentHost}`;
+    return `${origin}/@${username}?bg=${encodeURIComponent(activeGrainient.id)}&mode=${encodeURIComponent(colorMode)}`;
+  }, [currentHost, username, activeGrainient.id, colorMode]);
+
+  const buildShareMetadataText = useCallback(() => {
+    const shareUrl = getShareUrl();
+    return `Trading with discipline on TradingLekha — check out @${username}'s verified trading persona, execution analytics & ${liveDisciplineScore}/100 discipline score.\n\nTradingLekha helps serious traders journal every trade, master risk & track trading psychology.\n\n${shareUrl}`;
+  }, [username, liveDisciplineScore, getShareUrl]);
+
+  const generatePersonaScreenshotBlob = useCallback(async (): Promise<Blob | null> => {
+    const cardEl = cardRef.current;
+    if (!cardEl) return null;
+
+    const scale = 2;
+    const rect = cardEl.getBoundingClientRect();
+    const cardW = Math.round(rect.width * scale);
+    const cardH = Math.round(rect.height * scale);
+    const pad = 48 * scale;
+    const W = cardW + pad * 2;
+    const H = cardH + pad * 2;
+
+    const loadImage = (src: string) =>
+      new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+
+    // 1. Capture the exact live card DOM at its actual 1:1 layout
+    let cardPngUrl: string;
+    try {
+      cardPngUrl = await toPng(cardEl, {
+        pixelRatio: scale,
+        includeQueryParams: true,
+        skipAutoScale: true,
+        filter: (node) =>
+          !(node instanceof HTMLElement && node.dataset?.captureIgnore === "true"),
+      });
+    } catch (err) {
+      console.error("Failed to capture card DOM:", err);
+      return null;
+    }
+
+    // 2. Capture the live Grainient WebGL background canvas
+    const grainientCanvas = grainientWrapRef.current?.querySelector("canvas");
+    let bgDataUrl: string | null = null;
+    try {
+      if (grainientCanvas) {
+        bgDataUrl = grainientCanvas.toDataURL("image/png");
+      }
+    } catch {}
+
+    const [cardImg, bgImg] = await Promise.all([
+      loadImage(cardPngUrl),
+      bgDataUrl ? loadImage(bgDataUrl) : Promise.resolve(null),
+    ]);
+    if (!cardImg) return null;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    // 3. Draw Grainient background (cover fit) or fallback to selected preset gradient
+    if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
+      const imgRatio = bgImg.width / bgImg.height;
+      const canvasRatio = W / H;
+      let dw = W;
+      let dh = H;
+      let dx = 0;
+      let dy = 0;
+      if (imgRatio > canvasRatio) {
+        dh = H;
+        dw = H * imgRatio;
+        dx = (W - dw) / 2;
+      } else {
+        dw = W;
+        dh = W / imgRatio;
+        dy = (H - dh) / 2;
+      }
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
+    } else {
+      const palette = isDark ? activeGrainient.dark : activeGrainient.light;
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      palette.forEach((hex, idx) => {
+        bgGrad.addColorStop(idx / Math.max(1, palette.length - 1), hex);
+      });
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 4. Draw exact captured card centered at 1:1 proportions
+    ctx.drawImage(cardImg, pad, pad, cardW, cardH);
+
+    return new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  }, [isDark, activeGrainient]);
+
+  useEffect(() => {
+    if (!shareModalOpen) return;
+    let active = true;
+    let objectUrl: string | null = null;
+    setGeneratingShot(true);
+    generatePersonaScreenshotBlob()
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSharePreviewUrl(objectUrl);
+      })
+      .finally(() => {
+        if (active) setGeneratingShot(false);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [shareModalOpen, generatePersonaScreenshotBlob]);
+
+  const handleDownloadScreenshot = async () => {
+    const blob = await generatePersonaScreenshotBlob();
+    if (!blob) {
+      toast.error("Could not generate screenshot");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tradinglekha-${username}-persona.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Persona screenshot downloaded!");
+  };
+
+  const handleCopyScreenshot = async () => {
+    const blob = await generatePersonaScreenshotBlob();
+    if (!blob) return;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        toast.success("Screenshot copied! Paste directly into your post.");
+        return;
+      }
+    } catch {}
+    await handleDownloadScreenshot();
+  };
+
+  const handleShareToPlatform = async (
+    platform: "x" | "whatsapp" | "linkedin" | "telegram" | "copy"
+  ) => {
+    const shareUrl = getShareUrl();
+    const caption = buildShareMetadataText();
+
+    if (platform === "copy") {
+      try {
+        await navigator.clipboard.writeText(caption);
+        toast.success("Share caption & link copied!");
+      } catch {
+        toast.error("Could not copy caption");
+      }
+      return;
+    }
+
+    // Use single-message rich link sharing (like Spotify):
+    // platforms automatically unfurl the og:image card + title + description in the same message.
+    const encoded = encodeURIComponent(caption);
+    const urlEncoded = encodeURIComponent(shareUrl);
+    let targetUrl = "";
+    if (platform === "x") {
+      targetUrl = `https://twitter.com/intent/tweet?text=${encoded}`;
+    } else if (platform === "whatsapp") {
+      targetUrl = `https://wa.me/?text=${encoded}`;
+    } else if (platform === "linkedin") {
+      targetUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${urlEncoded}`;
+    } else if (platform === "telegram") {
+      targetUrl = `https://t.me/share/url?url=${urlEncoded}&text=${encoded}`;
+    }
+    if (targetUrl) {
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -423,7 +681,7 @@ export function PersonaCardClient({
     } else if (key === "discipline") {
       label = "Discipline";
       icon = <Award size={12} />;
-      valueDisplay = `${disciplineScore}/100`;
+      valueDisplay = `${liveDisciplineScore}/100`;
       valueColor = "text-emerald-500";
       detailText = `Execution & plan adherence score`;
     } else if (key === "trades") {
@@ -457,6 +715,8 @@ export function PersonaCardClient({
           }
         }}
         className={`group relative rounded-2xl border p-3.5 sm:p-4 transition-all select-none ${
+          idx === 0 ? "lg:col-span-2" : ""
+        } ${
           editing
             ? "cursor-grab active:cursor-grabbing"
             : "cursor-pointer hover:-translate-y-0.5"
@@ -465,11 +725,11 @@ export function PersonaCardClient({
         } ${
           isDark
             ? isSelected
-              ? "bg-white/[0.08] border-emerald-500/50 shadow-md"
-              : "bg-white/[0.03] border-white/10 hover:border-white/25"
+              ? "bg-[#19191f] border-emerald-500/60 shadow-md"
+              : "bg-[#121216] border-white/10 hover:border-white/25"
             : isSelected
-            ? "bg-slate-100/90 border-emerald-500/60 shadow-sm"
-            : "bg-slate-50/80 border-slate-200/90 hover:border-slate-300"
+            ? "bg-white border-emerald-500/60 shadow-sm"
+            : "bg-white border-slate-200 hover:border-slate-300 shadow-2xs"
         }`}
       >
         <div className="flex items-center justify-between gap-1">
@@ -551,20 +811,46 @@ export function PersonaCardClient({
   return (
     <div
       className={`min-h-screen relative overflow-hidden flex flex-col transition-colors duration-300 ${
-        isDark ? "bg-[#09090b] text-zinc-100" : "bg-[#f8fafc] text-slate-900"
+        isDark ? "dark bg-[#09090b] text-zinc-100" : "bg-[#f8fafc] text-slate-900"
       }`}
     >
-      <LivePersonaBackground theme={isDark ? "aurora-silk" : "swiss-paper"} />
+      <div ref={grainientWrapRef} className="fixed inset-0 z-0">
+        <Grainient
+          key={`${isDark ? "dark" : "light"}-${activeGrainient.id}`}
+          colors={isDark ? activeGrainient.dark : activeGrainient.light}
+          angle={55}
+          flow={0.8}
+          silk={0.35}
+          grainAmount={0.08}
+          type="linear"
+          bands={1}
+          softness={1}
+          scale={1}
+          speed={1}
+          grainSize={1.2}
+          grainAnimated
+          contrast={1}
+          saturation={1}
+          variation={0}
+          interactive
+          stir={1}
+          clickSwirl
+          intro
+          lightMode={false}
+          dpr={undefined}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </div>
 
       <div className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 flex-1 flex flex-col">
         {/* Top Navigation & Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-7">
-          <Link href="/" className="flex items-center gap-2 opacity-90 hover:opacity-100">
+          <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.15] origin-left ml-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
               alt="TradingLekha"
-              className="h-6 w-auto object-contain"
+              className="h-8 md:h-9 w-auto object-contain"
             />
           </Link>
 
@@ -584,18 +870,18 @@ export function PersonaCardClient({
               <span className="hidden sm:inline">{isDark ? "Light" : "Dark"}</span>
             </button>
 
-            {/* Share / Copy Link */}
+            {/* Share */}
             <button
               type="button"
-              onClick={handleCopyShareLink}
+              onClick={() => setShareModalOpen(true)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                 isDark
                   ? "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
               }`}
             >
-              {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-              <span>{copied ? "Copied" : "Share"}</span>
+              <Share2 size={13} />
+              <span>Share</span>
             </button>
 
             {isOwner ? (
@@ -671,31 +957,24 @@ export function PersonaCardClient({
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Color Swatches */}
+              {/* Background Grainient Color Swatches */}
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                  Card Color:
+                  Background Color:
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {PERSONA_COLOR_PALETTES.map((pal) => {
-                    const active = (config.cardColor || "ede9fe") === pal.id;
+                  {GRAINIENT_PRESETS.map((preset) => {
+                    const active = activeGrainient.id === preset.id;
                     return (
                       <button
-                        key={pal.id}
+                        key={preset.id}
                         type="button"
-                        title={pal.label}
-                        onClick={() => setConfig((p) => ({ ...p, cardColor: pal.id }))}
+                        title={preset.label}
+                        onClick={() => setConfig((p) => ({ ...p, cardColor: preset.id }))}
                         className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
                           active ? "scale-110 ring-2 ring-emerald-500 ring-offset-1" : "hover:scale-105"
                         } ${isDark ? "border-white/25" : "border-slate-300"}`}
-                        style={{
-                          backgroundColor:
-                            pal.swatchHex === "transparent"
-                              ? isDark
-                                ? "#27272a"
-                                : "#ffffff"
-                              : pal.swatchHex,
-                        }}
+                        style={{ backgroundColor: preset.swatch }}
                       />
                     );
                   })}
@@ -723,178 +1002,425 @@ export function PersonaCardClient({
           </div>
         )}
 
-        {/* Main 2-Column Split Persona Card (matching reference design) */}
-        <div className="flex-1 flex items-center justify-center py-2 sm:py-4">
+        {/* Main @aicanvas Glassmorphic Persona Card (Distinct Mobile & Desktop Layouts with Opaque Stat Tiles) */}
+        <div className="flex-1 flex flex-col items-center justify-center py-2 sm:py-4">
           <div
-            className="w-full rounded-[28px] p-4 sm:p-6 lg:p-7 border shadow-2xl transition-colors duration-300 flex flex-col lg:flex-row gap-5 lg:gap-6 items-stretch"
+            ref={cardRef}
+            className={`relative isolate w-full max-w-[440px] lg:max-w-[880px] rounded-[28px] overflow-hidden transition-colors duration-300 ${
+              isDark ? "text-zinc-100" : "text-slate-900"
+            }`}
             style={{
-              backgroundColor: isDark ? activePalette.darkOuterBg : activePalette.lightOuterBg,
-              borderColor: isDark ? activePalette.darkOuterBorder : activePalette.lightOuterBorder,
+              background: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.68)",
+              border: isDark
+                ? "1px solid rgba(255, 255, 255, 0.12)"
+                : "1px solid rgba(15, 23, 42, 0.09)",
+              boxShadow: isDark
+                ? "0 8px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12)"
+                : "0 12px 40px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85)",
             }}
           >
-            {/* LEFT COLUMN: Profile Picture, Name, @handle, Verified by TradingLekha, Socials */}
-            <div className="w-full lg:w-[37%] flex flex-col items-center justify-center text-center px-2 py-3 sm:py-5">
-              {/* Profile Picture */}
-              <div className="relative group">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={
-                    avatarUrl ||
-                    `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`
-                  }
-                  alt={fullName || `@${username}`}
-                  onClick={() => editing && setShowAvatarPicker((s) => !s)}
-                  className={`w-40 h-40 sm:w-48 sm:h-48 rounded-3xl object-cover transition-transform ${
-                    editing ? "cursor-pointer hover:scale-[1.02] ring-2 ring-emerald-500/60" : ""
-                  }`}
-                />
-                {editing && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAvatarPicker((s) => !s)}
-                    className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900/85 text-white text-[10px] font-bold shadow-md hover:bg-slate-900 cursor-pointer"
-                  >
-                    <Camera size={11} />
-                    <span>Change</span>
-                  </button>
-                )}
-              </div>
+            {/* Dedicated backdrop-blur layer matching @aicanvas/glass-ai-compose */}
+            <div
+              className="pointer-events-none absolute inset-0 z-[-1] rounded-[28px]"
+              style={{
+                backdropFilter: "blur(24px) saturate(1.8)",
+                WebkitBackdropFilter: "blur(24px) saturate(1.8)",
+              }}
+            />
 
-              {/* Inline Avatar Picker (replaces avatar & saves as user's profile picture) */}
-              {editing && showAvatarPicker && (
-                <div
-                  className={`mt-3 w-full rounded-2xl border p-3 text-left space-y-2.5 ${
+            {/* Top specular hairline */}
+            <div
+              className="pointer-events-none absolute left-8 right-8 top-0 z-10 h-[1px]"
+              style={{
+                background: isDark
+                  ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)"
+                  : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)",
+              }}
+            />
+
+            {/* Card Top Bar: Logo (enlarged & flush-left) + Timeline + Share + Copy Link */}
+            <div
+              className="relative z-10 flex items-center justify-between gap-2 pl-1.5 sm:pl-2.5 pr-5 sm:pr-7 py-3"
+              style={{
+                borderBottom: isDark
+                  ? "1px solid rgba(255, 255, 255, 0.07)"
+                  : "1px solid rgba(15, 23, 42, 0.07)",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
+                alt="TradingLekha"
+                className="-ml-1 h-12 sm:h-14 md:h-16 w-auto object-contain object-left shrink-0"
+              />
+
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
                     isDark
-                      ? "bg-zinc-900/95 border-white/15"
-                      : "bg-white/95 border-slate-200 shadow-lg"
+                      ? "bg-white/[0.06] border-white/15 text-zinc-200"
+                      : "bg-white/80 border-slate-200 text-slate-700"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold">Choose Profile Picture</span>
-                    <div className="flex gap-1">
-                      {(["male", "female"] as const).map((g) => (
+                  <Calendar size={11} />
+                  <span>{formatTimelineLabel(config.timeline)}</span>
+                </span>
+
+                <button
+                  type="button"
+                  data-capture-ignore="true"
+                  onClick={() => setShareModalOpen(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    isDark
+                      ? "bg-white/[0.06] border-white/15 text-white hover:bg-white/15"
+                      : "bg-white/85 border-slate-200 text-slate-900 hover:bg-white"
+                  }`}
+                >
+                  <Share2 size={11} />
+                  <span>Share</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-capture-ignore="true"
+                  onClick={handleCopyShareLink}
+                  className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                    isDark
+                      ? "bg-white/[0.06] border-white/15 text-zinc-200 hover:bg-white/15"
+                      : "bg-white/85 border-slate-200 text-slate-700 hover:bg-white"
+                  }`}
+                >
+                  {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                  <span>{copied ? "Copied" : "Copy Link"}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Card Body: Mobile (vertical stack) vs Desktop (2-col split) */}
+            <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:gap-7 items-stretch">
+              {/* LEFT / TOP: Avatar, Score Meter, Name, Handle, Bio, Socials */}
+              <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+                <div className="space-y-4">
+                  {/* Avatar + Score Segmented Bar */}
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="relative group shrink-0">
+                      <div
+                        className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[3px] ${
+                          isVerifiedTrader
+                            ? "bg-gradient-to-tr from-emerald-500 via-sky-500 to-violet-500"
+                            : isDark
+                            ? "bg-white/20"
+                            : "bg-slate-200"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={
+                            avatarUrl ||
+                            `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`
+                          }
+                          alt={fullName || `@${username}`}
+                          onClick={() => editing && setShowAvatarPicker((s) => !s)}
+                          className={`w-full h-full rounded-full object-cover ${
+                            isDark ? "bg-zinc-900" : "bg-white"
+                          } ${editing ? "cursor-pointer hover:opacity-90" : ""}`}
+                        />
+                      </div>
+                      {editing && (
                         <button
-                          key={g}
                           type="button"
-                          onClick={() => setAvatarGenderTab(g)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold capitalize cursor-pointer ${
-                            avatarGenderTab === g
-                              ? "bg-emerald-500 text-white"
-                              : isDark
-                              ? "bg-white/10 text-zinc-300"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
+                          onClick={() => setShowAvatarPicker((s) => !s)}
+                          className="absolute -bottom-1 -right-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow cursor-pointer"
                         >
-                          {g}
+                          <Camera size={10} />
+                          <span>Edit</span>
                         </button>
-                      ))}
+                      )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto pr-1">
-                    {PERSONA_AVATAR_LIST.filter((a) => a.gender === avatarGenderTab).map((av) => {
-                      const bgId = config.cardColor || "transparent";
-                      const url = `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(
-                        av.seed
-                      )}&backgroundColor=${bgId}${av.gender === "female" ? "&beardProbability=0" : ""}`;
-                      const isCurrent = avatarUrl.includes(`seed=${encodeURIComponent(av.seed)}`);
-                      return (
-                        <button
-                          key={av.seed}
-                          type="button"
-                          onClick={() => setAvatarUrl(url)}
-                          className={`rounded-xl p-1 border transition-all cursor-pointer ${
-                            isCurrent
-                              ? "border-emerald-500 ring-1 ring-emerald-500"
-                              : isDark
-                              ? "border-white/10 hover:border-white/30"
-                              : "border-slate-200 hover:border-slate-400"
+                  {/* Inline Avatar Picker */}
+                  {editing && showAvatarPicker && (
+                    <div
+                      className={`w-full rounded-2xl border p-3 text-left space-y-2.5 ${
+                        isDark
+                          ? "bg-[#121216] border-white/15"
+                          : "bg-white border-slate-200 shadow-sm"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold">Choose Profile Picture</span>
+                        <div className="flex gap-1">
+                          {(["male", "female"] as const).map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => setAvatarGenderTab(g)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold capitalize cursor-pointer ${
+                                avatarGenderTab === g
+                                  ? "bg-emerald-500 text-white"
+                                  : isDark
+                                  ? "bg-white/10 text-zinc-300"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-6 gap-1.5 max-h-32 overflow-y-auto pr-1">
+                        {PERSONA_AVATAR_LIST.filter((a) => a.gender === avatarGenderTab).map((av) => {
+                          const bgId = config.cardColor || "transparent";
+                          const url = `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(
+                            av.seed
+                          )}&backgroundColor=${bgId}${av.gender === "female" ? "&beardProbability=0" : ""}`;
+                          const isCurrent = avatarUrl.includes(`seed=${encodeURIComponent(av.seed)}`);
+                          return (
+                            <button
+                              key={av.seed}
+                              type="button"
+                              onClick={() => setAvatarUrl(url)}
+                              className={`rounded-xl p-1 border transition-all cursor-pointer ${
+                                isCurrent
+                                  ? "border-emerald-500 ring-1 ring-emerald-500"
+                                  : isDark
+                                  ? "border-white/10 hover:border-white/30"
+                                  : "border-slate-200 hover:border-slate-400"
+                              }`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={url} alt={av.name} className="w-full h-auto rounded-lg" />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <input
+                        type="url"
+                        value={avatarUrl}
+                        onChange={(e) => setAvatarUrl(e.target.value)}
+                        placeholder="Or paste custom image URL..."
+                        className={`w-full px-2.5 py-1.5 rounded-xl border text-[11px] outline-none ${
+                          isDark
+                            ? "bg-zinc-950 border-white/15 text-zinc-100"
+                            : "bg-slate-50 border-slate-200 text-slate-900"
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {/* Name, @handle, Bio */}
+                  <div className="space-y-1.5">
+                    {editing ? (
+                      <input
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Your Display Name"
+                        className={`w-full text-lg font-bold px-2.5 py-1 rounded-xl border outline-none ${
+                          isDark
+                            ? "bg-[#121216] border-white/15 text-white"
+                            : "bg-white border-slate-200 text-slate-900"
+                        }`}
+                      />
+                    ) : (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+                          {fullName || `@${username}`}
+                        </h1>
+                        {isVerifiedTrader && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                            <ShieldCheck size={11} />
+                            <span>Verified</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className={`text-xs font-mono ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                      @{username} · {isDemo && !isOwner ? "PRO DEMO" : subPlan.toUpperCase()}
+                    </div>
+
+                    {editing ? (
+                      <div className="space-y-2 pt-1.5">
+                        <input
+                          type="text"
+                          value={config.headline}
+                          onChange={(e) => setConfig((p) => ({ ...p, headline: e.target.value }))}
+                          placeholder="e.g. Systematic Index & Gold Breakout Trader"
+                          className={`w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border outline-none ${
+                            isDark
+                              ? "bg-[#121216] border-white/15 text-white"
+                              : "bg-white border-slate-200 text-slate-900"
                           }`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt={av.name} className="w-full h-auto rounded-lg" />
-                        </button>
+                        />
+                        <textarea
+                          rows={2}
+                          value={bio}
+                          onChange={(e) => setBio(e.target.value)}
+                          placeholder="Share your trading philosophy, edge, or risk rules..."
+                          className={`w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none resize-none ${
+                            isDark
+                              ? "bg-[#121216] border-white/15 text-zinc-200"
+                              : "bg-white border-slate-200 text-slate-700"
+                          }`}
+                        />
+                      </div>
+                    ) : (
+                      <p className={`text-xs sm:text-sm leading-relaxed pt-1 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+                        {bio || config.headline || "Disciplined execution & risk telemetry."}
+                      </p>
+                    )}
+
+                    {/* Inline Timeline Editor */}
+                    {editing && (
+                      <div
+                        className={`rounded-xl border p-2.5 flex flex-wrap items-center gap-1.5 mt-2 ${
+                          isDark ? "bg-[#121216] border-white/10" : "bg-white border-slate-200"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider opacity-70 mr-1">
+                          Timeline:
+                        </span>
+                        {(["ALL", "30D", "90D", "YTD", "CUSTOM"] as TimelineMode[]).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() =>
+                              setConfig((p) => ({
+                                ...p,
+                                timeline: { ...(p.timeline || {}), mode: m },
+                              }))
+                            }
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer ${
+                              (config.timeline?.mode || "ALL") === m
+                                ? "bg-emerald-500 text-white"
+                                : isDark
+                                ? "bg-white/5 text-zinc-300 hover:bg-white/10"
+                                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                          >
+                            {m === "ALL" ? "All Time" : m === "CUSTOM" ? "Custom" : m}
+                          </button>
+                        ))}
+                        {config.timeline?.mode === "CUSTOM" && (
+                          <div className="flex items-center gap-1.5 flex-wrap w-full pt-1">
+                            <input
+                              type="date"
+                              value={config.timeline?.startDate || ""}
+                              onChange={(e) =>
+                                setConfig((p) => ({
+                                  ...p,
+                                  timeline: {
+                                    mode: "CUSTOM",
+                                    startDate: e.target.value,
+                                    endDate: p.timeline?.endDate,
+                                  },
+                                }))
+                              }
+                              className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                                isDark
+                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-900"
+                              }`}
+                            />
+                            <span className="text-[11px] opacity-60">to</span>
+                            <input
+                              type="date"
+                              value={config.timeline?.endDate || ""}
+                              onChange={(e) =>
+                                setConfig((p) => ({
+                                  ...p,
+                                  timeline: {
+                                    mode: "CUSTOM",
+                                    startDate: p.timeline?.startDate,
+                                    endDate: e.target.value,
+                                  },
+                                }))
+                              }
+                              className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                                isDark
+                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-900"
+                              }`}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Desktop Social Links (Bottom Left) */}
+                <div className="hidden lg:block pt-2">
+                  {!editing ? (
+                    (() => {
+                      const activeSocials = orderedSocials
+                        .map((key) => ({ key, raw: config.socials?.[key] || "" }))
+                        .filter((s) => s.raw.trim().length > 0);
+                      if (activeSocials.length === 0) return null;
+                      return (
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {activeSocials.map((s) => (
+                            <a
+                              key={s.key}
+                              href={normalizeSocialUrl(s.key, s.raw)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={SOCIAL_META[s.key].short}
+                              className={`inline-flex items-center justify-center p-2 rounded-xl border transition-colors ${
+                                isDark
+                                  ? "bg-[#121216] border-white/10 text-zinc-300 hover:text-white hover:border-white/25"
+                                  : "bg-white border-slate-200 text-slate-600 hover:text-slate-950"
+                              }`}
+                            >
+                              <SocialIcon platform={s.key} />
+                            </a>
+                          ))}
+                        </div>
                       );
-                    })}
-                  </div>
-
-                  <input
-                    type="url"
-                    value={avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="Or paste custom image URL..."
-                    className={`w-full px-2.5 py-1.5 rounded-xl border text-[11px] outline-none ${
-                      isDark
-                        ? "bg-zinc-950 border-white/15 text-zinc-100"
-                        : "bg-slate-50 border-slate-200 text-slate-900"
-                    }`}
-                  />
+                    })()
+                  ) : null}
                 </div>
-              )}
-
-              {/* Name & @handle */}
-              <div className="mt-4 w-full space-y-1">
-                {editing ? (
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Your Display Name"
-                    className={`w-full text-center text-lg font-extrabold px-2.5 py-1 rounded-xl border outline-none ${
-                      isDark
-                        ? "bg-zinc-900/70 border-white/20 text-white"
-                        : "bg-white/80 border-slate-300 text-slate-900"
-                    }`}
-                  />
-                ) : (
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                    {fullName || `@${username}`}
-                  </h1>
-                )}
-
-                <div className={`text-xs sm:text-sm font-mono ${isDark ? "text-zinc-300/80" : "text-slate-600"}`}>
-                  @{username}
-                </div>
-
-                {/* Verified by TradingLekha — strictly shown ONLY when verified by TradingLekha admin */}
-                {isVerifiedTrader && (
-                  <div className="pt-1 flex justify-center">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                      <ShieldCheck size={13} />
-                      <span>Verified by TradingLekha</span>
-                    </span>
-                  </div>
-                )}
               </div>
 
-              {/* Social Links (Clickable & Reorderable) */}
-              <div className="mt-4 w-full">
+              {/* RIGHT / MIDDLE: Opaque Stat Tiles */}
+              <div className="lg:col-span-7 flex flex-col justify-center">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 sm:gap-3">
+                  {orderedStats.map((key, idx) => renderStatCard(key, idx))}
+                </div>
+              </div>
+
+              {/* Mobile Socials & Edit Socials (always visible on mobile, and during edit on desktop) */}
+              <div className={editing ? "lg:col-span-12" : "lg:hidden"}>
                 {!editing ? (
                   (() => {
                     const activeSocials = orderedSocials
-                      .map((key) => ({
-                        key,
-                        raw: config.socials?.[key] || "",
-                      }))
+                      .map((key) => ({ key, raw: config.socials?.[key] || "" }))
                       .filter((s) => s.raw.trim().length > 0);
-
                     if (activeSocials.length === 0) return null;
                     return (
-                      <div className="flex flex-wrap items-center justify-center gap-2">
+                      <div
+                        className={`flex items-center justify-center gap-3 pt-3 border-t ${
+                          isDark ? "border-white/10" : "border-black/5"
+                        }`}
+                      >
                         {activeSocials.map((s) => (
                           <a
                             key={s.key}
                             href={normalizeSocialUrl(s.key, s.raw)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all hover:-translate-y-0.5 ${
+                            title={SOCIAL_META[s.key].short}
+                            className={`inline-flex items-center justify-center p-2 rounded-xl border transition-colors ${
                               isDark
-                                ? "bg-white/10 border-white/15 text-zinc-100 hover:bg-white/20"
-                                : "bg-white/85 border-slate-300/80 text-slate-800 hover:bg-white shadow-2xs"
+                                ? "bg-[#121216] border-white/10 text-zinc-300 hover:text-white"
+                                : "bg-white border-slate-200 text-slate-600 hover:text-slate-950"
                             }`}
                           >
                             <SocialIcon platform={s.key} />
-                            <span>{SOCIAL_META[s.key].short}</span>
                           </a>
                         ))}
                       </div>
@@ -902,401 +1428,416 @@ export function PersonaCardClient({
                   })()
                 ) : (
                   <div
-                    className={`mt-1 w-full rounded-2xl border p-3 space-y-2 text-left ${
+                    className={`w-full rounded-2xl border p-3.5 space-y-2 text-left ${
                       isDark
-                        ? "bg-zinc-900/85 border-white/15"
-                        : "bg-white/90 border-slate-200"
+                        ? "bg-[#121216] border-white/15"
+                        : "bg-white border-slate-200"
                     }`}
                   >
                     <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
                       Social Links &amp; Order
                     </div>
-                    {orderedSocials.map((key, idx) => (
-                      <div key={key} className="flex items-center gap-1.5">
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() =>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {orderedSocials.map((key, idx) => (
+                        <div key={key} className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                setConfig((p) => ({
+                                  ...p,
+                                  socialsOrder: swapItems(orderedSocials, idx, idx - 1),
+                                }))
+                              }
+                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                              title="Move Up"
+                            >
+                              <ArrowLeft size={10} className="rotate-90" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === orderedSocials.length - 1}
+                              onClick={() =>
+                                setConfig((p) => ({
+                                  ...p,
+                                  socialsOrder: swapItems(orderedSocials, idx, idx + 1),
+                                }))
+                              }
+                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                              title="Move Down"
+                            >
+                              <ArrowRight size={10} className="rotate-90" />
+                            </button>
+                          </div>
+                          <span className="w-6 flex justify-center shrink-0 opacity-80">
+                            <SocialIcon platform={key} />
+                          </span>
+                          <input
+                            type="text"
+                            value={config.socials?.[key] || ""}
+                            onChange={(e) =>
                               setConfig((p) => ({
                                 ...p,
-                                socialsOrder: swapItems(orderedSocials, idx, idx - 1),
+                                socials: { ...(p.socials || {}), [key]: e.target.value },
                               }))
                             }
-                            className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
-                            title="Move Up"
-                          >
-                            <ArrowLeft size={10} className="rotate-90" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === orderedSocials.length - 1}
-                            onClick={() =>
-                              setConfig((p) => ({
-                                ...p,
-                                socialsOrder: swapItems(orderedSocials, idx, idx + 1),
-                              }))
-                            }
-                            className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
-                            title="Move Down"
-                          >
-                            <ArrowRight size={10} className="rotate-90" />
-                          </button>
+                            placeholder={SOCIAL_META[key].placeholder}
+                            className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                              isDark
+                                ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                : "bg-slate-50 border-slate-200 text-slate-900"
+                            }`}
+                          />
                         </div>
-                        <span className="w-6 flex justify-center shrink-0 opacity-80">
-                          <SocialIcon platform={key} />
-                        </span>
-                        <input
-                          type="text"
-                          value={config.socials?.[key] || ""}
-                          onChange={(e) =>
-                            setConfig((p) => ({
-                              ...p,
-                              socials: { ...(p.socials || {}), [key]: e.target.value },
-                            }))
-                          }
-                          placeholder={SOCIAL_META[key].placeholder}
-                          className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                            isDark
-                              ? "bg-zinc-950 border-white/15 text-zinc-100"
-                              : "bg-slate-50 border-slate-200 text-slate-900"
-                          }`}
-                        />
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* RIGHT COLUMN: Elevated Card with Timeline, Headline, Reorderable Stat Blocks, Focus & Rules */}
-            <div
-              className={`w-full lg:w-[63%] rounded-[22px] border p-5 sm:p-7 flex flex-col justify-between space-y-5 shadow-lg ${
-                isDark
-                  ? "bg-zinc-950/95 border-white/10 text-zinc-100"
-                  : "bg-white border-slate-200/80 text-slate-900"
-              }`}
-            >
-              {/* Top Section: Headline, Bio & Timeline */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex-1 min-w-[200px]">
-                    {editing ? (
-                      <input
-                        type="text"
-                        value={config.headline}
-                        onChange={(e) => setConfig((p) => ({ ...p, headline: e.target.value }))}
-                        placeholder="e.g. Systematic Index & Gold Breakout Trader"
-                        className={`w-full text-sm sm:text-base font-bold px-2.5 py-1.5 rounded-xl border outline-none ${
-                          isDark
-                            ? "bg-zinc-900 border-white/15 text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-900"
-                        }`}
-                      />
-                    ) : (
-                      <h2 className="text-base sm:text-lg font-bold tracking-tight">
-                        {config.headline ||
-                          (isDemo
-                            ? "Systematic Index & Gold Breakout Trader • Strict 1R Risk"
-                            : "Disciplined Execution & Risk Telemetry")}
-                      </h2>
-                    )}
-                  </div>
-
-                  {/* Data Timeline Badge */}
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                        isDark
-                          ? "bg-white/5 border-white/10 text-zinc-300"
-                          : "bg-slate-100 border-slate-200 text-slate-700"
-                      }`}
-                    >
-                      <Calendar size={11} />
-                      <span>{formatTimelineLabel(config.timeline)}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                      <Sparkles size={10} />
-                      {isDemo ? "PRO DEMO" : subPlan.toUpperCase()}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Inline Timeline Editor */}
-                {editing && (
-                  <div
-                    className={`rounded-xl border p-2.5 flex flex-wrap items-center gap-2 ${
-                      isDark ? "bg-zinc-900/70 border-white/10" : "bg-slate-50 border-slate-200"
-                    }`}
-                  >
-                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-                      Data Timeline:
-                    </span>
-                    {(["ALL", "30D", "90D", "YTD", "CUSTOM"] as TimelineMode[]).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() =>
-                          setConfig((p) => ({
-                            ...p,
-                            timeline: { ...(p.timeline || {}), mode: m },
-                          }))
-                        }
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          (config.timeline?.mode || "ALL") === m
-                            ? "bg-emerald-500 text-white"
-                            : isDark
-                            ? "bg-white/5 text-zinc-300 hover:bg-white/10"
-                            : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
-                        }`}
-                      >
-                        {m === "ALL" ? "All Time" : m === "CUSTOM" ? "Custom Dates" : m}
-                      </button>
-                    ))}
-                    {config.timeline?.mode === "CUSTOM" && (
-                      <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto pt-1 sm:pt-0">
-                        <input
-                          type="date"
-                          value={config.timeline?.startDate || ""}
-                          onChange={(e) =>
-                            setConfig((p) => ({
-                              ...p,
-                              timeline: {
-                                mode: "CUSTOM",
-                                startDate: e.target.value,
-                                endDate: p.timeline?.endDate,
-                              },
-                            }))
-                          }
-                          className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                            isDark
-                              ? "bg-zinc-950 border-white/15 text-zinc-100"
-                              : "bg-white border-slate-200 text-slate-900"
-                          }`}
-                        />
-                        <span className="text-[11px] opacity-60">to</span>
-                        <input
-                          type="date"
-                          value={config.timeline?.endDate || ""}
-                          onChange={(e) =>
-                            setConfig((p) => ({
-                              ...p,
-                              timeline: {
-                                mode: "CUSTOM",
-                                startDate: p.timeline?.startDate,
-                                endDate: e.target.value,
-                              },
-                            }))
-                          }
-                          className={`px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                            isDark
-                              ? "bg-zinc-950 border-white/15 text-zinc-100"
-                              : "bg-white border-slate-200 text-slate-900"
-                          }`}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Bio */}
-                {editing ? (
-                  <textarea
-                    rows={2}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Share your trading philosophy, edge, or risk rules..."
-                    className={`w-full px-3 py-2 rounded-xl border text-xs outline-none resize-none ${
-                      isDark
-                        ? "bg-zinc-900 border-white/15 text-zinc-200"
-                        : "bg-slate-50 border-slate-200 text-slate-700"
-                    }`}
-                  />
-                ) : (
-                  bio && (
-                    <p className={`text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
-                      {bio}
-                    </p>
-                  )
-                )}
-              </div>
-
-              {/* Performance Stat Blocks (Clickable & Reorderable) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className={`text-xs font-bold ${isDark ? "text-zinc-200" : "text-slate-800"}`}>
-                    Performance Telemetry
-                  </span>
-                  <span className={`text-[10px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-                    {editing ? "Drag or use arrows to reorder" : "Click any block for details"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {orderedStats.map((key, idx) => renderStatCard(key, idx))}
-                </div>
-              </div>
-
-              {/* Trading Edge & Risk Rules (Matching reference bulleted style) */}
+              {/* Trading Edge & Risk Rules (when present or editing) */}
               {((config.focusPoints && config.focusPoints.length > 0) ||
                 (config.riskRules && config.riskRules.length > 0) ||
                 editing) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                  {/* Trading Edge / Goals */}
-                  {(editing || (config.focusPoints && config.focusPoints.length > 0)) && (
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-bold tracking-tight">Trading Edge</h3>
-                      <ul className="space-y-1.5">
-                        {(config.focusPoints || []).map((pt, i) => (
-                          <li key={i} className="flex items-start gap-2 text-xs">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                            <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                              {pt}
-                            </span>
-                            {editing && (
-                              <button
-                                type="button"
-                                onClick={() =>
+                <div className="lg:col-span-12">
+                  <div
+                    className={`rounded-2xl p-4 border grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+                      isDark
+                        ? "bg-[#121216] border-white/10"
+                        : "bg-white border-slate-200"
+                    }`}
+                  >
+                    {(editing || (config.focusPoints && config.focusPoints.length > 0)) && (
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-bold tracking-tight">Trading Edge</h3>
+                        <ul className="space-y-1.5">
+                          {(config.focusPoints || []).map((pt, i) => (
+                            <li key={i} className="flex items-start gap-2 text-xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                              <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+                                {pt}
+                              </span>
+                              {editing && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfig((p) => ({
+                                      ...p,
+                                      focusPoints: (p.focusPoints || []).filter((_, idx) => idx !== i),
+                                    }))
+                                  }
+                                  className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {editing && (
+                          <div className="flex gap-1 pt-1">
+                            <input
+                              type="text"
+                              value={newFocusText}
+                              onChange={(e) => setNewFocusText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && newFocusText.trim()) {
+                                  e.preventDefault();
                                   setConfig((p) => ({
                                     ...p,
-                                    focusPoints: (p.focusPoints || []).filter((_, idx) => idx !== i),
-                                  }))
+                                    focusPoints: [...(p.focusPoints || []), newFocusText.trim()],
+                                  }));
+                                  setNewFocusText("");
                                 }
-                                className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
-                              >
-                                <Trash2 size={11} />
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      {editing && (
-                        <div className="flex gap-1 pt-1">
-                          <input
-                            type="text"
-                            value={newFocusText}
-                            onChange={(e) => setNewFocusText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && newFocusText.trim()) {
-                                e.preventDefault();
+                              }}
+                              placeholder="Add edge point..."
+                              className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                                isDark
+                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-900"
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!newFocusText.trim()) return;
                                 setConfig((p) => ({
                                   ...p,
                                   focusPoints: [...(p.focusPoints || []), newFocusText.trim()],
                                 }));
                                 setNewFocusText("");
-                              }
-                            }}
-                            placeholder="Add edge point..."
-                            className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                              isDark
-                                ? "bg-zinc-900 border-white/15 text-zinc-100"
-                                : "bg-slate-50 border-slate-200 text-slate-900"
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!newFocusText.trim()) return;
-                              setConfig((p) => ({
-                                ...p,
-                                focusPoints: [...(p.focusPoints || []), newFocusText.trim()],
-                              }));
-                              setNewFocusText("");
-                            }}
-                            className="p-1.5 rounded-lg bg-emerald-500 text-white cursor-pointer"
-                          >
-                            <Plus size={12} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                              }}
+                              className="p-1.5 rounded-lg bg-emerald-500 text-white cursor-pointer"
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                  {/* Risk Rules */}
-                  {(editing || (config.riskRules && config.riskRules.length > 0)) && (
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-bold tracking-tight">Risk Rules</h3>
-                      <ul className="space-y-1.5">
-                        {(config.riskRules || []).map((rule, i) => (
-                          <li key={i} className="flex items-start gap-2 text-xs">
-                            <span className="w-2 h-2 rounded-full bg-orange-500 mt-1.5 shrink-0" />
-                            <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                              {rule}
-                            </span>
-                            {editing && (
-                              <button
-                                type="button"
-                                onClick={() =>
+                    {(editing || (config.riskRules && config.riskRules.length > 0)) && (
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-bold tracking-tight">Risk Rules</h3>
+                        <ul className="space-y-1.5">
+                          {(config.riskRules || []).map((rule, i) => (
+                            <li key={i} className="flex items-start gap-2 text-xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-orange-500 mt-1.5 shrink-0" />
+                              <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+                                {rule}
+                              </span>
+                              {editing && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfig((p) => ({
+                                      ...p,
+                                      riskRules: (p.riskRules || []).filter((_, idx) => idx !== i),
+                                    }))
+                                  }
+                                  className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {editing && (
+                          <div className="flex gap-1 pt-1">
+                            <input
+                              type="text"
+                              value={newRuleText}
+                              onChange={(e) => setNewRuleText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && newRuleText.trim()) {
+                                  e.preventDefault();
                                   setConfig((p) => ({
                                     ...p,
-                                    riskRules: (p.riskRules || []).filter((_, idx) => idx !== i),
-                                  }))
+                                    riskRules: [...(p.riskRules || []), newRuleText.trim()],
+                                  }));
+                                  setNewRuleText("");
                                 }
-                                className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
-                              >
-                                <Trash2 size={11} />
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      {editing && (
-                        <div className="flex gap-1 pt-1">
-                          <input
-                            type="text"
-                            value={newRuleText}
-                            onChange={(e) => setNewRuleText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && newRuleText.trim()) {
-                                e.preventDefault();
+                              }}
+                              placeholder="Add risk rule..."
+                              className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                                isDark
+                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-900"
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!newRuleText.trim()) return;
                                 setConfig((p) => ({
                                   ...p,
                                   riskRules: [...(p.riskRules || []), newRuleText.trim()],
                                 }));
                                 setNewRuleText("");
-                              }
-                            }}
-                            placeholder="Add risk rule..."
-                            className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                              isDark
-                                ? "bg-zinc-900 border-white/15 text-zinc-100"
-                                : "bg-slate-50 border-slate-200 text-slate-900"
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!newRuleText.trim()) return;
-                              setConfig((p) => ({
-                                ...p,
-                                riskRules: [...(p.riskRules || []), newRuleText.trim()],
-                              }));
-                              setNewRuleText("");
-                            }}
-                            className="p-1.5 rounded-lg bg-orange-500 text-white cursor-pointer"
-                          >
-                            <Plus size={12} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                              }}
+                              className="p-1.5 rounded-lg bg-orange-500 text-white cursor-pointer"
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
+            </div>
+          </div>
 
-              {/* Footer */}
-              <div
-                className={`pt-3 border-t flex items-center justify-between text-[11px] font-mono ${
-                  isDark ? "border-white/10 text-zinc-500" : "border-slate-200 text-slate-400"
+          <div className={`mt-4 text-[11px] font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
+            {currentHost}/@{username} · TradingLekha Persona
+          </div>
+        </div>
+      </div>
+
+      {/* Share Persona Window / Modal */}
+      {shareModalOpen && (
+        <div
+          data-lenis-prevent="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm overscroll-contain"
+          onClick={() => setShareModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            data-lenis-prevent="true"
+            className={`w-full max-w-xl max-h-[90vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
+              isDark
+                ? "bg-zinc-950 border-white/15 text-white"
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            <div
+              className={`shrink-0 flex items-center justify-between px-6 py-4 border-b ${
+                isDark ? "border-white/10" : "border-slate-200"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Share2 size={18} className="text-orange-500" />
+                <div>
+                  <h3 className="text-sm font-bold">Share TradingLekha Persona</h3>
+                  <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    Includes card screenshot ({activeGrainient.label}) &amp; platform metadata
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className={`p-1.5 rounded-xl cursor-pointer transition-colors ${
+                  isDark ? "hover:bg-white/10 text-zinc-400" : "hover:bg-slate-100 text-slate-500"
                 }`}
               >
-                <span>{currentHost}/@{username}</span>
-                <span>TradingLekha Persona</span>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div
+              data-lenis-prevent="true"
+              className="flex-1 min-h-0 p-6 space-y-5 overflow-y-auto overscroll-contain"
+              style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
+            >
+              {/* Card Screenshot Preview */}
+              <div
+                className={`rounded-2xl border overflow-hidden ${
+                  isDark ? "border-white/10 bg-zinc-900" : "border-slate-200 bg-slate-50"
+                }`}
+              >
+                {generatingShot || !sharePreviewUrl ? (
+                  <div className="h-52 flex items-center justify-center text-xs text-muted-foreground">
+                    Generating persona screenshot...
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={sharePreviewUrl}
+                    alt="Persona Screenshot Preview"
+                    className="max-h-[360px] w-auto mx-auto block rounded-xl object-contain"
+                  />
+                )}
+              </div>
+
+              {/* Metadata Caption Preview */}
+              <div
+                className={`p-3.5 rounded-2xl border text-xs leading-relaxed whitespace-pre-line ${
+                  isDark
+                    ? "bg-white/[0.03] border-white/10 text-zinc-300"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-orange-500">
+                    Share Metadata &amp; Caption
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("copy")}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-500 hover:underline cursor-pointer"
+                  >
+                    <Copy size={11} />
+                    Copy text
+                  </button>
+                </div>
+                {buildShareMetadataText()}
+              </div>
+
+              {/* Social Platform Share Buttons */}
+              <div className="space-y-2.5">
+                <p className={`text-[11px] font-semibold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  Share directly to
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("x")}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span>X / Twitter</span>
+                    <ExternalLink size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("whatsapp")}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span>WhatsApp</span>
+                    <ExternalLink size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("linkedin")}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span>LinkedIn</span>
+                    <ExternalLink size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("telegram")}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span>Telegram</span>
+                    <ExternalLink size={12} />
+                  </button>
+                </div>
+                <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  Shares as a single rich card message (like Spotify) — the platform automatically attaches your Persona card image and metadata together.
+                </p>
+              </div>
+
+              {/* Screenshot Actions */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/40">
+                <button
+                  type="button"
+                  onClick={handleCopyScreenshot}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                    isDark
+                      ? "border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  <Copy size={13} />
+                  Copy Screenshot
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadScreenshot}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                    isDark
+                      ? "border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  <Download size={13} />
+                  Download PNG
+                </button>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -440,8 +440,13 @@ export default function AdminTestimonialsPage() {
               {/* Trader Details + Actions */}
               <div className="pt-3 border-t border-border/60 space-y-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-black text-xs flex items-center justify-center shrink-0">
-                    {item.name.charAt(0)}
+                  <div className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 overflow-hidden text-emerald-600 dark:text-emerald-400 font-black text-xs flex items-center justify-center shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(item.avatarSeed || item.name)}&backgroundColor=transparent`}
+                      alt={item.name}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                   <div className="truncate flex-1">
                     <div className="flex items-center gap-1">
@@ -501,9 +506,17 @@ export default function AdminTestimonialsPage() {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
-          <div className="relative w-full max-w-xl bg-card border border-border rounded-2xl shadow-2xl overflow-hidden my-8">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
+        <div
+          data-lenis-prevent="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overscroll-contain"
+          onClick={() => setIsModalOpen(false)}
+        >
+          <div
+            data-lenis-prevent="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-xl max-h-[90vh] flex flex-col bg-card border border-border rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
               <div className="flex items-center gap-2">
                 <MessageSquareQuote size={18} className="text-primary" />
                 <h3 className="font-bold text-sm text-foreground">
@@ -511,14 +524,20 @@ export default function AdminTestimonialsPage() {
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 text-muted-foreground hover:text-foreground rounded-lg"
+                className="p-1 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+            <form
+              onSubmit={handleSave}
+              data-lenis-prevent="true"
+              className="flex-1 min-h-0 p-6 space-y-4 overflow-y-auto overscroll-contain"
+              style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-foreground mb-1">

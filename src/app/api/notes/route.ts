@@ -40,10 +40,13 @@ export async function GET(req: NextRequest) {
     const store = parseStore(record?.notes);
     const accData = store.byAccount[accountId];
 
-    return NextResponse.json({
-      folders: Array.isArray(accData?.folders) && accData.folders.length > 0 ? accData.folders : DEFAULT_FOLDERS,
-      notes: Array.isArray(accData?.notes) ? accData.notes : [],
-    });
+    return NextResponse.json(
+      {
+        folders: Array.isArray(accData?.folders) && accData.folders.length > 0 ? accData.folders : DEFAULT_FOLDERS,
+        notes: Array.isArray(accData?.notes) ? accData.notes : [],
+      },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err) {
     console.error("GET /api/notes error:", err);
     return NextResponse.json({ error: "Failed to load notes" }, { status: 500 });

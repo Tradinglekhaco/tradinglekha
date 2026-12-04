@@ -1,11 +1,31 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Tag, Plus, Trash2, CheckCircle2, PauseCircle, Users, Percent } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Tag, Plus, Trash2, CheckCircle2, PauseCircle, Users, Percent, Link2, Copy, ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
+
+interface PromoUsageEntry {
+  userId: string;
+  email: string;
+  plan: string;
+  amountPaidInr: number;
+  discountInr: number;
+  commissionInr: number;
+  usedAt: string;
+}
+
+interface PromoReferralEntry {
+  userId: string;
+  email: string;
+  fullName?: string;
+  planType: string;
+  loggedInAt: string;
+  source: "referral_link" | "promo_code";
+}
 
 interface PromoCodeRow {
   id: string;
+  partnerId?: string;
   code: string;
   discountPercent: number;
   assignedTo: string;
@@ -17,12 +37,77 @@ interface PromoCodeRow {
   totalCommissionInr: number;
   isActive: boolean;
   createdAt: string;
+  usages?: PromoUsageEntry[];
+  referralSignups?: PromoReferralEntry[];
 }
 
 export default function AdminPromoCodesPage() {
   const [codes, setCodes] = useState<PromoCodeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"codes" | "partners">("codes");
+  const [selectedPartnerFilter, setSelectedPartnerFilter] = useState<string>("all");
+
+  const partnerSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        partnerName: string;
+        partnerIds: string[];
+        codes: string[];
+        paidUsersCount: number;
+        essentialUsersCount: number;
+        totalLoginsCount: number;
+        totalRevenueInr: number;
+        totalCommissionInr: number;
+        paidUsers: Array<PromoUsageEntry & { code: string }>;
+        referralUsers: Array<PromoReferralEntry & { partnerId: string }>;
+      }
+    >();
+
+    for (const row of codes) {
+      const name = row.assignedTo || "Unassigned";
+      const pid = row.partnerId || `PRT-${row.code}`;
+      const existing = map.get(name) || {
+        partnerName: name,
+        partnerIds: [],
+        codes: [],
+        paidUsersCount: 0,
+        essentialUsersCount: 0,
+        totalLoginsCount: 0,
+        totalRevenueInr: 0,
+        totalCommissionInr: 0,
+        paidUsers: [],
+        referralUsers: [],
+      };
+
+      if (!existing.partnerIds.includes(pid)) existing.partnerIds.push(pid);
+      if (!existing.codes.includes(row.code)) existing.codes.push(row.code);
+
+      existing.paidUsersCount += row.usedCount || 0;
+      existing.totalRevenueInr += Number(row.totalRevenueInr || 0);
+      existing.totalCommissionInr += Number(row.totalCommissionInr || 0);
+
+      for (const u of row.usages || []) {
+        existing.paidUsers.push({ ...u, code: row.code });
+      }
+      for (const r of row.referralSignups || []) {
+        existing.totalLoginsCount += 1;
+        if (r.planType === "essential") existing.essentialUsersCount += 1;
+        existing.referralUsers.push({ ...r, partnerId: pid });
+      }
+
+      map.set(name, existing);
+    }
+
+    return Array.from(map.values());
+  }, [codes]);
+
+  const visiblePartners = useMemo(() => {
+    if (selectedPartnerFilter === "all") return partnerSummaries;
+    return partnerSummaries.filter((p) => p.partnerName === selectedPartnerFilter);
+  }, [partnerSummaries, selectedPartnerFilter]);
 
   const [code, setCode] = useState("");
   const [discountPercent, setDiscountPercent] = useState("20");
@@ -108,15 +193,168 @@ export default function AdminPromoCodesPage() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Tag size={20} className="text-primary" />
-          Promo Codes &amp; Partner Commissions
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Create discount codes, assign them to partners/promoters, set usage caps, and track redemptions &amp; commissions.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <Tag size={20} className="text-primary" />
+            Promo Codes &amp; Partner Commissions
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Create discount codes, copy unified referral links, and see exact Paid vs Essential (Free) user counts per partner.
+          </p>
+        </div>
+
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border self-start">
+          <button
+            type="button"
+            onClick={() => setViewMode("codes")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              viewMode === "codes"
+                ? "bg-card text-foreground shadow-xs border border-border"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Tag size={13} />
+            <span>Codes &amp; Links</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("partners")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              viewMode === "partners"
+                ? "bg-card text-foreground shadow-xs border border-border"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <BarChart3 size={13} />
+            <span>Partner Breakdown ({partnerSummaries.length})</span>
+          </button>
+        </div>
       </div>
+
+      {viewMode === "partners" ? (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border rounded-2xl p-4">
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Per-Partner Paid vs Free User Breakdown</h2>
+              <p className="text-[11px] text-muted-foreground">
+                Select a partner to inspect every Pro/Premium conversion and Essential (Free) login attributed to their ID.
+              </p>
+            </div>
+            <select
+              value={selectedPartnerFilter}
+              onChange={(e) => setSelectedPartnerFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs font-semibold text-foreground cursor-pointer"
+            >
+              <option value="all">All Partners ({partnerSummaries.length})</option>
+              {partnerSummaries.map((p) => (
+                <option key={p.partnerName} value={p.partnerName}>
+                  {p.partnerName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {visiblePartners.length === 0 ? (
+            <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted-foreground">
+              No partner data yet. Create a promo code first to generate a Partner ID and Referral Link.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {visiblePartners.map((p) => (
+                <div key={p.partnerName} className="rounded-2xl border border-border bg-card p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
+                    <div>
+                      <h3 className="text-base font-bold text-foreground">{p.partnerName}</h3>
+                      <div className="text-[11px] font-mono text-muted-foreground">
+                        Partner IDs: {p.partnerIds.join(", ")} · Codes: {p.codes.join(", ")}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 font-bold">
+                        {p.paidUsersCount} Paid Users
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-primary/15 text-primary font-bold">
+                        {p.essentialUsersCount} Essential (Free) Users
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-secondary text-foreground font-semibold">
+                        ₹{p.totalCommissionInr.toLocaleString("en-IN")} Commission
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
+                        Paid Users ({p.paidUsers.length})
+                      </h4>
+                      {p.paidUsers.length === 0 ? (
+                        <p className="text-[11px] text-muted-foreground">No paid conversions yet.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {p.paidUsers.map((u, idx) => (
+                            <div
+                              key={`${u.userId}-${idx}`}
+                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/30 border border-border text-[11px]"
+                            >
+                              <div>
+                                <span className="font-semibold text-foreground">{u.email}</span>
+                                <span className="ml-2 font-mono text-[10px] uppercase text-emerald-500">
+                                  {u.plan} · {u.code}
+                                </span>
+                              </div>
+                              <span className="font-mono text-muted-foreground">
+                                ₹{u.amountPaidInr} (Comm ₹{u.commissionInr})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                        Essential &amp; Link Logins ({p.referralUsers.length})
+                      </h4>
+                      {p.referralUsers.length === 0 ? (
+                        <p className="text-[11px] text-muted-foreground">
+                          No referral link logins yet (raw clicks without account login are ignored).
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {p.referralUsers.map((r, idx) => (
+                            <div
+                              key={`${r.userId}-${idx}`}
+                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/30 border border-border text-[11px]"
+                            >
+                              <div>
+                                <span className="font-semibold text-foreground">{r.email}</span>
+                                <span
+                                  className={`ml-2 font-mono text-[10px] uppercase px-1.5 py-0.5 rounded ${
+                                    r.planType === "essential"
+                                      ? "bg-secondary text-muted-foreground"
+                                      : "bg-emerald-500/15 text-emerald-500"
+                                  }`}
+                                >
+                                  {r.planType}
+                                </span>
+                              </div>
+                              <span className="font-mono text-[10px] text-muted-foreground">
+                                {r.partnerId} · {new Date(r.loggedInAt).toLocaleDateString("en-IN")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* Create Promo Code Form */}
       <form
@@ -204,10 +442,11 @@ export default function AdminPromoCodesPage() {
           <table className="w-full text-xs text-left">
             <thead className="bg-secondary/50 border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
               <tr>
-                <th className="py-3 px-4">Code</th>
+                <th className="py-3 px-4">Code &amp; Partner ID</th>
+                <th className="py-3 px-4">Referral Link</th>
                 <th className="py-3 px-4">Discount</th>
                 <th className="py-3 px-4">Assigned To</th>
-                <th className="py-3 px-4">Usage</th>
+                <th className="py-3 px-4">Paid (Code) / Essential (Link)</th>
                 <th className="py-3 px-4">Commission</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
@@ -216,73 +455,200 @@ export default function AdminPromoCodesPage() {
             <tbody className="divide-y divide-border/60">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="py-8 text-center text-muted-foreground">
                     Loading promo codes...
                   </td>
                 </tr>
               ) : codes.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="py-8 text-center text-muted-foreground">
                     No promo codes created yet.
                   </td>
                 </tr>
               ) : (
-                codes.map((row) => (
-                  <tr key={row.id} className="hover:bg-secondary/20">
-                    <td className="py-3 px-4 font-mono font-bold text-foreground">{row.code}</td>
-                    <td className="py-3 px-4 font-mono text-emerald-500 font-bold">
-                      <span className="inline-flex items-center gap-1">
-                        <Percent size={11} />
-                        {row.discountPercent}% OFF
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Users size={12} className="text-muted-foreground" />
-                        {row.assignedTo}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono">
-                      <span className="font-bold text-foreground">{row.usedCount}</span>
-                      <span className="text-muted-foreground"> / {row.maxUses ?? "∞"}</span>
-                    </td>
-                    <td className="py-3 px-4 font-mono">
-                      <span className="text-foreground font-semibold">{row.commissionPercent}%</span>
-                      <span className="text-muted-foreground ml-1.5">
-                        (₹{Number(row.totalCommissionInr || 0).toLocaleString("en-IN")})
-                      </span>
-                    </td>
-                    <td className="py-3 px-4">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(row)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                          row.isActive
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-secondary text-muted-foreground"
-                        }`}
-                      >
-                        {row.isActive ? <CheckCircle2 size={11} /> : <PauseCircle size={11} />}
-                        {row.isActive ? "Active" : "Paused"}
-                      </button>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(row)}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                        title="Delete promo code"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                codes.map((row) => {
+                  const pid = row.partnerId || `PRT-${row.code}`;
+                  const referrals = row.referralSignups || [];
+                  const essentialCount = referrals.filter((r) => r.planType === "essential").length;
+                  const totalLogins = referrals.length;
+                  const isExpanded = expandedId === row.id;
+
+                  return (
+                    <React.Fragment key={row.id}>
+                      <tr className="hover:bg-secondary/20">
+                        <td className="py-3 px-4 font-mono">
+                          <div className="font-bold text-foreground">{row.code}</div>
+                          <div className="text-[10px] text-muted-foreground">ID: {pid}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const link = `${window.location.origin}/?ref=${encodeURIComponent(pid)}`;
+                              try {
+                                await navigator.clipboard.writeText(link);
+                                toast.success(`Referral link copied (${pid})`);
+                              } catch {
+                                toast.error("Could not copy link");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary/60 hover:bg-secondary border border-border text-[11px] font-mono text-foreground cursor-pointer"
+                            title={`/?ref=${pid}`}
+                          >
+                            <Link2 size={11} className="text-primary" />
+                            <span>/?ref={pid}</span>
+                            <Copy size={10} className="text-muted-foreground" />
+                          </button>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-emerald-500 font-bold">
+                          <span className="inline-flex items-center gap-1">
+                            <Percent size={11} />
+                            {row.discountPercent}% OFF
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Users size={12} className="text-muted-foreground" />
+                            {row.assignedTo}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono">
+                          <div>
+                            <span className="font-bold text-emerald-500">{row.usedCount}</span>
+                            <span className="text-muted-foreground"> / {row.maxUses ?? "∞"} paid</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {essentialCount} essential · {totalLogins} total logins
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono">
+                          <span className="text-foreground font-semibold">{row.commissionPercent}%</span>
+                          <span className="text-muted-foreground ml-1.5">
+                            (₹{Number(row.totalCommissionInr || 0).toLocaleString("en-IN")})
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(row)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                              row.isActive
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-secondary text-muted-foreground"
+                            }`}
+                          >
+                            {row.isActive ? <CheckCircle2 size={11} /> : <PauseCircle size={11} />}
+                            {row.isActive ? "Active" : "Paused"}
+                          </button>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(isExpanded ? null : row.id)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-secondary/70 hover:bg-secondary text-foreground cursor-pointer"
+                              title="View attributed users"
+                            >
+                              <span>Users</span>
+                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(row)}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                              title="Delete promo code"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr className="bg-secondary/15">
+                          <td colSpan={8} className="px-5 py-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
+                                  Paid Users (Used Promo Code: {row.code})
+                                </h4>
+                                {!row.usages || row.usages.length === 0 ? (
+                                  <p className="text-[11px] text-muted-foreground">No paid redemptions yet.</p>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {row.usages.map((u, i) => (
+                                      <div
+                                        key={`${u.userId}-${i}`}
+                                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-card border border-border text-[11px]"
+                                      >
+                                        <div>
+                                          <span className="font-semibold text-foreground">{u.email}</span>
+                                          <span className="ml-2 uppercase font-mono text-[10px] text-emerald-500">
+                                            {u.plan}
+                                          </span>
+                                        </div>
+                                        <div className="font-mono text-muted-foreground">
+                                          Paid ₹{u.amountPaidInr} · Comm ₹{u.commissionInr}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-2">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                                  Logged-In Referral Users (Partner ID: {pid})
+                                </h4>
+                                {referrals.length === 0 ? (
+                                  <p className="text-[11px] text-muted-foreground">
+                                    No users have logged in via this referral link yet (link clicks alone are not counted).
+                                  </p>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {referrals.map((r, i) => (
+                                      <div
+                                        key={`${r.userId}-${i}`}
+                                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-card border border-border text-[11px]"
+                                      >
+                                        <div>
+                                          <span className="font-semibold text-foreground">{r.email}</span>
+                                          <span
+                                            className={`ml-2 uppercase font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                                              r.planType === "essential"
+                                                ? "bg-secondary text-muted-foreground"
+                                                : "bg-emerald-500/15 text-emerald-500"
+                                            }`}
+                                          >
+                                            {r.planType}
+                                          </span>
+                                        </div>
+                                        <div className="font-mono text-[10px] text-muted-foreground">
+                                          {new Date(r.loggedInAt).toLocaleDateString("en-IN", {
+                                            day: "2-digit",
+                                            month: "short",
+                                            year: "numeric",
+                                          })}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

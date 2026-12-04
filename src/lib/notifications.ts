@@ -28,6 +28,7 @@ export interface AppNotification {
 
 const STORAGE_KEY = "tradinglekha_notifications";
 const NOTIFICATIONS_UPDATED_EVENT = "tradinglekha:notifications_updated";
+const MAX_NOTIFICATIONS = 9;
 
 function isClient(): boolean {
   return typeof window !== "undefined" && typeof localStorage !== "undefined";
@@ -51,7 +52,7 @@ export function getNotifications(): AppNotification[] {
       ];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.slice(0, MAX_NOTIFICATIONS) : [];
   } catch (err) {
     console.error("Failed to parse notifications from localStorage:", err);
     return [];
@@ -61,9 +62,10 @@ export function getNotifications(): AppNotification[] {
 function saveNotifications(notifications: AppNotification[]): void {
   if (!isClient()) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
+    const trimmed = notifications.slice(0, MAX_NOTIFICATIONS);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
     window.dispatchEvent(
-      new CustomEvent(NOTIFICATIONS_UPDATED_EVENT, { detail: notifications })
+      new CustomEvent(NOTIFICATIONS_UPDATED_EVENT, { detail: trimmed })
     );
   } catch (err) {
     console.error("Failed to save notifications to localStorage:", err);
@@ -90,8 +92,8 @@ export function addNotification(
     meta: item.meta,
   };
 
-  // Keep up to 100 most recent notifications
-  const updated = [newNotification, ...current].slice(0, 100);
+  // Keep only the 9 most recent notifications; drop older ones when new ones arrive
+  const updated = [newNotification, ...current].slice(0, MAX_NOTIFICATIONS);
   saveNotifications(updated);
   return newNotification;
 }

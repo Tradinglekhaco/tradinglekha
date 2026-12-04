@@ -1981,7 +1981,7 @@ export default function AnalyticsPage() {
         {/* Center: Minimal Pill Navigation Tabs (auto-centers active tab on mobile, sits in middle on desktop) */}
         <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-2xl border border-border/60 overflow-x-auto no-scrollbar scroll-smooth lg:order-2 lg:mx-auto">
           {[
-            { id: "overview", label: "Overview", tip: "High-level P&L, win rate, Avg Win / RR, Profit Factor, equity curve, and execution radar." },
+            { id: "overview", label: "Overview", tip: "High-level P&L, win rate, Payoff Ratio, Profit Factor, equity curve, and execution radar." },
             { id: "performance", label: "Performance", tip: "Strategy win rates, Playbook report card, traded instruments, and profitable confluences." },
             { id: "time", label: "Time", tip: "Session rankings, hour-by-weekday heatmaps, and hold-time profitability." },
             { id: "habits", label: "Habits", tip: "Rule adherence, day shape, trade number impact, sizing ladder, and mistake cost analysis." },

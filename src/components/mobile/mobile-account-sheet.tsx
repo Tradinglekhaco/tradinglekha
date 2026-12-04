@@ -258,7 +258,7 @@ export function MobileAccountSheet({
                         rightContent={
                           unreadCount > 0 ? (
                             <span className="min-w-[24px] h-6 px-2 rounded-full bg-foreground text-background text-xs font-bold flex items-center justify-center">
-                              {unreadCount > 99 ? "99+" : unreadCount}
+                              {unreadCount > 9 ? "9+" : unreadCount}
                             </span>
                           ) : (
                             <span className="text-xs text-muted-foreground">0</span>
@@ -271,8 +271,8 @@ export function MobileAccountSheet({
                     <div className="space-y-1">
                       <SheetRow
                         icon={<MessageSquare size={18} strokeWidth={1.8} />}
-                        title="Community & Help"
-                        subtitle="Ask for help & connect with traders"
+                        title="Help & Support"
+                        subtitle="FAQs & support desk"
                         onClick={() => navigateTo("/dashboard/support")}
                       />
                       <SheetRow

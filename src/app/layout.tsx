@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { ClickBurstEffect } from "@/components/click-burst";
+import { ReferralTracker } from "@/components/referral-tracker";
 import { Toaster } from "sonner";
 
 const geistSans = Geist({
@@ -19,6 +20,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://tradinglekha.com"),
   title: "Tradinglekha | AI Trading Journal",
   description: "Turn your trades into insights, alpha, and performance.",
   icons: {
@@ -45,6 +47,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <SmoothScroll>
+            <ReferralTracker />
             <ClickBurstEffect />
             {children}
           </SmoothScroll>

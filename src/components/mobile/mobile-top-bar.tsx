@@ -46,7 +46,7 @@ export function MobileTopBar({
     setMounted(true);
   }, []);
 
-  const effectiveNotifications = mergedNotifications ?? notifications;
+  const effectiveNotifications = (mergedNotifications ?? notifications).slice(0, 9);
   const effectiveUnreadCount = totalUnreadCount ?? unreadCount;
   const handleMarkRead = onMarkAllRead ?? markAllAsRead;
 
@@ -100,7 +100,9 @@ export function MobileTopBar({
           >
             <Bell size={18} />
             {effectiveUnreadCount > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full border border-card" />
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-bold rounded-full border border-card flex items-center justify-center">
+                {effectiveUnreadCount > 9 ? "9+" : effectiveUnreadCount}
+              </span>
             )}
           </button>
 
@@ -182,7 +184,7 @@ export function MobileTopBar({
                       </h2>
                       {effectiveUnreadCount > 0 && (
                         <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/15 text-primary rounded-full">
-                          {effectiveUnreadCount} new
+                          {effectiveUnreadCount > 9 ? "9+" : effectiveUnreadCount} new
                         </span>
                       )}
                     </div>

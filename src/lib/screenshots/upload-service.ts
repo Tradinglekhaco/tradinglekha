@@ -94,8 +94,12 @@ export async function uploadTradeScreenshot(
     }
 
     const data = await uploadResponse.json();
+    const rawUrl: string = data.secure_url || data.url;
+    const optimizedUrl = rawUrl.includes("/upload/") && !rawUrl.includes("/upload/f_auto")
+      ? rawUrl.replace("/upload/", "/upload/f_auto,q_auto/")
+      : rawUrl;
     return {
-      url: data.secure_url || data.url,
+      url: optimizedUrl,
       publicId: data.public_id,
       provider: "cloudinary",
       format: data.format,

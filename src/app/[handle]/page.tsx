@@ -22,25 +22,43 @@ function parseHandle(raw: string): string | null {
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ handle: string }>;
+  searchParams: Promise<{ bg?: string; mode?: string }>;
 }): Promise<Metadata> {
   const { handle } = await params;
+  const sp = await searchParams;
   const username = parseHandle(handle);
   if (!username) return { title: "Not Found | TradingLekha" };
 
+  const hdrs = await headers();
+  const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "tradinglekha.com";
+  const proto = hdrs.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
+  const origin = process.env.NEXT_PUBLIC_APP_URL || `${proto}://${host}`;
+
+  const presetQ = sp?.bg ? `&preset=${encodeURIComponent(sp.bg)}` : "";
+  const modeQ = sp?.mode ? `&mode=${encodeURIComponent(sp.mode)}` : "";
+  const pageUrl = `${origin}/@${username}${sp?.bg || sp?.mode ? `?bg=${encodeURIComponent(sp?.bg || "orange")}&mode=${encodeURIComponent(sp?.mode || "dark")}` : ""}`;
+
   if (username === "demo_trader") {
+    const demoOg = `${origin}/api/og?name=demo_trader&pnl=%2B%2418.4K&wr=68%25&pf=2.41x&disc=89%2F100&trades=142${presetQ}${modeQ}`;
     return {
       title: "@demo_trader — TradingLekha Persona",
       description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
       openGraph: {
-        title: "@demo_trader — TradingLekha",
-        description: "Verified execution telemetry & trading discipline persona.",
-        images: [`/api/og?name=demo_trader&pnl=%2B%2418.4K&wr=68%25&pf=2.41x&disc=89%2F100&trades=142`],
+        type: "website",
+        siteName: "TradingLekha",
+        url: pageUrl,
+        title: "@demo_trader — TradingLekha Persona",
+        description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
+        images: [{ url: demoOg, width: 1200, height: 630, alt: "@demo_trader TradingLekha Persona" }],
       },
       twitter: {
         card: "summary_large_image",
-        images: [`/api/og?name=demo_trader&pnl=%2B%2418.4K&wr=68%25&pf=2.41x&disc=89%2F100&trades=142`],
+        title: "@demo_trader — TradingLekha Persona",
+        description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
+        images: [demoOg],
       },
     };
   }
@@ -52,18 +70,27 @@ export async function generateMetadata({
 
   if (!user) return { title: `@${username} | TradingLekha` };
 
-  const ogUrl = `/api/og?u=${encodeURIComponent(user.username || username)}`;
+  const ogUrl = `${origin}/api/og?u=${encodeURIComponent(user.username || username)}${presetQ}${modeQ}`;
+  const sitePitch =
+    "Track your edge, risk, and psychology with TradingLekha — the trading journal built for serious traders.";
+  const metaDesc = user.bio
+    ? `${user.bio} · ${sitePitch}`
+    : `Verified trading performance, execution analytics & discipline score for @${user.username}. ${sitePitch}`;
   return {
-    title: `@${user.username} | TradingLekha`,
-    description: user.bio || `Verified trading performance & discipline telemetry for @${user.username}.`,
+    title: `@${user.username} — TradingLekha Persona`,
+    description: metaDesc,
     openGraph: {
-      title: `@${user.username} — TradingLekha`,
-      description: user.bio || "Verified trading performance & discipline telemetry.",
-      images: [ogUrl],
+      type: "website",
+      siteName: "TradingLekha",
+      url: pageUrl,
+      title: `@${user.username} — TradingLekha Persona`,
+      description: metaDesc,
+      images: [{ url: ogUrl, width: 1200, height: 630, alt: `@${user.username} TradingLekha Persona` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `@${user.username} — TradingLekha`,
+      title: `@${user.username} — TradingLekha Persona`,
+      description: metaDesc,
       images: [ogUrl],
     },
   };
@@ -107,9 +134,14 @@ export default async function PublicTraderProfilePage({
           trades: {
             select: {
               realizedPnl: true,
+              currency: true,
+              symbol: true,
+              openedAt: true,
+              closedAt: true,
               entryTime: true,
               exitTime: true,
               createdAt: true,
+              followedPlan: true,
             },
           },
         },
@@ -202,13 +234,42 @@ export default async function PublicTraderProfilePage({
   const currency = (user?.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
   const disciplineScore = isDemo ? 89 : user?.disciplineScore ?? 50;
 
+  let usdToInr = 95.0;
+  if (!isDemo && user && user.trades.length > 0) {
+    try {
+      const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", {
+        next: { revalidate: 300 },
+      });
+      if (rateRes.ok) {
+        const rateData = await rateRes.json();
+        if (typeof rateData?.rates?.INR === "number") {
+          usdToInr = Number(rateData.rates.INR.toFixed(2));
+        }
+      }
+    } catch {}
+  }
+
+  const convertPnl = (val: number, fromCurr: string, toCurr: string) => {
+    const from = (fromCurr || "USD").toUpperCase();
+    const to = (toCurr || "USD").toUpperCase();
+    if (from === to) return val;
+    if (from === "USD" && to === "INR") return val * usdToInr;
+    if (from === "INR" && to === "USD") return val / usdToInr;
+    return val;
+  };
+
   const serializedTrades =
     !isDemo && user
       ? user.trades.map((t) => {
-          const d = t.exitTime || t.entryTime || t.createdAt;
+          const d = t.closedAt || t.openedAt || t.exitTime || t.entryTime || t.createdAt;
+          const nativeCurr = (
+            t.currency || (t.symbol?.endsWith(".NS") || t.symbol?.endsWith(".BO") ? "INR" : "USD")
+          ).toUpperCase();
+          const rawPnl = Number(t.realizedPnl ?? 0);
           return {
-            realizedPnl: Number(t.realizedPnl ?? 0),
+            realizedPnl: Number(convertPnl(rawPnl, nativeCurr, currency).toFixed(2)),
             date: d ? new Date(d).toISOString() : null,
+            followedPlan: t.followedPlan ?? null,
           };
         })
       : [];

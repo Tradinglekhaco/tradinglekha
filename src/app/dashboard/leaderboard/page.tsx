@@ -417,47 +417,10 @@ export default function LeaderboardPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all">
 
-      {/* Compact Leaderboard Verification Bar for Pro & Premium Users */}
-      {verifyStatus?.isPro && !verifyStatus.isVerifiedTrader && (
-        <div className="sticky top-2 z-30 rounded-xl border border-emerald-500/20 bg-card/90 backdrop-blur-xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-sm flex items-center justify-between gap-2.5 sm:gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
-              <ShieldCheck size={15} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-foreground truncate">
-                {verifyStatus.request?.status === "PENDING"
-                  ? "Verification Under Review"
-                  : verifyStatus.request?.status === "REJECTED"
-                  ? "Verification Declined"
-                  : "Get Verified for Leaderboard"}
-              </p>
-              <p className="text-[11px] text-muted-foreground truncate">
-                {verifyStatus.request?.status === "PENDING"
-                  ? "Reviewing your trade history for public listing."
-                  : verifyStatus.request?.status === "REJECTED"
-                  ? verifyStatus.request?.adminNote || "Update proof details and re-apply."
-                  : "Verify your trade history to appear publicly."}
-              </p>
-            </div>
-          </div>
-
-          {verifyStatus.request?.status === "PENDING" ? (
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-semibold shrink-0 whitespace-nowrap">
-              Pending
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowRequestVerifyModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-xs active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <ShieldCheck size={13} />
-              <span>{verifyStatus.request?.status === "REJECTED" ? "Re-apply" : "Get Verified"}</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* Subtle Leaderboard Verification Note */}
+      <p className="text-[11px] text-muted-foreground/80">
+        Note: Only users verified through broker sync (currently paused) can be listed on the public leaderboard.
+      </p>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

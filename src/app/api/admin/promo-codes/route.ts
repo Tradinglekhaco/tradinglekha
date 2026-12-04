@@ -44,6 +44,7 @@ export async function POST(req: NextRequest) {
 
     const newRecord: PromoCodeRecord = {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      partnerId: `PRT-${code}`,
       code,
       discountPercent,
       assignedTo,
@@ -56,6 +57,7 @@ export async function POST(req: NextRequest) {
       isActive: true,
       createdAt: new Date().toISOString(),
       usages: [],
+      referralSignups: [],
     };
 
     const updated = [newRecord, ...existing];

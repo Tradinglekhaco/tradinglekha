@@ -50,6 +50,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotMode, setForgotMode] = useState<'none' | 'email' | 'verify'>('none');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const generateStrongPassword = () => {
     const uppers = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -143,14 +147,14 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         }
         playSound('success_save');
         markManualLoginWelcome();
-        router.push('/dashboard');
+        window.location.assign('/dashboard');
         return;
       }
 
-      // 1. Validate credentials (login) or create account (signup) without issuing session yet
+      // 1. Validate credentials/account (login) or create account (signup) without issuing session yet
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
       const body = mode === 'login'
-        ? { email: normalizedInput, password, rememberMe, verifyOnly: true }
+        ? { email: normalizedInput, rememberMe, verifyOnly: true, otpOnly: true }
         : { email: normalizedInput, username: cleanUsername, password, fullName: fullName.trim(), verifyOnly: true };
 
       const res = await fetch(endpoint, {
@@ -369,11 +373,127 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         playSound("success_save");
         setIsOtpSuccess(true);
         markManualLoginWelcome();
-        router.push(syncData.redirectTo || (mode === 'signup' ? '/onboarding/congrats' : '/dashboard'));
+        window.location.assign(syncData.redirectTo || (mode === 'signup' ? '/onboarding/congrats' : '/dashboard'));
       }
     } catch (err: any) {
       playSound("error");
       setError(err.message || 'Invalid or expired OTP code');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForgotSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      const normalizedInput = email.trim().toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const loginId = normalizedInput.replace(/^@+/, "");
+      if (!emailRegex.test(normalizedInput) && !/^[a-z0-9_]{3,24}$/.test(loginId)) {
+        throw new Error('Please enter a valid email address or @username.');
+      }
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedInput, verifyOnly: true, otpOnly: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'No account found with this email or @username.');
+      }
+
+      const targetEmail = (data.resolvedEmail || normalizedInput).trim().toLowerCase();
+      setResolvedOtpEmail(targetEmail);
+
+      if (!supabase || !isSupabaseConfigured) {
+        throw new Error('OTP email service is temporarily unavailable.');
+      }
+
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: targetEmail,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (otpErr) {
+        throw new Error(otpErr.message || 'Unable to send password reset OTP right now.');
+      }
+
+      setOtpCode('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setResendCountdown(30);
+      setForgotMode('verify');
+      playSound('click');
+      toast.success(`Password reset OTP sent to ${targetEmail}!`);
+    } catch (err: any) {
+      setError(err.message || 'Failed to send reset OTP');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForgotResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      const targetEmail = (resolvedOtpEmail || email).trim().toLowerCase();
+      if (!otpCode.trim() || otpCode.trim().length < 6) {
+        throw new Error('Please enter the 6-digit OTP code sent to your email.');
+      }
+      const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+      if (!passwordRegex.test(newPassword)) {
+        throw new Error('Password must be at least 8 characters with 1 uppercase, 1 lowercase, 1 number, and 1 special character.');
+      }
+      if (newPassword !== confirmPassword) {
+        throw new Error('Passwords do not match.');
+      }
+      if (!supabase) {
+        throw new Error('Authentication service unavailable.');
+      }
+
+      const { data, error: verifyErr } = await supabase.auth.verifyOtp({
+        email: targetEmail,
+        token: otpCode.trim(),
+        type: 'email',
+      });
+      if (verifyErr) throw verifyErr;
+
+      const accessToken = data?.session?.access_token;
+      if (!accessToken) {
+        throw new Error('OTP verified, but no session token was returned. Please try again.');
+      }
+
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ accessToken, newPassword }),
+      });
+      const resetData = await res.json();
+      if (!res.ok) {
+        throw new Error(resetData.error || 'Failed to reset password');
+      }
+
+      playSound('success_save');
+      toast.success('Password updated! You can now sign in with your new password.');
+      setForgotMode('none');
+      setOtpCode('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPassword('');
+    } catch (err: any) {
+      playSound('error');
+      setError(err.message || 'Failed to reset password');
     } finally {
       setIsLoading(false);
     }
@@ -413,36 +533,41 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       </div>
 
       {/* Card */}
-      <motion.div 
-        layout
+      <div 
         className="relative z-10 w-full max-w-[420px] bg-card/75 dark:bg-zinc-900/75 backdrop-blur-2xl p-8 rounded-[2.5rem] border border-white/50 dark:border-white/10 shadow-[0_8px_40px_rgb(0,0,0,0.04)] dark:shadow-none flex flex-col items-center"
       >
         
         {/* Top Icon */}
-        <motion.div layout className="w-14 h-14 bg-card dark:bg-zinc-800 rounded-2xl shadow-sm border border-zinc-100 dark:border-zinc-700 flex items-center justify-center mb-6">
+        <div className="w-14 h-14 bg-card dark:bg-zinc-800 rounded-2xl shadow-sm border border-zinc-100 dark:border-zinc-700 flex items-center justify-center mb-6">
           {mode === 'login' ? (
             <LogIn className="w-6 h-6 text-foreground dark:text-zinc-200" />
           ) : (
             <UserPlus className="w-6 h-6 text-foreground dark:text-zinc-200" />
           )}
-        </motion.div>
+        </div>
 
-        <motion.h1 layout className="text-2xl font-semibold text-foreground mb-2 text-center">
-          {otpSent
-            ? 'Enter Verification Code'
-            : (mode === 'login' ? 'Sign in with email' : 'Create an account')}
-        </motion.h1>
-        <motion.p layout className="text-sm text-muted-foreground text-center mb-6 max-w-[280px]">
-          {otpSent
-            ? `We sent a 6-digit OTP code to ${email.trim().toLowerCase()}`
-            : (mode === 'login'
-              ? 'Enter your email to receive a 6-digit login OTP code.'
-              : 'Verify your email with a 6-digit OTP to create your account.')}
-        </motion.p>
+        <h1 className="text-2xl font-semibold text-foreground mb-2 text-center">
+          {forgotMode !== 'none'
+            ? 'Reset your password'
+            : otpSent
+              ? 'Enter Verification Code'
+              : (mode === 'login' ? 'Sign in with email' : 'Create an account')}
+        </h1>
+        <p className="text-sm text-muted-foreground text-center mb-6 max-w-[280px]">
+          {forgotMode === 'email'
+            ? 'Enter your email or @username to receive a 6-digit reset OTP.'
+            : forgotMode === 'verify'
+              ? `Enter the 6-digit OTP sent to ${resolvedOtpEmail || email.trim().toLowerCase()} and your new password.`
+              : otpSent
+                ? `We sent a 6-digit OTP code to ${email.trim().toLowerCase()}`
+                : (mode === 'login'
+                  ? 'Enter your email to receive a 6-digit login OTP code.'
+                  : 'Verify your email with a 6-digit OTP to create your account.')}
+        </p>
 
         {/* Pill Toggle (Login / Signup) */}
-        {!otpSent && !otpUnavailable && (
-          <motion.div layout className="flex p-1 bg-zinc-200/50 dark:bg-zinc-800/80 rounded-full mb-8 relative w-full max-w-[240px] z-50 pointer-events-auto">
+        {!otpSent && !otpUnavailable && forgotMode === 'none' && (
+          <div className="flex p-1 bg-zinc-200/50 dark:bg-zinc-800/80 rounded-full mb-8 relative w-full max-w-[240px] z-50 pointer-events-auto">
             <div 
               className="flex-1 relative z-10 text-center py-2 text-sm font-medium cursor-pointer transition-colors"
               onClick={() => { setMode('login'); setError(''); setOtpCode(''); setOtpUnavailable(false); }}
@@ -463,12 +588,173 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
               animate={{ left: mode === 'login' ? '4px' : 'calc(50%)' }}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
             />
-          </motion.div>
+          </div>
         )}
 
         {/* Custom Email + Password + OTP Verification Flow (with graceful Skip-OTP fallback) */}
         <div className="w-full flex flex-col gap-3 relative z-50 pointer-events-auto">
-          {otpUnavailable ? (
+          {forgotMode === 'email' ? (
+            <form onSubmit={handleForgotSendOtp} className="w-full flex flex-col gap-3">
+              <div className="relative flex items-center w-full">
+                <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                <input
+                  type="text"
+                  autoComplete="username"
+                  placeholder="Email or @username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                />
+              </div>
+
+              <AnimatePresence initial={false}>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="overflow-hidden"
+                  >
+                    <div className="text-sm text-red-500 text-center w-full py-1">
+                      {error}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full h-12 mt-1 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm flex items-center justify-center gap-2"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    <span>Sending Reset OTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Send Reset OTP</span>
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode('none');
+                  setError('');
+                }}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors mt-1 cursor-pointer"
+              >
+                Back to Sign In
+              </button>
+            </form>
+          ) : forgotMode === 'verify' ? (
+            <form onSubmit={handleForgotResetPassword} className="w-full flex flex-col gap-3">
+              <div className="py-1">
+                <MobileOtpInput
+                  value={otpCode}
+                  onChange={(val) => {
+                    setOtpCode(val);
+                    if (error) setError('');
+                  }}
+                  disabled={isLoading}
+                />
+              </div>
+
+              <div className="relative flex items-center w-full">
+                <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                <input
+                  type={showNewPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="New password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  className="w-full h-12 pl-11 pr-11 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword(!showNewPassword)}
+                  className="absolute right-4 text-muted-foreground hover:text-foreground dark:hover:text-zinc-300"
+                >
+                  {showNewPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                </button>
+              </div>
+
+              <div className="relative flex items-center w-full">
+                <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                <input
+                  type={showNewPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Confirm new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                />
+              </div>
+
+              <AnimatePresence initial={false}>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="overflow-hidden"
+                  >
+                    <div className="text-sm text-red-500 text-center w-full py-1">
+                      {error}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <button
+                type="submit"
+                disabled={isLoading || otpCode.length < 6}
+                className="w-full h-12 mt-1 bg-foreground text-background dark:bg-white dark:text-black rounded-xl text-sm font-semibold hover:bg-foreground/90 dark:hover:bg-zinc-200 transition-colors disabled:opacity-50 cursor-pointer shadow-sm flex items-center justify-center gap-2"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    <span>Updating Password...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Reset Password</span>
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode('email');
+                    setError('');
+                  }}
+                  className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  Change Email
+                </button>
+                <button
+                  type="button"
+                  disabled={resendCountdown > 0 || isLoading}
+                  onClick={handleForgotSendOtp}
+                  className="text-primary hover:underline disabled:opacity-50 font-medium cursor-pointer"
+                >
+                  {resendCountdown > 0 ? `Resend in ${resendCountdown}s` : 'Resend OTP'}
+                </button>
+              </div>
+            </form>
+          ) : otpUnavailable ? (
             <div className="w-full flex flex-col gap-3 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-left">
               <div className="text-sm font-semibold text-foreground">
                 Unable to send OTP right now
@@ -552,6 +838,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 />
               </div>
 
+              {!(mode === 'login' && useOtpLogin) && (
               <div className="w-full flex flex-col gap-1">
                 <div className="relative flex items-center w-full">
                   <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
@@ -573,6 +860,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                   </button>
                 </div>
 
+                {mode === 'login' && !useOtpLogin && (
+                  <div className="flex w-full justify-end px-1 mt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setForgotMode('email');
+                      }}
+                      className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+
                 {mode === 'signup' && (
                   <div className="flex w-full justify-end px-1 mt-1">
                     <button 
@@ -585,6 +887,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                   </div>
                 )}
               </div>
+              )}
 
               <div className="w-full flex flex-wrap items-center justify-between gap-3 px-1 py-1">
                 {mode === 'login' ? (
@@ -599,11 +902,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                         }`}
                       >
                         <motion.div
-                          layout
+                          initial={false}
+                          animate={{ x: rememberMe ? 16 : 0 }}
                           transition={{ type: "spring", stiffness: 600, damping: 30 }}
-                          className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
-                            rememberMe ? 'ml-auto' : 'mr-auto'
-                          }`}
+                          className="h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm"
                         />
                       </div>
                       <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
@@ -621,11 +923,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                         }`}
                       >
                         <motion.div
-                          layout
+                          initial={false}
+                          animate={{ x: useOtpLogin ? 16 : 0 }}
                           transition={{ type: "spring", stiffness: 600, damping: 30 }}
-                          className={`h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm ${
-                            useOtpLogin ? 'ml-auto' : 'mr-auto'
-                          }`}
+                          className="h-4 w-4 rounded-full bg-white dark:bg-black shadow-sm"
                         />
                       </div>
                       <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
@@ -660,11 +961,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 )}
               </div>
 
-              {error && (
-                <div className="text-sm text-red-500 text-center w-full py-1">
-                  {error}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="overflow-hidden"
+                  >
+                    <div className="text-sm text-red-500 text-center w-full py-1">
+                      {error}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <button 
                 type="submit" 
@@ -736,11 +1047,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 </button>
               </div>
 
-              {error && (
-                <div className="text-sm text-red-500 text-center w-full py-1">
-                  {error}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="overflow-hidden"
+                  >
+                    <div className="text-sm text-red-500 text-center w-full py-1">
+                      {error}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <button 
                 type="submit" 
@@ -753,14 +1074,14 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           )}
         </div>
 
-        <motion.div layout className="w-full flex items-center justify-between gap-3 my-6">
+        <div className="w-full flex items-center justify-between gap-3 my-6">
           <div className="h-px flex-1 bg-gradient-to-r from-transparent to-zinc-200 dark:to-zinc-700" />
           <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Or continue with</span>
           <div className="h-px flex-1 bg-gradient-to-l from-transparent to-zinc-200 dark:to-zinc-700" />
-        </motion.div>
+        </div>
 
         {/* Google Authentication (Facebook & Apple removed) */}
-        <motion.div layout className="w-full">
+        <div className="w-full">
           <button
             type="button"
             onClick={handleGoogleSignIn}
@@ -777,7 +1098,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             </svg>
             <span>{isGoogleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
           </button>
-        </motion.div>
+        </div>
 
         {/* Legal links footer */}
         <div className="mt-8 pt-4 border-t border-border/40 w-full text-center text-xs text-muted-foreground flex flex-wrap items-center justify-center gap-3">
@@ -803,7 +1124,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             color: #a1a1aa;
           }
         `}</style>
-      </motion.div>
+      </div>
     </div>
   );
 }

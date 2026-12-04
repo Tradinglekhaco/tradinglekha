@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { setSession } from "@/lib/auth";
+import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
-    const { email: rawEmail, password, rememberMe, verifyOnly, emailVerified } = await req.json();
+    const { email: rawEmail, password, rememberMe, verifyOnly, otpOnly, emailVerified } = await req.json();
     const identifier = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
-    if (!identifier || !password) {
+    const isOtpLookupOnly = Boolean(verifyOnly && otpOnly);
+    if (!identifier || (!isOtpLookupOnly && !password)) {
       return NextResponse.json({ error: "Email or username and password are required" }, { status: 400 });
     }
 
@@ -23,7 +26,19 @@ export async function POST(req: Request) {
     const user = isEmail
       ? await prisma.user.findUnique({ where: { email: identifier } })
       : await prisma.user.findUnique({ where: { username: cleanUsername } });
-    
+
+    if (isOtpLookupOnly) {
+      if (!user) {
+        return NextResponse.json({ error: "No account found with this email or @username." }, { status: 404 });
+      }
+      return NextResponse.json({
+        success: true,
+        verifiedCredentials: true,
+        userId: user.id,
+        resolvedEmail: user.email,
+      }, { status: 200 });
+    }
+
     if (!user || !user.passwordHash) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
@@ -45,6 +60,18 @@ export async function POST(req: Request) {
 
     // Set JWT Session (mark emailVerified=false when OTP was skipped due to provider outage/quota)
     await setSession(user.id, !!rememberMe, emailVerified === true);
+
+    const cookieStore = await cookies();
+    const refId = cookieStore.get("tl_partner_ref")?.value;
+    if (refId) {
+      await recordPartnerLoginAttribution({
+        refId,
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+      });
+    }
+
     return NextResponse.json({ success: true, message: "Logged in successfully", userId: user.id }, { status: 200 });
   } catch (error) {
     console.error("Login Error:", error);

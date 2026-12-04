@@ -39,9 +39,10 @@ export async function GET(req: NextRequest) {
     const store = parseStore(record?.notes);
     const items = store.byAccount[accountId];
 
-    return NextResponse.json({
-      screenshots: Array.isArray(items) ? items : [],
-    });
+    return NextResponse.json(
+      { screenshots: Array.isArray(items) ? items : [] },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err) {
     console.error("GET /api/study-screenshots error:", err);
     return NextResponse.json({ error: "Failed to load screenshots" }, { status: 500 });

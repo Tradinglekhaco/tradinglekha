@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { setSession } from "@/lib/auth";
+import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
@@ -60,6 +62,18 @@ export async function POST(req: Request) {
 
     // Set JWT Session (mark emailVerified=false if OTP was skipped due to quota/SMTP limit)
     await setSession(user.id, false, emailVerified === true);
+
+    const cookieStore = await cookies();
+    const refId = cookieStore.get("tl_partner_ref")?.value;
+    if (refId) {
+      await recordPartnerLoginAttribution({
+        refId,
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+      });
+    }
+
     return NextResponse.json({ success: true, message: "User created successfully", userId: user.id, avatarUrl }, { status: 201 });
   } catch (error) {
     console.error("Signup Error:", error);

@@ -265,46 +265,55 @@ export function PlanCheckoutModal({
               </div>
 
               {/* Single-Line Magnetic Plan Slider */}
-              <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
-                {[
+              {(() => {
+                const planTabs = [
                   { id: "essential", label: "Essential", plan: "basic" as const, cycle: "monthly" as const },
                   { id: "pro-m", label: "Pro Monthly", plan: "pro" as const, cycle: "monthly" as const },
                   { id: "pro-y", label: "Pro Yearly", plan: "pro" as const, cycle: "yearly" as const },
                   { id: "premium", label: "Premium", plan: "premium" as const, cycle: "yearly" as const },
-                ].map((item) => {
-                  const isActive =
+                ];
+                const activeIdx = Math.max(
+                  0,
+                  planTabs.findIndex((item) =>
                     item.plan === "basic"
                       ? selectedPlan === "basic"
                       : item.plan === "premium"
                       ? selectedPlan === "premium"
-                      : selectedPlan === "pro" && billingCycle === item.cycle;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlan(item.plan);
-                        setBillingCycle(item.cycle);
-                      }}
-                      className={`relative py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
-                        isActive
-                          ? "text-white dark:text-zinc-950 font-semibold"
-                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.div
-                          layoutId="modal-plan-magnetic-pill"
-                          className="absolute inset-0 bg-zinc-900 dark:bg-white rounded-lg"
-                          transition={{ type: "spring", stiffness: 500, damping: 34 }}
-                        />
-                      )}
-                      <span className="relative z-10">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                      : selectedPlan === "pro" && billingCycle === item.cycle
+                  )
+                );
+                return (
+                  <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
+                    <motion.div
+                      initial={false}
+                      animate={{ x: `${activeIdx * 100}%` }}
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      style={{ width: "calc((100% - 8px) / 4)" }}
+                      className="absolute top-1 bottom-1 left-1 bg-zinc-900 dark:bg-white rounded-lg pointer-events-none"
+                    />
+                    {planTabs.map((item, idx) => {
+                      const isActive = idx === activeIdx;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPlan(item.plan);
+                            setBillingCycle(item.cycle);
+                          }}
+                          className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
+                            isActive
+                              ? "text-white dark:text-zinc-950 font-semibold"
+                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
 
               {/* Feature List with Smooth Animated Dropdown */}
               <div className="space-y-2.5 pt-1">

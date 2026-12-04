@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
         status: 304,
         headers: {
           "ETag": etag,
-          "Cache-Control": "private, no-cache, stale-while-revalidate=300",
+          "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       });
     }
@@ -210,7 +210,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(mappedTrades, {
     headers: {
       "ETag": etag,
-      "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=300",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
     },
   });
 }
@@ -391,7 +391,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
   
   let rMultiple = null;
-  if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+  if (pnl !== null && riskAmount !== null && riskAmount > 0 && (data.assetClass === 'Binary' || json.tradeMode === 'BINARY' || sl !== null)) {
     rMultiple = pnl / riskAmount;
   }
   
@@ -731,7 +731,7 @@ async function processBatchTrades(user: any, items: any[]) {
     }
 
     let rMultiple = null;
-    if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+    if (pnl !== null && riskAmount !== null && riskAmount > 0 && (isBinaryItem || sl !== null)) {
       rMultiple = pnl / riskAmount;
     }
 

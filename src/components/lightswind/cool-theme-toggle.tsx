@@ -94,7 +94,6 @@ export function CoolThemeToggle({ className, size = "md" }: CoolThemeToggleProps
 
       {/* Toggle Thumb */}
       <motion.div
-        layout
         transition={{
           type: "spring",
           stiffness: 500,

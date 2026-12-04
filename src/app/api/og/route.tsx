@@ -5,10 +5,43 @@ import { formatSmartCompactPnl } from "@/lib/utils";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const OG_GRAINIENT_PRESETS: Record<
+  string,
+  { dark: [string, string, string]; light: [string, string, string]; accent: string }
+> = {
+  orange: {
+    dark: ["#120f17", "#9a3412", "#f97316"],
+    light: ["#fed7aa", "#fb923c", "#ea580c"],
+    accent: "#f97316",
+  },
+  emerald: {
+    dark: ["#071310", "#047857", "#10b981"],
+    light: ["#a7f3d0", "#34d399", "#059669"],
+    accent: "#10b981",
+  },
+  blue: {
+    dark: ["#090d16", "#1d4ed8", "#3b82f6"],
+    light: ["#bfdbfe", "#60a5fa", "#2563eb"],
+    accent: "#3b82f6",
+  },
+  violet: {
+    dark: ["#0f0a1a", "#6d28d9", "#8b5cf6"],
+    light: ["#ddd6fe", "#a78bfa", "#7c3aed"],
+    accent: "#8b5cf6",
+  },
+  rose: {
+    dark: ["#17090e", "#be123c", "#f43f5e"],
+    light: ["#fecdd3", "#fb7185", "#e11d48"],
+    accent: "#f43f5e",
+  },
+};
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const usernameParam = searchParams.get("u")?.trim().toLowerCase().replace(/^@+/, "");
+    const presetParam = searchParams.get("preset")?.trim().toLowerCase();
+    const modeParam = searchParams.get("mode")?.trim().toLowerCase();
 
     let name = searchParams.get("name") || "Verified Trader";
     let handle = usernameParam ? `@${usernameParam}` : "@tradinglekha";
@@ -18,12 +51,12 @@ export async function GET(req: Request) {
     let profitFactor = searchParams.get("pf") || "0.00x";
     let discipline = searchParams.get("disc") || "50/100";
     let tradesCount = searchParams.get("trades") || "0";
-    let bg = searchParams.get("bg") || "#111113";
-    let isLight = searchParams.get("light") === "1";
+    let presetId = presetParam && OG_GRAINIENT_PRESETS[presetParam] ? presetParam : "orange";
+    let isLight = modeParam === "light" || searchParams.get("light") === "1";
 
     if (usernameParam) {
-      const user = await prisma.user.findUnique({
-        where: { username: usernameParam },
+      const user = await prisma.user.findFirst({
+        where: { username: { equals: usernameParam, mode: "insensitive" } },
         select: {
           fullName: true,
           username: true,
@@ -68,20 +101,28 @@ export async function GET(req: Request) {
         profitFactor = `${pf}x`;
         discipline = `${user.disciplineScore ?? 50}/100`;
         tradesCount = `${user.trades.length}`;
-        if (cfg?.theme === "swiss-paper") {
-          bg = "#f8fafc";
-          isLight = true;
-        } else if (cfg?.theme === "terminal-blueprint") {
-          bg = "#091322";
-        } else if (cfg?.theme === "emerald-ledger") {
-          bg = "#081712";
+
+        if (!presetParam && cfg?.cardColor && OG_GRAINIENT_PRESETS[cfg.cardColor]) {
+          presetId = cfg.cardColor;
+        }
+        if (!modeParam) {
+          if (cfg?.colorMode === "light" || cfg?.theme === "swiss-paper") {
+            isLight = true;
+          } else if (cfg?.colorMode === "dark") {
+            isLight = false;
+          }
         }
       }
     }
 
+    const activePreset = OG_GRAINIENT_PRESETS[presetId] || OG_GRAINIENT_PRESETS.orange;
+    const stops = isLight ? activePreset.light : activePreset.dark;
+    const bgGradient = `linear-gradient(135deg, ${stops[0]} 0%, ${stops[1]} 52%, ${stops[2]} 100%)`;
+    const cardBg = isLight ? "rgba(255, 255, 255, 0.86)" : "rgba(15, 17, 23, 0.84)";
+    const tileBg = isLight ? "#ffffff" : "#141824";
     const fg = isLight ? "#0f172a" : "#fafafa";
-    const muted = isLight ? "#64748b" : "#a1a1aa";
-    const border = isLight ? "rgba(15,23,42,0.12)" : "rgba(255,255,255,0.12)";
+    const muted = isLight ? "#475569" : "#a1a1aa";
+    const border = isLight ? "rgba(15,23,42,0.10)" : "rgba(255,255,255,0.14)";
     const pnlColor = pnlStr.includes("•")
       ? muted
       : isPositive
@@ -98,118 +139,145 @@ export async function GET(req: Request) {
           style={{
             width: "1200px",
             height: "630px",
-            backgroundColor: bg,
+            backgroundImage: bgGradient,
             display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            padding: "54px 64px",
-            color: fg,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "44px",
             fontFamily: "sans-serif",
-            border: `2px solid ${border}`,
           }}
         >
-          {/* Top Bar */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div
-                style={{
-                  width: "36px",
-                  height: "36px",
-                  borderRadius: "10px",
-                  backgroundColor: "#10b981",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#ffffff",
-                  fontWeight: 800,
-                  fontSize: "20px",
-                }}
-              >
-                T
-              </div>
-              <span style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.02em" }}>
-                TradingLekha
-              </span>
-            </div>
-            <span
-              style={{
-                fontSize: "15px",
-                fontWeight: 700,
-                letterSpacing: "0.08em",
-                color: "#10b981",
-                textTransform: "uppercase",
-              }}
-            >
-              VERIFIED TELEMETRY
-            </span>
-          </div>
-
-          {/* Center Hero */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "22px", color: muted }}>
-              <span style={{ fontWeight: 700, color: fg }}>{name}</span>
-              <span>·</span>
-              <span>{handle}</span>
-              <span>·</span>
-              <span>{tradesCount} trades</span>
-            </div>
-            <div
-              style={{
-                fontSize: "88px",
-                fontWeight: 800,
-                letterSpacing: "-0.03em",
-                color: pnlColor,
-                lineHeight: 1.05,
-              }}
-            >
-              {pnlStr}
-            </div>
-          </div>
-
-          {/* Metrics Row */}
           <div
             style={{
+              width: "100%",
+              height: "100%",
+              backgroundColor: cardBg,
+              borderRadius: "28px",
+              border: `2px solid ${border}`,
               display: "flex",
-              borderTop: `1.5px solid ${border}`,
-              paddingTop: "28px",
+              flexDirection: "column",
               justifyContent: "space-between",
+              padding: "40px 48px",
+              color: fg,
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "33%" }}>
-              <span style={{ fontSize: "14px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
-                WIN RATE
+            {/* Top Bar */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+                <div
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "12px",
+                    backgroundColor: activePreset.accent,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "#ffffff",
+                    fontWeight: 800,
+                    fontSize: "22px",
+                  }}
+                >
+                  TL
+                </div>
+                <span style={{ fontSize: "30px", fontWeight: 800, letterSpacing: "-0.02em" }}>
+                  TradingLekha
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  letterSpacing: "0.08em",
+                  color: activePreset.accent,
+                  textTransform: "uppercase",
+                }}
+              >
+                VERIFIED PERSONA
               </span>
-              <span style={{ fontSize: "40px", fontWeight: 800 }}>{winRate}</span>
             </div>
+
+            {/* Center Hero */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "22px", color: muted }}>
+                <span style={{ fontWeight: 700, color: fg }}>{name}</span>
+                <span>·</span>
+                <span>{handle}</span>
+                <span>·</span>
+                <span>{tradesCount} trades</span>
+              </div>
+              <div
+                style={{
+                  fontSize: "82px",
+                  fontWeight: 800,
+                  letterSpacing: "-0.03em",
+                  color: pnlColor,
+                  lineHeight: 1.05,
+                }}
+              >
+                {pnlStr}
+              </div>
+            </div>
+
+            {/* Metrics Row */}
             <div
               style={{
                 display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                width: "33%",
-                borderLeft: `1.5px solid ${border}`,
-                paddingLeft: "32px",
+                gap: "18px",
+                justifyContent: "space-between",
               }}
             >
-              <span style={{ fontSize: "14px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
-                PROFIT FACTOR
-              </span>
-              <span style={{ fontSize: "40px", fontWeight: 800 }}>{profitFactor}</span>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                width: "33%",
-                borderLeft: `1.5px solid ${border}`,
-                paddingLeft: "32px",
-              }}
-            >
-              <span style={{ fontSize: "14px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
-                DISCIPLINE
-              </span>
-              <span style={{ fontSize: "40px", fontWeight: 800 }}>{discipline}</span>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                  width: "32%",
+                  backgroundColor: tileBg,
+                  border: `1.5px solid ${border}`,
+                  borderRadius: "18px",
+                  padding: "18px 22px",
+                }}
+              >
+                <span style={{ fontSize: "13px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
+                  WIN RATE
+                </span>
+                <span style={{ fontSize: "36px", fontWeight: 800 }}>{winRate}</span>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                  width: "32%",
+                  backgroundColor: tileBg,
+                  border: `1.5px solid ${border}`,
+                  borderRadius: "18px",
+                  padding: "18px 22px",
+                }}
+              >
+                <span style={{ fontSize: "13px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
+                  PROFIT FACTOR
+                </span>
+                <span style={{ fontSize: "36px", fontWeight: 800 }}>{profitFactor}</span>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                  width: "32%",
+                  backgroundColor: tileBg,
+                  border: `1.5px solid ${border}`,
+                  borderRadius: "18px",
+                  padding: "18px 22px",
+                }}
+              >
+                <span style={{ fontSize: "13px", color: muted, fontWeight: 700, letterSpacing: "0.08em" }}>
+                  DISCIPLINE
+                </span>
+                <span style={{ fontSize: "36px", fontWeight: 800, color: activePreset.accent }}>{discipline}</span>
+              </div>
             </div>
           </div>
         </div>

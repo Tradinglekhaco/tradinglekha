@@ -627,81 +627,6 @@ export function MobileDrawer({
                 </div>
               )}
 
-              {/* Upgrade Plan Card: shown only to Essential (basic) and Pro users, hidden for Premium */}
-              {resolvedTier !== "premium" && (
-                <div className="rounded-2xl bg-emerald-500/[0.08] border border-emerald-500/25 p-3 space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsUpgradeExpanded((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Sparkles size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                          {resolvedTier === "pro" ? "Upgrade to Premium" : "Unlock your full potential"}
-                        </p>
-                        <p className="text-[11px] text-emerald-700/75 dark:text-emerald-300/75 truncate">
-                          {resolvedTier === "pro"
-                            ? "See what's coming in Premium."
-                            : "Get access to advanced trading tools."}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowUpRight
-                      size={14}
-                      className={`text-emerald-600 dark:text-emerald-400 shrink-0 transition-transform ${
-                        isUpgradeExpanded ? "rotate-90" : ""
-                      }`}
-                    />
-                  </button>
-
-                  <AnimatePresence>
-                    {isUpgradeExpanded && (
-                      <motion.ul
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        className="overflow-hidden space-y-1 pt-1 border-t border-emerald-500/20 text-[11px] text-emerald-800 dark:text-emerald-200"
-                      >
-                        {(resolvedTier === "pro"
-                          ? [
-                              "Trade Replay & Coach Access",
-                              "Lifetime trade history & 3 profiles",
-                              "Unlimited* playbooks & screenshots",
-                              "P&L card, Persona profile & Priority support",
-                            ]
-                          : [
-                              "Advanced Analytics (Time, Habits, Risk)",
-                              "Full Discipline Board & Cognitive Radar",
-                              "Up to 10 Playbooks & 100 Screenshots/mo",
-                              "2 Trading Profiles & 2 Broker Syncs",
-                            ]
-                        ).map((feat) => (
-                          <li key={feat} className="flex items-center gap-1.5">
-                            <Check size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </motion.ul>
-                    )}
-                  </AnimatePresence>
-
-                  {resolvedTier === "pro" ? (
-                    <div className="w-full py-2 px-3 rounded-xl bg-emerald-700/20 text-emerald-800 dark:text-emerald-200 text-xs font-bold text-center">
-                      Premium Coming Soon
-                    </div>
-                  ) : (
-                    <Link
-                      href="/pricing"
-                      onClick={() => handleNavClick("/pricing")}
-                      className="block w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold text-center transition-colors"
-                    >
-                      Upgrade Plan
-                    </Link>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* 2. Modern Grouped Navigation List */}
@@ -791,18 +716,6 @@ export function MobileDrawer({
                     >
                       <CreditCard size={17} className="text-muted-foreground shrink-0" />
                       <span>Membership & Plans</span>
-                    </Link>
-                    <Link
-                      href="/dashboard/support"
-                      onClick={() => handleNavClick("/dashboard/support")}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
-                        pathname === "/dashboard/support"
-                          ? "bg-background text-foreground font-bold shadow-xs border border-border/80"
-                          : "text-muted-foreground hover:text-foreground hover:bg-background/60"
-                      }`}
-                    >
-                      <HelpCircle size={17} className="text-muted-foreground shrink-0" />
-                      <span>Help & Support Desk</span>
                     </Link>
                   </div>
                 </div>

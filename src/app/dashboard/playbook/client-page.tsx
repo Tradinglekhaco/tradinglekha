@@ -430,7 +430,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     let isMounted = true;
     async function loadTrades() {
       try {
-        const res = await fetch(`/api/trades?account=${activeAccountId}`);
+        const res = await fetch(`/api/trades?account=${activeAccountId}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           const list = Array.isArray(data) ? data : data.trades || [];
@@ -441,7 +441,29 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
       }
     }
     loadTrades();
-    return () => { isMounted = false; };
+
+    const handleRefresh = () => {
+      loadTrades();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") loadTrades();
+    };
+    window.addEventListener("tradeSaved", handleRefresh);
+    window.addEventListener("tradeUpdated", handleRefresh);
+    window.addEventListener("tradeDeleted", handleRefresh);
+    window.addEventListener("remoteTradesChanged", handleRefresh);
+    window.addEventListener("focus", handleRefresh);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("tradeSaved", handleRefresh);
+      window.removeEventListener("tradeUpdated", handleRefresh);
+      window.removeEventListener("tradeDeleted", handleRefresh);
+      window.removeEventListener("remoteTradesChanged", handleRefresh);
+      window.removeEventListener("focus", handleRefresh);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [activeAccountId]);
 
   // Drawer Form Fields
@@ -547,10 +569,9 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
       }
     }
 
-    // Default setups for newly initialized account
-    const initial = effectiveTier === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES;
-    setStrategies(initial);
-    setActiveStrategyId(initial[0].id);
+    // Start with empty playbooks so users create their own
+    setStrategies([]);
+    setActiveStrategyId("");
   }, [activeAccountId, effectiveTier]);
 
   const saveStrategies = (updated: PlaybookStrategy[]) => {

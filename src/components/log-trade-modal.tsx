@@ -351,7 +351,7 @@ export function LogTradeModal({
     setAvailableSetups([...list]);
 
     // 2. Fetch user's genuine setups from /api/setups (database source of truth)
-    fetch("/api/setups")
+    fetch("/api/setups", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -1662,7 +1662,7 @@ export function LogTradeModal({
         if (valNum !== null) extractedEntryPrice = Number((valNum / rawSize).toFixed(2));
       }
 
-      // Fees extraction
+      // Fees, Commission, Swap & Taxes extraction
       let extractedFees = 0;
       if (compactHeaders.includes("feeinr")) {
         extractedFees = cleanNum(row[compactHeaders.indexOf("feeinr")]) ?? 0;
@@ -1679,9 +1679,14 @@ export function LogTradeModal({
         const f = Math.abs(cleanNum(row[compactHeaders.indexOf("fees")]) ?? 0);
         extractedFees = Number((c + f).toFixed(2));
       } else {
-        const fVal = cleanNum(getVal("fees")) ?? 0;
+        const fVal = Math.abs(cleanNum(getVal("fees")) ?? 0);
         const cVal = Math.abs(cleanNum(getVal("commission")) ?? 0);
-        extractedFees = Math.max(fVal, cVal);
+        const taxIdx = compactHeaders.findIndex((h) => h === "taxes" || h === "tax");
+        const taxVal =
+          taxIdx !== -1 && taxIdx !== colMap.fees && taxIdx !== colMap.commission
+            ? Math.abs(cleanNum(row[taxIdx]) ?? 0)
+            : 0;
+        extractedFees = Number((fVal + cVal + taxVal).toFixed(2));
       }
       if (compactHeaders.includes("transcode") && fileName.toLowerCase().includes("robinhood")) {
         extractedFees = 1.06;
@@ -1741,7 +1746,11 @@ export function LogTradeModal({
       } else if (rawNet) {
         extractedPnl = cleanNum(rawNet);
       } else if (rawProfit) {
-        extractedPnl = cleanNum(rawProfit);
+        const grossVal = cleanNum(rawProfit);
+        extractedGrossPnl = grossVal;
+        if (grossVal !== null) {
+          extractedPnl = Number((grossVal - extractedFees + extractedSwap).toFixed(2));
+        }
       } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
         const grossCalc = detectedSide === "LONG"
           ? (extractedExitPrice - extractedEntryPrice) * finalSize
@@ -1756,8 +1765,6 @@ export function LogTradeModal({
       let extractedRisk = isBinaryMode ? finalStake : null;
       if (!isBinaryMode && extractedEntryPrice !== null && extractedStopLoss !== null) {
         extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * finalSize).toFixed(2));
-      } else if (!isBinaryMode && !extractedRisk && finalStake) {
-        extractedRisk = finalStake;
       }
 
       const tradeId = getVal("brokerTradeId") || null;

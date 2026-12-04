@@ -21,7 +21,7 @@ export function PricingSection({
   const [clientUser, setClientUser] = useState<any>(user || null);
   const [proBilling, setProBilling] = useState<"monthly" | "yearly">("monthly");
   const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("INR");
-  const [mobilePlanIdx, setMobilePlanIdx] = useState<number>(1);
+  const [mobilePlanKey, setMobilePlanKey] = useState<"basic" | "pro" | "premium">("pro");
   const mobileTouchXRef = useRef<number | null>(null);
   const { rate } = useExchangeRate();
 
@@ -204,10 +204,14 @@ export function PricingSection({
     },
   ];
 
-  const visibleMobilePlans = plans.filter(
-    (plan) => proBilling === "yearly" || plan.planKey !== "premium"
+  const visiblePlans = plans.filter((plan) =>
+    proBilling === "yearly" ? plan.planKey !== "basic" : plan.planKey !== "premium"
   );
-  const safeMobileIdx = Math.min(mobilePlanIdx, visibleMobilePlans.length - 1);
+  const resolvedMobileIdx = visiblePlans.findIndex((p) => p.planKey === mobilePlanKey);
+  const safeMobileIdx =
+    resolvedMobileIdx !== -1
+      ? resolvedMobileIdx
+      : Math.max(0, visiblePlans.findIndex((p) => p.planKey === "pro"));
 
   const renderPlanCard = (plan: (typeof plans)[number], sizeClass: string) => {
     const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
@@ -540,10 +544,10 @@ export function PricingSection({
         )}
       </div>
 
-      {/* Contained Pricing Box: Mobile horizontal slider + Desktop fixed-width expanding box */}
+      {/* Contained Pricing Box: Mobile horizontal slider + Desktop 2-card layout */}
       <motion.div
         initial={false}
-        animate={{ maxWidth: proBilling === "monthly" ? 772 : 1144 }}
+        animate={{ maxWidth: 772 }}
         transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
         className="w-full mx-auto p-3 sm:p-5 md:p-6 rounded-[32px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner overflow-hidden"
       >
@@ -551,13 +555,13 @@ export function PricingSection({
         <div className="lg:hidden space-y-3">
           <div className="flex items-center justify-center">
             <div className="inline-flex items-center p-1 rounded-full bg-background/80 border border-border shadow-xs">
-              {visibleMobilePlans.map((p, idx) => {
+              {visiblePlans.map((p, idx) => {
                 const isActive = safeMobileIdx === idx;
                 return (
                   <button
                     key={p.planKey}
                     type="button"
-                    onClick={() => setMobilePlanIdx(idx)}
+                    onClick={() => setMobilePlanKey(p.planKey)}
                     className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                       isActive ? "text-background" : "text-muted-foreground hover:text-foreground"
                     }`}
@@ -587,10 +591,10 @@ export function PricingSection({
               if (mobileTouchXRef.current === null) return;
               const delta = (e.changedTouches[0]?.clientX ?? 0) - mobileTouchXRef.current;
               mobileTouchXRef.current = null;
-              if (delta < -40 && safeMobileIdx < visibleMobilePlans.length - 1) {
-                setMobilePlanIdx(safeMobileIdx + 1);
+              if (delta < -40 && safeMobileIdx < visiblePlans.length - 1) {
+                setMobilePlanKey(visiblePlans[safeMobileIdx + 1].planKey);
               } else if (delta > 40 && safeMobileIdx > 0) {
-                setMobilePlanIdx(safeMobileIdx - 1);
+                setMobilePlanKey(visiblePlans[safeMobileIdx - 1].planKey);
               }
             }}
           >
@@ -599,31 +603,34 @@ export function PricingSection({
               transition={{ type: "spring", stiffness: 320, damping: 32 }}
               className="flex items-stretch"
             >
-              {visibleMobilePlans.map((plan) => renderPlanCard(plan, "w-full shrink-0"))}
+              {visiblePlans.map((plan) => renderPlanCard(plan, "w-full shrink-0"))}
             </motion.div>
           </div>
         </div>
 
-        {/* Desktop: Fixed-width Essential & Pro + Smoothly expanding Premium */}
-        <div className="hidden lg:flex lg:flex-row gap-5 items-stretch">
-          {plans
-            .filter((plan) => plan.planKey !== "premium")
-            .map((plan) => renderPlanCard(plan, "w-[352px] shrink-0"))}
-
-          <AnimatePresence initial={false}>
-            {proBilling === "yearly" && (
-              <motion.div
-                key="premium-card"
-                initial={{ opacity: 0, x: 28 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 28 }}
-                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="w-[352px] shrink-0 flex"
-              >
-                {renderPlanCard(plans.find((p) => p.planKey === "premium")!, "w-full")}
-              </motion.div>
-            )}
-          </AnimatePresence>
+        {/* Desktop: Smooth 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
+        <div className="hidden lg:block w-[724px] mx-auto overflow-hidden">
+          <motion.div
+            initial={false}
+            animate={{ x: proBilling === "yearly" ? -372 : 0 }}
+            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-row gap-5 items-stretch"
+          >
+            {plans.map((plan) => {
+              const isVisibleInCycle =
+                proBilling === "yearly" ? plan.planKey !== "basic" : plan.planKey !== "premium";
+              return (
+                <motion.div
+                  key={plan.planKey}
+                  animate={{ opacity: isVisibleInCycle ? 1 : 0.25, scale: isVisibleInCycle ? 1 : 0.98 }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className="w-[352px] shrink-0 flex"
+                >
+                  {renderPlanCard(plan, "w-full")}
+                </motion.div>
+              );
+            })}
+          </motion.div>
         </div>
       </motion.div>
 

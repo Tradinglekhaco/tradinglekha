@@ -182,22 +182,27 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
   }
 
   // Realized R-Multiple
+  const hasStopLoss = Boolean(trade.stopLoss && Number(trade.stopLoss) > 0);
   let realizedRVal: number | null = null;
   if (isBinary && binaryStake && binaryStake > 0 && netPnl !== null) {
     realizedRVal = netPnl / binaryStake;
-  } else if (trade.rMultiple !== null && trade.rMultiple !== undefined && (!isBinary || Number(trade.rMultiple) <= 20)) {
-    realizedRVal = Number(trade.rMultiple);
-  } else if (trade.riskReward && Number(trade.riskReward) < 0) {
-    realizedRVal = Number(trade.riskReward);
-  } else if (displayRiskAmount && Number(displayRiskAmount) > 0 && netPnl !== null) {
-    realizedRVal = netPnl / Number(displayRiskAmount);
+  } else if (hasStopLoss) {
+    if (trade.rMultiple !== null && trade.rMultiple !== undefined && (!isBinary || Number(trade.rMultiple) <= 20)) {
+      realizedRVal = Number(trade.rMultiple);
+    } else if (trade.riskReward && Number(trade.riskReward) < 0) {
+      realizedRVal = Number(trade.riskReward);
+    } else if (displayRiskAmount && Number(displayRiskAmount) > 0 && netPnl !== null) {
+      realizedRVal = netPnl / Number(displayRiskAmount);
+    }
   }
 
-  let rrDisplay = "-";
+  let rrDisplay = hasStopLoss || isBinary ? "-" : "N/A";
   if (plannedRrVal) {
     rrDisplay = `1:${plannedRrVal.toFixed(2)}`;
     if (realizedRVal !== null && !isNaN(realizedRVal)) {
       rrDisplay += ` (${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R)`;
+    } else if (!hasStopLoss && !isBinary) {
+      rrDisplay += " (N/A)";
     }
   } else if (realizedRVal !== null && !isNaN(realizedRVal)) {
     rrDisplay = `${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R`;
@@ -214,9 +219,9 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
       : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
 
   return (
-    <div className="rounded-xl border border-border bg-secondary/50 p-5 shadow-inner mt-4">
+    <div className="rounded-xl border border-border bg-secondary/50 p-4 md:p-3.5 shadow-inner mt-3 md:mt-2">
       {/* Core Summary Bar */}
-      <div className="flex flex-wrap items-center gap-3 mb-6">
+      <div className="flex flex-wrap items-center gap-2.5 md:gap-2 mb-4 md:mb-3">
         <div className="px-3 h-8 rounded-lg bg-card border border-border flex items-center justify-center font-bold text-xs text-foreground shadow-sm">
           {trade.symbol}
         </div>
@@ -317,13 +322,13 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-5">
         {/* Section 1: Financials */}
-        <div className="space-y-4">
-          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 pb-2">
+        <div className="space-y-3 md:space-y-2">
+          <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 pb-1.5">
             Execution &amp; P&amp;L
           </h4>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3 md:gap-2.5">
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-muted-foreground">Entry Price</span>
               <span className="font-semibold text-sm text-foreground">
@@ -468,8 +473,8 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
 
       {/* Section X: Psychology & Screenshot */}
       {(trade.emotion || trade.followedPlan !== null || trade.screenshotUrl) && (
-        <div className="mt-8 space-y-3">
-          <div className="flex items-center justify-between border-b border-border/50 pb-2">
+        <div className="mt-5 md:mt-3.5 space-y-2.5">
+          <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
             <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
               Psychology &amp; Plan
             </h4>
@@ -590,8 +595,8 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
         if (!hasAnyNotes) return null;
 
         return (
-          <div className="mt-8 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/50 pb-2">
+          <div className="mt-5 md:mt-3.5 space-y-3 md:space-y-2.5">
+            <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
               <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                 <FileText size={13} className="text-primary" />
                 Journal Notes &amp; Trader Reflection

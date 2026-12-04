@@ -70,14 +70,20 @@ function saveLocalStudyScreenshots(list: StudyScreenshot[], accountId: string = 
   } catch {}
 }
 
-function syncStudyScreenshotsToDb(accountId: string, screenshots: StudyScreenshot[]) {
-  if (typeof window === "undefined") return;
-  fetch("/api/study-screenshots", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    keepalive: true,
-    body: JSON.stringify({ accountId, screenshots }),
-  }).catch((err) => console.warn("Background screenshot sync failed:", err));
+async function syncStudyScreenshotsToDb(accountId: string, screenshots: StudyScreenshot[]): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  window.dispatchEvent(new CustomEvent("studyScreenshotsUpdated", { detail: { accountId } }));
+  try {
+    const res = await fetch("/api/study-screenshots", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountId, screenshots }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn("Screenshot sync failed:", err);
+    return false;
+  }
 }
 
 // Real-world trade examples with TradingView terminal captures
@@ -140,13 +146,11 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
         className="group bg-card border border-border rounded-xl overflow-hidden hover:border-border/80 transition-all cursor-pointer flex flex-col shadow-xs"
       >
         {/* Top Strip */}
-        <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40 gap-2">
-          <div className="flex items-center gap-2 truncate">
-            <span className="text-xs font-bold text-foreground truncate">
-              {t.title}
-            </span>
-          </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 shrink-0 capitalize">
+        <div className="px-2.5 py-2 flex items-center justify-between border-b border-border/40 gap-1.5 min-w-0">
+          <span className="text-[11px] font-bold text-foreground truncate min-w-0 flex-1 whitespace-nowrap">
+            {t.title}
+          </span>
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 shrink-0 capitalize whitespace-nowrap">
             {t.category || "Study"}
           </span>
         </div>
@@ -168,11 +172,11 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
         </div>
 
         {/* Bottom Meta */}
-        <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
-          <span className="truncate max-w-[200px] text-[11px] text-muted-foreground">
+        <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-t border-border/40 min-w-0">
+          <span className="truncate min-w-0 flex-1 whitespace-nowrap">
             {t.notes || "Personal research screenshot"}
           </span>
-          <span className="font-mono text-[11px] shrink-0">{dateFormatted}</span>
+          <span className="font-mono text-[10px] shrink-0 whitespace-nowrap">{dateFormatted}</span>
         </div>
       </div>
     );
@@ -184,13 +188,13 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
       className="group bg-card border border-border rounded-xl overflow-hidden hover:border-border/80 transition-all cursor-pointer flex flex-col shadow-xs"
     >
       {/* Clean Top Strip */}
-      <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-foreground font-mono">
+      <div className="px-2.5 py-2 flex items-center justify-between gap-1.5 border-b border-border/40 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <span className="text-[11px] font-bold text-foreground font-mono truncate whitespace-nowrap">
             {t.symbol}
           </span>
           <span
-            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+            className={`text-[9px] font-bold px-1 py-0.5 rounded shrink-0 whitespace-nowrap ${
               t.side === "LONG"
                 ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
                 : "text-rose-600 dark:text-rose-400 bg-rose-500/10"
@@ -201,13 +205,13 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
         </div>
 
         <span
-          className={`text-xs font-bold font-mono whitespace-nowrap shrink-0 ${
+          className={`text-[11px] font-bold font-mono whitespace-nowrap shrink-0 ${
             isWin
               ? "text-emerald-600 dark:text-emerald-400"
               : "text-rose-600 dark:text-rose-400"
           }`}
         >
-          <span className="inline-block whitespace-nowrap">{pnlFormatted}</span>
+          {pnlFormatted}
         </span>
       </div>
 
@@ -228,11 +232,11 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
       </div>
 
       {/* Clean Bottom Meta */}
-      <div className="p-3.5 pt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/40">
-        <span className="font-medium text-foreground truncate max-w-[180px]">
+      <div className="px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground border-t border-border/40 min-w-0">
+        <span className="font-medium text-foreground truncate min-w-0 flex-1 whitespace-nowrap">
           {(typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || "Discretionary"}
         </span>
-        <div className="flex items-center gap-2 font-mono text-[11px]">
+        <div className="flex items-center gap-1 font-mono text-[10px] shrink-0 whitespace-nowrap">
           <span>{dateFormatted}</span>
           {t.timeframe && <span>• {t.timeframe}</span>}
         </div>
@@ -245,6 +249,7 @@ export default function ScreenshotsPage() {
   const tradeUploadBtnRef = useRef<HTMLButtonElement>(null);
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [trades, setTrades] = useState<any[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -287,7 +292,7 @@ export default function ScreenshotsPage() {
     setStudyScreenshots(getLocalStudyScreenshots(activeAccountId));
   }, [activeAccountId]);
 
-  const handleSaveStudyScreenshot = (e: React.FormEvent) => {
+  const handleSaveStudyScreenshot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studyTitle.trim()) {
       toast.error("Please enter a study title");
@@ -316,29 +321,53 @@ export default function ScreenshotsPage() {
       return;
     }
 
+    let resolvedImageUrl = studyImageUrl.trim();
+    if (resolvedImageUrl.startsWith("data:")) {
+      try {
+        const uploadRes = await fetch("/api/uploads/screenshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64: resolvedImageUrl }),
+        });
+        if (uploadRes.ok) {
+          const uploadData = await uploadRes.json();
+          if (uploadData?.url) {
+            resolvedImageUrl = uploadData.url;
+          }
+        }
+      } catch (uploadErr) {
+        console.warn("Cloudinary upload failed, falling back to data URI:", uploadErr);
+      }
+    }
+
     const newStudy: StudyScreenshot = {
       id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       itemType: "study",
       title: studyTitle.trim(),
       category: studyCategory,
       notes: studyNotes.trim(),
-      screenshotUrl: studyImageUrl.trim(),
+      screenshotUrl: resolvedImageUrl,
       date: studyDate,
       openedAt: studyDate,
       createdAt: Date.now(),
     };
 
     const updated = [newStudy, ...studyScreenshots];
+    // Cache-first optimistic update for 0ms UI, followed immediately by DB persistence
     saveLocalStudyScreenshots(updated, activeAccountId);
     setStudyScreenshots(updated);
-    syncStudyScreenshotsToDb(activeAccountId, updated);
-    toast.success("Study screenshot saved!");
-
     setIsStudyModalOpen(false);
     setStudyTitle("");
     setStudyNotes("");
     setStudyImageUrl("");
-    setActiveTab("STUDY");
+    setActiveTab("ALL");
+
+    const savedToDb = await syncStudyScreenshotsToDb(activeAccountId, updated);
+    if (savedToDb) {
+      toast.success("Screenshot & notes saved!");
+    } else {
+      toast.error("Failed to sync screenshot to database. Please try again.");
+    }
   };
 
   const [pendingDeleteStudyId, setPendingDeleteStudyId] = useState<string | null>(null);
@@ -347,15 +376,20 @@ export default function ScreenshotsPage() {
     setPendingDeleteStudyId(id);
   };
 
-  const confirmDeleteStudyScreenshot = () => {
+  const confirmDeleteStudyScreenshot = async () => {
     if (!pendingDeleteStudyId) return;
     const updated = studyScreenshots.filter((s) => s.id !== pendingDeleteStudyId);
     saveLocalStudyScreenshots(updated, activeAccountId);
     setStudyScreenshots(updated);
-    syncStudyScreenshotsToDb(activeAccountId, updated);
     setSelectedIndex(null);
     setPendingDeleteStudyId(null);
-    toast.info("Study screenshot deleted");
+
+    const deletedInDb = await syncStudyScreenshotsToDb(activeAccountId, updated);
+    if (deletedInDb) {
+      toast.info("Study screenshot deleted");
+    } else {
+      toast.error("Failed to delete screenshot from database. Please try again.");
+    }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -409,21 +443,34 @@ export default function ScreenshotsPage() {
     setStudyScreenshots(localStudy);
 
     let cancelled = false;
-    fetch(`/api/study-screenshots?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data || !Array.isArray(data.screenshots)) return;
-        if (data.screenshots.length > 0) {
-          saveLocalStudyScreenshots(data.screenshots, activeAccountId);
-          setStudyScreenshots(data.screenshots);
-        } else if (localStudy.length > 0) {
-          syncStudyScreenshotsToDb(activeAccountId, localStudy);
-        }
-      })
-      .catch(() => {});
+    const fetchStudyFromDb = () => {
+      fetch(`/api/study-screenshots?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled || !data || !Array.isArray(data.screenshots)) return;
+          if (data.screenshots.length > 0) {
+            saveLocalStudyScreenshots(data.screenshots, activeAccountId);
+            setStudyScreenshots(data.screenshots);
+          } else if (localStudy.length > 0) {
+            syncStudyScreenshotsToDb(activeAccountId, localStudy);
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchStudyFromDb();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") fetchStudyFromDb();
+    };
+    window.addEventListener("focus", fetchStudyFromDb);
+    window.addEventListener("remoteScreenshotsChanged", fetchStudyFromDb);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", fetchStudyFromDb);
+      window.removeEventListener("remoteScreenshotsChanged", fetchStudyFromDb);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [activeAccountId]);
 
@@ -451,9 +498,14 @@ export default function ScreenshotsPage() {
       }
     }
 
-    async function loadTrades() {
+    async function loadTrades(force = false, showBriefSkeleton = false) {
+      let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+      if (showBriefSkeleton) {
+        setIsRefreshing(true);
+        refreshTimer = setTimeout(() => setIsRefreshing(false), 1000);
+      }
       try {
-        const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"] });
+        const data = await dedupedFetch<any>("/api/trades", { tags: ["trades"], forceRefresh: force });
         const apiTrades = Array.isArray(data) ? data : data?.trades || [];
         const incoming = mapScreenshots(apiTrades);
 
@@ -467,17 +519,30 @@ export default function ScreenshotsPage() {
       } catch (err) {
         console.error("Could not fetch user screenshots:", err);
       } finally {
+        if (refreshTimer) clearTimeout(refreshTimer);
+        setIsRefreshing(false);
         setLoading(false);
       }
     }
     loadTrades();
 
-    const handleRefresh = () => { loadTrades(); };
-    window.addEventListener("tradeSaved", handleRefresh);
-    window.addEventListener("tradeConfirmed", handleRefresh);
+    const handleMutationRefresh = () => { loadTrades(true, true); };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") loadTrades(true, false);
+    };
+    window.addEventListener("tradeSaved", handleMutationRefresh);
+    window.addEventListener("tradeConfirmed", handleMutationRefresh);
+    window.addEventListener("tradeDeleted", handleMutationRefresh);
+    window.addEventListener("remoteTradesChanged", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
-      window.removeEventListener("tradeSaved", handleRefresh);
-      window.removeEventListener("tradeConfirmed", handleRefresh);
+      window.removeEventListener("tradeSaved", handleMutationRefresh);
+      window.removeEventListener("tradeConfirmed", handleMutationRefresh);
+      window.removeEventListener("tradeDeleted", handleMutationRefresh);
+      window.removeEventListener("remoteTradesChanged", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
@@ -642,9 +707,9 @@ export default function ScreenshotsPage() {
   }, []);
 
   return (
-    <div className="w-full space-y-4 pb-16 animate-in fade-in duration-200">
+    <div className="w-full space-y-2.5 pb-16 animate-in fade-in duration-200">
       {/* Consistent, Clean Bold Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
+      <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
@@ -751,7 +816,7 @@ export default function ScreenshotsPage() {
       </div>
 
       {/* Unified Compact Filter & Search Bar */}
-      <div className="space-y-2.5 bg-card p-3 sm:p-4 rounded-xl border border-border shadow-xs">
+      <div className="space-y-2 bg-card p-2.5 sm:p-3 rounded-xl border border-border shadow-xs">
         {/* Top Controls Row: Search + Icon-only Filters + Currency */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -809,8 +874,6 @@ export default function ScreenshotsPage() {
                     { id: "ALL", label: `All (${counts.all})`, isSelected: activeOutcome === "ALL", onSelect: () => setActiveOutcome("ALL") },
                     { id: "WIN", label: `Positive (${counts.win})`, icon: <TrendingUp size={14} className="text-emerald-500" />, isSelected: activeOutcome === "WIN", onSelect: () => setActiveOutcome("WIN") },
                     { id: "LOSS", label: `Negative (${counts.loss})`, icon: <TrendingDown size={14} className="text-rose-500" />, isSelected: activeOutcome === "LOSS", onSelect: () => setActiveOutcome("LOSS") },
-                    { id: "LONG", label: `Long (${counts.long})`, isSelected: activeOutcome === "LONG", onSelect: () => setActiveOutcome("LONG") },
-                    { id: "SHORT", label: `Short (${counts.short})`, isSelected: activeOutcome === "SHORT", onSelect: () => setActiveOutcome("SHORT") },
                   ]}
                 />
               </div>
@@ -863,8 +926,6 @@ export default function ScreenshotsPage() {
                 { id: "ALL", label: `All (${counts.all})` },
                 { id: "WIN", label: `Positive (${counts.win})`, icon: TrendingUp },
                 { id: "LOSS", label: `Negative (${counts.loss})`, icon: TrendingDown },
-                { id: "LONG", label: `Long (${counts.long})` },
-                { id: "SHORT", label: `Short (${counts.short})` },
               ] as const
             ).map((tab) => {
               const isActive = activeOutcome === tab.id;
@@ -906,8 +967,8 @@ export default function ScreenshotsPage() {
       </div>
 
       {/* Grid of Clean Screenshot Cards or Skeleton */}
-      {loading && trades.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {(loading && trades.length === 0) || isRefreshing ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3.5">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
@@ -981,7 +1042,7 @@ export default function ScreenshotsPage() {
         </div>
       ) : (
         <LazyViewportSection minHeight="260px">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3.5">
           {filteredTrades.map((t, index) => (
             <ScreenshotCard
               key={t.id || index}

@@ -88,7 +88,7 @@ function getScopedCacheKey(key: string, userId?: string | null): string {
   return `${uid}::${key}`;
 }
 
-export const DB_SYNC_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes (120,000ms)
+export const DB_SYNC_INTERVAL_MS = 10 * 1000; // 10 seconds for fast cross-device sync
 
 // Track user mutations so background DB revalidations only trigger when necessary
 let hasPendingUserChanges = false;
@@ -876,7 +876,7 @@ export async function dedupedFetch<T = any>(
         }
       }
 
-      const res = await fetch(url, { ...fetchOptions, headers });
+      const res = await fetch(url, { ...fetchOptions, headers, cache: shouldForce ? "no-store" : fetchOptions.cache });
 
       // Handle 304 Not Modified: Backend confirmed zero changes!
       if (res.status === 304) {

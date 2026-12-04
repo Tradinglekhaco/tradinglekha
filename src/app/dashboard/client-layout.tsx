@@ -47,6 +47,7 @@ import { performLogout } from "@/lib/auth-client";
 import {
   setCacheUserId,
   dedupedFetch,
+  invalidateClientCache,
   setTradesInMemory,
   setStoredTrades,
   DB_SYNC_INTERVAL_MS,
@@ -158,6 +159,13 @@ export function DashboardClientLayout({
     } catch {}
   }, []);
 
+  const syncVersionsRef = useRef<{
+    tradesVersion?: string;
+    notesVersion?: string;
+    screenshotsVersion?: string;
+    setupsVersion?: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!user?.id) return;
     fetchBroadcastNotifications();
@@ -168,6 +176,79 @@ export function DashboardClientLayout({
     }, 15000);
     return () => clearInterval(interval);
   }, [user?.id, fetchBroadcastNotifications]);
+
+  // Cross-device real-time sync check: detects DB changes from other devices/tabs and refreshes only affected page content
+  const localMutationAtRef = useRef<{ trades: number; notes: number; screenshots: number; setups: number }>({
+    trades: 0,
+    notes: 0,
+    screenshots: 0,
+    setups: 0,
+  });
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+
+    const markTrades = () => { localMutationAtRef.current.trades = Date.now(); };
+    const markNotes = () => { localMutationAtRef.current.notes = Date.now(); };
+    const markScreenshots = () => { localMutationAtRef.current.screenshots = Date.now(); };
+    const markSetups = () => { localMutationAtRef.current.setups = Date.now(); };
+
+    window.addEventListener("tradeSaved", markTrades);
+    window.addEventListener("tradeUpdated", markTrades);
+    window.addEventListener("tradeDeleted", markTrades);
+    window.addEventListener("personalNotesUpdated", markNotes);
+    window.addEventListener("studyScreenshotsUpdated", markScreenshots);
+    window.addEventListener("playbookUpdated", markSetups);
+
+    const checkSyncVersion = async () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/sync/version", { cache: "no-store" });
+        if (!res.ok) return;
+        const next = await res.json();
+        const prev = syncVersionsRef.current;
+        syncVersionsRef.current = next;
+        if (!prev) return;
+
+        const now = Date.now();
+        if (prev.tradesVersion !== next.tradesVersion && now - localMutationAtRef.current.trades > 6000) {
+          invalidateClientCache(["trades"]);
+          window.dispatchEvent(new CustomEvent("remoteTradesChanged"));
+        }
+        if (prev.notesVersion !== next.notesVersion && now - localMutationAtRef.current.notes > 6000) {
+          window.dispatchEvent(new CustomEvent("remoteNotesChanged"));
+        }
+        if (prev.screenshotsVersion !== next.screenshotsVersion && now - localMutationAtRef.current.screenshots > 6000) {
+          window.dispatchEvent(new CustomEvent("remoteScreenshotsChanged"));
+        }
+        if (prev.setupsVersion !== next.setupsVersion && now - localMutationAtRef.current.setups > 6000) {
+          window.dispatchEvent(new CustomEvent("remoteSetupsChanged"));
+        }
+      } catch {}
+    };
+
+    checkSyncVersion();
+    const syncTimer = setInterval(checkSyncVersion, 4000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") checkSyncVersion();
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      cancelled = true;
+      clearInterval(syncTimer);
+      window.removeEventListener("tradeSaved", markTrades);
+      window.removeEventListener("tradeUpdated", markTrades);
+      window.removeEventListener("tradeDeleted", markTrades);
+      window.removeEventListener("personalNotesUpdated", markNotes);
+      window.removeEventListener("studyScreenshotsUpdated", markScreenshots);
+      window.removeEventListener("playbookUpdated", markSetups);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [user?.id]);
 
   const handleMarkAllNotificationsRead = async () => {
     markAllAsRead();
@@ -186,7 +267,9 @@ export function DashboardClientLayout({
   };
 
   const mergedNotifications = useMemo(() => {
-    return [...broadcasts, ...notifications].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    return [...broadcasts, ...notifications]
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+      .slice(0, 9);
   }, [broadcasts, notifications]);
 
   const unreadBroadcastCount = useMemo(
@@ -544,7 +627,7 @@ export function DashboardClientLayout({
 
                 <Link
                   href="/dashboard/support"
-                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                  className="hidden md:inline-flex p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                   title="Help & Support Desk"
                 >
                   <HelpCircle size={18} />
@@ -580,7 +663,7 @@ export function DashboardClientLayout({
                           </span>
                           {totalUnreadCount > 0 && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 bg-primary/10 text-primary rounded-full">
-                              {totalUnreadCount} new
+                              {totalUnreadCount > 9 ? "9+" : totalUnreadCount} new
                             </span>
                           )}
                         </div>
@@ -720,7 +803,6 @@ export function DashboardClientLayout({
                         label="Profile Settings"
                       />
                       <Dropdown.Item href="/dashboard/settings?tab=subscription" label="Membership & Plan" />
-                      <Dropdown.Item href="/dashboard/support" label="Help & Support" />
                       <Dropdown.Separator />
                       <Dropdown.Item
                         onAction={() => openFeedback("SUGGESTION")}

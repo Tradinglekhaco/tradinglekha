@@ -8,11 +8,9 @@ import { toast } from "sonner";
 
 export interface MoodStep {
   value: number;
-  label: "Calm" | "Focused" | "Anxious" | "FOMO" | "Regret" | "Revenge";
+  label: "Calm" | "Focused" | "Anxious" | "FOMO";
   description: string;
-  hex: string;
-  glow: string;
-  textClass: string;
+  dotClass: string;
 }
 
 export const MOOD_STEPS: MoodStep[] = [
@@ -20,190 +18,113 @@ export const MOOD_STEPS: MoodStep[] = [
     value: 0,
     label: "Calm",
     description: "Balanced, objective, and unhurried.",
-    hex: "#10b981",
-    glow: "rgba(16, 185, 129, 0.35)",
-    textClass: "text-emerald-400",
+    dotClass: "bg-emerald-500",
   },
   {
     value: 1,
     label: "Focused",
     description: "Sharp, patient, waiting for A+ setups.",
-    hex: "#38bdf8",
-    glow: "rgba(56, 189, 248, 0.35)",
-    textClass: "text-sky-400",
+    dotClass: "bg-sky-500",
   },
   {
     value: 2,
     label: "Anxious",
     description: "Slightly tense, hesitant, or rushing entries.",
-    hex: "#f59e0b",
-    glow: "rgba(245, 158, 11, 0.35)",
-    textClass: "text-amber-400",
+    dotClass: "bg-amber-500",
   },
   {
     value: 3,
     label: "FOMO",
     description: "Chasing moves or afraid of missing out.",
-    hex: "#fb923c",
-    glow: "rgba(251, 146, 60, 0.38)",
-    textClass: "text-orange-400",
-  },
-  {
-    value: 4,
-    label: "Regret",
-    description: "Second-guessing exits or dwelling on missed moves.",
-    hex: "#818cf8",
-    glow: "rgba(129, 140, 248, 0.4)",
-    textClass: "text-indigo-400",
-  },
-  {
-    value: 5,
-    label: "Revenge",
-    description: "Tilted, forcing trades to recover losses.",
-    hex: "#e879f9",
-    glow: "rgba(232, 121, 249, 0.45)",
-    textClass: "text-fuchsia-400",
+    dotClass: "bg-rose-500",
   },
 ];
-
-const TRACK_DOTS = 11; // 11 discrete visual dots across 0..5
 
 function getTodayKey(userId: string) {
   const today = new Date().toISOString().slice(0, 10);
   return `tradinglekha_daily_mood_${userId}_${today}`;
 }
 
-function DottedOrbSlider({
-  title,
+function MoodButtonSelector({
   value,
   onChange,
 }: {
-  title?: string;
   value: number;
   onChange: (val: number) => void;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-
   const activeStep = MOOD_STEPS[value] || MOOD_STEPS[0];
-  const progress = value / (MOOD_STEPS.length - 1); // 0 .. 1
 
-  const updateFromClientX = (clientX: number) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const nextIdx = Math.round(ratio * (MOOD_STEPS.length - 1));
-    if (nextIdx !== value) {
-      onChange(nextIdx);
-    }
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= "1" && e.key <= "4") {
+        onChange(Number(e.key) - 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onChange]);
 
   return (
     <div className="space-y-4">
-      {title && (
-        <div className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-          {title}
-        </div>
-      )}
-
-      {/* Animated Large Emotion Word */}
-      <div className="min-h-[40px] flex flex-col justify-center">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeStep.label}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.14, ease: "easeOut" }}
-            className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground"
-          >
-            {activeStep.label}
-          </motion.div>
-        </AnimatePresence>
+      {/* Mobile UI: Compact 2x2 tactile grid */}
+      <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+        {MOOD_STEPS.map((step) => {
+          const isSelected = value === step.value;
+          return (
+            <button
+              key={step.label}
+              type="button"
+              onClick={() => onChange(step.value)}
+              className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                isSelected
+                  ? "bg-foreground text-background border-foreground"
+                  : "bg-secondary/40 text-foreground border-border hover:bg-secondary/80"
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full shrink-0 ${step.dotClass}`} />
+              <span className="text-sm font-medium">{step.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Minimalist Dotted Track + Monochrome Thumb */}
-      <div className="pt-2 pb-1 select-none">
-        <div
-          ref={trackRef}
-          role="slider"
-          aria-valuemin={0}
-          aria-valuemax={MOOD_STEPS.length - 1}
-          aria-valuenow={value}
-          aria-valuetext={activeStep.label}
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-              e.preventDefault();
-              onChange(Math.min(MOOD_STEPS.length - 1, value + 1));
-            } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-              e.preventDefault();
-              onChange(Math.max(0, value - 1));
-            }
-          }}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setIsDragging(true);
-            updateFromClientX(e.clientX);
-          }}
-          onPointerMove={(e) => {
-            if (isDragging) updateFromClientX(e.clientX);
-          }}
-          onPointerUp={() => setIsDragging(false)}
-          onPointerCancel={() => setIsDragging(false)}
-          className="relative h-9 flex items-center justify-between cursor-pointer touch-none px-1"
-        >
-          {/* Subtle connecting rail */}
-          <div className="absolute left-2 right-2 h-[2px] rounded-full bg-border" />
-          <motion.div
-            className="absolute left-2 h-[2px] rounded-full bg-foreground"
-            animate={{
-              width: `calc(${progress * 100}% - ${progress * 16}px)`,
-            }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
-          />
-
-          {/* Track Dots */}
-          {Array.from({ length: TRACK_DOTS }).map((_, idx) => {
-            const dotRatio = idx / (TRACK_DOTS - 1);
-            const dist = Math.abs(dotRatio - progress);
-            const isPassed = dotRatio <= progress + 0.01;
-
-            return (
-              <motion.span
-                key={idx}
-                animate={{
-                  scale: dist < 0.09 ? 1.25 : isPassed ? 1 : 0.85,
-                  opacity: isPassed ? 0.9 : 0.3,
-                }}
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                className="relative z-10 w-1.5 h-1.5 rounded-full bg-foreground pointer-events-none"
-              />
-            );
-          })}
-
-          {/* Crisp Monochrome Thumb */}
-          <motion.div
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-20 pointer-events-none"
-            animate={{
-              left: `calc(${progress * 100}% + ${8 - progress * 16}px)`,
-              scale: isDragging ? 1.12 : 1,
-            }}
-            transition={{ type: "spring", stiffness: 450, damping: 30 }}
-          >
-            <div className="w-5 h-5 rounded-full flex items-center justify-center bg-foreground border-2 border-card shadow-sm">
-              <div className="w-1.5 h-1.5 rounded-full bg-background" />
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Calm <-> Revenge End Labels */}
-        <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground mt-1.5 px-0.5">
-          <span>Calm</span>
-          <span>Revenge</span>
-        </div>
+      {/* Desktop UI: Editorial 4-column segmented selector with keyboard shortcuts */}
+      <div className="hidden sm:grid sm:grid-cols-4 gap-2">
+        {MOOD_STEPS.map((step, idx) => {
+          const isSelected = value === step.value;
+          return (
+            <button
+              key={step.label}
+              type="button"
+              onClick={() => onChange(step.value)}
+              className={`flex flex-col justify-between gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                isSelected
+                  ? "bg-foreground text-background border-foreground"
+                  : "bg-card text-foreground border-border hover:border-foreground/30 hover:bg-secondary/40"
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className={`w-2 h-2 rounded-full ${step.dotClass}`} />
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                    isSelected
+                      ? "border-background/25 text-background/75"
+                      : "border-border text-muted-foreground"
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+              </div>
+              <span className="text-sm font-medium tracking-tight">{step.label}</span>
+            </button>
+          );
+        })}
       </div>
+
+      {/* Selected feeling description */}
+      <p className="text-xs text-muted-foreground min-h-[18px]">
+        {activeStep.description}
+      </p>
     </div>
   );
 }
@@ -349,7 +270,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 6 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            className="relative w-full max-w-[380px] rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xl overflow-hidden"
+            className="relative w-full max-w-[360px] sm:max-w-[480px] rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xl overflow-hidden"
           >
             <div className="relative z-10 space-y-5">
               {/* Minimal Header */}
@@ -367,8 +288,8 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
                 </button>
               </div>
 
-              {/* Clean Slider */}
-              <DottedOrbSlider value={dailyMood} onChange={setDailyMood} />
+              {/* 4 Main Feelings Button Selector (Mobile 2x2 vs Desktop 4-col) */}
+              <MoodButtonSelector value={dailyMood} onChange={setDailyMood} />
 
               {/* Minimal Footer */}
               <div className="flex items-center justify-between gap-3 pt-2">

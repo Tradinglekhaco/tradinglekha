@@ -1,166 +1,350 @@
 'use client';
 
-import React, { useState } from "react";
-import { 
-  Receipt, 
-  CreditCard, 
-  TrendingUp, 
-  AlertTriangle, 
-  CheckCircle2, 
-  RotateCcw, 
-  ExternalLink,
-  Download
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  CreditCard,
+  TrendingUp,
+  AlertTriangle,
+  Download,
+  RefreshCw,
+  Search,
+  Wallet,
+  Receipt,
 } from "lucide-react";
 import { toast } from "sonner";
 
-interface Invoice {
-  id: string;
-  user: string;
-  email: string;
-  plan: "Pro (Monthly)" | "Premium (Annual)";
-  amount: string;
-  gateway: "Razorpay" | "Stripe";
-  status: "Paid" | "Disputed" | "Refunded" | "Failed";
-  date: string;
+interface SummaryData {
+  activeSubscribers: number;
+  proCount: number;
+  premiumCount: number;
+  monthlyRevenueInr: number;
+  monthlyPayingUsers: number;
+  totalRevenueInr: number;
+  pendingRefunds: number;
 }
 
-const INITIAL_INVOICES: Invoice[] = [
-  {
-    id: "INV-2026-1082",
-    user: "Trader Alpha",
-    email: "alpha@example.com",
-    plan: "Pro (Monthly)",
-    amount: "₹199.00",
-    gateway: "Razorpay",
-    status: "Paid",
-    date: "Oct 22, 2026",
-  },
-  {
-    id: "INV-2026-1081",
-    user: "Vikram Sethi",
-    email: "vikram.sethi@gmail.com",
-    plan: "Premium (Annual)",
-    amount: "₹1,499.00",
-    gateway: "Razorpay",
-    status: "Paid",
-    date: "Oct 20, 2026",
-  },
-  {
-    id: "INV-2026-1079",
-    user: "Devon Vance",
-    email: "devon@usmarkets.io",
-    plan: "Pro (Monthly)",
-    amount: "$29.00",
-    gateway: "Stripe",
-    status: "Disputed",
-    date: "Oct 19, 2026",
-  },
-  {
-    id: "INV-2026-1075",
-    user: "Aarav Sharma",
-    email: "aarav.s@niftytrader.in",
-    plan: "Pro (Monthly)",
-    amount: "₹199.00",
-    gateway: "Razorpay",
-    status: "Refunded",
-    date: "Oct 15, 2026",
-  },
-  {
-    id: "INV-2026-1072",
-    user: "Elena Rostova",
-    email: "elena.r@fxscalp.net",
-    plan: "Pro (Monthly)",
-    amount: "$29.00",
-    gateway: "Stripe",
-    status: "Paid",
-    date: "Oct 12, 2026",
-  },
-];
+interface TransactionRow {
+  id: string;
+  orderId: string;
+  paymentId: string | null;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  plan: string;
+  billingCycle: string;
+  amount: number;
+  currency: string;
+  status: string;
+  method: string | null;
+  fee: number | null;
+  tax: number | null;
+  contact: string | null;
+  vpa: string | null;
+  refundRequest: {
+    id: string;
+    status: string;
+    reason: string;
+    createdAt: string;
+  } | null;
+  createdAt: string;
+}
+
+interface RazorpayPaymentRow {
+  id: string;
+  orderId: string;
+  userName: string;
+  userEmail: string;
+  plan: string;
+  billingCycle: string;
+  amount: number;
+  currency: string;
+  status: string;
+  method: string;
+  fee: number;
+  tax: number;
+  contact: string;
+  vpa: string;
+  errorDescription: string | null;
+  createdAt: string;
+}
+
+function formatMoney(amount: number, currency = "INR") {
+  const curr = currency.toUpperCase();
+  if (curr === "USD") {
+    return `$${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export default function AdminSubscriptionsPage() {
-  const [invoices, setInvoices] = useState<Invoice[]>(INITIAL_INVOICES);
+  const [activeTab, setActiveTab] = useState<"subscriptions" | "payments">("subscriptions");
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [summary, setSummary] = useState<SummaryData>({
+    activeSubscribers: 0,
+    proCount: 0,
+    premiumCount: 0,
+    monthlyRevenueInr: 0,
+    monthlyPayingUsers: 0,
+    totalRevenueInr: 0,
+    pendingRefunds: 0,
+  });
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [razorpayError, setRazorpayError] = useState<string | null>(null);
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [razorpayPayments, setRazorpayPayments] = useState<RazorpayPaymentRow[]>([]);
 
-  const handleResolveDispute = (id: string, resolveAs: "Refunded" | "Paid") => {
-    setInvoices((prev) =>
-      prev.map((inv) => {
-        if (inv.id === id) {
-          toast.success(`Dispute ${id} resolved as ${resolveAs}`);
-          return { ...inv, status: resolveAs };
-        }
-        return inv;
-      })
-    );
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch("/api/admin/subscriptions", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load subscriptions");
+      const data = await res.json();
+      setSummary(data.summary);
+      setRazorpayConfigured(Boolean(data.razorpayConfigured));
+      setRazorpayError(data.razorpayError || null);
+      setTransactions(data.transactions || []);
+      setRazorpayPayments(data.razorpayPayments || []);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load subscription telemetry");
+    } finally {
+      setLoading(false);
+    }
   };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const handleResolveRefund = async (
+    refundRequestId: string,
+    action: "approved" | "rejected"
+  ) => {
+    try {
+      const res = await fetch("/api/admin/subscriptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refundRequestId, action }),
+      });
+      if (!res.ok) throw new Error("Failed to update refund request");
+      toast.success(`Refund request ${action}`);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update refund request");
+    }
+  };
+
+  const filteredTransactions = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return transactions;
+    return transactions.filter(
+      (t) =>
+        t.orderId.toLowerCase().includes(q) ||
+        (t.paymentId || "").toLowerCase().includes(q) ||
+        t.userName.toLowerCase().includes(q) ||
+        t.userEmail.toLowerCase().includes(q) ||
+        t.plan.toLowerCase().includes(q)
+    );
+  }, [transactions, searchQuery]);
+
+  // In Payments tab, prefer live Razorpay feed if populated, else show DB payment transactions
+  const paymentRows = useMemo(() => {
+    const source: RazorpayPaymentRow[] =
+      razorpayPayments.length > 0
+        ? razorpayPayments
+        : transactions.map((t) => ({
+            id: t.paymentId || t.orderId,
+            orderId: t.orderId,
+            userName: t.userName,
+            userEmail: t.userEmail,
+            plan: t.plan,
+            billingCycle: t.billingCycle,
+            amount: t.amount,
+            currency: t.currency,
+            status: t.status,
+            method: t.method || "razorpay",
+            fee: t.fee ?? 0,
+            tax: t.tax ?? 0,
+            contact: t.contact || "—",
+            vpa: t.vpa || "—",
+            errorDescription: null,
+            createdAt: t.createdAt,
+          }));
+
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return source;
+    return source.filter(
+      (p) =>
+        p.id.toLowerCase().includes(q) ||
+        p.orderId.toLowerCase().includes(q) ||
+        p.userName.toLowerCase().includes(q) ||
+        p.userEmail.toLowerCase().includes(q) ||
+        p.method.toLowerCase().includes(q)
+    );
+  }, [razorpayPayments, transactions, searchQuery]);
+
+  const handleExportCsv = () => {
+    const headers = ["OrderID", "PaymentID", "Trader", "Email", "Plan", "Cycle", "Amount", "Currency", "Status", "Date"];
+    const rows = transactions.map((t) => [
+      t.orderId,
+      t.paymentId || "",
+      t.userName,
+      t.userEmail,
+      t.plan,
+      t.billingCycle,
+      String(t.amount),
+      t.currency,
+      t.status,
+      t.createdAt,
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tradinglekha-payments-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Invoices CSV exported");
+  };
+
+  const currentMonthLabel = new Date().toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Subscriptions & Billing</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            Subscriptions &amp; Billing
+          </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Revenue telemetry, subscriber retention, invoice audits, and payment disputes.
+            Live subscriber counts, monthly revenue, invoices, and Razorpay payment telemetry.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => toast.success("Tax invoices ledger exported")}
+            type="button"
+            onClick={fetchData}
+            disabled={loading}
+            className="flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
             className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
           >
             <Download size={14} />
-            <span>Export Invoices</span>
+            <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* 3 Telemetry Cards */}
+      {/* 3 Live Telemetry Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
             <span>Active Paid Subscribers</span>
             <CreditCard size={16} className="text-primary" />
           </div>
-          <div className="text-2xl font-bold font-mono text-foreground">360 Traders</div>
-          <div className="text-[11px] text-muted-foreground">318 Pro (₹199) • 42 Premium (₹1,499)</div>
+          <div className="text-2xl font-bold font-mono text-foreground">
+            {loading ? "..." : `${summary.activeSubscribers} Traders`}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {summary.proCount} Pro • {summary.premiumCount} Premium
+          </div>
         </div>
 
         <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
-            <span>Monthly Recurring Run-Rate</span>
+            <span>{currentMonthLabel} Revenue</span>
             <TrendingUp size={16} className="text-emerald-500" />
           </div>
-          <div className="text-2xl font-bold font-mono text-emerald-500">₹4,82,450</div>
-          <div className="text-[11px] text-muted-foreground">94.2% renewal rate across accounts</div>
+          <div className="text-2xl font-bold font-mono text-emerald-500">
+            {loading ? "..." : `₹${summary.monthlyRevenueInr.toLocaleString("en-IN")}`}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {summary.monthlyPayingUsers} paying user{summary.monthlyPayingUsers === 1 ? "" : "s"} this month • All-time ₹{summary.totalRevenueInr.toLocaleString("en-IN")}
+          </div>
         </div>
 
         <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
           <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
-            <span>Pending Disputes & Refunds</span>
+            <span>Pending Refunds</span>
             <AlertTriangle size={16} className="text-amber-500" />
           </div>
           <div className="text-2xl font-bold font-mono text-amber-500">
-            {invoices.filter((i) => i.status === "Disputed").length} Active
+            {loading ? "..." : `${summary.pendingRefunds} Active`}
           </div>
-          <div className="text-[11px] text-muted-foreground">Average resolution SLA: &lt; 4 hours</div>
+          <div className="text-[11px] text-muted-foreground">
+            {razorpayConfigured
+              ? razorpayError
+                ? `Razorpay: ${razorpayError}`
+                : "Razorpay API connected"
+              : "Razorpay keys not configured (showing DB records)"}
+          </div>
         </div>
       </div>
 
-      {/* Recent Transactions & Invoices Table */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-foreground">Payment Invoices & Gateway Stream</h3>
-          <span className="text-xs font-mono text-muted-foreground">Razorpay / Stripe Live</span>
+      {/* Tabs + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border">
+          <button
+            type="button"
+            onClick={() => setActiveTab("subscriptions")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === "subscriptions"
+                ? "bg-card text-foreground shadow-xs border border-border"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Receipt size={14} />
+            <span>Subscriptions &amp; Invoices ({transactions.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("payments")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === "payments"
+                ? "bg-card text-foreground shadow-xs border border-border"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Wallet size={14} />
+            <span>Payments (Razorpay) ({paymentRows.length})</span>
+          </button>
         </div>
 
-        <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+        <div className="relative w-full sm:w-72">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Search order, payment ID, trader..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+      </div>
+
+      {/* Tab 1: Subscriptions & Invoices */}
+      {activeTab === "subscriptions" && (
+        <div className="bg-card border border-border rounded-xl overflow-x-auto shadow-xs">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                <th className="py-3 px-5">Invoice</th>
+                <th className="py-3 px-5">Order / Payment</th>
                 <th className="py-3 px-4">Trader</th>
                 <th className="py-3 px-4">Plan Tier</th>
-                <th className="py-3 px-4">Gateway</th>
                 <th className="py-3 px-4">Amount</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Date</th>
@@ -168,73 +352,178 @@ export default function AdminSubscriptionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50 text-xs">
-              {invoices.map((inv) => (
-                <tr key={inv.id} className="hover:bg-secondary/30 transition-colors">
-                  <td className="py-3.5 px-5 font-mono font-bold text-foreground">
-                    {inv.id}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-semibold text-foreground">{inv.user}</div>
-                    <div className="text-[11px] text-muted-foreground font-mono">{inv.email}</div>
-                  </td>
-                  <td className="py-3.5 px-4 text-muted-foreground font-medium">
-                    {inv.plan}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-[11px] text-muted-foreground">
-                    {inv.gateway}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-foreground">
-                    {inv.amount}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        inv.status === "Paid"
-                          ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
-                          : inv.status === "Disputed"
-                          ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                          : inv.status === "Refunded"
-                          ? "bg-blue-500/10 text-blue-500 border border-blue-500/20"
-                          : "bg-rose-500/10 text-rose-500 border border-rose-500/20"
-                      }`}
-                    >
-                      {inv.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-muted-foreground font-mono text-[11px]">
-                    {inv.date}
-                  </td>
-                  <td className="py-3.5 px-5 text-right">
-                    {inv.status === "Disputed" ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleResolveDispute(inv.id, "Refunded")}
-                          className="px-2 py-1 text-[11px] font-semibold rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 hover:bg-amber-500/20 cursor-pointer transition-colors"
-                        >
-                          Refund
-                        </button>
-                        <button
-                          onClick={() => handleResolveDispute(inv.id, "Paid")}
-                          className="px-2 py-1 text-[11px] font-semibold rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer transition-colors"
-                        >
-                          Approve
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => toast.info(`Viewing receipt for ${inv.id}`)}
-                        className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                      >
-                        Receipt
-                      </button>
-                    )}
+              {filteredTransactions.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-muted-foreground">
+                    {loading ? "Loading subscription transactions..." : "No transactions found."}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredTransactions.map((tx) => (
+                  <tr key={tx.id} className="hover:bg-secondary/30 transition-colors">
+                    <td className="py-3.5 px-5 font-mono">
+                      <div className="font-bold text-foreground">{tx.orderId}</div>
+                      {tx.paymentId && (
+                        <div className="text-[10px] text-muted-foreground">{tx.paymentId}</div>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-semibold text-foreground">{tx.userName}</div>
+                      <div className="text-[11px] text-muted-foreground font-mono">{tx.userEmail}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-muted-foreground font-medium capitalize">
+                      {tx.plan} ({tx.billingCycle})
+                    </td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-foreground">
+                      {formatMoney(tx.amount, tx.currency)}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          tx.status === "captured"
+                            ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                            : tx.status === "refund_requested"
+                            ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                            : tx.status === "refunded"
+                            ? "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                            : "bg-rose-500/10 text-rose-500 border border-rose-500/20"
+                        }`}
+                      >
+                        {tx.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-muted-foreground font-mono text-[11px]">
+                      {new Date(tx.createdAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </td>
+                    <td className="py-3.5 px-5 text-right">
+                      {tx.refundRequest && tx.refundRequest.status === "under_review" ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleResolveRefund(tx.refundRequest!.id, "approved")}
+                            className="px-2 py-1 text-[11px] font-semibold rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 hover:bg-amber-500/20 cursor-pointer"
+                          >
+                            Approve Refund
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleResolveRefund(tx.refundRequest!.id, "rejected")}
+                            className="px-2 py-1 text-[11px] font-semibold rounded bg-secondary text-foreground border border-border hover:bg-secondary/80 cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground font-mono">
+                          {tx.method ? tx.method.toUpperCase() : "Razorpay"}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
-      </div>
+      )}
+
+      {/* Tab 2: Razorpay Payments */}
+      {activeTab === "payments" && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {razorpayConfigured
+                ? "Showing live payments synced from Razorpay API & database."
+                : "Razorpay API keys are not configured — showing database payment transactions."}
+            </span>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl overflow-x-auto shadow-xs">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <th className="py-3 px-5">Payment ID</th>
+                  <th className="py-3 px-4">Order ID</th>
+                  <th className="py-3 px-4">Trader / Contact</th>
+                  <th className="py-3 px-4">Plan</th>
+                  <th className="py-3 px-4">Method</th>
+                  <th className="py-3 px-4">Amount</th>
+                  <th className="py-3 px-4">Fee / Tax</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-5">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50 text-xs">
+                {paymentRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
+                      {loading ? "Loading Razorpay payments..." : "No payment records found."}
+                    </td>
+                  </tr>
+                ) : (
+                  paymentRows.map((p) => (
+                    <tr key={`${p.id}-${p.orderId}`} className="hover:bg-secondary/30 transition-colors">
+                      <td className="py-3.5 px-5 font-mono font-bold text-foreground">{p.id}</td>
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-muted-foreground">
+                        {p.orderId}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-foreground">{p.userName}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono">
+                          {p.userEmail} {p.contact !== "—" ? `· ${p.contact}` : ""}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 capitalize text-muted-foreground">
+                        {p.plan} {p.billingCycle !== "—" ? `(${p.billingCycle})` : ""}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono uppercase text-[11px] text-foreground">
+                        {p.method}
+                        {p.vpa !== "—" && (
+                          <div className="text-[10px] text-muted-foreground lowercase">{p.vpa}</div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-foreground">
+                        {formatMoney(p.amount, p.currency)}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-muted-foreground">
+                        {p.fee > 0 || p.tax > 0
+                          ? `${formatMoney(p.fee, p.currency)} / ${formatMoney(p.tax, p.currency)}`
+                          : "—"}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            p.status === "captured"
+                              ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                              : p.status === "refunded"
+                              ? "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                              : "bg-rose-500/10 text-rose-500 border border-rose-500/20"
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-5 font-mono text-[11px] text-muted-foreground">
+                        {new Date(p.createdAt).toLocaleString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

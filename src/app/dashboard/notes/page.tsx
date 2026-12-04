@@ -114,7 +114,6 @@ function syncNotesToDb(accountId: string, folders?: NoteFolder[], notes?: UserPe
   fetch("/api/notes", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    keepalive: true,
     body: JSON.stringify({ accountId, folders, notes }),
   }).catch((err) => console.warn("Background note sync failed:", err));
 }
@@ -320,26 +319,30 @@ export default function NotesPage() {
     setFolders(localFolders);
 
     let cancelled = false;
-    fetch(`/api/notes?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const dbFolders: NoteFolder[] =
-          Array.isArray(data.folders) && data.folders.length > 0 ? data.folders : DEFAULT_NOTE_FOLDERS;
-        const dbNotes: UserPersonalNote[] = Array.isArray(data.notes) ? data.notes : [];
+    const fetchNotesFromDb = () => {
+      fetch(`/api/notes?accountId=${encodeURIComponent(activeAccountId)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled || !data) return;
+          const dbFolders: NoteFolder[] =
+            Array.isArray(data.folders) && data.folders.length > 0 ? data.folders : DEFAULT_NOTE_FOLDERS;
+          const dbNotes: UserPersonalNote[] = Array.isArray(data.notes) ? data.notes : [];
 
-        // If DB has notes or custom folders, use DB as cross-device source of truth
-        if (dbNotes.length > 0 || (dbFolders.length > 0 && JSON.stringify(dbFolders) !== JSON.stringify(DEFAULT_NOTE_FOLDERS))) {
-          saveLocalNoteFolders(dbFolders, activeAccountId);
-          saveLocalPersonalNotes(dbNotes, activeAccountId);
-          setFolders(dbFolders);
-          setPersonalNotes(dbNotes);
-        } else if (localNotes.length > 0) {
-          // Migrate any offline local notes up to DB
-          syncNotesToDb(activeAccountId, localFolders, localNotes);
-        }
-      })
-      .catch(() => {});
+          // If DB has notes or custom folders, use DB as cross-device source of truth
+          if (dbNotes.length > 0 || (dbFolders.length > 0 && JSON.stringify(dbFolders) !== JSON.stringify(DEFAULT_NOTE_FOLDERS))) {
+            saveLocalNoteFolders(dbFolders, activeAccountId);
+            saveLocalPersonalNotes(dbNotes, activeAccountId);
+            setFolders(dbFolders);
+            setPersonalNotes(dbNotes);
+          } else if (localNotes.length > 0) {
+            // Migrate any offline local notes up to DB
+            syncNotesToDb(activeAccountId, localFolders, localNotes);
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchNotesFromDb();
 
     const handleNotesUpdate = (e: any) => {
       if (!e.detail?.accountId || e.detail.accountId === activeAccountId) {
@@ -347,9 +350,11 @@ export default function NotesPage() {
       }
     };
     window.addEventListener("personalNotesUpdated", handleNotesUpdate);
+    window.addEventListener("remoteNotesChanged", fetchNotesFromDb);
     return () => {
       cancelled = true;
       window.removeEventListener("personalNotesUpdated", handleNotesUpdate);
+      window.removeEventListener("remoteNotesChanged", fetchNotesFromDb);
     };
   }, [activeAccountId]);
 

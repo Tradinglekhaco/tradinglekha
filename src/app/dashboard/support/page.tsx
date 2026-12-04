@@ -1,279 +1,85 @@
 'use client';
 import { useState, useMemo } from "react";
-import { 
-  Database, 
-  Sparkles, 
-  ShieldAlert, 
-  HelpCircle, 
-  Search, 
-  ChevronDown, 
-  ChevronUp, 
-  Send, 
-  CheckCircle2, 
+import {
+  HelpCircle,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Send,
+  CheckCircle2,
   AlertCircle,
-  Clock,
-  Layers,
-  ArrowRight,
-  Headphones,
-  Check,
   X,
-  FileText,
-  Flame,
-  Zap,
-  Lock
 } from "lucide-react";
-import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/base/buttons/button";
 import { motion, AnimatePresence } from "framer-motion";
-import { MobileCarousel } from "@/components/mobile/mobile-selectors";
 
 interface FAQItem {
   id: string;
-  category: "retention" | "ai" | "accounts" | "billing" | "general";
   question: string;
-  shortSummary: string;
-  answer: string | React.ReactNode;
-  tags: string[];
+  answer: string;
 }
 
 const FAQS: FAQItem[] = [
   {
-    id: "retention-sliding-window",
-    category: "retention",
-    question: "How does the Basic 90-day rolling sliding window work?",
-    shortSummary: "When you reach Day 91, Day 1 trades are pruned on a daily sliding basis.",
-    tags: ["90 days", "rolling", "sliding window", "pruning", "basic", "retention"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          The Basic plan operates on a strict <strong className="text-foreground">sliding window</strong> mechanism to keep accounts fast and responsive:
-        </p>
-        <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
-          <li>As long as your trading activity is within your first 90 days, all your data remains untouched.</li>
-          <li>When you reach <strong className="text-foreground">Day 91</strong>, trades logged on <strong className="text-foreground">Day 1</strong> are removed.</li>
-          <li>When you reach <strong className="text-foreground">Day 92</strong>, trades logged on <strong className="text-foreground">Day 2</strong> are removed.</li>
-          <li>This rolling pruning continues day by day, constantly preserving your newest 90 days of execution history.</li>
-        </ul>
-        <div className="p-3 bg-secondary/50 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2">
-          <span className="text-xs text-muted-foreground">To store 2-year history or permanent lifetime records, consider upgrading.</span>
-          <Link href="/pricing" className="text-xs font-bold text-primary hover:underline shrink-0">
-            Compare Retention Tiers →
-          </Link>
-        </div>
-      </div>
-    ),
+    id: "what-is-tradinglekha",
+    question: "What is TradingLekha and who should use it?",
+    answer:
+      "TradingLekha is a trading journal and analytics platform for traders who want to record their trades, review performance and build more consistent trading habits. It can help organise trading activity across supported markets and profiles. It does not provide trading capital, funded accounts, brokerage services or guaranteed returns.",
   },
   {
-    id: "retention-grace-period",
-    category: "retention",
-    question: "How does the 14-day grace period keep my data alive on non-renewal?",
-    shortSummary: "Your 2-year trade history is frozen & safely preserved for 14 days with an active countdown.",
-    tags: ["grace period", "14 days", "non-renewal", "pro expiry", "data alive"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          If you subscribed to the Pro plan (with 2-year data storage) and your billing period concludes without renewal:
-        </p>
-        <div className="p-4 rounded-xl border border-primary/30 bg-primary/5 space-y-2">
-          <p className="font-bold text-foreground flex items-center gap-2 text-xs sm:text-sm">
-            <ShieldAlert className="w-4 h-4 text-primary" />
-            14-Day Safety Preservation Window
-          </p>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Your account features immediately revert to the Basic plan, but <strong className="text-foreground">Tradle freezes and preserves your entire 2-year trade history for 14 calendar days (2 weeks)</strong>.
-          </p>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            During these 14 days, a persistent status banner appears over your dashboard showing the exact day-by-day countdown. Renewing before the window lapses restores your 2-year retention with zero data loss.
-          </p>
-        </div>
-      </div>
-    ),
+    id: "csv-import",
+    question: "Why is my CSV file not importing correctly?",
+    answer:
+      "Check that your file follows the supported CSV template and contains the required column names and data formats. Remove blank rows, check date and number formats, and make sure the file is not corrupted. If the issue continues, contact support@tradinglekha.com and share the error message and a sample file with sensitive information removed.",
   },
   {
-    id: "premium-lifetime-storage",
-    category: "retention",
-    question: "How does Lifetime Data Storage work for Premium yearly members?",
-    shortSummary: "Permanent archive: trades, journals, and notes are never pruned or deleted.",
-    tags: ["lifetime", "premium", "yearly", "permanent", "archive", "storage"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          Traders on the <strong className="text-foreground">Premium Yearly Plan (₹1,499/year)</strong> receive permanent lifetime data retention:
-        </p>
-        <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-          <li>Your trades, execution notes, screenshots, and psychology tags are <strong className="text-foreground">permanently archived</strong>.</li>
-          <li>The database cutoff date is anchored to epoch, meaning <strong className="text-foreground">zero automatic pruning</strong> ever runs on your account.</li>
-          <li>Conduct multi-year market cycle comparisons, track edge evolution across bull and bear regimes, and export full tax audit reports anytime.</li>
-        </ul>
-      </div>
-    ),
+    id: "risk-calculator",
+    question: "What is the Risk Calculator used for?",
+    answer:
+      "The Risk Calculator is intended to help you estimate risk and position sizing using the inputs you provide. Check every input and calculation before making a trading decision. It is an educational and planning aid, not a recommendation or a guarantee that a trade will stay within a particular loss amount.",
   },
   {
-    id: "verified-trader-badge",
-    category: "general",
-    question: "How do I get the Verified Trader badge on the Leaderboard?",
-    shortSummary: "Connect via direct read-only broker API sync. Manual CSV uploads are tagged Unverified.",
-    tags: ["verified", "badge", "broker api", "leaderboard", "anti-cheat"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          To ensure 100% genuine performance and contest fairness:
-        </p>
-        <div className="space-y-2 text-xs">
-          <div className="p-3 rounded-xl border border-border bg-secondary/30">
-            <strong className="text-foreground">Verified Trader Badge:</strong> Granted when your trades are synced automatically through read-only broker API connectivity. Verified traders are eligible for leaderboard prize pools and sponsor competitions.
-          </div>
-          <div className="p-3 rounded-xl border border-border bg-secondary/30">
-            <strong className="text-foreground">Unverified Badge:</strong> Assigned to manual CSV uploads. Automated anti-cheat rules auto-flag demo statements, duplicate files, or suspicious round numbers for admin review.
-          </div>
-        </div>
-      </div>
-    ),
+    id: "analytics-financial-advice",
+    question: "Are TradingLekha's analytics or AI insights financial advice?",
+    answer:
+      "No. TradingLekha's analytics, AI-generated observations, risk estimates and educational tools are intended for information, journaling and self-review. They are not personalised investment advice, trade recommendations or a promise of results.",
   },
   {
-    id: "export-data",
-    category: "retention",
-    question: "Can I export my trading history to CSV before rolling pruning deletes it?",
-    shortSummary: "Yes, export your complete trade history anytime in CSV format from Trade Logs or Settings.",
-    tags: ["export", "csv", "backup", "download", "tax"],
-    answer: (
-      <div className="space-y-2 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          Yes! You can export your full trading history, setup tags, and P&L metrics at any time in standard CSV format directly from the <Link href="/dashboard/journal" className="text-foreground font-semibold underline">Trade Logs</Link> page or from <Link href="/dashboard/settings" className="text-foreground font-semibold underline">Settings</Link>.
-        </p>
-        <p className="text-xs text-muted-foreground">
-          We recommend exporting a monthly CSV backup if you are on the Basic plan.
-        </p>
-      </div>
-    ),
+    id: "broker-funds-execution",
+    question: "Does TradingLekha hold my broker funds or execute trades?",
+    answer:
+      "No. TradingLekha is a trading journal and analytics platform. It does not accept or hold your brokerage funds, manage your investment account or provide trading capital. Do not assume that connecting a broker authorises TradingLekha to place or modify orders. Always review the permissions shown in the broker connection flow.",
   },
   {
-    id: "broker-sync",
-    category: "accounts",
-    question: "When will Direct Broker API Synchronization (Zerodha, Groww, MT5) be active?",
-    shortSummary: "Direct read-only API connectors are in final security compliance testing and will launch soon.",
-    tags: ["broker", "sync", "zerodha", "groww", "angelone", "mt5", "webhook", "api"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          Direct read-only broker connectors (Zerodha Kite Connect, Groww, Angel One SmartAPI, and MetaTrader 5 EA) are currently undergoing rigorous security compliance and end-to-end encryption testing.
-        </p>
-        <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
-          <li>Direct sync will automatically ingest filled orders in real time without needing manual CSV uploads.</li>
-          <li>In the interim, you can import broker CSV trade statements or log trades manually in seconds.</li>
-          <li>All broker connections are 100% read-only with zero fund transfer or trade execution permissions.</li>
-        </ul>
-      </div>
-    ),
+    id: "contact-support",
+    question: "How can I contact TradingLekha support?",
+    answer:
+      "For account, billing, CSV import or broker-sync assistance, email support@tradinglekha.com. Include a brief description of the issue and relevant screenshots or error messages. Never send your password, OTP, full payment-card details or broker secret keys.",
   },
   {
-    id: "risk-guardrails",
-    category: "general",
-    question: "How do Discipline Guardrails and Circuit Breakers protect my capital?",
-    shortSummary: "Real-time alerts detect revenge trading, overtrading, and max daily drawdown before tilt causes damage.",
-    tags: ["risk", "discipline", "circuit breaker", "revenge trade", "overtrading", "drawdown"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          Tradinglekha monitors execution patterns in real-time to alert you when psychological leaks occur:
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
-          <div className="p-3 rounded-xl border border-border bg-card">
-            <strong className="text-foreground block mb-0.5">Speed Trap Alert</strong>
-            <span className="text-muted-foreground">Flashes warning when &gt;4 orders are placed within 30 minutes.</span>
-          </div>
-          <div className="p-3 rounded-xl border border-border bg-card">
-            <strong className="text-foreground block mb-0.5">Revenge Circuit Breaker</strong>
-            <span className="text-muted-foreground">Warns when placing a new order within 2 minutes of being stopped out.</span>
-          </div>
-          <div className="p-3 rounded-xl border border-border bg-card">
-            <strong className="text-foreground block mb-0.5">Drawdown Limiter</strong>
-            <span className="text-muted-foreground">Alerts when daily losses touch 80% of your maximum daily loss threshold.</span>
-          </div>
-          <div className="p-3 rounded-xl border border-border bg-card">
-            <strong className="text-foreground block mb-0.5">EOD Journal Chimes</strong>
-            <span className="text-muted-foreground">Prompts you at market close to tag behavioral emotions while memory is fresh.</span>
-          </div>
-        </div>
-      </div>
-    ),
+    id: "bug-incorrect-calculation",
+    question: "What should I do if I find a bug or incorrect calculation?",
+    answer:
+      "Report the issue to support@tradinglekha.com with the page or feature name, the steps that led to the issue, the expected result and the result you saw. Include a screenshot or sample data with personal and sensitive information removed. Verify important trading figures against your broker statement while the issue is being reviewed.",
   },
   {
-    id: "psychology-engine",
-    category: "general",
-    question: "How does the Automated Psychology Engine work?",
-    shortSummary: "Combines your Calm-to-Revenge mood check-ins with order timestamps, 30-minute revenge decay, lot-size variance, and stop-loss adherence.",
-    tags: ["psychology", "cognitive", "radar", "revenge", "sizing drift", "mood", "discipline"],
-    answer: (
-      <div id="psychology-engine" className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed text-muted-foreground">
-        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
-          <strong className="text-foreground block">1. Mood + Order Telemetry</strong>
-          <p>
-            Combines your daily and post-trade Calm-to-Revenge check-ins with real order timestamps, lot sizing variance, and stop-loss presence.
-          </p>
-        </div>
-        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
-          <strong className="text-foreground block">2. 30-Minute Revenge Decay</strong>
-          <p>
-            Re-entering within 30 minutes of a losing trade is flagged as emotional tilt rather than planned execution.
-          </p>
-        </div>
-        <div className="p-3.5 rounded-xl border border-border bg-card space-y-1.5">
-          <strong className="text-foreground block">3. Sizing Drift &amp; Risk Guard</strong>
-          <p>
-            Detects sudden position size spikes (&gt;1.6x your baseline) caused by euphoria after wins or desperation after losses.
-          </p>
-        </div>
-      </div>
-    ),
+    id: "broker-sync-readonly",
+    question: "Is broker sync read-only and safe?",
+    answer:
+      "Connecting a broker is always your choice, and the connection is read-only. Trading Lekha can read your trades, orders and positions, but it cannot place, change or cancel an order. We never ask for your broker login or trading password. Access tokens and read-only credentials are stored in encrypted form. You can disconnect at any time from your settings, and we then stop syncing and delete the stored token. Trades already imported stay in your journal under your plan's retention rules.",
   },
   {
-    id: "billing-no-refund-policy",
-    category: "billing",
-    question: "What is Tradinglekha's cancellation and refund policy?",
-    shortSummary: "Strict No-Refund Policy: No refunds after payment. You can cancel anytime to prevent renewals; paid benefits continue until period end.",
-    tags: ["refund", "cancellation", "billing", "policy", "no refunds", "non-refundable"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          <strong className="text-foreground">Strict No-Refund Policy:</strong> All subscription payments for Tradinglekha (Pro Monthly at ₹199/month and Premium Annual at ₹1,499/year) are final and strictly non-refundable upon payment. We do not provide prorated refunds or cash returns for active billing terms.
-        </p>
-        <p>
-          <strong className="text-foreground">Cancellation &amp; Benefit Retention:</strong> You can cancel your subscription at any time directly in your account Settings to prevent future auto-renewal. When you cancel, your paid benefits remain fully active until the end of your paid billing month (for Pro) or paid billing year (for Premium). Basic user accounts revert immediately upon cancellation.
-        </p>
-        <p>
-          Because Tradinglekha offers a perpetual Free tier and live feature previews, all digital service purchases are considered consumed upon activation and are non-refundable after successful payment.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: "daily-plans-toggle",
-    category: "general",
-    question: "How do I turn Daily Plans on or off?",
-    shortSummary: "Skip or close Daily Plans for today from the Dashboard, or toggle Daily Plans on/off anytime in Settings.",
-    tags: ["daily plan", "plan", "settings", "skip", "turn on", "turn off", "discipline"],
-    answer: (
-      <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-        <p>
-          <strong className="text-foreground">Once-a-Day Dashboard Prompt:</strong> When Daily Plans are enabled, the prompt appears once a day on your Dashboard when you log in. Once you save today&apos;s plan, it stays hidden until tomorrow.
-        </p>
-        <p>
-          <strong className="text-foreground">Skipping or Turning Off from Dashboard:</strong> Tap <strong className="text-foreground">Skip</strong> or the <strong className="text-foreground">×</strong> icon on the Daily Plan bar (available on both desktop and mobile) to hide it for today—it will appear again tomorrow. You can also select <strong className="text-foreground">Don&apos;t show every day</strong> in the confirmation prompt to turn Daily Plans off completely.
-        </p>
-        <p>
-          <strong className="text-foreground">Turning Daily Plans On or Off in Settings:</strong> Go to <strong className="text-foreground">Settings → Profile &amp; Preferences → 5. Daily Plans</strong> and toggle <strong className="text-foreground">Show Daily Plans on Dashboard</strong> on or off at any time. Even when the Dashboard prompt is off, you can always view and update your Daily Plan inside the <strong className="text-foreground">Discipline</strong> page.
-        </p>
-      </div>
-    ),
+    id: "psychology-tracker",
+    question: "How does the Psychology Tracker work?",
+    answer:
+      "The Psychology Tracker is included in Pro and Premium. You record how you felt around a trade, for example with tags such as fear of missing out, hesitation or overconfidence. The Cognitive Radar then shows these patterns next to your results, so you can see which states go with your best and worst trades. It is a self-review tool and not psychological or medical advice.",
   },
 ];
 
 export default function SupportPage() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [expandedId, setExpandedId] = useState<string | null>("retention-sliding-window");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [subject, setSubject] = useState("");
   const [ticketCategory, setTicketCategory] = useState("Retention / Billing");
@@ -283,17 +89,14 @@ export default function SupportPage() {
   const [submittedTicketId, setSubmittedTicketId] = useState<string | null>(null);
 
   const filteredFaqs = useMemo(() => {
-    return FAQS.filter((faq) => {
-      const matchesCat = selectedCategory === "all" || faq.category === selectedCategory;
-      const query = searchQuery.toLowerCase().trim();
-      const matchesQuery =
-        !query ||
+    const query = searchQuery.toLowerCase().trim();
+    if (!query) return FAQS;
+    return FAQS.filter(
+      (faq) =>
         faq.question.toLowerCase().includes(query) ||
-        faq.shortSummary.toLowerCase().includes(query) ||
-        faq.tags.some((t) => t.includes(query));
-      return matchesCat && matchesQuery;
-    });
-  }, [searchQuery, selectedCategory]);
+        faq.answer.toLowerCase().includes(query)
+    );
+  }, [searchQuery]);
 
   const submitTicket = async () => {
     if (!subject || !description) {
@@ -305,9 +108,9 @@ export default function SupportPage() {
       const res = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          subject: `[${priority}] [${ticketCategory}] ${subject}`, 
-          description 
+        body: JSON.stringify({
+          subject: `[${priority}] [${ticketCategory}] ${subject}`,
+          description,
         }),
       });
       if (res.ok) {
@@ -325,154 +128,57 @@ export default function SupportPage() {
   };
 
   return (
-    <div className="max-w-5xl space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
-      
+    <div className="max-w-4xl space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
       {/* Header */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-secondary text-foreground border border-border">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Support Desk Active • Systems Operational</span>
-          </div>
-          <span className="text-xs text-muted-foreground hidden sm:inline">• Average Ticket Response: &lt; 2 Hours</span>
-        </div>
-
+      <div className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
-          Help & Support
+          Help &amp; Support
         </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground">
+          Need help? Browse the FAQs below or email{" "}
+          <a
+            href="mailto:support@tradinglekha.com"
+            className="text-primary font-medium hover:underline"
+          >
+            support@tradinglekha.com
+          </a>
+          .
+        </p>
       </div>
 
-      {/* TOP SECTION: MOST FREQUENTLY ASKED QUESTIONS (Common Questions Grid) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Flame className="w-4 h-4 text-primary" />
-            Most Frequently Asked Questions
-          </h2>
-          <span className="text-xs text-muted-foreground">Select a topic to view immediate answer</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {FAQS.slice(0, 6).map((faq) => {
-            const isSelected = expandedId === faq.id;
-            return (
-              <div
-                key={faq.id}
-                onClick={() => {
-                  setExpandedId(faq.id);
-                  document.getElementById(faq.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
-                }}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer space-y-2 group ${
-                  isSelected
-                    ? "border-primary bg-primary/5 shadow-xs"
-                    : "border-border bg-card hover:border-foreground/30 hover:bg-secondary/20"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded ${
-                    isSelected ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-                  }`}>
-                    {faq.category}
-                  </span>
-                  <ArrowRight className={`w-3.5 h-3.5 transition-transform ${
-                    isSelected ? "text-primary translate-x-1" : "text-muted-foreground group-hover:translate-x-1"
-                  }`} />
-                </div>
-                <h3 className="text-xs sm:text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
-                  {faq.question}
-                </h3>
-                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                  {faq.shortSummary}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+      {/* Search */}
+      <div className="relative">
+        <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-muted-foreground" />
+        <input
+          type="text"
+          placeholder="Search questions..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full pl-10 pr-10 py-3 rounded-2xl border border-border bg-card text-foreground placeholder:text-muted-foreground text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-foreground transition-all shadow-xs"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="absolute right-3.5 top-3.5 p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {/* Search & Topic Filters */}
-      <div className="space-y-4 pt-2">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search all questions (e.g. 90 days, 14-day grace, lifetime storage, CSV backup)..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-10 py-3 rounded-2xl border border-border bg-card text-foreground placeholder:text-muted-foreground text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-foreground transition-all shadow-xs"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-3.5 top-3.5 p-1 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Mobile Topic Carousel (<sm) */}
-        <div className="flex sm:hidden w-full">
-          <MobileCarousel
-            items={[
-              { id: "all", label: "All Topics" },
-              { id: "billing", label: "Billing & Policy" },
-              { id: "retention", label: "Data Retention" },
-              { id: "accounts", label: "Broker Sync" },
-              { id: "general", label: "Risk & Verification" },
-            ]}
-            activeId={selectedCategory}
-            onChange={(newCat) => setSelectedCategory(newCat)}
-            layoutId="support-category-pill-mobile"
-            showArrows={false}
-            className="w-full"
-          />
-        </div>
-
-        {/* Desktop Filter Chips (sm+) */}
-        <div className="hidden sm:flex flex-wrap items-center gap-1.5 p-1 bg-secondary/70 rounded-2xl border border-border/80">
-          {[
-            { id: "all", label: "All Topics" },
-            { id: "billing", label: "Billing & Cancellation" },
-            { id: "retention", label: "Data Retention & Grace" },
-            { id: "accounts", label: "Broker Sync" },
-            { id: "general", label: "Risk, Verification & Rules" },
-          ].map((cat) => {
-            const isActive = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`relative px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  isActive
-                    ? "text-background dark:text-foreground font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="support-category-pill"
-                    className="absolute inset-0 bg-foreground dark:bg-card rounded-xl shadow-xs border border-transparent dark:border-border"
-                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  />
-                )}
-                <span className="relative z-10">{cat.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Accordion FAQ Details */}
+      {/* Simple Inline Dropdown FAQ */}
       <div className="space-y-3" id="faq-section">
         <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
           <HelpCircle className="w-4 h-4 text-primary" />
-          Detailed Answers ({filteredFaqs.length})
+          Frequently Asked Questions ({filteredFaqs.length})
         </h2>
 
         {filteredFaqs.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl border border-dashed border-border text-muted-foreground text-xs space-y-2 bg-card">
-            <p className="font-semibold text-foreground text-sm">No matching questions found for "{searchQuery}"</p>
+          <div className="p-10 text-center rounded-2xl border border-dashed border-border text-muted-foreground text-xs space-y-2 bg-card">
+            <p className="font-semibold text-foreground text-sm">
+              No matching questions found for &quot;{searchQuery}&quot;
+            </p>
             <p>You can clear your search query or submit a support ticket below.</p>
           </div>
         ) : (
@@ -490,26 +196,35 @@ export default function SupportPage() {
                   }`}
                 >
                   <button
+                    type="button"
                     onClick={() => setExpandedId(isExpanded ? null : faq.id)}
+                    aria-expanded={isExpanded}
                     className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 cursor-pointer"
                   >
                     <span className="font-bold text-xs sm:text-sm text-foreground">
                       {faq.question}
                     </span>
                     <span className="p-1.5 rounded-lg text-muted-foreground shrink-0 bg-secondary/50">
-                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
                     </span>
                   </button>
 
-                  <AnimatePresence>
+                  <AnimatePresence initial={false}>
                     {isExpanded && (
                       <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
-                        className="px-5 pb-5 pt-1 border-t border-border/40"
+                        transition={{ duration: 0.18 }}
+                        className="overflow-hidden"
                       >
-                        {faq.answer}
+                        <div className="px-5 pb-5 pt-3 border-t border-border/40 text-xs sm:text-sm leading-relaxed text-muted-foreground">
+                          {faq.answer}
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -531,7 +246,7 @@ export default function SupportPage() {
             Still have questions? Open a Support Ticket
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Our technical support team reviews inquiries 24/7. Pro and Premium members receive expedited priority routing.
+            For account, billing, CSV import or broker-sync assistance, submit a ticket below or email support@tradinglekha.com.
           </p>
         </div>
 
@@ -540,9 +255,14 @@ export default function SupportPage() {
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-400" />
               <div>
-                <h4 className="font-bold text-base text-foreground">Ticket Successfully Submitted!</h4>
+                <h4 className="font-bold text-base text-foreground">
+                  Ticket Successfully Submitted!
+                </h4>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Reference Ticket ID: <strong className="font-mono text-emerald-400">{submittedTicketId}</strong>
+                  Reference Ticket ID:{" "}
+                  <strong className="font-mono text-emerald-400">
+                    {submittedTicketId}
+                  </strong>
                 </p>
               </div>
             </div>
@@ -550,6 +270,7 @@ export default function SupportPage() {
               A confirmation email has been dispatched to your registered address. A support specialist will follow up shortly.
             </p>
             <button
+              type="button"
               onClick={() => setSubmittedTicketId(null)}
               className="px-4 py-2 rounded-xl bg-foreground text-background font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer"
             >
@@ -560,58 +281,68 @@ export default function SupportPage() {
           <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 space-y-5 shadow-xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">Category</label>
+                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">
+                  Category
+                </label>
                 <select
                   value={ticketCategory}
                   onChange={(e) => setTicketCategory(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground"
                 >
-                  <option value="Retention / Billing">Data Retention &amp; Plan Renewal</option>
-                  <option value="Broker Sync">Broker API Sync &amp; Verification</option>
-                  <option value="Multi-Account">Account Switching &amp; P&amp;L</option>
-                  <option value="General Bug">Bug Report / Technical Support</option>
+                  <option value="Retention / Billing">Billing &amp; Plan</option>
+                  <option value="CSV Import">CSV Import</option>
+                  <option value="Broker Sync">Broker Sync</option>
+                  <option value="General Bug">Bug Report / Calculation</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">Priority</label>
+                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">
+                  Priority
+                </label>
                 <select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground"
                 >
                   <option value="Normal">Normal</option>
-                  <option value="High">High (Active Trading Issue)</option>
-                  <option value="Urgent">Urgent (Billing / Subscription)</option>
+                  <option value="High">High</option>
+                  <option value="Urgent">Urgent</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">Subject</label>
+                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">
+                  Subject
+                </label>
                 <input
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="E.g. Inquiring about 14-day grace countdown"
+                  placeholder="Brief summary of the issue"
                   className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground placeholder:text-muted-foreground"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">Detailed Description</label>
+              <label className="block text-xs font-bold text-muted-foreground uppercase mb-1.5">
+                Detailed Description
+              </label>
               <textarea
                 className="w-full min-h-[120px] rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-foreground placeholder:text-muted-foreground resize-none leading-relaxed"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Please describe your question or issue in detail. If reporting a broker or CSV import issue, please include the broker name and symbol."
+                placeholder="Include the page or feature name, steps that led to the issue, expected result, and result you saw."
               />
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <AlertCircle className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span>Never share your broker password, trading PIN, or bank OTP.</span>
+                <span>
+                  Never send your password, OTP, full payment-card details or broker secret keys.
+                </span>
               </div>
 
               <Button
@@ -619,13 +350,12 @@ export default function SupportPage() {
                 isDisabled={submitting}
                 className="bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs px-6 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
               >
-                {submitting ? "Submitting..." : "Submit Priority Ticket"}
+                {submitting ? "Submitting..." : "Submit Ticket"}
               </Button>
             </div>
           </div>
         )}
       </div>
-
     </div>
   );
 }

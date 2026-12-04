@@ -499,6 +499,7 @@ function JournalContent() {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
+    window.addEventListener('remoteTradesChanged', handleVisibilityChange);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradeDeleted', onTradeDeleted);
     window.addEventListener('tradesBatchDeleted', onTradesBatchDeleted);
@@ -513,6 +514,7 @@ function JournalContent() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
+      window.removeEventListener('remoteTradesChanged', handleVisibilityChange);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeDeleted', onTradeDeleted);
       window.removeEventListener('tradesBatchDeleted', onTradesBatchDeleted);

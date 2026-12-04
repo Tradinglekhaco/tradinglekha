@@ -12,8 +12,18 @@ export interface PromoUsageEntry {
   usedAt: string;
 }
 
+export interface PromoReferralEntry {
+  userId: string;
+  email: string;
+  fullName?: string;
+  planType: string;
+  loggedInAt: string;
+  source: "referral_link" | "promo_code";
+}
+
 export interface PromoCodeRecord {
   id: string;
+  partnerId?: string;
   code: string;
   discountPercent: number;
   assignedTo: string;
@@ -26,6 +36,11 @@ export interface PromoCodeRecord {
   isActive: boolean;
   createdAt: string;
   usages: PromoUsageEntry[];
+  referralSignups?: PromoReferralEntry[];
+}
+
+export function resolvePartnerId(record: PromoCodeRecord): string {
+  return record.partnerId || `PRT-${record.code.toUpperCase()}`;
 }
 
 export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
@@ -36,7 +51,12 @@ export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
     });
     if (!row?.message) return [];
     const parsed = JSON.parse(row.message);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((c: PromoCodeRecord) => ({
+      ...c,
+      partnerId: resolvePartnerId(c),
+      referralSignups: Array.isArray(c.referralSignups) ? c.referralSignups : [],
+    }));
   } catch {
     return [];
   }
@@ -119,6 +139,100 @@ export async function recordPromoCodeUsage(params: {
     ...(target.usages || []).slice(0, 99),
   ];
 
+  // Also sync unified partner referral list with updated paid plan
+  const referrals = Array.isArray(target.referralSignups) ? [...target.referralSignups] : [];
+  const existingIdx = referrals.findIndex(
+    (r) => r.userId === params.userId || r.email.toLowerCase() === params.email.toLowerCase()
+  );
+  if (existingIdx >= 0) {
+    referrals[existingIdx] = {
+      ...referrals[existingIdx],
+      planType: params.plan.toLowerCase(),
+    };
+  } else {
+    referrals.unshift({
+      userId: params.userId,
+      email: params.email,
+      planType: params.plan.toLowerCase(),
+      loggedInAt: new Date().toISOString(),
+      source: "promo_code",
+    });
+  }
+  target.referralSignups = referrals.slice(0, 200);
+
   codes[idx] = target;
   await savePromoCodes(codes);
+}
+
+/**
+ * Persistently attributes a user to a Partner ID ONLY when they actually log in or sign up.
+ * Never counts raw link clicks. Deduplicates by userId/email.
+ */
+export async function recordPartnerLoginAttribution(params: {
+  refId?: string | null;
+  userId: string;
+  email: string;
+  fullName?: string | null;
+}): Promise<void> {
+  try {
+    const cleanRef = String(params.refId || "").trim().toUpperCase();
+    if (!cleanRef || !params.userId) return;
+
+    const codes = await getPromoCodes();
+    const idx = codes.findIndex(
+      (c) =>
+        resolvePartnerId(c).toUpperCase() === cleanRef ||
+        c.id.toUpperCase() === cleanRef ||
+        c.code.toUpperCase() === cleanRef
+    );
+    if (idx === -1) return;
+
+    const target = codes[idx];
+    if (!target.isActive) return;
+
+    // Resolve user's current plan tier from DB
+    const activeSub = await prisma.userSubscription.findFirst({
+      where: { userId: params.userId, status: "active" },
+      orderBy: { createdAt: "desc" },
+      select: { planType: true },
+    });
+    const rawPlan = (activeSub?.planType || "").toLowerCase().trim();
+    const planType =
+      rawPlan === "premium" || rawPlan === "yearly"
+        ? "premium"
+        : rawPlan === "pro" || rawPlan === "monthly"
+        ? "pro"
+        : "essential";
+
+    const referrals = Array.isArray(target.referralSignups) ? [...target.referralSignups] : [];
+    const existingIdx = referrals.findIndex(
+      (r) =>
+        r.userId === params.userId ||
+        r.email.toLowerCase() === params.email.toLowerCase()
+    );
+
+    if (existingIdx >= 0) {
+      // Update plan tier if it changed, without double-counting
+      referrals[existingIdx] = {
+        ...referrals[existingIdx],
+        planType,
+        fullName: params.fullName || referrals[existingIdx].fullName,
+      };
+    } else {
+      referrals.unshift({
+        userId: params.userId,
+        email: params.email,
+        fullName: params.fullName || undefined,
+        planType,
+        loggedInAt: new Date().toISOString(),
+        source: "referral_link",
+      });
+    }
+
+    target.referralSignups = referrals.slice(0, 200);
+    codes[idx] = target;
+    await savePromoCodes(codes);
+  } catch (err) {
+    console.error("Partner login attribution error:", err);
+  }
 }

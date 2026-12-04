@@ -100,7 +100,9 @@ export function TabOverview({
           ? 99.99
           : 0
         : grossProfit / grossLoss;
-    const avgRr = rrCount > 0 ? totalRiskReward / rrCount : winRate > 50 ? 1.42 : 1.15;
+    const avgWin = winCount > 0 ? grossProfit / winCount : 0;
+    const avgLoss = lossCount > 0 ? grossLoss / lossCount : 0;
+    const payoffRatio = avgLoss > 0 ? avgWin / avgLoss : 0;
 
     return {
       netPnl,
@@ -111,7 +113,7 @@ export function TabOverview({
       lossCount,
       winRate,
       profitFactor,
-      avgRr,
+      payoffRatio,
       bestTrade: bestTrade ?? 0,
       bestTradeObj,
       worstTrade: worstTrade ?? 0,
@@ -357,17 +359,25 @@ export function TabOverview({
           </span>
         </div>
 
-        {/* Avg Win / RR */}
+        {/* Payoff Ratio */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <HeadingTooltip tip="Average Risk-Reward (R-multiple) earned on winning trades relative to your initial stop-loss risk." side="bottom">
+          <HeadingTooltip tip="Average winning trade profit divided by average losing trade loss (Average win / loss)." side="bottom">
             <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-              Avg Win / RR
+              Payoff Ratio
             </span>
           </HeadingTooltip>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            <AnimatedCounter value={stats.avgRr} decimals={2} suffix="R" />
+            {stats.lossCount > 0 ? (
+              <>
+                <AnimatedCounter value={stats.payoffRatio} decimals={2} />:1
+              </>
+            ) : stats.winCount > 0 ? (
+              "N/A"
+            ) : (
+              "0.00:1"
+            )}
           </div>
-          <span className="text-[10px] text-muted-foreground truncate">Risk-reward multiple</span>
+          <span className="text-[10px] text-muted-foreground truncate">Average win / loss</span>
         </div>
 
         {/* Profit Factor */}

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
 import { setSession } from "@/lib/auth";
+import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
@@ -86,6 +88,17 @@ export async function POST(req: Request) {
 
     // Set JWT Session Cookie (with rememberMe duration if checked)
     await setSession(user.id, rememberMe);
+
+    const cookieStore = await cookies();
+    const refId = cookieStore.get("tl_partner_ref")?.value;
+    if (refId) {
+      await recordPartnerLoginAttribution({
+        refId,
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+      });
+    }
 
     return NextResponse.json({
       success: true,
