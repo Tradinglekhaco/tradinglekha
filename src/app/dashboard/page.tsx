@@ -1048,7 +1048,6 @@ export default function Home() {
               )}
             </div>
           </div>
-        </div>
 
           {/* Desktop Portfolio Info */}
           <div className="hidden md:flex items-center gap-2">
