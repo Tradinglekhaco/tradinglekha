@@ -153,18 +153,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     setLegalDrawerOpen(true);
   };
 
-  // Auto-open Razorpay if redirected from checkout modal with autoOpen=true
-  useEffect(() => {
-    if (!isMounted) return;
-    const autoOpen = searchParams.get("autoOpen");
-    if (autoOpen === "true" || autoOpen === "1") {
-      setAgreeTerms(true);
-      const timer = setTimeout(() => {
-        handleRazorpayCheckout(true);
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [isMounted, searchParams]);
+  // Razorpay checkout only opens when the user explicitly clicks the Pay button.
 
   const handleRazorpayCheckout = async (skipTermsCheck: boolean = false) => {
     if (!agreeTerms && !skipTermsCheck) {
@@ -321,7 +310,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   return (
     <div 
       data-lenis-prevent="true"
-      className="min-h-screen w-full bg-[#FDFCF8] dark:bg-[#09090B] text-foreground flex flex-col font-sans selection:bg-emerald-500/30 overflow-x-hidden overflow-y-visible"
+      className="min-h-screen w-full bg-[#FDFCF8] dark:bg-[#09090B] text-foreground flex flex-col font-sans selection:bg-emerald-500/30 overflow-x-clip"
     >
       {/* Official Razorpay Checkout Script */}
       <Script 
@@ -384,8 +373,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         </div>
       )}
 
-      {/* Clean Minimalist Header */}
-      <header className="h-16 px-6 sm:px-10 flex items-center justify-between border-b border-border/60 bg-background/90 backdrop-blur-md sticky top-0 z-40">
+      {/* Fixed Top Checkout Header (content scrolls cleanly underneath) */}
+      <header className="h-16 px-4 sm:px-10 flex items-center justify-between border-b border-border/60 bg-background/95 backdrop-blur-md fixed top-0 left-0 right-0 z-40">
         <div className="flex items-center gap-3 overflow-hidden">
           <Link
             href="/pricing"
@@ -404,7 +393,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       </header>
 
       {/* Main Checkout Grid */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-24 pb-8 sm:pt-28 sm:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Plan Selection & Razorpay Gateway (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">

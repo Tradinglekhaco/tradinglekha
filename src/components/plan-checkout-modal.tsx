@@ -236,7 +236,7 @@ export function PlanCheckoutModal({
     }
 
     const promoQuery = appliedPromo ? `&promo=${encodeURIComponent(appliedPromo.code)}` : "";
-    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&currency=${currency}&autoOpen=true${promoQuery}`);
+    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&currency=${currency}${promoQuery}`);
     onClose();
   };
 
