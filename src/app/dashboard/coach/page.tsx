@@ -1,14 +1,16 @@
-import { getUser } from "@/lib/auth";
+"use client";
+
+import { useDashboardUser } from "@/components/dashboard-user-context";
 import { CoachFutureClient } from "./coach-client";
 
-export default async function CoachPage() {
-  const user = await getUser();
+export default function CoachPage() {
+  const { user } = useDashboardUser();
 
   return (
     <CoachFutureClient
       userEmail={user?.email || ""}
       userName={user?.fullName || "Trader"}
-      isPro={user?.isPro || false}
+      isPro={Boolean(user?.isPro)}
     />
   );
 }

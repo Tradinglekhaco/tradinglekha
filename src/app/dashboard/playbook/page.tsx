@@ -1,12 +1,14 @@
+"use client";
+
 import { Suspense } from "react";
-import { getUser } from "@/lib/auth";
+import { useDashboardUser } from "@/components/dashboard-user-context";
 import { PlaybookClientPage } from "./client-page";
 
-export default async function PlaybookPage() {
-  const user = await getUser();
+export default function PlaybookPage() {
+  const { user } = useDashboardUser();
   const userTier =
     user?.tier ||
-    ((user as any)?.isPremium ? "premium" : user?.isPro ? "pro" : "basic");
+    (user?.isPremium ? "premium" : user?.isPro ? "pro" : "basic");
 
   return (
     <Suspense fallback={null}>

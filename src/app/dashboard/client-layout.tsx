@@ -66,16 +66,30 @@ import { useNotifications, formatRelativeTime } from "@/lib/notifications";
 import { motion } from "framer-motion";
 import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splash";
 import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
+import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-user-context";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export function DashboardClientLayout({
   children,
-  user,
+  user: initialUser,
 }: Readonly<{
   children: React.ReactNode;
-  user: any;
+  user?: any;
 }>) {
+  return (
+    <DashboardUserProvider initialUser={initialUser}>
+      <DashboardClientLayoutInner>{children}</DashboardClientLayoutInner>
+    </DashboardUserProvider>
+  );
+}
+
+function DashboardClientLayoutInner({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const { user } = useDashboardUser();
   const pathname = usePathname();
   const router = useRouter();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
@@ -86,6 +100,9 @@ export function DashboardClientLayout({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
+  useEffect(() => {
+    if (user?.avatarUrl) setCurrentAvatar(user.avatarUrl);
+  }, [user?.avatarUrl]);
   const [showWelcomeSplash, setShowWelcomeSplash] = useState(false);
   const [welcomeVariant, setWelcomeVariant] = useState<"new" | "returning">("returning");
   const hasCheckedWelcomeRef = useRef(false);

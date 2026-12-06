@@ -1,24 +1,26 @@
-import { getUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { SettingsClientPage } from "./client-page";
-import { Suspense } from "react";
+"use client";
 
-export default async function SettingsPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ tab?: string }>;
-}) {
-  const user = await getUser();
-  
-  if (!user) {
-    redirect("/auth/login");
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { useDashboardUser } from "@/components/dashboard-user-context";
+import { SettingsClientPage } from "./client-page";
+
+function SettingsPageInner() {
+  const { user, isUserLoading } = useDashboardUser();
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") ?? undefined;
+
+  if (isUserLoading && !user) {
+    return <div className="p-8 text-center text-muted-foreground">Loading Settings...</div>;
   }
 
-  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  return <SettingsClientPage user={user} initialTab={initialTab} />;
+}
 
+export default function SettingsPage() {
   return (
     <Suspense fallback={<div className="p-8 text-center text-muted-foreground">Loading Settings...</div>}>
-      <SettingsClientPage user={user} initialTab={resolvedSearchParams?.tab} />
+      <SettingsPageInner />
     </Suspense>
   );
 }
