@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { Check, CheckCircle2, X, Zap } from "lucide-react";
+import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 import { useExchangeRate } from "@/lib/exchange-rate";
+import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-config";
 
 export function PricingSection({
   user,
@@ -20,10 +22,31 @@ export function PricingSection({
 }) {
   const [clientUser, setClientUser] = useState<any>(user || null);
   const [proBilling, setProBilling] = useState<"monthly" | "yearly">("monthly");
-  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("INR");
+  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("USD");
+  const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
   const [mobilePlanKey, setMobilePlanKey] = useState<"basic" | "pro" | "premium">("pro");
   const mobileTouchXRef = useRef<number | null>(null);
   const { rate } = useExchangeRate();
+
+  useEffect(() => {
+    fetch("/api/pricing")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.config) setDynamicPricing(data.config);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleBillingSwitch = (nextBilling: "monthly" | "yearly") => {
+    setProBilling(nextBilling);
+    if (typeof window !== "undefined") {
+      try {
+        window.dispatchEvent(
+          new CustomEvent("pricingBillingChanged", { detail: { billing: nextBilling } })
+        );
+      } catch {}
+    }
+  };
 
   const handleCurrencySwitch = (nextCurr: "INR" | "USD") => {
     setPricingCurrency(nextCurr);
@@ -112,92 +135,59 @@ export function PricingSection({
     setIsCheckoutModalOpen(true);
   };
 
+  const activeProCfg = proBilling === "monthly" ? dynamicPricing.proMonthly : dynamicPricing.proYearly;
+  const monthlyUsd = dynamicPricing.proMonthly.usdAmount || 3.49;
+  const yearlyUsd = dynamicPricing.proYearly.usdAmount || 26.99;
+  const yearlyMonthlyInr = Math.round((dynamicPricing.proYearly.inrAmount || 2499) / 12);
+  const yearlyMonthlyUsd = Number((yearlyUsd / 12).toFixed(2));
+  const yearlySaveInr = Math.max(0, (dynamicPricing.proMonthly.inrAmount || 299) * 12 - (dynamicPricing.proYearly.inrAmount || 2499));
+  const yearlySaveUsd = Math.max(0, Number((monthlyUsd * 12 - yearlyUsd).toFixed(2)));
+
   const plans = [
     {
-      name: "Essential",
-      desc: "Free trading journal for traders.",
-      priceText: formatPlanPrice(0),
+      name: dynamicPricing.basic.name || "Essential",
+      desc: dynamicPricing.basic.description,
+      priceText: formatPlanPrice(dynamicPricing.basic.inrAmount, dynamicPricing.basic.usdAmount),
       period: "/ month",
       billingNote: "Free forever. No card needed.",
-      badge: "Free Forever",
+      badge: dynamicPricing.basic.badge || "Free Forever",
       badgeStyle: "bg-secondary text-foreground border border-border",
-      features: [
-        { label: "1 trading profile · 90-day rolling history", included: true },
-        { label: "Dashboard, Trade Log (CSV + Manual) & Calendar", included: true },
-        { label: "Analytics Overview & Share Trade Card", included: true },
-        { label: "Study Notes (up to 2 folders) & Playbook (1 setup)", included: true },
-        { label: "10 Screenshots/mo & 1 Broker Sync", included: true },
-        { label: "Full data export & Email support", included: true },
-        { label: "Advanced Analytics (Time, Habits, Insights, Risk)", included: false },
-        { label: "Discipline Board, Risk Calculator & Cognitive Radar", included: false },
-        { label: "Leaderboard participation & Report Cards", included: false },
-        { label: "Trade Replay & Coach Access", included: false },
-        { label: "P&L Card, Persona Profile & Early Feature Updates", included: false },
-      ],
+      features: dynamicPricing.basic.features.map((label) => ({ label, included: true })),
       ctaText: "Start Free",
       planKey: "basic" as const,
       isComingSoon: false,
     },
     {
-      name: proBilling === "monthly" ? "Pro Monthly" : "Pro Yearly",
-      desc:
-        proBilling === "monthly"
-          ? "Full analytics with month-to-month billing."
-          : "Same Pro features. Pay once a year and save.",
-      priceText: proBilling === "monthly" ? formatPlanPrice(299, 3.49) : formatPlanPrice(2499, 26.99),
+      name: activeProCfg.name || (proBilling === "monthly" ? "Pro Monthly" : "Pro Yearly"),
+      desc: activeProCfg.description,
+      priceText: formatPlanPrice(activeProCfg.inrAmount, activeProCfg.usdAmount),
       period: proBilling === "monthly" ? "/ month" : "/ year",
       billingNote:
         proBilling === "monthly"
           ? "Billed monthly. Cancel anytime."
-          : `Just ${formatPlanPrice(208, 2.25)}/month. Save ${formatPlanPrice(1089, 14.89)} vs monthly.`,
-      badge: proBilling === "monthly" ? "FLEXIBLE" : "BEST VALUE",
+          : `Just ${formatPlanPrice(yearlyMonthlyInr, yearlyMonthlyUsd)}/month. Save ${formatPlanPrice(yearlySaveInr, yearlySaveUsd)} vs monthly.`,
+      badge: activeProCfg.badge || (proBilling === "monthly" ? "FLEXIBLE" : "BEST VALUE"),
       badgeStyle: "bg-white/20 text-white border border-white/30 backdrop-blur-xs",
-      features: [
-        { label: "2 trading profiles · 2-year history (14d grace)", included: true },
-        { label: "Dashboard, Trade Log (CSV + Manual) & Calendar", included: true },
-        { label: "Analytics Overview & Share Trade Card", included: true },
-        { label: "Study Notes (up to 10 folders) & Playbook (up to 10)", included: true },
-        { label: "100 Screenshots/mo & 2 Broker Syncs", included: true },
-        { label: "Full data export & Email support", included: true },
-        { label: "Advanced Analytics (Time, Habits, Insights, Risk)", included: true },
-        { label: "Discipline Board, Risk Calculator & Cognitive Radar", included: true },
-        { label: "Leaderboard participation & Report Cards", included: true },
-        { label: "Trade Replay & Coach Access", included: false },
-        { label: "P&L Card, Persona Profile & Early Feature Updates", included: false },
-      ],
+      features: activeProCfg.features.map((label) => ({ label, included: true })),
       ctaText: proBilling === "monthly" ? "Get Pro Monthly" : "Get Pro Yearly",
       planKey: "pro" as const,
       isComingSoon: false,
     },
     {
-      name: "Premium",
-      desc: "Replay, coaching and lifetime data for serious traders.",
+      name: dynamicPricing.premium.name || "Premium",
+      desc: dynamicPricing.premium.description,
       priceText: "Coming Soon",
       period: "",
       billingNote: "Launching soon.",
-      badge: "COMING SOON",
+      badge: dynamicPricing.premium.badge || "COMING SOON",
       badgeStyle: "bg-amber-400/20 text-amber-200 border border-amber-300/30 font-extrabold",
-      features: [
-        { label: "3 trading profiles · Lifetime history", included: true },
-        { label: "Dashboard, Trade Log (CSV + Manual) & Calendar", included: true },
-        { label: "Analytics Overview & Share Trade Card", included: true },
-        {
-          label: "Study Notes (Unlimited*) & Playbook (Unlimited*)",
-          included: true,
-          tooltip: "Fair-use cap: up to 40 study note folders and up to 40 playbook setups.",
-        },
-        {
-          label: "Unlimited* Screenshots/mo & 3 Broker Syncs",
-          included: true,
-          tooltip: "Fair-use cap: up to 500 screenshots per month.",
-        },
-        { label: "Full data export & Priority Support", included: true },
-        { label: "Advanced Analytics (Time, Habits, Insights, Risk)", included: true },
-        { label: "Discipline Board, Risk Calculator & Cognitive Radar", included: true },
-        { label: "Leaderboard participation & Report Cards", included: true },
-        { label: "Trade Replay & Coach Access", included: true },
-        { label: "P&L Card, Persona Profile & Early Feature Updates", included: true },
-      ],
+      features: dynamicPricing.premium.features.map((label) => ({
+        label,
+        included: true,
+        tooltip: label.includes("Unlimited*")
+          ? "Fair-use cap: up to 40 study note folders/playbooks and up to 500 screenshots per month."
+          : undefined,
+      })),
       ctaText: "Coming Soon",
       planKey: "premium" as const,
       isComingSoon: true,
@@ -246,9 +236,12 @@ export function PricingSection({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="text-2xl font-extrabold tracking-tight"
+                className="text-2xl font-extrabold tracking-tight inline-flex items-center gap-2"
               >
-                {plan.name}
+                {plan.planKey === "premium" && (
+                  <Crown className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
+                )}
+                <span>{plan.name}</span>
               </motion.h3>
             </AnimatePresence>
             <span
@@ -466,8 +459,11 @@ export function PricingSection({
     <section id="pricing" className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden font-sans">
       {/* Header section */}
       <div className="flex flex-col items-center mb-8 sm:mb-12 text-center">
-        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
-          Invest in your <span className="text-emerald-500">trading edge.</span>
+        <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.1] mb-3 sm:mb-4">
+          <ScrollTextMorph text="Invest in your" />{" "}
+          <span className="text-emerald-500">
+            <ScrollTextMorph text="trading edge." delay={0.14} />
+          </span>
         </h2>
         <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl mb-3 sm:mb-4">
           One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
@@ -509,7 +505,7 @@ export function PricingSection({
                 <button
                   key={cycle}
                   type="button"
-                  onClick={() => setProBilling(cycle)}
+                  onClick={() => handleBillingSwitch(cycle)}
                   className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                     active ? "text-background" : "text-muted-foreground hover:text-foreground"
                   }`}
@@ -573,7 +569,10 @@ export function PricingSection({
                         transition={{ type: "spring", stiffness: 450, damping: 32 }}
                       />
                     )}
-                    <span className="relative z-10">
+                    <span className="relative z-10 inline-flex items-center gap-1">
+                      {p.planKey === "premium" && (
+                        <Crown className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
+                      )}
                       {p.planKey === "basic" ? "Essential" : p.planKey === "pro" ? "Pro" : "Premium"}
                     </span>
                   </button>

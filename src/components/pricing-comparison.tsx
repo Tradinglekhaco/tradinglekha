@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, Minus } from "lucide-react";
+import { Check, Minus, Crown } from "lucide-react";
 import { useExchangeRate } from "@/lib/exchange-rate";
 
 type CellVal = string | boolean;
@@ -56,9 +56,9 @@ const FULL_FEATURE_LIST: FeatureCategory[] = [
     ],
   },
   {
-    title: "Discipline Board, Risk Calculator, Psychology Tracker",
+    title: "Discipline Tracker, Risk Calculator, Psychology Tracker",
     rows: [
-      { feature: "Full Discipline Board with Execution Quality Dial (6 weighted pillars)", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Full Discipline Tracker with Execution Quality Dial (6 weighted pillars)", essential: false, proMonthly: true, proYearly: true, premium: true },
       { feature: "Active session guardrails and live protection", essential: false, proMonthly: true, proYearly: true, premium: true },
       { feature: "Patterns in your trades and \"when your discipline slips\" heatmap", essential: false, proMonthly: true, proYearly: true, premium: true },
       { feature: "Weekly commitments and recent trade verdicts", essential: false, proMonthly: true, proYearly: true, premium: true },
@@ -125,7 +125,7 @@ function renderCell(val: CellVal) {
 }
 
 export function PricingComparison() {
-  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("INR");
+  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("USD");
   const { rate } = useExchangeRate();
 
   useEffect(() => {
@@ -170,7 +170,10 @@ export function PricingComparison() {
                   <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2499, "/yr", 26.99)}</span>
                 </th>
                 <th className="py-3.5 px-3 text-center font-bold text-foreground">
-                  Premium
+                  <span className="inline-flex items-center justify-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                    <span>Premium</span>
+                  </span>
                   <span className="block text-[10px] font-semibold text-amber-500">Coming Soon</span>
                 </th>
               </tr>

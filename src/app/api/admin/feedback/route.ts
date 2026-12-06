@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -8,11 +8,11 @@ const ALLOWED_STATUSES = new Set(["OPEN", "REVIEWED", "RESOLVED", "DISMISSED"]);
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -55,8 +55,8 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user || user.role !== "admin") {
+    const actor = await getOpsActor();
+    if (!actor || actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -88,8 +88,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user || user.role !== "admin") {
+    const actor = await getOpsActor();
+    if (!actor || actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { playSound } from "@/lib/sound";
+import { formatCompactCurrencyBySystem, formatCompactNumber } from "@/lib/utils";
 
 interface RiskCalculatorInlineProps {
   currency?: "INR" | "USD";
@@ -202,9 +203,13 @@ export function RiskCalculatorInline({
                 <span className="font-bold text-foreground">Max Risk Per Trade</span>
               </div>
               <div className="flex items-center gap-2 font-mono">
-                <span className="text-muted-foreground">
-                  {currSym}
-                  {Math.round(riskAmount).toLocaleString()}
+                <span
+                  className="text-muted-foreground"
+                  title={`${currSym}${Math.round(riskAmount).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
+                >
+                  {Math.abs(riskAmount) >= (activeCurrency === "INR" ? 100000 : 1000000)
+                    ? formatCompactCurrencyBySystem(riskAmount, activeCurrency)
+                    : `${currSym}${Math.round(riskAmount).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-md font-bold text-xs border ${
@@ -423,8 +428,13 @@ export function RiskCalculatorInline({
           <div className="p-4 rounded-xl bg-card border border-border text-center space-y-2 relative overflow-hidden shadow-xs">
             <span className="text-xs text-muted-foreground font-mono block">Recommended Position Size</span>
             <div className="flex items-center justify-center gap-2">
-              <span className="text-4xl font-black font-mono tracking-tight text-foreground">
-                {effectiveQty.toLocaleString()}
+              <span
+                className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-foreground truncate max-w-full"
+                title={effectiveQty.toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}
+              >
+                {effectiveQty >= (activeCurrency === "INR" ? 100000 : 1000000)
+                  ? formatCompactNumber(effectiveQty, activeCurrency, { maximumFractionDigits: 2 })
+                  : effectiveQty.toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}
               </span>
               <span className="text-sm font-bold text-muted-foreground">units</span>
             </div>
@@ -458,17 +468,25 @@ export function RiskCalculatorInline({
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between py-1.5 border-b border-border">
               <span className="text-muted-foreground">Total Capital at Risk:</span>
-              <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                {currSym}
-                {Math.round(actualRisk).toLocaleString()}
+              <span
+                className="font-mono font-bold text-rose-600 dark:text-rose-400"
+                title={`${currSym}${Math.round(actualRisk).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
+              >
+                {Math.abs(actualRisk) >= (activeCurrency === "INR" ? 100000 : 1000000)
+                  ? formatCompactCurrencyBySystem(actualRisk, activeCurrency)
+                  : `${currSym}${Math.round(actualRisk).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
               </span>
             </div>
 
             <div className="flex items-center justify-between py-1.5 border-b border-border">
               <span className="text-muted-foreground">Potential Profit Target:</span>
-              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                +{currSym}
-                {Math.round(potentialReward).toLocaleString()}
+              <span
+                className="font-mono font-bold text-emerald-600 dark:text-emerald-400"
+                title={`+${currSym}${Math.round(potentialReward).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
+              >
+                {Math.abs(potentialReward) >= (activeCurrency === "INR" ? 100000 : 1000000)
+                  ? formatCompactCurrencyBySystem(potentialReward, activeCurrency, { showPlus: true })
+                  : `+${currSym}${Math.round(potentialReward).toLocaleString(activeCurrency === "INR" ? "en-IN" : "en-US")}`}
               </span>
             </div>
 

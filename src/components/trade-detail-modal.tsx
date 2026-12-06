@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -35,7 +36,7 @@ export function TradeDetailModal({
 }: TradeDetailModalProps) {
   const [copiedId, setCopiedId] = useState(false);
 
-  if (!trade) return null;
+  if (!trade || typeof document === "undefined") return null;
 
   const rawPnl = Number(trade.netPnl ?? trade.realizedPnl ?? trade.pnl ?? 0);
   const isWin = rawPnl > 0;
@@ -100,20 +101,24 @@ export function TradeDetailModal({
     setTimeout(() => setCopiedId(false), 2000);
   };
 
-  return (
+  return createPortal(
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-150"
+        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto animate-in fade-in duration-150"
         onClick={onClose}
       >
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 10 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          className="bg-card border border-border rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col my-auto"
+          initial={{ opacity: 0, y: 40, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 40, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="bg-card border border-border rounded-t-3xl rounded-b-none sm:rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col sm:my-auto"
           onClick={(e) => e.stopPropagation()}
         >
+          {/* Mobile Bottom-Sheet Drag Handle */}
+          <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+            <div className="w-10 h-1 rounded-full bg-border" />
+          </div>
           {/* Header */}
           <div className="p-5 sm:p-6 border-b border-border/70 flex items-start justify-between gap-4 bg-secondary/20">
             <div className="space-y-1.5 min-w-0">
@@ -287,6 +292,7 @@ export function TradeDetailModal({
           </div>
         </motion.div>
       </div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

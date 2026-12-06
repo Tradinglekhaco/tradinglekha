@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { getRazorpayKeys } from "@/lib/razorpay";
 
@@ -27,11 +27,11 @@ interface RazorpayPaymentItem {
 
 export async function GET() {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -210,11 +210,11 @@ export async function GET() {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 

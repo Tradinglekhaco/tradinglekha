@@ -125,13 +125,14 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     }
   };
 
+  const isPremiumBlocked = selectedPlan === "premium";
   const basePrice =
-    selectedPlan === "premium" ? 2799 : billingCycle === "yearly" ? 2499 : 299;
-  const discountInr = appliedPromo ? Math.round((basePrice * appliedPromo.discountPercent) / 100) : 0;
-  const price = Math.max(1, basePrice - discountInr);
+    isPremiumBlocked ? 0 : billingCycle === "yearly" ? 2499 : 299;
+  const discountInr = appliedPromo && basePrice > 0 ? Math.round((basePrice * appliedPromo.discountPercent) / 100) : 0;
+  const price = isPremiumBlocked ? 0 : Math.max(1, basePrice - discountInr);
   const billingCycleText =
-    selectedPlan === "premium"
-      ? "Billed yearly"
+    isPremiumBlocked
+      ? "Coming Soon"
       : billingCycle === "yearly"
       ? "Billed yearly (Save 30%)"
       : "Billed monthly";
@@ -668,7 +669,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Full Discipline Board, Risk Calculator &amp; Psychology Tracker</span>
+                    <span>Full Discipline Tracker, Risk Calculator &amp; Psychology Tracker</span>
                   </li>
                 </ul>
               </div>

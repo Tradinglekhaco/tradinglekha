@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { PremiumFeatureModal } from "@/components/premium-feature-modal";
 import {
   LayoutDashboard,
   BarChart3,
@@ -107,6 +108,8 @@ export function MobileDrawer({
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradeFeature, setUpgradeFeature] = useState("Additional Trading Accounts");
 
   // Resolve tier strictly based on subscription
   const resolvedTier: ProfileTier =
@@ -314,7 +317,7 @@ export function MobileDrawer({
         {
           href: "/dashboard/discipline-board",
           icon: <Target size={18} />,
-          label: "Discipline Board",
+          label: "Discipline Tracker",
           active: pathname === "/dashboard/discipline-board",
           isPro: true,
           showLock: true,
@@ -339,6 +342,7 @@ export function MobileDrawer({
   ];
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div
@@ -569,33 +573,39 @@ export function MobileDrawer({
                       );
                     })}
 
-                    {/* Unlock Additional Account Option — strictly conditioned on tier */}
+                    {/* Unlock Additional Account Option — opens PricingSection popup */}
                     {resolvedTier === "basic" && (
-                      <Link
-                        href="/pricing"
-                        onClick={() => handleNavClick("/pricing")}
-                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg border border-dashed border-emerald-500/30 mt-1 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUpgradeFeature("Secondary & Additional Trading Accounts");
+                          setShowUpgradeModal(true);
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg border border-dashed border-emerald-500/30 mt-1 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-1.5">
                           <Plus size={13} className="text-emerald-500 shrink-0" />
-                          <span>Unlock additional account (Pro / Premium)</span>
+                          <span>Unlock additional account</span>
                         </div>
                         <Lock size={12} className="opacity-70 shrink-0" />
-                      </Link>
+                      </button>
                     )}
 
                     {resolvedTier === "pro" && (
-                      <Link
-                        href="/pricing"
-                        onClick={() => handleNavClick("/pricing")}
-                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 rounded-lg border border-dashed border-purple-500/30 mt-1 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUpgradeFeature("3rd Trading Account");
+                          setShowUpgradeModal(true);
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 rounded-lg border border-dashed border-purple-500/30 mt-1 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-1.5">
                           <Plus size={13} className="text-purple-500 shrink-0" />
-                          <span>Unlock 3rd account (Premium)</span>
+                          <span>Unlock 3rd account</span>
                         </div>
                         <Lock size={12} className="opacity-70 shrink-0" />
-                      </Link>
+                      </button>
                     )}
 
                       {/* Premium users see all 3 accounts and NO unlock button */}
@@ -765,5 +775,12 @@ export function MobileDrawer({
         </div>
       )}
     </AnimatePresence>
+
+    <PremiumFeatureModal
+      isOpen={showUpgradeModal}
+      setIsOpen={setShowUpgradeModal}
+      featureName={upgradeFeature}
+    />
+    </>
   );
 }

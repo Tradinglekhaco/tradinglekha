@@ -242,7 +242,7 @@ export function BrokerLogo({
             {/* Interconnecting Base Line */}
             <path d="M17.5 27H22.5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeOpacity="0.7" />
           </g>
-          {/* Subtle "5" identifier */}
+          {/* Subtle "4" or "5" identifier */}
           <text
             x="36"
             y="41"
@@ -253,8 +253,30 @@ export function BrokerLogo({
             textAnchor="middle"
             fillOpacity="0.85"
           >
-            5
+            {id === "mt4" ? "4" : "5"}
           </text>
+        </svg>
+      );
+
+    case "xm":
+      return (
+        <svg
+          width={s}
+          height={s}
+          viewBox="0 0 48 48"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={className}
+        >
+          <rect width="48" height="48" rx="12" fill="#111111" />
+          <path
+            d="M11 16L17.5 24L11 32H15.2L19.6 26.5L24 32H28.2L21.7 24L28.2 16H24L19.6 21.5L15.2 16H11Z"
+            fill="#E11D48"
+          />
+          <path
+            d="M27 32V16H30.8L34.5 23.2L38.2 16H42V32H38.5V22.2L35.4 28.2H33.6L30.5 22.2V32H27Z"
+            fill="#FFFFFF"
+          />
         </svg>
       );
 

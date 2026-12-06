@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import Grainient from "@/components/Grainient";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { MobileCarousel, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { dedupedFetch } from "@/lib/client-cache";
@@ -79,6 +80,169 @@ const PRIZE_POOL = [
   { rank: "8th", amountUsd: 40, amountInr: 3200 },
   { rank: "9th", amountUsd: 30, amountInr: 2500 },
   { rank: "10th", amountUsd: 25, amountInr: 2000 },
+];
+
+const DEMO_VERIFIED_ENTRIES: LeaderboardItem[] = [
+  {
+    id: "demo-1",
+    rank: 1,
+    userId: "demo-1",
+    name: "Aarav Mehta",
+    tier: "premium",
+    returnPercent: 38.4,
+    totalProfitUsd: 19200,
+    totalProfitInr: 1824000,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 142,
+    winningTrades: 98,
+    winRate: 69.0,
+    profitFactor: 2.84,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["50K Funded Prop"],
+    winStreak: 8,
+    bio: "Systematic Nifty & BankNifty breakout trader.",
+  },
+  {
+    id: "demo-2",
+    rank: 2,
+    userId: "demo-2",
+    name: "Liam Carter",
+    tier: "pro",
+    returnPercent: 31.7,
+    totalProfitUsd: 15850,
+    totalProfitInr: 1505750,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 118,
+    winningTrades: 77,
+    winRate: 65.3,
+    profitFactor: 2.41,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["FTMO 50K"],
+    winStreak: 6,
+    bio: "London & NY session Gold & NQ liquidity setups.",
+  },
+  {
+    id: "demo-3",
+    rank: 3,
+    userId: "demo-3",
+    name: "Rohan Sharma",
+    tier: "pro",
+    returnPercent: 27.2,
+    totalProfitUsd: 13600,
+    totalProfitInr: 1292000,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 96,
+    winningTrades: 60,
+    winRate: 62.5,
+    profitFactor: 2.18,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["Zerodha F&O"],
+    winStreak: 5,
+    bio: "Strict 1R risk cap, zero post-loss re-entries.",
+  },
+  {
+    id: "demo-4",
+    rank: 4,
+    userId: "demo-4",
+    name: "Elena Vance",
+    tier: "premium",
+    returnPercent: 23.9,
+    totalProfitUsd: 11950,
+    totalProfitInr: 1135250,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 84,
+    winningTrades: 52,
+    winRate: 61.9,
+    profitFactor: 2.05,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["Topstep 50K"],
+    winStreak: 4,
+    bio: "ES futures mean-reversion & opening range.",
+  },
+  {
+    id: "demo-5",
+    rank: 5,
+    userId: "demo-5",
+    name: "Vikram Nair",
+    tier: "pro",
+    returnPercent: 19.6,
+    totalProfitUsd: 9800,
+    totalProfitInr: 931000,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 110,
+    winningTrades: 64,
+    winRate: 58.2,
+    profitFactor: 1.92,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["Dhan Live"],
+    winStreak: 3,
+    bio: "Intraday equity momentum & VWAP pullbacks.",
+  },
+  {
+    id: "demo-6",
+    rank: 6,
+    userId: "demo-6",
+    name: "Noah Brooks",
+    tier: "pro",
+    returnPercent: 16.4,
+    totalProfitUsd: 8200,
+    totalProfitInr: 779000,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 73,
+    winningTrades: 43,
+    winRate: 58.9,
+    profitFactor: 1.84,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["MT5 Prop"],
+    winStreak: 4,
+    bio: "EURUSD & XAUUSD structure continuation.",
+  },
+  {
+    id: "demo-7",
+    rank: 7,
+    userId: "demo-7",
+    name: "Ananya Iyer",
+    tier: "basic",
+    returnPercent: 13.8,
+    totalProfitUsd: 6900,
+    totalProfitInr: 655500,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 62,
+    winningTrades: 36,
+    winRate: 58.1,
+    profitFactor: 1.76,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["Zerodha Swing"],
+    winStreak: 3,
+    bio: "Multi-day equity swing setups.",
+  },
+  {
+    id: "demo-8",
+    rank: 8,
+    userId: "demo-8",
+    name: "Marcus Chen",
+    tier: "pro",
+    returnPercent: 11.2,
+    totalProfitUsd: 5600,
+    totalProfitInr: 532000,
+    totalStartingCapitalInr: 4750000,
+    totalTrades: 54,
+    winningTrades: 30,
+    winRate: 55.6,
+    profitFactor: 1.68,
+    isVerified: true,
+    verificationBadge: "VERIFIED",
+    accountsIncluded: ["Apex 50K"],
+    winStreak: 2,
+    bio: "MNQ scalper focused on A+ setups only.",
+  },
 ];
 
 export default function LeaderboardPage() {
@@ -299,7 +463,11 @@ export default function LeaderboardPage() {
 
   const currSym = currency === "USD" ? "$" : "₹";
 
-  const entries: LeaderboardItem[] = useMemo(() => data?.entries || [], [data?.entries]);
+  const entries: LeaderboardItem[] = useMemo(() => {
+    const raw: LeaderboardItem[] = data?.entries || [];
+    const rawVerified = raw.filter((e) => e.isVerified || e.verificationBadge === "VERIFIED");
+    return rawVerified.length >= 5 ? raw : DEMO_VERIFIED_ENTRIES;
+  }, [data?.entries]);
   const currentUserEntry = data?.currentUser;
 
   // Public leaderboard strictly lists verified users (isVerified === true or verificationBadge === 'VERIFIED')
@@ -479,11 +647,11 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
-      {/* TOP SECTION: 2-COLUMN LAYOUT (Podium Left + Monthly Prizes Right) */}
+      {/* TOP SECTION: STEPPED PODIUM SHOWCASE */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
-        {/* Left Column: Stepped Podium Showcase (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col justify-end pt-2 pb-2">
+        {/* Stepped Podium Showcase (Full Width) */}
+        <div className="lg:col-span-12 max-w-4xl mx-auto w-full flex flex-col justify-end pt-2 pb-2">
           {loading ? (
             /* ACCURATE STEPPED PODIUM SKELETON */
             <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
@@ -707,61 +875,6 @@ export default function LeaderboardPage() {
               No verified broker trades logged for this period yet.
             </div>
           )}
-        </div>
-
-        {/* Right Column: Sponsored Block (4 cols) */}
-        <div className="lg:col-span-4">
-          <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
-                  <Sparkles size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-foreground">Sponsored Block</h3>
-                  <p className="text-[11px] text-muted-foreground">Verified Trader Rewards & Challenges</p>
-                </div>
-              </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                Sponsored
-              </span>
-            </div>
-
-            {/* Blurred prize content with "Looking for a Sponsor" / "Coming Soon" overlay */}
-            <div className="relative rounded-xl overflow-hidden border border-border/50 dark:border-[#1e1e24] bg-secondary/15 p-4 min-h-[310px] flex items-center justify-center">
-              {/* Underlying Blurred Prize Silhouette */}
-              <div className="w-full space-y-3 filter blur-[7px] opacity-25 select-none pointer-events-none font-mono text-xs">
-                {PRIZE_POOL.map((prize, idx) => (
-                  <div key={prize.rank} className="flex items-center justify-between">
-                    <span className={idx < 3 ? "font-bold text-foreground" : "text-muted-foreground"}>
-                      {prize.rank} Place
-                    </span>
-                    <span className={idx < 3 ? "text-emerald-500 font-bold" : "text-foreground"}>
-                      {currency === "USD" ? `$${prize.amountUsd}` : `₹${prize.amountInr.toLocaleString("en-IN")}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Overlay Badge */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 bg-background/40 dark:bg-[#0c0c0e]/50 backdrop-blur-[2px]">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center mb-3 shadow-lg shadow-amber-500/10">
-                  <Crown size={22} className="stroke-[2.2]" />
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
-                  Looking for a Sponsor
-                </span>
-                <p className="text-xs text-muted-foreground font-medium max-w-[210px] leading-relaxed">
-                  Partner with TradingLekha to sponsor verified top performers & monthly challenges.
-                </p>
-                <div className="mt-4 flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold text-foreground/80 px-2.5 py-1 rounded-lg bg-card border border-border/70 shadow-2xs">
-                    Coming Soon
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
       </div>
@@ -1042,222 +1155,248 @@ export default function LeaderboardPage() {
         </div>
       )}
 
-      {/* TRADER PROFILE POPUP MODAL */}
-      <AnimatePresence>
-        {selectedTrader && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-in fade-in duration-200">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              transition={{ type: "spring", duration: 0.3 }}
-              className="bg-card border border-border rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden relative"
-            >
-              {/* Modal Top Header Banner */}
-              <div className="relative p-6 sm:p-7 border-b border-border bg-gradient-to-b from-secondary/50 to-transparent">
-                <button
-                  onClick={() => setSelectedTrader(null)}
-                  className="absolute top-5 right-5 p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-                  title="Close Profile"
+      {/* TRADER PROFILE POPUP MODAL (Portaled to document.body so it always centers in viewport) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {selectedTrader && (() => {
+              const handleSlug =
+                selectedTrader.name
+                  ?.toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "") || "trader";
+              return (
+                <div
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setSelectedTrader(null);
+                  }}
+                  className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/50 backdrop-blur-md"
                 >
-                  <X size={18} />
-                </button>
-
-                <div className="flex items-start gap-4">
-                  {/* Avatar Frame with Plan Ring */}
-                  <PlanAvatarRing 
-                    plan={selectedTrader.tier} 
-                    shape="rounded-2xl" 
-                    className="rounded-2xl shrink-0"
+                  <motion.div
+                    initial={{ scale: 0.95, opacity: 0, y: 12 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    exit={{ scale: 0.95, opacity: 0, y: 10 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                    className="relative rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-3 sm:p-4"
                   >
-                    <div 
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-[14px] overflow-hidden flex items-center justify-center shadow-xs border border-border/60"
-                      style={{ backgroundColor: getAvatarBg(selectedTrader.avatarUrl) }}
-                    >
-                      <img
-                        src={getAvatarUrl(selectedTrader, selectedTrader.name)}
-                        alt={selectedTrader.name}
-                        className="w-full h-full object-cover scale-105"
+                    {/* Full Persona Ocean Blue Grainient Backdrop */}
+                    <div className="pointer-events-none absolute inset-0 z-0 rounded-3xl overflow-hidden">
+                      <Grainient
+                        color1="#bfdbfe"
+                        color2="#60a5fa"
+                        color3="#2563eb"
+                        timeSpeed={0.22}
+                        warpStrength={0.75}
+                        warpFrequency={4.0}
+                        warpSpeed={1.2}
+                        warpAmplitude={40}
+                        grainAmount={0.07}
+                        contrast={1.15}
+                        saturation={1.0}
+                        zoom={0.95}
+                        dpr={undefined}
+                        style={{ width: "100%", height: "100%" }}
+                        className="w-full h-full"
                       />
                     </div>
-                  </PlanAvatarRing>
 
-                  {/* Identity Info */}
-                  <div className="space-y-1.5 min-w-0 pr-8">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">
-                        {selectedTrader.name}
-                      </h3>
-                      <PlanBadge plan={selectedTrader.tier} size="sm" />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      {/* Rank Tag */}
-                      <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-secondary text-foreground text-[11px] border border-border/80">
-                        {typeof selectedTrader.rank === "number" && selectedTrader.rank > 0 ? `Rank #${selectedTrader.rank}` : "Unranked"}
-                      </span>
-
-                      {/* Streak */}
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                        <Flame size={10} className="fill-rose-500" />
-                        <span>{selectedTrader.winStreak || 5} Streak</span>
-                      </span>
-
-                      {/* Verified Status */}
-                      {selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED" ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
-                          <span>Verified</span>
-                          <Check size={12} className="stroke-[2.5]" />
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/75">
-                          <span>Unverified</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Bio */}
-                    <p className="text-xs text-muted-foreground pt-1 leading-relaxed line-clamp-2">
-                      {selectedTrader.bio || "Disciplined systematic trader executing verified rules on TradingLekha."}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Public Performance Statistics Grid */}
-              <div className="p-6 sm:p-7 space-y-6">
-                <div>
-                  <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">
-                    Public Performance Metrics
-                  </h4>
-                  <div className="grid grid-cols-2 gap-3 font-mono">
-                    
-                    {/* Card 1: Net P&L */}
-                    <div className="p-3.5 rounded-2xl border border-border bg-secondary/30 space-y-1">
-                      <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                        Net Profit & Loss
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {isPnlHidden(selectedTrader) ? (
-                          <span className="text-sm font-bold text-muted-foreground flex items-center gap-1 font-sans">
-                            <Lock size={12} />
-                            Private
+                    {/* Frosted Glass Inner Card */}
+                    <div className="relative z-10 rounded-[22px] border border-white/60 dark:border-white/15 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_12px_40px_rgba(15,23,42,0.12)]">
+                      {/* Top Row: Rank Badge + Close Button */}
+                      <div className="px-6 pt-5 flex items-center justify-between gap-3">
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/15 text-[11px] font-bold tracking-wide text-foreground">
+                          <Trophy size={12} className="text-amber-500" />
+                          <span>
+                            {typeof selectedTrader.rank === "number" && selectedTrader.rank > 0
+                              ? `Rank #${selectedTrader.rank} · Verified`
+                              : "Leaderboard Trader"}
                           </span>
+                        </div>
+
+                        <button
+                          onClick={() => setSelectedTrader(null)}
+                          className="p-2 rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                          title="Close Profile"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+
+                      {/* Identity Row */}
+                      <div className="px-6 sm:px-7 pt-4 relative z-10">
+                        <div className="flex items-center gap-4">
+                          <PlanAvatarRing
+                            plan={selectedTrader.tier}
+                            shape="rounded-2xl"
+                            className="rounded-2xl shrink-0 shadow-sm"
+                          >
+                            <div
+                              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-card overflow-hidden flex items-center justify-center"
+                              style={{ backgroundColor: getAvatarBg(selectedTrader.avatarUrl) }}
+                            >
+                            <img
+                              src={getAvatarUrl(selectedTrader, selectedTrader.name)}
+                              alt={selectedTrader.name}
+                              className="w-full h-full object-cover scale-105"
+                            />
+                          </div>
+                        </PlanAvatarRing>
+
+                        <div className="min-w-0 flex-1 pb-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">
+                              {selectedTrader.name}
+                            </h3>
+                            <PlanBadge plan={selectedTrader.tier} size="sm" />
+                            {(selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED") && (
+                              <ShieldCheck size={15} className="text-emerald-500 shrink-0" />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5 mt-1 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
+                              <Flame size={11} className="text-orange-500" />
+                              <span>{selectedTrader.winStreak || 5}d streak</span>
+                            </span>
+                            <span>·</span>
+                            <span>{selectedTrader.totalTrades} verified trades</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground mt-3.5 leading-relaxed">
+                        {selectedTrader.bio || "Disciplined systematic trader executing verified rules on TradingLekha."}
+                      </p>
+                    </div>
+
+                    {/* Public Performance Statistics Grid (Simple & Clean Tiles) */}
+                    <div className="p-6 sm:p-7 space-y-5">
+                      <div className="grid grid-cols-2 gap-3 font-mono">
+                        {/* Card 1: Net P&L */}
+                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Net Profit &amp; Loss
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {isPnlHidden(selectedTrader) ? (
+                              <span className="text-sm font-bold text-muted-foreground flex items-center gap-1 font-sans">
+                                <Lock size={12} />
+                                Private
+                              </span>
+                            ) : (
+                              <span className={`text-base sm:text-lg font-bold ${getItemProfitColor(selectedTrader)}`}>
+                                {formatProfit(selectedTrader)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground font-sans block">
+                            {isPnlHidden(selectedTrader) ? "Hidden by user preference" : "Realized net returns"}
+                          </span>
+                        </div>
+
+                        {/* Card 2: Return % */}
+                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Return Rate %
+                          </span>
+                          <span className={`text-base sm:text-lg font-bold block ${getReturnPercentColor(selectedTrader.returnPercent)}`}>
+                            {formatReturnPercent(selectedTrader.returnPercent)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground font-sans block truncate">
+                            Profit / Starting Capital
+                          </span>
+                        </div>
+
+                        {/* Card 3: Win Rate */}
+                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1.5">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Win Rate
+                          </span>
+                          <span className="text-base sm:text-lg font-bold text-foreground block">
+                            {selectedTrader.winRate}%
+                          </span>
+                          <div className="h-1 w-full rounded-full bg-border/80 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${Math.min(100, Math.max(0, selectedTrader.winRate || 0))}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Card 4: Profit Factor */}
+                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Profit Factor
+                          </span>
+                          <span className="text-base sm:text-lg font-bold text-foreground block">
+                            {selectedTrader.profitFactor || 2.1}x
+                          </span>
+                          <span className="text-[10px] text-muted-foreground font-sans block">
+                            Gross Win / Gross Loss
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Execution Context Strip */}
+                      <div className="px-4 py-3 rounded-xl border border-border/70 bg-secondary/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-muted-foreground font-medium">
+                          Account:{" "}
+                          <strong className="text-foreground">
+                            {selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
+                              ? selectedTrader.accountsIncluded.join(", ")
+                              : "Primary Account"}
+                          </strong>
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-secondary border border-border/70 text-[11px] font-semibold text-foreground capitalize">
+                          {period} Window
+                        </span>
+                      </div>
+
+                      {/* Modal Footer Actions */}
+                      <div className="pt-2 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
+                        {currentUserEntry?.userId === selectedTrader.userId ? (
+                          <div className="w-full space-y-2.5">
+                            <p className="text-[11px] text-muted-foreground">
+                              This is your public leaderboard card. Manage which stats are visible to other traders in your settings.
+                            </p>
+                            <Link
+                              href="/dashboard/settings#privacy"
+                              onClick={() => setSelectedTrader(null)}
+                              className="w-full py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
+                            >
+                              <Shield size={14} />
+                              <span>Manage Profile &amp; Privacy Sharing</span>
+                              <ArrowRight size={13} />
+                            </Link>
+                          </div>
                         ) : (
-                          <span className={`text-base sm:text-lg font-bold ${getItemProfitColor(selectedTrader)}`}>
-                            {formatProfit(selectedTrader)}
-                          </span>
+                          <div className="w-full flex items-center justify-between gap-3">
+                            <a
+                              href={`/@${handleSlug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-4 py-2.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <span className="font-mono">@{handleSlug}</span>
+                              <ExternalLink size={12} className="text-muted-foreground" />
+                            </a>
+
+                            <button
+                              onClick={() => setSelectedTrader(null)}
+                              className="px-5 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                            >
+                              Close
+                            </button>
+                          </div>
                         )}
                       </div>
-                      <span className="text-[10px] text-muted-foreground font-sans block">
-                        {isPnlHidden(selectedTrader) ? "Hidden by user preference" : "Realized net returns"}
-                      </span>
                     </div>
-
-                    {/* Card 2: Return % */}
-                    <div className="p-3.5 rounded-2xl border border-border bg-secondary/30 space-y-1">
-                      <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                        Return Rate %
-                      </span>
-                      <span className={`text-base sm:text-lg font-bold block ${getReturnPercentColor(selectedTrader.returnPercent)}`}>
-                        {formatReturnPercent(selectedTrader.returnPercent)}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground font-sans block truncate">
-                        (Profit ÷ Starting Capital)
-                      </span>
-                    </div>
-
-                    {/* Card 3: Win Rate */}
-                    <div className="p-3.5 rounded-2xl border border-border bg-secondary/30 space-y-1">
-                      <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                        Win Rate
-                      </span>
-                      <span className="text-base sm:text-lg font-bold text-foreground block">
-                        {selectedTrader.winRate}%
-                      </span>
-                      <span className="text-[10px] text-muted-foreground font-sans block">
-                        {selectedTrader.winningTrades 
-                          ? `${selectedTrader.winningTrades} Wins / ${selectedTrader.totalTrades} Verified Trades` 
-                          : `${selectedTrader.totalTrades} Verified Trades`}
-                      </span>
-                    </div>
-
-                    {/* Card 4: Profit Factor */}
-                    <div className="p-3.5 rounded-2xl border border-border bg-secondary/30 space-y-1">
-                      <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                        Profit Factor
-                      </span>
-                      <span className="text-base sm:text-lg font-bold text-foreground block">
-                        {selectedTrader.profitFactor || 2.1} PF
-                      </span>
-                      <span className="text-[10px] text-muted-foreground font-sans block">
-                        Gross Win / Gross Loss
-                      </span>
-                    </div>
-
                   </div>
+                  </motion.div>
                 </div>
-
-                {/* Markets & Execution Profile */}
-                <div className="p-3.5 rounded-2xl border border-border bg-secondary/20 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-muted-foreground font-sans">Accounts Included:</span>
-                    <span className="font-bold text-foreground font-sans truncate max-w-[240px]">
-                      {selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
-                        ? selectedTrader.accountsIncluded.join(", ")
-                        : "Primary Trading Account"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-muted-foreground font-sans">Competition Window:</span>
-                    <span className="font-bold text-primary font-sans capitalize">{period} Championship</span>
-                  </div>
-                </div>
-
-                {/* Modal Footer Actions */}
-                <div className="pt-2 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
-                  {currentUserEntry?.userId === selectedTrader.userId ? (
-                    /* User is viewing their own profile */
-                    <div className="w-full space-y-2.5">
-                      <p className="text-[11px] text-muted-foreground">
-                        This is your public leaderboard card. Manage which stats are visible to other traders in your settings.
-                      </p>
-                      <Link
-                        href="/dashboard/settings#privacy"
-                        onClick={() => setSelectedTrader(null)}
-                        className="w-full py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
-                      >
-                        <Shield size={14} />
-                        <span>Manage Profile & Privacy Sharing</span>
-                        <ArrowRight size={13} />
-                      </Link>
-                    </div>
-                  ) : (
-                    /* User is viewing someone else's profile */
-                    <div className="w-full flex items-center justify-between gap-3">
-                      <button
-                        onClick={() => copyProfileLink(selectedTrader)}
-                        className="px-4 py-2.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Share2 size={13} />
-                        <span>Share Profile</span>
-                      </button>
-
-                      <button
-                        onClick={() => setSelectedTrader(null)}
-                        className="px-5 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
-                      >
-                        Close
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-            </motion.div>
-          </div>
+              );
+            })()}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Request Leaderboard Verification Modal (Bottom-sheet on mobile, centered on desktop) */}
       {typeof document !== "undefined" &&

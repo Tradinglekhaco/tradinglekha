@@ -413,12 +413,14 @@ export async function GET(req: Request) {
       }).catch(() => {});
     }
 
-    // 2. Fetch public/anonymous users for the Discipline Board rankings (with in-memory cache)
+    // 2. Fetch public/anonymous users only if explicitly requested (archived from active UI)
     let allUsers: any[] = [];
+    const includeCommunity = searchParams.get("includeCommunity") === "true";
     const nowTs = Date.now();
-    if (cachedCommunityUsers && nowTs - cachedCommunityUsers.timestamp < COMMUNITY_CACHE_TTL) {
-      allUsers = cachedCommunityUsers.data;
-    } else {
+    if (includeCommunity) {
+      if (cachedCommunityUsers && nowTs - cachedCommunityUsers.timestamp < COMMUNITY_CACHE_TTL) {
+        allUsers = cachedCommunityUsers.data;
+      } else {
       allUsers = await prisma.user.findMany({
         where: {
           leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
@@ -458,7 +460,8 @@ export async function GET(req: Request) {
           },
         },
       });
-      cachedCommunityUsers = { data: allUsers, timestamp: nowTs };
+        cachedCommunityUsers = { data: allUsers, timestamp: nowTs };
+      }
     }
 
     // Compute scores for community leaderboard with anti-gaming eligibility check

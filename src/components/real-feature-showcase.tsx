@@ -32,7 +32,7 @@ interface FeatureTab {
 const FEATURE_TABS: FeatureTab[] = [
   {
     id: "discipline",
-    label: "Discipline Board",
+    label: "Discipline Tracker",
     badge: "Core Feature",
     icon: <Activity className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/discipline-board",

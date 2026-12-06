@@ -1,0 +1,130 @@
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { setSession } from "@/lib/auth";
+import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
+
+export async function GET(req: NextRequest) {
+  const origin = req.nextUrl.origin;
+  const code = req.nextUrl.searchParams.get("code");
+  const state = req.nextUrl.searchParams.get("state");
+  const errParam = req.nextUrl.searchParams.get("error");
+
+  if (errParam || !code) {
+    return NextResponse.redirect(
+      new URL(`/auth/login?error=${encodeURIComponent(errParam || "google_cancelled")}`, origin)
+    );
+  }
+
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get("tl_google_oauth_state")?.value;
+  if (!savedState || !state || savedState !== state) {
+    return NextResponse.redirect(
+      new URL("/auth/login?error=invalid_oauth_state", origin)
+    );
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return NextResponse.redirect(
+      new URL("/auth/login?error=google_not_configured", origin)
+    );
+  }
+
+  try {
+    const redirectUri = `${origin}/api/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || "Token exchange failed");
+    }
+
+    const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const googleUser = await userRes.json();
+
+    if (!userRes.ok || !googleUser?.email) {
+      throw new Error("Could not fetch Google account email");
+    }
+
+    const normalizedEmail = String(googleUser.email).toLowerCase().trim();
+    const fullName =
+      typeof googleUser.name === "string" && googleUser.name.trim()
+        ? googleUser.name.trim()
+        : normalizedEmail.split("@")[0];
+    const googleAvatar =
+      typeof googleUser.picture === "string" ? googleUser.picture : undefined;
+
+    let user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (!user) {
+      const seed = fullName.replace(/\s+/g, "") || normalizedEmail.split("@")[0];
+      const fallbackAvatar =
+        googleAvatar ||
+        `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
+
+      user = await prisma.user.create({
+        data: {
+          email: normalizedEmail,
+          fullName,
+          avatarUrl: fallbackAvatar,
+          isVerifiedTrader: false,
+        },
+      });
+
+      await prisma.account
+        .create({
+          data: {
+            userId: user.id,
+            name: "Primary Account",
+            currency: "INR",
+          },
+        })
+        .catch(() => {});
+    } else if (googleAvatar && !user.avatarUrl) {
+      // Only fill avatar if user does not already have one
+      await prisma.user
+        .update({
+          where: { id: user.id },
+          data: { avatarUrl: googleAvatar },
+        })
+        .catch(() => {});
+    }
+
+    await setSession(user.id, true, true);
+
+    const refId = cookieStore.get("tl_partner_ref")?.value;
+    if (refId) {
+      await recordPartnerLoginAttribution({
+        refId,
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+      });
+    }
+
+    const res = NextResponse.redirect(new URL("/dashboard", origin));
+    res.cookies.delete("tl_google_oauth_state");
+    return res;
+  } catch (err: any) {
+    console.error("Direct Google OAuth callback error:", err);
+    return NextResponse.redirect(
+      new URL(`/auth/login?error=${encodeURIComponent(err?.message || "google_auth_failed")}`, origin)
+    );
+  }
+}

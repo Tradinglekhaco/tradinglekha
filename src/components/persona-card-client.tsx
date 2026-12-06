@@ -66,6 +66,7 @@ export interface PersonaCardClientProps {
   isDemo: boolean;
   isOwner: boolean;
   embedded?: boolean;
+  forceMobile?: boolean;
   currentHost: string;
   username: string;
   initialFullName: string;
@@ -197,6 +198,7 @@ export function PersonaCardClient({
   isDemo,
   isOwner,
   embedded = false,
+  forceMobile = false,
   currentHost,
   username,
   initialFullName,
@@ -1065,7 +1067,7 @@ export function PersonaCardClient({
         <div className="flex-1 flex flex-col items-center justify-center py-2 sm:py-4">
           <div
             ref={cardRef}
-            className={`relative isolate w-full max-w-[440px] lg:max-w-[880px] rounded-[28px] overflow-hidden transition-colors duration-300 ${
+            className={`relative isolate w-full max-w-[440px] ${forceMobile ? "" : "lg:max-w-[880px]"} rounded-[28px] overflow-hidden transition-colors duration-300 ${
               isDark ? "text-zinc-100" : "text-slate-900"
             }`}
             style={{
@@ -1154,7 +1156,7 @@ export function PersonaCardClient({
                   type="button"
                   data-capture-ignore="true"
                   onClick={handleCopyShareLink}
-                  className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                  className={`${forceMobile ? "hidden" : "hidden lg:inline-flex"} items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
                     isDark
                       ? "bg-white/[0.06] border-white/15 text-zinc-200 hover:bg-white/15"
                       : "bg-white/85 border-slate-200 text-slate-700 hover:bg-white"
@@ -1167,7 +1169,7 @@ export function PersonaCardClient({
             </div>
 
             {/* Card Body: Mobile (vertical stack) vs Desktop (2-col split) */}
-            <div className="relative z-10 p-4 sm:p-7 flex flex-col lg:grid lg:grid-cols-12 gap-5 lg:gap-7 items-stretch min-w-0">
+            <div className={`relative z-10 p-4 sm:p-7 flex flex-col ${forceMobile ? "" : "lg:grid lg:grid-cols-12 lg:gap-7"} gap-5 items-stretch min-w-0`}>
               {/* LEFT / TOP: Avatar, Name, Handle, Bio, Socials */}
               <div className="lg:col-span-5 flex flex-col justify-between space-y-4 min-w-0">
                 <div className="space-y-4">
@@ -1424,7 +1426,7 @@ export function PersonaCardClient({
                 </div>
 
                 {/* Desktop Social Links (Bottom Left) */}
-                <div className="hidden lg:block pt-2">
+                <div className={`${forceMobile ? "hidden" : "hidden lg:block"} pt-2`}>
                   {!editing ? (
                     (() => {
                       const activeSocials = orderedSocials
@@ -1457,14 +1459,14 @@ export function PersonaCardClient({
               </div>
 
               {/* RIGHT / MIDDLE: Opaque Stat Tiles */}
-              <div className="lg:col-span-7 flex flex-col justify-center">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 sm:gap-3">
+              <div className={forceMobile ? "flex flex-col justify-center" : "lg:col-span-7 flex flex-col justify-center"}>
+                <div className={`grid grid-cols-2 ${forceMobile ? "" : "sm:grid-cols-3 lg:grid-cols-2"} gap-2.5 sm:gap-3`}>
                   {orderedStats.map((key, idx) => renderStatCard(key, idx))}
                 </div>
               </div>
 
               {/* Mobile Socials & Edit Socials (always visible on mobile, and during edit on desktop) */}
-              <div className={editing ? "lg:col-span-12" : "lg:hidden"}>
+              <div className={editing ? (forceMobile ? "" : "lg:col-span-12") : (forceMobile ? "" : "lg:hidden")}>
                 {!editing ? (
                   (() => {
                     const activeSocials = orderedSocials

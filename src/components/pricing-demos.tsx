@@ -25,7 +25,7 @@ export function PricingDemos() {
   const visibleAccounts: ("options" | "equity" | "prop")[] =
     segTier === "pro" ? ["options", "equity"] : ["options", "equity", "prop"];
 
-  // Demo 3: Discipline Board & Trade Replay (Pro / Premium Feature)
+  // Demo 3: Discipline Tracker & Trade Replay (Pro / Premium Feature)
   const [edgeMode, setEdgeMode] = useState<"discipline" | "replay">("discipline");
 
   return (
@@ -141,7 +141,7 @@ export function PricingDemos() {
           </div>
         </div>
 
-        {/* Demo 3: Discipline Board & Trade Replay (Pro / Premium Feature) */}
+        {/* Demo 3: Discipline Tracker & Trade Replay (Pro / Premium Feature) */}
         <div className="bg-card border border-border rounded-3xl p-6 shadow-sm flex flex-col">
           <div className="flex items-center gap-3 mb-4">
             <ShieldCheck className="w-5 h-5 text-emerald-500" />
@@ -169,7 +169,7 @@ export function PricingDemos() {
                   />
                 )}
                 <span className="relative z-10">
-                  {m === "discipline" ? "Discipline Board" : "Trade Replay"}
+                  {m === "discipline" ? "Discipline Tracker" : "Trade Replay"}
                 </span>
               </button>
             ))}

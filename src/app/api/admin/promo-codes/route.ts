@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { getPromoCodes, savePromoCodes, PromoCodeRecord } from "@/lib/promo-codes";
 
-function isAdmin(user: any): boolean {
-  const r = String(user?.role || "").toLowerCase();
-  return r === "admin" || r === "superadmin";
-}
-
 export async function GET() {
-  const user = await getUser();
-  if (!user || !isAdmin(user)) {
+  const actor = await getOpsActor();
+  if (!actor) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const codes = await getPromoCodes();
@@ -17,8 +12,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getUser();
-  if (!user || !isAdmin(user)) {
+  const actor = await getOpsActor();
+  if (!actor) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -69,8 +64,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await getUser();
-  if (!user || !isAdmin(user)) {
+  const actor = await getOpsActor();
+  if (!actor) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -106,8 +101,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const user = await getUser();
-  if (!user || !isAdmin(user)) {
+  const actor = await getOpsActor();
+  if (!actor) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

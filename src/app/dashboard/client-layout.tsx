@@ -396,7 +396,7 @@ export function DashboardClientLayout({
         {
           href: "/dashboard/discipline-board",
           icon: <Target size={16} />,
-          label: "Discipline Board",
+          label: "Discipline Tracker",
           active: activeRoute === "/dashboard/discipline-board",
           isProFeature: true,
           showLock: true,

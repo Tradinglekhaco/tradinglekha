@@ -29,9 +29,16 @@ export function PublicNavbar({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [parallaxHidden, setParallaxHidden] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const onParallax = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean }>).detail;
+      setParallaxHidden(Boolean(detail?.active));
+    };
+    window.addEventListener("tradinglekha:parallax-active", onParallax);
+    return () => window.removeEventListener("tradinglekha:parallax-active", onParallax);
   }, []);
 
   useEffect(() => {
@@ -67,7 +74,13 @@ export function PublicNavbar({
 
   return (
     <>
-      <header className="fixed top-3 sm:top-4 md:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2 sm:py-2.5 md:py-3 transition-all">
+      <header
+        className={`fixed top-3 sm:top-4 md:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2 sm:py-2.5 md:py-3 transition-all duration-300 ${
+          parallaxHidden
+            ? "opacity-0 -translate-y-6 pointer-events-none"
+            : "opacity-100 translate-y-0"
+        }`}
+      >
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { getCloudinaryConfig } from "@/lib/screenshots/upload-service";
 
@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 

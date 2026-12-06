@@ -1,21 +1,21 @@
 import { NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
     const notifications = await prisma.broadcastNotification.findMany({
-      where: { type: { not: "__PROMO_CODES_STORE__" } },
+      where: { type: { notIn: ["__PROMO_CODES_STORE__", "__OPS_MODERATORS_STORE__"] } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
@@ -34,11 +34,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
         type,
         audience,
         link,
-        createdBy: user.email || user.fullName || "Admin",
+        createdBy: actor.loginId || actor.name || "Admin",
       },
     });
 
@@ -75,8 +75,8 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const user = await getUser();
-    if (!user || user.role !== "admin") {
+    const actor = await getOpsActor();
+    if (!actor || actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

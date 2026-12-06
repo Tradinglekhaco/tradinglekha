@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
+import { Crown } from "lucide-react";
 import { Logo } from "@/components/logo";
 
 export type PlanTier = "basic" | "pro" | "premium";
@@ -106,9 +107,12 @@ export const PlanBadge = memo(function PlanBadge({
   return (
     <span
       data-plan={tier}
-      className={`font-extrabold font-mono tracking-wider uppercase select-none shrink-0 ${sizeClass} ${colorClass} ${className}`}
+      className={`inline-flex items-center gap-1 font-extrabold font-mono tracking-wider uppercase select-none shrink-0 ${sizeClass} ${colorClass} ${className}`}
     >
-      {config.badgeLabel}
+      {tier === "premium" && (
+        <Crown className="w-3 h-3 fill-current shrink-0" />
+      )}
+      <span>{config.badgeLabel}</span>
     </span>
   );
 });

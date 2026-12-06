@@ -11,6 +11,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-config";
 
 export interface PlanCheckoutModalProps {
   isOpen: boolean;
@@ -38,6 +39,9 @@ export function PlanCheckoutModal({
 
   const [selectedPlan, setSelectedPlan] = useState<"pro" | "premium" | "basic">("pro");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [currency, setCurrency] = useState<"INR" | "USD">("USD");
+  const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
+  const [usdRate, setUsdRate] = useState<number>(95);
   const [isFeaturesExpanded, setIsFeaturesExpanded] = useState(false);
   const [country, setCountry] = useState("India");
   const [isCountryOpen, setIsCountryOpen] = useState(false);
@@ -86,22 +90,77 @@ export function PlanCheckoutModal({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [isCountryOpen]);
 
+  useEffect(() => {
+    if (country === "India") setCurrency("INR");
+    else setCurrency("USD");
+  }, [country]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("https://open.er-api.com/v6/latest/USD")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && typeof d?.rates?.INR === "number") {
+          setUsdRate(Number(d.rates.INR.toFixed(2)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch("/api/pricing")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.config) setDynamicPricing(data.config);
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const basePrice =
-    selectedPlan === "basic"
+  const isPremiumBlocked = selectedPlan === "premium";
+  const basePriceInr =
+    selectedPlan === "basic" || isPremiumBlocked
       ? 0
-      : selectedPlan === "premium"
-      ? 2799
       : billingCycle === "yearly"
-      ? 2499
-      : 299;
+      ? dynamicPricing.proYearly.inrAmount
+      : dynamicPricing.proMonthly.inrAmount;
 
-  const discountAmount =
-    appliedPromo && basePrice > 0
-      ? Math.round((basePrice * appliedPromo.discountPercent) / 100)
+  const discountInr =
+    appliedPromo && basePriceInr > 0
+      ? Math.round((basePriceInr * appliedPromo.discountPercent) / 100)
       : 0;
-  const finalPrice = Math.max(basePrice > 0 ? 1 : 0, basePrice - discountAmount);
+  const finalInr = Math.max(basePriceInr > 0 ? 1 : 0, basePriceInr - discountInr);
+  const displayCurrencyPrice = (inrVal: number, usdOverride?: number) => {
+    if (currency === "INR") return `₹${inrVal.toLocaleString("en-IN")}`;
+    const usdVal = usdOverride !== undefined ? usdOverride : inrVal / (usdRate || 95);
+    return `$${usdVal.toFixed(2)}`;
+  };
+  const basePriceUsd =
+    selectedPlan === "basic" || isPremiumBlocked
+      ? 0
+      : billingCycle === "yearly"
+      ? dynamicPricing.proYearly.usdAmount
+      : dynamicPricing.proMonthly.usdAmount;
+  const discountUsd =
+    appliedPromo && basePriceUsd > 0
+      ? (basePriceUsd * appliedPromo.discountPercent) / 100
+      : 0;
+  const finalUsd = Math.max(basePriceUsd > 0 ? 0.5 : 0, basePriceUsd - discountUsd);
+
+  const finalPriceDisplay = isPremiumBlocked
+    ? "Coming Soon"
+    : selectedPlan === "basic"
+    ? currency === "INR"
+      ? "₹0.00"
+      : "$0.00"
+    : currency === "INR"
+    ? `₹${finalInr.toLocaleString("en-IN")}.00`
+    : `$${finalUsd.toFixed(2)}`;
 
   const handleApplyPromo = async () => {
     const clean = promoInput.trim().toUpperCase();
@@ -129,19 +188,18 @@ export function PlanCheckoutModal({
     }
   };
 
+  const discountAmount = discountInr;
   const planFeatures = {
     pro: [
       "2 trading profiles (Forex, Crypto, Gold, Indian markets)",
-      "AI Vision OCR scans (Coming Soon — 100/mo)",
       "2 years trade history retention + 14-day grace",
       "Advanced analytics: Performance, Time, Habits, Insights & Risk",
-      "Full Discipline Board with Execution Quality Dial",
+      "Full Discipline Tracker with Execution Quality Dial",
       "Risk Calculator with position sizing",
       "Psychology Tracker with Cognitive Radar",
     ],
     premium: [
-      "3 trading profiles & AI Vision OCR (Coming Soon — Unlimited*)",
-      "Lifetime trade history (Permanent archive, never pruned)",
+      "3 trading profiles · Lifetime history (never pruned)",
       "Trade Replay & Coach platform",
       "P&L card & consolidated cross-profile dashboard",
       "Unlimited study notes & playbook setups",
@@ -149,7 +207,6 @@ export function PlanCheckoutModal({
     ],
     basic: [
       "1 trading profile (Forex, Crypto, Gold, Indian markets)",
-      "AI Vision OCR scans (Coming Soon — 10/mo)",
       "90-day rolling trade history",
       "Dashboard, trade log & calendar with daily plan",
       "Leaderboard and achievements",
@@ -173,15 +230,16 @@ export function PlanCheckoutModal({
     selectedPlan === "basic"
       ? "Free forever · No card needed"
       : selectedPlan === "premium"
-      ? "₹2,799/year (₹233/mo) · Billed yearly"
+      ? "Coming Soon"
       : billingCycle === "yearly"
-      ? "₹2,499/year (₹208/mo) · Save 30%"
-      : "₹299/month · Cancel anytime";
+      ? `${displayCurrencyPrice(dynamicPricing.proYearly.inrAmount, dynamicPricing.proYearly.usdAmount)}/year (${displayCurrencyPrice(Math.round(dynamicPricing.proYearly.inrAmount / 12), Number((dynamicPricing.proYearly.usdAmount / 12).toFixed(2)))}/mo) · Save 30%`
+      : `${displayCurrencyPrice(dynamicPricing.proMonthly.inrAmount, dynamicPricing.proMonthly.usdAmount)}/month · Cancel anytime`;
 
   const handleProceedToCheckout = () => {
+    if (isPremiumBlocked) return;
     setIsSubmitting(true);
-    const targetPlan = selectedPlan === "basic" ? "basic" : selectedPlan === "premium" ? "premium" : "pro";
-    const targetCycle = selectedPlan === "premium" || billingCycle === "yearly" ? "yearly" : "monthly";
+    const targetPlan = selectedPlan === "basic" ? "basic" : "pro";
+    const targetCycle = billingCycle === "yearly" ? "yearly" : "monthly";
 
     if (targetPlan === "basic") {
       router.push("/auth/signup");
@@ -190,14 +248,14 @@ export function PlanCheckoutModal({
     }
 
     const promoQuery = appliedPromo ? `&promo=${encodeURIComponent(appliedPromo.code)}` : "";
-    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&autoOpen=true${promoQuery}`);
+    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&currency=${currency}&autoOpen=true${promoQuery}`);
     onClose();
   };
 
   const activeCountryLabel = COUNTRIES.find((c) => c.value === country)?.label || country;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div data-lenis-prevent="true" className="fixed inset-0 z-[10050] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain">
       {/* Light, subtle backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -264,56 +322,97 @@ export function PlanCheckoutModal({
                 </p>
               </div>
 
-              {/* Single-Line Magnetic Plan Slider */}
-              {(() => {
-                const planTabs = [
-                  { id: "essential", label: "Essential", plan: "basic" as const, cycle: "monthly" as const },
-                  { id: "pro-m", label: "Pro Monthly", plan: "pro" as const, cycle: "monthly" as const },
-                  { id: "pro-y", label: "Pro Yearly", plan: "pro" as const, cycle: "yearly" as const },
-                  { id: "premium", label: "Premium", plan: "premium" as const, cycle: "yearly" as const },
-                ];
-                const activeIdx = Math.max(
-                  0,
-                  planTabs.findIndex((item) =>
-                    item.plan === "basic"
-                      ? selectedPlan === "basic"
-                      : item.plan === "premium"
-                      ? selectedPlan === "premium"
-                      : selectedPlan === "pro" && billingCycle === item.cycle
-                  )
-                );
-                return (
-                  <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
+              {/* Single-Line Dynamic Plan Slider + Currency Slider */}
+              <div className="space-y-2.5">
+                {(() => {
+                  const planTabs = [
+                    { id: "essential", label: "Essential", plan: "basic" as const, cycle: "monthly" as const },
+                    { id: "pro-m", label: "Pro Monthly", plan: "pro" as const, cycle: "monthly" as const },
+                    { id: "pro-y", label: "Pro Yearly", plan: "pro" as const, cycle: "yearly" as const },
+                    { id: "premium", label: "Premium", plan: "premium" as const, cycle: "yearly" as const },
+                  ];
+                  const activeIdx = Math.max(
+                    0,
+                    planTabs.findIndex((item) =>
+                      item.plan === "basic"
+                        ? selectedPlan === "basic"
+                        : item.plan === "premium"
+                        ? selectedPlan === "premium"
+                        : selectedPlan === "pro" && billingCycle === item.cycle
+                    )
+                  );
+                  const sliderColorClass =
+                    selectedPlan === "basic"
+                      ? "bg-zinc-500 dark:bg-zinc-600"
+                      : selectedPlan === "premium"
+                      ? "bg-zinc-950 dark:bg-zinc-800"
+                      : "bg-blue-600 dark:bg-blue-500";
+                  return (
+                    <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
+                      <motion.div
+                        initial={false}
+                        animate={{ x: `${activeIdx * 100}%` }}
+                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                        style={{ width: "calc((100% - 8px) / 4)" }}
+                        className={`absolute top-1 bottom-1 left-1 rounded-lg pointer-events-none transition-colors duration-200 ${sliderColorClass}`}
+                      />
+                      {planTabs.map((item, idx) => {
+                        const isActive = idx === activeIdx;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPlan(item.plan);
+                              setBillingCycle(item.cycle);
+                            }}
+                            className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
+                              isActive
+                                ? "text-white font-semibold"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                {/* Currency Slider (INR ₹ <-> USD $) */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                    Currency
+                  </span>
+                  <div className="inline-grid grid-cols-2 items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative">
                     <motion.div
                       initial={false}
-                      animate={{ x: `${activeIdx * 100}%` }}
+                      animate={{ x: currency === "INR" ? "0%" : "100%" }}
                       transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                      style={{ width: "calc((100% - 8px) / 4)" }}
-                      className="absolute top-1 bottom-1 left-1 bg-zinc-900 dark:bg-white rounded-lg pointer-events-none"
+                      style={{ width: "calc(50% - 2px)" }}
+                      className="absolute top-0.5 bottom-0.5 left-0.5 rounded-md bg-zinc-900 dark:bg-white pointer-events-none"
                     />
-                    {planTabs.map((item, idx) => {
-                      const isActive = idx === activeIdx;
+                    {(["INR", "USD"] as const).map((curr) => {
+                      const active = currency === curr;
                       return (
                         <button
-                          key={item.id}
+                          key={curr}
                           type="button"
-                          onClick={() => {
-                            setSelectedPlan(item.plan);
-                            setBillingCycle(item.cycle);
-                          }}
-                          className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
-                            isActive
-                              ? "text-white dark:text-zinc-950 font-semibold"
+                          onClick={() => setCurrency(curr)}
+                          className={`relative z-10 px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? "text-white dark:text-zinc-950"
                               : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                           }`}
                         >
-                          {item.label}
+                          {curr === "INR" ? "INR ₹" : "USD $"}
                         </button>
                       );
                     })}
                   </div>
-                );
-              })()}
+                </div>
+              </div>
 
               {/* Feature List with Smooth Animated Dropdown */}
               <div className="space-y-2.5 pt-1">
@@ -366,14 +465,14 @@ export function PlanCheckoutModal({
                 <span className="text-2xl font-semibold text-zinc-900 dark:text-white font-mono tracking-tight overflow-hidden inline-flex">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
-                      key={finalPrice}
+                      key={finalPriceDisplay}
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
                       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                       className="inline-block"
                     >
-                      ₹{finalPrice.toLocaleString("en-IN")}.00
+                      {finalPriceDisplay}
                     </motion.span>
                   </AnimatePresence>
                 </span>
@@ -381,6 +480,8 @@ export function PlanCheckoutModal({
               <p className="text-[11px] text-zinc-500">
                 {selectedPlan === "basic"
                   ? "No payment required."
+                  : isPremiumBlocked
+                  ? "Premium tier is launching soon."
                   : "Taxes included · Cancel anytime in Settings."}
               </p>
             </div>
@@ -416,16 +517,16 @@ export function PlanCheckoutModal({
                   <span>Payment</span>
                   <span className="text-zinc-500 dark:text-zinc-400">UPI, Cards, NetBanking</span>
                 </div>
-                {appliedPromo && discountAmount > 0 && (
+                {appliedPromo && discountAmount > 0 && !isPremiumBlocked && (
                   <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>Promo ({appliedPromo.code} · {appliedPromo.discountPercent}% off)</span>
-                    <span className="font-mono">-₹{discountAmount.toLocaleString("en-IN")}</span>
+                    <span className="font-mono">-{displayCurrencyPrice(discountAmount)}</span>
                   </div>
                 )}
               </div>
 
               {/* Promo Code Input */}
-              {selectedPlan !== "basic" && (
+              {selectedPlan !== "basic" && !isPremiumBlocked && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
                     Promo Code
@@ -542,11 +643,17 @@ export function PlanCheckoutModal({
               <button
                 type="button"
                 onClick={handleProceedToCheckout}
-                disabled={isSubmitting}
-                className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                disabled={isSubmitting || isPremiumBlocked}
+                className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>{selectedPlan === "basic" ? "Start Free Account" : "Continue to Razorpay"}</span>
-                <ArrowRight size={15} />
+                <span>
+                  {isPremiumBlocked
+                    ? "Coming Soon"
+                    : selectedPlan === "basic"
+                    ? "Start Free Account"
+                    : "Continue to Razorpay"}
+                </span>
+                {!isPremiumBlocked && <ArrowRight size={15} />}
               </button>
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">

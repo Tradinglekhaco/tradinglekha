@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -135,5 +135,100 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("Admin Users GET Error:", err);
     return NextResponse.json({ error: "Failed to fetch users", details: err?.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const actor = await getOpsActor();
+    if (!actor) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (actor.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const targetUserId = String(body.userId || "").trim();
+    const rawTier = String(body.tier || "").toLowerCase().trim();
+
+    if (!targetUserId) {
+      return NextResponse.json({ error: "Missing userId" }, { status: 400 });
+    }
+
+    if (rawTier === "free" || rawTier === "basic" || rawTier === "essential") {
+      await prisma.userSubscription.updateMany({
+        where: { userId: targetUserId, status: "active" },
+        data: { status: "cancelled", cancelledAt: new Date() },
+      });
+      return NextResponse.json({ success: true, tier: "basic" });
+    }
+
+    if (rawTier === "pro" || rawTier === "premium") {
+      const periodEnd = new Date();
+      periodEnd.setDate(periodEnd.getDate() + (rawTier === "premium" ? 365 : 30));
+
+      await prisma.userSubscription.updateMany({
+        where: { userId: targetUserId, status: "active" },
+        data: { status: "cancelled", cancelledAt: new Date() },
+      });
+
+      await prisma.userSubscription.create({
+        data: {
+          userId: targetUserId,
+          planType: rawTier,
+          status: "active",
+          currentPeriodEnd: periodEnd,
+        },
+      });
+      return NextResponse.json({ success: true, tier: rawTier });
+    }
+
+    return NextResponse.json({ error: "Invalid tier" }, { status: 400 });
+  } catch (err: any) {
+    console.error("Admin Users PATCH Error:", err);
+    return NextResponse.json({ error: err?.message || "Failed to update user" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const actor = await getOpsActor();
+    if (!actor) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (actor.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
+    }
+
+    const idFromQuery = req.nextUrl.searchParams.get("id");
+    let targetUserId = idFromQuery?.trim() || "";
+    if (!targetUserId) {
+      const body = await req.json().catch(() => ({}));
+      targetUserId = String(body?.userId || "").trim();
+    }
+
+    if (!targetUserId) {
+      return NextResponse.json({ error: "Missing user id" }, { status: 400 });
+    }
+
+    if (targetUserId === actor.id) {
+      return NextResponse.json(
+        { error: "You cannot delete your own admin account." },
+        { status: 400 }
+      );
+    }
+
+    await prisma.user.delete({
+      where: { id: targetUserId },
+    });
+
+    return NextResponse.json({ success: true, deletedUserId: targetUserId });
+  } catch (err: any) {
+    console.error("Admin Users DELETE Error:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to delete user account" },
+      { status: 500 }
+    );
   }
 }

@@ -1,12 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import TextShimmer from '@/components/forgeui/text-shimmer';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail, Lock, EyeOff, Eye, LogIn, UserPlus, User, KeyRound, ArrowRight, RefreshCw } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Logo } from "@/components/logo";
 import { motion, AnimatePresence } from 'framer-motion';
+import { Check } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { resetAllClientCaches, setCacheUserId } from '@/lib/client-cache';
 import { toast } from 'sonner';
@@ -54,6 +56,12 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('error') === 'google_oauth_failed') {
+      setError('Google sign-in failed. Please try again.');
+    }
+  }, []);
 
   const generateStrongPassword = () => {
     const uppers = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -125,6 +133,33 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
 
     try {
+      // Direct signup without OTP for now; users can verify email later from their profile
+      if (mode === 'signup') {
+        resetAllClientCaches();
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedInput,
+            username: cleanUsername,
+            password,
+            fullName: fullName.trim(),
+            emailVerified: false,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not create account');
+        }
+        if (data.userId) {
+          setCacheUserId(data.userId);
+        }
+        playSound('success_save');
+        markManualLoginWelcome();
+        window.location.assign('/onboarding/congrats');
+        return;
+      }
+
       // Direct login without OTP when "Login using OTP" toggle is off
       if (mode === 'login' && !useOtpLogin) {
         resetAllClientCaches();
@@ -151,16 +186,11 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         return;
       }
 
-      // 1. Validate credentials/account (login) or create account (signup) without issuing session yet
-      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
-      const body = mode === 'login'
-        ? { email: normalizedInput, rememberMe, verifyOnly: true, otpOnly: true }
-        : { email: normalizedInput, username: cleanUsername, password, fullName: fullName.trim(), verifyOnly: true };
-
-      const res = await fetch(endpoint, {
+      // Optional OTP login flow when "Login using OTP" toggle is explicitly enabled
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ email: normalizedInput, rememberMe, verifyOnly: true, otpOnly: true }),
       });
 
       const data = await res.json();
@@ -177,7 +207,6 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           email: otpTargetEmail,
           options: {
             shouldCreateUser: true,
-            data: mode === 'signup' ? { full_name: fullName.trim(), username: cleanUsername } : undefined,
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });
@@ -241,30 +270,15 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
   };
 
-  // Google OAuth via Supabase
+  // Google OAuth is handled server-side so the app session cookie is issued directly.
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     setError('');
     try {
-      if (supabase && isSupabaseConfigured) {
-        resetAllClientCaches();
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: 'google',
-          options: {
-            redirectTo: `${window.location.origin}/auth/callback`,
-            queryParams: {
-              access_type: 'offline',
-              prompt: 'consent',
-            },
-          },
-        });
-        if (error) throw error;
-      } else {
-        setError('Supabase is connected to Postgres, but NEXT_PUBLIC_SUPABASE_ANON_KEY needs to be added in .env to initiate Google OAuth.');
-      }
-    } catch (err: any) {
-      setError(err.message || 'Google authentication failed');
-    } finally {
+      resetAllClientCaches();
+      window.location.assign('/api/auth/google');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Google authentication failed');
       setIsGoogleLoading(false);
     }
   };
@@ -532,28 +546,32 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         <ThemeToggle />
       </div>
 
-      {/* Card */}
-      <div 
-        className="relative z-10 w-full max-w-[420px] bg-card/75 dark:bg-zinc-900/75 backdrop-blur-2xl p-8 rounded-[2.5rem] border border-white/50 dark:border-white/10 shadow-[0_8px_40px_rgb(0,0,0,0.04)] dark:shadow-none flex flex-col items-center"
+      {/* @forgeui/animated-form style double-layered inset card */}
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-[430px] rounded-2xl border border-neutral-200/70 dark:border-neutral-800/80 p-1.5 bg-white/60 dark:bg-zinc-950/60 backdrop-blur-2xl shadow-[0_18px_50px_rgba(0,0,0,0.06)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.35)]"
       >
+        <div className="relative flex flex-col divide-y divide-neutral-200/80 dark:divide-neutral-900 rounded-xl bg-linear-to-b from-neutral-50 to-white dark:from-neutral-950 dark:to-black shadow-[inset_0_0_0_1px_#e5e5e5,inset_0_2px_0_0_#ffffff80] dark:shadow-[inset_0_1px_0_0_#c3c3c310,inset_0_0_0_1px_#151515] p-6 sm:p-7 items-center">
         
         {/* Top Icon */}
-        <div className="w-14 h-14 bg-card dark:bg-zinc-800 rounded-2xl shadow-sm border border-zinc-100 dark:border-zinc-700 flex items-center justify-center mb-6">
+        <div className="w-12 h-12 bg-white dark:bg-zinc-900 rounded-xl shadow-[inset_0_0_0_1px_#e5e5e5,0_4px_12px_rgba(0,0,0,0.04)] dark:shadow-[inset_0_1px_0_0_#ffffff12,inset_0_0_0_1px_#262626] flex items-center justify-center mb-4">
           {mode === 'login' ? (
-            <LogIn className="w-6 h-6 text-foreground dark:text-zinc-200" />
+            <LogIn className="w-5 h-5 text-emerald-500" />
           ) : (
-            <UserPlus className="w-6 h-6 text-foreground dark:text-zinc-200" />
+            <UserPlus className="w-5 h-5 text-emerald-500" />
           )}
         </div>
 
-        <h1 className="text-2xl font-semibold text-foreground mb-2 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight text-transparent bg-linear-to-r from-neutral-900 to-neutral-500 dark:from-white dark:to-neutral-400 bg-clip-text mb-1.5 text-center border-none">
           {forgotMode !== 'none'
             ? 'Reset your password'
             : otpSent
               ? 'Enter Verification Code'
-              : (mode === 'login' ? 'Sign in with email' : 'Create an account')}
+              : (mode === 'login' ? 'Sign in to Tradinglekha' : 'Create your account')}
         </h1>
-        <p className="text-sm text-muted-foreground text-center mb-6 max-w-[280px]">
+        <p className="text-xs sm:text-sm text-muted-foreground text-center mb-5 max-w-[300px] border-none">
           {forgotMode === 'email'
             ? 'Enter your email or @username to receive a 6-digit reset OTP.'
             : forgotMode === 'verify'
@@ -561,13 +579,13 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
               : otpSent
                 ? `We sent a 6-digit OTP code to ${email.trim().toLowerCase()}`
                 : (mode === 'login'
-                  ? 'Enter your email to receive a 6-digit login OTP code.'
-                  : 'Verify your email with a 6-digit OTP to create your account.')}
+                  ? 'Sign in directly with your email or continue with Google.'
+                  : 'Create your free trading journal in seconds.')}
         </p>
 
         {/* Pill Toggle (Login / Signup) */}
         {!otpSent && !otpUnavailable && forgotMode === 'none' && (
-          <div className="flex p-1 bg-zinc-200/50 dark:bg-zinc-800/80 rounded-full mb-8 relative w-full max-w-[240px] z-50 pointer-events-auto">
+          <div className="flex p-1 bg-zinc-200/60 dark:bg-zinc-900 rounded-full mb-6 relative w-full max-w-[240px] z-50 pointer-events-auto border border-black/5 dark:border-white/5">
             <div 
               className="flex-1 relative z-10 text-center py-2 text-sm font-medium cursor-pointer transition-colors"
               onClick={() => { setMode('login'); setError(''); setOtpCode(''); setOtpUnavailable(false); }}
@@ -774,7 +792,13 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 {isLoading ? (
                   <>
                     <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Signing you in...</span>
+                    <TextShimmer
+                      as="span"
+                      duration={1.5}
+                      className="text-xs font-bold [--base-color:rgba(255,255,255,0.65)] [--base-gradient-color:#ffffff] dark:[--base-color:rgba(255,255,255,0.65)] dark:[--base-gradient-color:#ffffff]"
+                    >
+                      Signing you in...
+                    </TextShimmer>
                   </>
                 ) : (
                   <>
@@ -798,8 +822,13 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3">
               {mode === 'signup' && (
                 <>
-                  <div className="relative flex items-center w-full">
-                    <User className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="relative flex items-center w-full rounded-xl bg-linear-to-b from-neutral-50 to-white dark:from-neutral-900/60 dark:to-neutral-950 shadow-[inset_0_0_0_1px_#e5e5e5,inset_0_2px_0_0_#ffffff] dark:shadow-[inset_0_1px_0_0_#f5f5f510,inset_0_0_0_1px_#1d1d1d]"
+                  >
+                    <User className="absolute left-3.5 w-4 h-4 text-muted-foreground" />
                     <input 
                       type="text" 
                       autoComplete="name"
@@ -807,11 +836,25 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                       value={fullName} 
                       onChange={(e) => setFullName(e.target.value)} 
                       required
-                      className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                      className="w-full h-11 pl-10 pr-10 bg-transparent rounded-xl text-sm outline-none placeholder:text-muted-foreground dark:text-white"
                     />
-                  </div>
-                  <div className="relative flex items-center w-full">
-                    <span className="absolute left-4 text-sm font-bold text-muted-foreground">@</span>
+                    {fullName.trim().length >= 2 && (
+                      <motion.span
+                        initial={{ scale: 0, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="absolute right-3 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </motion.span>
+                    )}
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, delay: 0.04 }}
+                    className="relative flex items-center w-full rounded-xl bg-linear-to-b from-neutral-50 to-white dark:from-neutral-900/60 dark:to-neutral-950 shadow-[inset_0_0_0_1px_#e5e5e5,inset_0_2px_0_0_#ffffff] dark:shadow-[inset_0_1px_0_0_#f5f5f510,inset_0_0_0_1px_#1d1d1d]"
+                  >
+                    <span className="absolute left-3.5 text-sm font-bold text-muted-foreground">@</span>
                     <input 
                       type="text" 
                       autoComplete="username"
@@ -819,14 +862,23 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                       value={username} 
                       onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
                       required
-                      className="w-full h-12 pl-9 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm font-mono outline-none transition-colors placeholder:text-muted-foreground placeholder:font-sans dark:text-white"
+                      className="w-full h-11 pl-8 pr-10 bg-transparent rounded-xl text-sm font-mono outline-none placeholder:text-muted-foreground placeholder:font-sans dark:text-white"
                     />
-                  </div>
+                    {username.length >= 3 && (
+                      <motion.span
+                        initial={{ scale: 0, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="absolute right-3 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </motion.span>
+                    )}
+                  </motion.div>
                 </>
               )}
 
-              <div className="relative flex items-center w-full">
-                <Mail className="absolute left-4 w-4 h-4 text-muted-foreground" />
+              <div className="relative flex items-center w-full rounded-xl bg-linear-to-b from-neutral-50 to-white dark:from-neutral-900/60 dark:to-neutral-950 shadow-[inset_0_0_0_1px_#e5e5e5,inset_0_2px_0_0_#ffffff] dark:shadow-[inset_0_1px_0_0_#f5f5f510,inset_0_0_0_1px_#1d1d1d]">
+                <Mail className="absolute left-3.5 w-4 h-4 text-muted-foreground" />
                 <input 
                   type={mode === 'signup' ? "email" : "text"}
                   autoComplete={mode === 'signup' ? "email" : "username"}
@@ -834,14 +886,23 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                   value={email} 
                   onChange={(e) => setEmail(e.target.value)} 
                   required
-                  className="w-full h-12 pl-11 pr-4 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                  className="w-full h-11 pl-10 pr-10 bg-transparent rounded-xl text-sm outline-none placeholder:text-muted-foreground dark:text-white"
                 />
+                {(mode === 'signup' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) : email.trim().length >= 3) && (
+                  <motion.span
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    className="absolute right-3 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white"
+                  >
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  </motion.span>
+                )}
               </div>
 
               {!(mode === 'login' && useOtpLogin) && (
               <div className="w-full flex flex-col gap-1">
-                <div className="relative flex items-center w-full">
-                  <Lock className="absolute left-4 w-4 h-4 text-muted-foreground" />
+                <div className="relative flex items-center w-full rounded-xl bg-linear-to-b from-neutral-50 to-white dark:from-neutral-900/60 dark:to-neutral-950 shadow-[inset_0_0_0_1px_#e5e5e5,inset_0_2px_0_0_#ffffff] dark:shadow-[inset_0_1px_0_0_#f5f5f510,inset_0_0_0_1px_#1d1d1d]">
+                  <Lock className="absolute left-3.5 w-4 h-4 text-muted-foreground" />
                   <input 
                     type={showPassword ? "text" : "password"} 
                     autoComplete={mode === "signup" ? "new-password" : "current-password"}
@@ -849,12 +910,21 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                     value={password} 
                     onChange={(e) => setPassword(e.target.value)} 
                     required
-                    className="w-full h-12 pl-11 pr-11 bg-secondary/60 dark:bg-zinc-800/60 border-transparent focus:border-border dark:focus:border-zinc-600 focus:bg-card dark:focus:bg-zinc-800 rounded-xl text-sm outline-none transition-colors placeholder:text-muted-foreground dark:text-white"
+                    className="w-full h-11 pl-10 pr-16 bg-transparent rounded-xl text-sm outline-none placeholder:text-muted-foreground dark:text-white"
                   />
+                  {password.length >= 6 && (
+                    <motion.span
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      className="absolute right-10 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-500 text-white"
+                    >
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </motion.span>
+                  )}
                   <button 
                     type="button" 
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 text-muted-foreground hover:text-foreground dark:hover:text-zinc-300"
+                    className="absolute right-3.5 text-muted-foreground hover:text-foreground dark:hover:text-zinc-300"
                   >
                     {showPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                   </button>
@@ -985,11 +1055,15 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 {isLoading ? (
                   <>
                     <RefreshCw size={16} className="animate-spin" />
-                    <span>
+                    <TextShimmer
+                      as="span"
+                      duration={1.5}
+                      className="text-sm font-semibold [--base-color:rgba(255,255,255,0.55)] [--base-gradient-color:#ffffff] dark:[--base-color:rgba(0,0,0,0.5)] dark:[--base-gradient-color:#000000]"
+                    >
                       {mode === 'login' && !useOtpLogin
-                        ? 'Signing In...'
+                        ? 'Signing in to Tradinglekha...'
                         : 'Sending Verification OTP...'}
-                    </span>
+                    </TextShimmer>
                   </>
                 ) : (
                   <>
@@ -1096,7 +1170,15 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
               <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
               <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
             </svg>
-            <span>{isGoogleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+            <span>
+              {isGoogleLoading ? (
+                <TextShimmer as="span" duration={1.4} className="text-sm font-semibold">
+                  Connecting to Google...
+                </TextShimmer>
+              ) : (
+                'Continue with Google'
+              )}
+            </span>
           </button>
         </div>
 
@@ -1124,7 +1206,8 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             color: #a1a1aa;
           }
         `}</style>
-      </div>
+        </div>
+      </motion.div>
     </div>
   );
 }

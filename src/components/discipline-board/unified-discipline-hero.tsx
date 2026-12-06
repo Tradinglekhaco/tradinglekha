@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   ShieldCheck,
   Target,
@@ -9,12 +8,10 @@ import {
   PauseCircle,
   Brain,
   BookOpen,
-  ArrowUpRight,
   Flame,
   CheckCircle2,
-  Info,
+  TrendingUp,
   ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 import { playSound } from "@/lib/sound";
 
@@ -55,12 +52,67 @@ export interface UnifiedDisciplineHeroProps {
   onSelectPillar?: (key: string | null) => void;
 }
 
-function AnimatedScoreValue({ value, duration = 140 }: { value: number; duration?: number }) {
+const PILLAR_PALETTE: Record<
+  string,
+  { light: string; dark: string }
+> = {
+  strategy: { light: "#1F9D6B", dark: "#3DD598" },
+  risk: { light: "#1C93BE", dark: "#45B8E8" },
+  stopLoss: { light: "#D98200", dark: "#FFB547" },
+  noOvertrading: { light: "#7B5CE0", dark: "#A58BFF" },
+  psychology: { light: "#E0415B", dark: "#FF6B81" },
+  journaling: { light: "#6C9F0E", dark: "#A8D83F" },
+};
+
+function getStatusBadge(pct: number): {
+  label: string;
+  tone: "pos" | "mid" | "neg";
+} {
+  if (pct >= 90) return { label: "Excellent", tone: "pos" };
+  if (pct >= 80) return { label: "Strong", tone: "pos" };
+  if (pct >= 70) return { label: "Solid", tone: "pos" };
+  if (pct >= 40) return { label: "Fair", tone: "mid" };
+  if (pct >= 15) return { label: "Low", tone: "neg" };
+  return { label: "Critical", tone: "neg" };
+}
+
+function getTierTone(score: number): "pos" | "mid" | "neg" {
+  if (score >= 70) return "pos";
+  if (score >= 40) return "mid";
+  return "neg";
+}
+
+function getToneClasses(tone: "pos" | "mid" | "neg") {
+  switch (tone) {
+    case "pos":
+      return {
+        pill: "bg-[#DFF3E9] text-[#0B6A46] dark:bg-[#12372A] dark:text-[#7CE8B8]",
+        dot: "bg-[#0B6A46] dark:bg-[#7CE8B8]",
+      };
+    case "mid":
+      return {
+        pill: "bg-[#FFEFD3] text-[#854600] dark:bg-[#3A2B10] dark:text-[#FFC77A]",
+        dot: "bg-[#854600] dark:bg-[#FFC77A]",
+      };
+    case "neg":
+      return {
+        pill: "bg-[#FCE4E4] text-[#A32A2A] dark:bg-[#3B1B20] dark:text-[#FF9DA8]",
+        dot: "bg-[#A32A2A] dark:bg-[#FF9DA8]",
+      };
+  }
+}
+
+function AnimatedScoreValue({
+  value,
+  duration = 260,
+}: {
+  value: number;
+  duration?: number;
+}) {
   const [displayValue, setDisplayValue] = useState(0);
 
   useEffect(() => {
     let startTimestamp: number | null = null;
-    const startValue = 0;
     const targetValue = Math.round(value);
     let animationFrameId: number;
 
@@ -68,9 +120,7 @@ function AnimatedScoreValue({ value, duration = 140 }: { value: number; duration
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
       const easeProgress = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(startValue + (targetValue - startValue) * easeProgress);
-      setDisplayValue(current);
-
+      setDisplayValue(Math.round(targetValue * easeProgress));
       if (progress < 1) {
         animationFrameId = requestAnimationFrame(step);
       }
@@ -89,582 +139,553 @@ export function UnifiedDisciplineHero({
   tier: propTier,
   timeframe = "30d",
   streakDays: propStreak,
-  userRank,
   pillars: propPillars,
-  onSelectTab,
   selectedPillarKey,
   onSelectPillar,
 }: UnifiedDisciplineHeroProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [clickPulse, setClickPulse] = useState<{ key: string | null; count: number }>({ key: null, count: 0 });
-  const [showAllPillars, setShowAllPillars] = useState(false);
+  const dialRef = useRef<HTMLDivElement>(null);
 
-  const score = propScore ?? metrics?.score ?? 0;
+  const score = Math.round(propScore ?? metrics?.score ?? 0);
   const streakDays = propStreak ?? metrics?.streakDays ?? 0;
-  const tier = propTier ?? metrics?.tier ?? {
-    label: score >= 85 ? "Optimal" : score >= 70 ? "Consistent" : score >= 45 ? "Developing" : score > 0 ? "Reactive" : "Unrated",
-    className: score > 0 ? "text-emerald-700 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10" : "text-muted-foreground border-border bg-secondary/20",
-  };
-
-  // Fallback defaults matching institutional client weights (100 total)
-  const effectivePillars: DisciplinePillar[] =
-    propPillars && propPillars.length === 6
-      ? propPillars
-      : metrics?.pillars && metrics.pillars.length === 6
-      ? metrics.pillars
-      : [
-          {
-            key: "strategy",
-            label: "Strategy Adherence",
-            weight: 25,
-            earned: 0,
-            score: 0,
-            desc: "Trades matched configured playbook setup triggers and volume confirmations.",
-            color: "#10b981", // Emerald
-          },
-          {
-            key: "risk",
-            label: "Risk Management",
-            weight: 25,
-            earned: 0,
-            score: 0,
-            desc: "Losses strictly kept within planned dollar risk and position sizing limits.",
-            color: "#06b6d4", // Cyan
-          },
-          {
-            key: "stopLoss",
-            label: "Stop-Loss Discipline",
-            weight: 15,
-            earned: 0,
-            score: 0,
-            desc: "Hard stop-loss defined prior to market entry on 100% of orders.",
-            color: "#f59e0b", // Amber
-          },
-          {
-            key: "noOvertrading",
-            label: "No Overtrading",
-            weight: 15,
-            earned: 0,
-            score: 0,
-            desc: "Daily trade limits respected without compulsive session churn (<= 3/day).",
-            color: "#8b5cf6", // Purple/Violet
-          },
-          {
-            key: "psychology",
-            label: "Psychology Management",
-            weight: 10,
-            earned: 0,
-            score: 0,
-            desc: "Execution free of FOMO, anger, revenge tilt, or impatient chasing.",
-            color: "#f43f5e", // Rose
-          },
-          {
-            key: "journaling",
-            label: "Trade Journaling",
-            weight: 10,
-            earned: 0,
-            score: 0,
-            desc: "Positive reflection, mistakes, and market conditions documented.",
-            color: "#84cc16", // Lime
-          },
-        ];
-
-  const activePillar =
-    effectivePillars.find((p) => p.key === (hoveredKey || selectedPillarKey)) || null;
-
-  // 6 Concentric Activity Rings (1-to-1 mapping to all 6 execution pillars)
-  const dialSize = 204;
-  const strokeW = 5.5;
-  const ringStep = 9;
-  const startRadius = 90;
-
-  const rings = effectivePillars.map((pillar, idx) => {
-    const r = startRadius - idx * ringStep;
-    const circ = 2 * Math.PI * r;
-    const pct = Math.min(100, Math.max(0, pillar.score));
-    const offset = circ - (pct / 100) * circ;
-    const isActive = activePillar?.key === pillar.key;
-    const isHovered = hoveredKey === pillar.key;
-    const hasFocus = !!activePillar;
-
-    return {
-      pillar,
-      idx,
-      r,
-      circ,
-      offset,
-      pct,
-      isActive,
-      isHovered,
-      hasFocus,
-      animKey: pillar.key,
-      colorOpacity: hasFocus ? (isActive ? 1 : 0) : 1,
-      strokeWidth: isActive ? 8 : strokeW,
+  const tier = propTier ??
+    metrics?.tier ?? {
+      label:
+        score >= 85
+          ? "Optimal"
+          : score >= 70
+          ? "Consistent"
+          : score >= 45
+          ? "Developing"
+          : score > 0
+          ? "Reactive"
+          : "Unrated",
+      className: "",
     };
-  });
 
-  const getPillarIcon = (key: string, size = 15) => {
+  const effectivePillars: DisciplinePillar[] = useMemo(() => {
+    const base =
+      propPillars && propPillars.length === 6
+        ? propPillars
+        : metrics?.pillars && metrics.pillars.length === 6
+        ? metrics.pillars
+        : [
+            {
+              key: "strategy",
+              label: "Strategy Adherence",
+              weight: 25,
+              earned: 0,
+              score: 0,
+              desc: "Trades matched configured playbook setup triggers.",
+              color: "#1F9D6B",
+            },
+            {
+              key: "risk",
+              label: "Risk Management",
+              weight: 25,
+              earned: 0,
+              score: 0,
+              desc: "Losses kept within planned risk and sizing limits.",
+              color: "#1C93BE",
+            },
+            {
+              key: "stopLoss",
+              label: "Stop-Loss Discipline",
+              weight: 15,
+              earned: 0,
+              score: 0,
+              desc: "Hard stop-loss defined prior to market entry.",
+              color: "#D98200",
+            },
+            {
+              key: "noOvertrading",
+              label: "No Overtrading",
+              weight: 15,
+              earned: 0,
+              score: 0,
+              desc: "Daily trade limits respected without compulsive churn.",
+              color: "#7B5CE0",
+            },
+            {
+              key: "psychology",
+              label: "Psychology Management",
+              weight: 10,
+              earned: 0,
+              score: 0,
+              desc: "Execution free of FOMO, anger, or revenge tilt.",
+              color: "#E0415B",
+            },
+            {
+              key: "journaling",
+              label: "Trade Journaling",
+              weight: 10,
+              earned: 0,
+              score: 0,
+              desc: "Reflections, mistakes, and market context logged.",
+              color: "#6C9F0E",
+            },
+          ];
+
+    return base.map((p) => ({
+      ...p,
+      color: PILLAR_PALETTE[p.key]?.light || p.color || "#1F9D6B",
+    }));
+  }, [propPillars, metrics?.pillars]);
+
+  const focusedKey = hoveredKey || selectedPillarKey || null;
+  const activePillar =
+    effectivePillars.find((p) => p.key === focusedKey) || null;
+
+  // Compute weighted arc geometry on a 100-unit pathLength circle (gap = 3.98 units between caps)
+  const segments = useMemo(() => {
+    const totalWeight =
+      effectivePillars.reduce((sum, p) => sum + (p.weight || 0), 0) || 100;
+    let cursor = 0;
+
+    return effectivePillars.map((pillar) => {
+      const weightShare = ((pillar.weight || 0) / totalWeight) * 100;
+      const trackLen = Math.max(1.2, weightShare - 3.98);
+      const pct = Math.min(100, Math.max(0, Math.round(pillar.score)));
+      const fillLen = Math.max(0.11, (trackLen * pct) / 100);
+      const offset = -(cursor + 1.99);
+      cursor += weightShare;
+
+      return {
+        pillar,
+        pct,
+        trackLen: Number(trackLen.toFixed(2)),
+        fillLen: Number(fillLen.toFixed(2)),
+        offset: Number(offset.toFixed(2)),
+      };
+    });
+  }, [effectivePillars]);
+
+  // Biggest gain available banner
+  const biggestOpportunity = useMemo(() => {
+    let best = effectivePillars[0];
+    let maxAvail = -1;
+    for (const p of effectivePillars) {
+      const avail = Math.max(0, Math.round(p.weight - p.earned));
+      if (avail > maxAvail) {
+        maxAvail = avail;
+        best = p;
+      }
+    }
+    return {
+      pillar: best,
+      ptsAvailable: Math.max(0, maxAvail),
+    };
+  }, [effectivePillars]);
+
+  const getPillarIcon = (key: string, size = 20) => {
     switch (key) {
       case "strategy":
-        return <Target size={size} strokeWidth={1.75} />;
+        return <Target size={size} strokeWidth={1.8} />;
       case "risk":
-        return <ShieldCheck size={size} strokeWidth={1.75} />;
+        return <ShieldCheck size={size} strokeWidth={1.8} />;
       case "stopLoss":
-        return <AlertTriangle size={size} strokeWidth={1.75} />;
+        return <AlertTriangle size={size} strokeWidth={1.8} />;
       case "noOvertrading":
-        return <PauseCircle size={size} strokeWidth={1.75} />;
+        return <PauseCircle size={size} strokeWidth={1.8} />;
       case "psychology":
-        return <Brain size={size} strokeWidth={1.75} />;
+        return <Brain size={size} strokeWidth={1.8} />;
       case "journaling":
-        return <BookOpen size={size} strokeWidth={1.75} />;
+        return <BookOpen size={size} strokeWidth={1.8} />;
       default:
-        return <CheckCircle2 size={size} strokeWidth={1.75} />;
+        return <CheckCircle2 size={size} strokeWidth={1.8} />;
     }
   };
 
-  const getPillarColorStyles = (key: string) => {
-    switch (key) {
-      case "strategy":
-        return {
-          text: "text-emerald-700 dark:text-emerald-400",
-          bg: "bg-emerald-500/10",
-          border: "border-emerald-500/20",
-          ringColor: "#10b981",
-        };
-      case "risk":
-        return {
-          text: "text-cyan-700 dark:text-cyan-400",
-          bg: "bg-cyan-500/10",
-          border: "border-cyan-500/20",
-          ringColor: "#06b6d4",
-        };
-      case "stopLoss":
-        return {
-          text: "text-amber-700 dark:text-amber-400",
-          bg: "bg-amber-500/10",
-          border: "border-amber-500/20",
-          ringColor: "#f59e0b",
-        };
-      case "noOvertrading":
-        return {
-          text: "text-violet-700 dark:text-violet-400",
-          bg: "bg-violet-500/10",
-          border: "border-violet-500/20",
-          ringColor: "#8b5cf6",
-        };
-      case "psychology":
-        return {
-          text: "text-rose-700 dark:text-rose-400",
-          bg: "bg-rose-500/10",
-          border: "border-rose-500/20",
-          ringColor: "#f43f5e",
-        };
-      case "journaling":
-        return {
-          text: "text-lime-700 dark:text-lime-400",
-          bg: "bg-lime-500/10",
-          border: "border-lime-500/20",
-          ringColor: "#84cc16",
-        };
-      default:
-        return {
-          text: "text-emerald-700 dark:text-emerald-400",
-          bg: "bg-emerald-500/10",
-          border: "border-emerald-500/20",
-          ringColor: "#10b981",
-        };
-    }
-  };
-
-  const handlePillarClick = (key: string) => {
+  const handlePillarClick = (key: string, scrollToDial = false) => {
     playSound("click");
     if (selectedPillarKey === key) {
       setHoveredKey(null);
-      if (onSelectPillar) onSelectPillar(null);
-      setClickPulse((prev) => ({ key: null, count: prev.count + 1 }));
+      onSelectPillar?.(null);
     } else {
       setHoveredKey(key);
-      if (onSelectPillar) onSelectPillar(key);
-      setClickPulse((prev) => ({ key, count: prev.count + 1 }));
-    }
-  };
-
-  const handlePillarHoverLeave = () => {
-    if (hoveredKey) {
-      setHoveredKey(null);
+      onSelectPillar?.(key);
+      if (scrollToDial && dialRef.current) {
+        dialRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }
   };
 
   const timeframeBadgeLabel = (() => {
     switch (timeframe) {
-      case "today": return "Today";
+      case "today":
+        return "Today";
       case "7d":
-      case "week": return "Last 7 days";
+      case "week":
+        return "Last 7 days";
       case "30d":
-      case "month": return "Last 30 days";
-      case "90d": return "Last 90 days";
-      case "1y": return "Last 1 year";
-      case "ytd": return "Year to date";
-      case "all": return "All time";
-      case "custom": return "Custom range";
-      default: return timeframe;
+      case "month":
+        return "Last 30 days";
+      case "90d":
+        return "Last 90 days";
+      case "1y":
+        return "Last 1 year";
+      case "ytd":
+        return "Year to date";
+      case "all":
+        return "All time";
+      case "custom":
+        return "Custom range";
+      default:
+        return timeframe;
     }
   })();
 
+  const tierTone = getToneClasses(getTierTone(score));
+
   return (
-    <div className="rounded-2xl border border-border bg-card p-3.5 sm:p-5 shadow-xs relative overflow-hidden transition-all duration-300">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center relative z-10">
-        {/* ========================================================================= */}
-        {/* LEFT COLUMN: CONCENTRIC ACTIVITY DIAL & DISCIPLINE SCORE (5 COLS)         */}
-        {/* ========================================================================= */}
-        <div className="lg:col-span-5 flex flex-col items-center lg:items-start space-y-3 lg:border-r lg:border-border lg:pr-6">
-          {/* Header Row */}
-          <div className="w-full flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-                Execution Quality Dial
-              </span>
-            </div>
-            <span className="text-[11px] font-mono text-muted-foreground px-2 py-0.5 rounded-full bg-secondary/60 border border-border">
-              {timeframeBadgeLabel}
-            </span>
-          </div>
-
-          {/* Activity Dial & Interactive Center Display */}
-          <div className="w-full flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 py-0">
-            {/* 6 Concentric Execution Rings with fluid sweep animations */}
-            <div
-              className="relative inline-flex items-center justify-center shrink-0 group select-none cursor-pointer"
-              title={`Discipline Index: ${score}/100\nFormula Score = Strategy Adherence (25pts) + Risk Management (25pts) + Stop-Loss Discipline (15pts) + Anti-Overtrading (15pts) + Emotional Stability (10pts) + Execution Journaling (10pts)`}
-              onClick={() => {
-                playSound("click");
-                setHoveredKey(null);
-                if (onSelectPillar) onSelectPillar(null);
-                setClickPulse((prev) => ({ key: null, count: prev.count + 1 }));
-              }}
-            >
-              <svg
-                viewBox={`0 0 ${dialSize} ${dialSize}`}
-                className="w-[148px] h-[148px] sm:w-[176px] sm:h-[176px] -rotate-90 transform"
-              >
-                {rings.map((ring) => (
-                  <g
-                    key={ring.pillar.key}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredKey(ring.pillar.key)}
-                    onMouseLeave={handlePillarHoverLeave}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePillarClick(ring.pillar.key);
-                    }}
-                  >
-                    {/* Ring Background Track - ALWAYS VISIBLE */}
-                    <circle
-                      cx={dialSize / 2}
-                      cy={dialSize / 2}
-                      r={ring.r}
-                      className="stroke-neutral-200/80 dark:stroke-white/[0.08]"
-                      strokeWidth={ring.strokeWidth}
-                      fill="transparent"
-                    />
-                    {/* Ring Colored Progress Arc - Progressive sweep from 0 on click */}
-                    <motion.circle
-                      key={
-                        clickPulse.count > 0 &&
-                        (clickPulse.key === null || clickPulse.key === ring.pillar.key)
-                          ? `${ring.pillar.key}-${clickPulse.count}`
-                          : ring.pillar.key
-                      }
-                      cx={dialSize / 2}
-                      cy={dialSize / 2}
-                      r={ring.r}
-                      stroke={ring.pillar.color}
-                      strokeWidth={ring.strokeWidth}
-                      strokeDasharray={ring.circ}
-                      initial={{ strokeDashoffset: ring.circ, opacity: 1 }}
-                      animate={{
-                        strokeDashoffset: ring.offset,
-                        opacity: ring.hasFocus ? (ring.isActive ? 1 : 0.14) : 1,
-                        strokeWidth: ring.strokeWidth,
-                      }}
-                      transition={{
-                        duration: 0.18,
-                        ease: "easeOut",
-                      }}
-                      strokeLinecap="round"
-                      fill="transparent"
-                    />
-                  </g>
-                ))}
-              </svg>
-
-              {/* Dynamic Center Stage: Instant zero-lag transition between pillars */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-3 select-none pointer-events-none">
-                {activePillar ? (
-                  <div
-                    key={`center-${activePillar.key}`}
-                    className="flex flex-col items-center justify-center max-w-[100px] transition-all duration-75 ease-out"
-                  >
-                    <div
-                      className="p-1 sm:p-1.5 rounded-lg mb-0.5 sm:mb-1 border border-border bg-secondary/60 shadow-2xs"
-                      style={{
-                        color: activePillar.color,
-                      }}
-                    >
-                      {getPillarIcon(activePillar.key, 14)}
-                    </div>
-                    <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                      {Math.round(activePillar.score)}%
-                    </span>
-                    <span className="text-[9px] font-mono font-semibold text-muted-foreground mt-0.5 truncate max-w-[90px] tabular-nums">
-                      {activePillar.earned}/{activePillar.weight} pts
-                    </span>
-                  </div>
-                ) : (
-                  <div
-                    className="flex flex-col items-center justify-center transition-all duration-75 ease-out"
-                  >
-                    <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-foreground leading-none tabular-nums">
-                      {Math.round(score)}
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-mono font-bold text-muted-foreground mt-0.5 tabular-nums">
-                      / 100
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Score Meta, Streak & Badges */}
-            <div className="space-y-2.5 text-center sm:text-left min-w-0">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-bold border ${tier.className}`}
-                >
-                  {tier.label}
-                </span>
-
-                <span className="text-xs font-mono font-bold text-amber-700 dark:text-[#fbbf24] inline-flex items-center gap-1 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
-                  <Flame size={13} strokeWidth={1.75} className="text-amber-500" /> {streakDays}d streak
-                </span>
-              </div>
-            </div>
-          </div>
+    <section className="w-full rounded-[24px] sm:rounded-[32px] border border-[#E7E5DE] dark:border-[#262A31] bg-white dark:bg-[#14161A] text-[#15171C] dark:text-[#F2F3F5] p-3 sm:p-4 shadow-[0_1px_2px_rgba(16,18,24,0.04),0_12px_32px_rgba(16,18,24,0.06)] dark:shadow-none flex flex-col lg:flex-row gap-4 font-sans">
+      {/* ===================================================================== */}
+      {/* LEFT HERO: WEIGHTED EXECUTION SCORE RING                              */}
+      {/* ===================================================================== */}
+      <div className="w-full lg:w-[372px] xl:w-[388px] shrink-0 rounded-[20px] sm:rounded-[24px] bg-[#F6F5F1] dark:bg-[#1A1D22] p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4">
+        {/* Top Row */}
+        <div className="w-full flex items-center justify-between gap-3">
+          <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em]">
+            Execution quality
+          </h2>
+          <span className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[12.5px] font-semibold text-[#15171C] dark:text-[#F2F3F5]">
+            <span>{timeframeBadgeLabel}</span>
+            <ChevronDown size={14} className="text-[#646972] dark:text-[#9AA1AB]" />
+          </span>
         </div>
 
-        {/* ========================================================================= */}
-        {/* RIGHT COLUMN: 6 WEIGHTED PARAMETERS INTERACTIVE MATRIX (7 COLS)           */}
-        {/* ========================================================================= */}
-        <div className="lg:col-span-7 space-y-2">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-              6 Weighted Execution Pillars
-            </h3>
-            <div className="flex items-center gap-2.5">
-              <span className="text-[11px] font-mono text-muted-foreground">
-                Earned: <span className="font-bold text-foreground">{score}</span> / 100 pts
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  setShowAllPillars((prev) => !prev);
-                }}
-                className="md:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-colors cursor-pointer"
+        {/* Ring Dial + Center Readout */}
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 py-1">
+          <div
+            ref={dialRef}
+            className="relative w-[228px] h-[228px] sm:w-[272px] sm:h-[272px] cursor-pointer select-none"
+            onClick={() => {
+              playSound("click");
+              setHoveredKey(null);
+              onSelectPillar?.(null);
+            }}
+            title="Tap a pillar or arc to inspect, or tap center to reset"
+          >
+            <svg
+              viewBox="0 0 240 240"
+              className="w-full h-full block"
+              role="img"
+              aria-label={`Execution quality ${score} out of 100, shown as six weighted arcs`}
+            >
+              {/* Outer dotted perimeter */}
+              <circle
+                cx="120"
+                cy="120"
+                r="116"
+                pathLength={100}
+                transform="rotate(-90 120 120)"
+                className="fill-none stroke-[#D3D0C7] dark:stroke-[#363B44]"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                strokeDasharray="0.01 0.99"
+              />
+              {/* 6 Weighted Arcs */}
+              <g
+                transform="rotate(-90 120 120)"
+                fill="none"
+                strokeWidth={18}
+                strokeLinecap="round"
               >
-                {showAllPillars ? (
-                  <>Show less <ChevronUp size={13} strokeWidth={2} /></>
-                ) : (
-                  <>Show more <ChevronDown size={13} strokeWidth={2} /></>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile: Either compact pills (collapsed) OR detailed cards (expanded) — never both */}
-          <div className="md:hidden">
-            {!showAllPillars ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {effectivePillars.map((p) => {
-                  const isSelected = selectedPillarKey === p.key;
-                  const isHovered = hoveredKey === p.key;
-                  const shortLabel =
-                    p.key === "stopLoss"
-                      ? "Stop-loss"
-                      : p.key === "noOvertrading"
-                      ? "No overtrading"
-                      : p.key === "journaling"
-                      ? "Journaling"
-                      : p.label.split(" ")[0];
+                {segments.map((seg) => {
+                  const isFocused = activePillar?.key === seg.pillar.key;
+                  const dimmed = Boolean(activePillar) && !isFocused;
                   return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => handlePillarClick(p.key)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-mono transition-colors cursor-pointer select-none ${
-                        isSelected
-                          ? "ring-2 ring-emerald-500/30 border-emerald-500/40 bg-emerald-500/10 text-foreground font-bold"
-                          : isHovered
-                          ? "border-foreground/40 bg-card text-foreground"
-                          : "border-border bg-secondary/40 hover:bg-card text-muted-foreground hover:text-foreground"
-                      }`}
+                    <g
+                      key={seg.pillar.key}
+                      className="cursor-pointer transition-opacity duration-200"
+                      style={{ opacity: dimmed ? 0.18 : 1 }}
+                      onMouseEnter={() => setHoveredKey(seg.pillar.key)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePillarClick(seg.pillar.key);
+                      }}
                     >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: p.color }}
+                      <circle
+                        cx="120"
+                        cy="120"
+                        r="96"
+                        pathLength={100}
+                        className="stroke-[#E4E2DA] dark:stroke-[#2A2E36]"
+                        strokeDasharray={`${seg.trackLen} 200`}
+                        strokeDashoffset={seg.offset}
                       />
-                      <span>
-                        {shortLabel}{" "}
-                        <span className="font-bold text-foreground">{p.weight}%</span>
-                      </span>
-                    </button>
+                      <circle
+                        cx="120"
+                        cy="120"
+                        r="96"
+                        pathLength={100}
+                        stroke={seg.pillar.color}
+                        strokeDasharray={`${seg.fillLen} 200`}
+                        strokeDashoffset={seg.offset}
+                        className="transition-all duration-500 ease-out"
+                      />
+                    </g>
                   );
                 })}
+              </g>
+            </svg>
+
+            {/* Center: Total Score OR Active Pillar Breakdown */}
+            {!activePillar ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
+                <span className="text-[12.5px] sm:text-[13px] font-semibold text-[#646972] dark:text-[#9AA1AB]">
+                  Execution score
+                </span>
+                <span className="my-1 text-[68px] sm:text-[84px] font-bold leading-none tracking-[-0.05em] tabular-nums">
+                  <AnimatedScoreValue value={score} />
+                </span>
+                <span className="text-[13.5px] sm:text-[14px] text-[#646972] dark:text-[#9AA1AB]">
+                  out of 100
+                </span>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                {effectivePillars.map((p) => {
-                  const isSelected = selectedPillarKey === p.key;
-                  const isPassing = p.score >= 75;
-                  const styles = getPillarColorStyles(p.key);
-                  return (
-                    <div
-                      key={p.key}
-                      onClick={() => handlePillarClick(p.key)}
-                      className={`p-3 rounded-xl border transition-colors duration-150 cursor-pointer select-none relative overflow-hidden shadow-2xs ${
-                        isSelected
-                          ? "ring-2 ring-emerald-500/30 border-emerald-500/40 bg-emerald-500/[0.04]"
-                          : "border-border bg-secondary/40 hover:bg-card hover:border-foreground/30"
-                      }`}
+              (() => {
+                const pct = Math.min(
+                  100,
+                  Math.max(0, Math.round(activePillar.score))
+                );
+                const status = getStatusBadge(pct);
+                const statusClasses = getToneClasses(status.tone);
+                return (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-10 sm:px-11">
+                    <span className="text-[11px] sm:text-[12.5px] font-semibold text-[#646972] dark:text-[#9AA1AB] leading-tight max-w-[120px] sm:max-w-[144px]">
+                      {activePillar.label}
+                    </span>
+                    <span className="my-0.5 sm:my-1 text-[38px] sm:text-[54px] font-bold leading-none tracking-[-0.04em] tabular-nums">
+                      {pct}
+                      <span className="ml-0.5 text-[17px] sm:text-[22px] tracking-normal text-[#646972] dark:text-[#9AA1AB]">
+                        %
+                      </span>
+                    </span>
+                    <span className="text-[12px] sm:text-[14px] font-semibold tabular-nums">
+                      {Math.round(activePillar.earned)}{" "}
+                      <span className="font-medium text-[#646972] dark:text-[#9AA1AB]">
+                        / {activePillar.weight} pts
+                      </span>
+                    </span>
+                    <span
+                      className={`mt-1 sm:mt-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11.5px] font-semibold ${statusClasses.pill}`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${styles.bg} ${styles.border} ${styles.text}`}>
-                            {getPillarIcon(p.key, 14)}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-foreground block truncate">{p.label}</span>
-                            <span className="text-[10px] font-mono text-muted-foreground">{p.weight}% max weight</span>
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-end shrink-0">
-                          <span className="text-xs font-mono font-bold text-foreground">{p.earned}/{p.weight} pts</span>
-                          <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${isPassing ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20" : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20"}`}>
-                            {p.score}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full bg-neutral-200/80 dark:bg-white/[0.08] rounded-full overflow-hidden">
-                        <div className="h-full rounded-full transition-all duration-300" style={{ backgroundColor: p.color, width: `${Math.min(100, Math.max(0, p.score))}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      {status.label}
+                    </span>
+                  </div>
+                );
+              })()
             )}
           </div>
 
-          {/* Desktop: Apple Health / Samsung Health style metric tiles */}
-          <div className="hidden md:grid md:grid-cols-2 gap-2 pt-0.5">
-            {effectivePillars.map((p) => {
-              const isSelected = selectedPillarKey === p.key;
-              const isHovered = hoveredKey === p.key;
-              const styles = getPillarColorStyles(p.key);
-              const pct = Math.min(100, Math.max(0, p.score));
+          {/* Tier & Streak Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold ${tierTone.pill}`}
+            >
+              <span className={`w-[7px] h-[7px] rounded-full ${tierTone.dot}`} />
+              <span>{tier.label}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[13px] font-semibold tabular-nums">
+              <Flame size={15} className="text-[#D98200] dark:text-[#FFB547]" />
+              <span>{streakDays}d streak</span>
+            </span>
+          </div>
+        </div>
+
+        <p className="m-0 max-w-[290px] text-center text-[12.5px] leading-[1.45] text-[#646972] dark:text-[#9AA1AB]">
+          Each arc is sized by its pillar&apos;s weight. The fill shows the points earned.
+        </p>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* RIGHT PANEL: 6 WEIGHTED PILLARS + BIGGEST GAIN AVAILABLE              */}
+      {/* ===================================================================== */}
+      <div className="flex-1 min-w-0 flex flex-col justify-between gap-5 p-2 sm:p-3 lg:pl-2">
+        <div className="space-y-4">
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="m-0 text-[19px] sm:text-[20px] font-bold tracking-[-0.02em]">
+                Weighted pillars
+              </h2>
+              <p className="mt-1 mb-0 text-[13px] sm:text-[13.5px] text-[#646972] dark:text-[#9AA1AB]">
+                Hover or tap a pillar to inspect its breakdown.
+              </p>
+            </div>
+            <div className="flex items-baseline gap-1.5 text-[13px] text-[#646972] dark:text-[#9AA1AB] whitespace-nowrap">
+              <span>Earned</span>
+              <span className="text-[22px] font-bold tracking-[-0.02em] text-[#15171C] dark:text-[#F2F3F5] tabular-nums">
+                {score}
+              </span>
+              <span>/ 100 pts</span>
+            </div>
+          </div>
+
+          {/* Mobile Compact List (< sm): Tap a row to inspect & scroll up to dial */}
+          <div className="sm:hidden divide-y divide-[#E7E5DE] dark:divide-[#262A31] rounded-[18px] border border-[#E7E5DE] dark:border-[#262A31] bg-white dark:bg-[#14161A] overflow-hidden">
+            {effectivePillars.map((pillar) => {
+              const pct = Math.min(100, Math.max(0, Math.round(pillar.score)));
+              const status = getStatusBadge(pct);
+              const statusClasses = getToneClasses(status.tone);
+              const isSelected = focusedKey === pillar.key;
 
               return (
-                <div
-                  key={p.key}
-                  onMouseEnter={() => setHoveredKey(p.key)}
-                  onMouseLeave={handlePillarHoverLeave}
-                  onClick={() => handlePillarClick(p.key)}
-                  className={`p-2.5 rounded-xl border transition-colors duration-150 cursor-pointer select-none relative overflow-hidden ${
-                    isSelected
-                      ? "ring-2 ring-emerald-500/30 border-emerald-500/40 bg-emerald-500/[0.05] shadow-sm"
-                      : isHovered
-                      ? "border-foreground/30 bg-card shadow-xs"
-                      : "border-border/80 bg-secondary/35 hover:bg-card"
-                  }`}
+                <button
+                  key={`mob-${pillar.key}`}
+                  type="button"
+                  onClick={() => handlePillarClick(pillar.key, true)}
+                  className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer touch-manipulation"
+                  style={{
+                    backgroundColor: isSelected ? `${pillar.color}12` : undefined,
+                  }}
                 >
-                  {/* Top row: Icon + Title + Score % */}
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${styles.bg} ${styles.text}`}
-                      >
-                        {getPillarIcon(p.key, 13)}
-                      </span>
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-foreground block truncate leading-tight">
-                          {p.label}
-                        </span>
-                        <span className="text-[10px] font-mono text-muted-foreground">
-                          Weight {p.weight}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span
-                        className="text-xs font-black font-mono tabular-nums leading-none block"
-                        style={{ color: p.color }}
-                      >
-                        {pct}%
-                      </span>
-                      <span className="text-[10px] font-mono text-muted-foreground tabular-nums">
-                        {p.earned}/{p.weight} pts
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Apple Health style rounded progress track */}
-                  <div className="h-1.5 w-full bg-neutral-200/80 dark:bg-white/[0.08] rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center"
                       style={{
-                        backgroundColor: p.color,
-                        width: `${pct}%`,
+                        color: pillar.color,
+                        backgroundColor: `${pillar.color}20`,
                       }}
-                    />
-                  </div>
-                </div>
+                    >
+                      {getPillarIcon(pillar.key, 16)}
+                    </span>
+                    <span className="min-w-0 flex flex-col">
+                      <span className="text-[13.5px] font-semibold leading-tight truncate">
+                        {pillar.label}
+                      </span>
+                      <span className="text-[11px] text-[#646972] dark:text-[#9AA1AB] tabular-nums">
+                        {pillar.weight}% · {Math.round(pillar.earned)}/{pillar.weight} pts
+                      </span>
+                    </span>
+                  </span>
+
+                  <span className="flex items-center gap-2 shrink-0">
+                    <span className="text-[15px] font-bold tabular-nums">
+                      {pct}%
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${statusClasses.pill}`}
+                    >
+                      {status.label}
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </div>
 
-          {/* Stable-Height Active Pillar Info Bar (prevents hover jitter when nothing is selected) */}
-          <div className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-secondary/40 border border-border flex items-center justify-between gap-3 text-xs text-foreground">
-            <div className="flex items-center gap-2 text-muted-foreground min-w-0">
-              <div className="w-5 h-5 rounded-md bg-card border border-border flex items-center justify-center shrink-0 text-foreground shadow-2xs">
-                <Info size={12} strokeWidth={1.75} />
-              </div>
-              {activePillar ? (
-                <span className="truncate font-medium text-foreground">
-                  {activePillar.label}: {activePillar.earned}/{activePillar.weight} pts ({activePillar.score}%)
-                </span>
-              ) : (
-                <span className="truncate text-muted-foreground">
-                  Hover or tap any pillar to inspect its breakdown and filter guardrails.
-                </span>
-              )}
-            </div>
+          {/* Desktop/Tablet 2-Column Pillar Cards Grid */}
+          <div className="hidden sm:grid sm:grid-cols-2 gap-3">
+            {effectivePillars.map((pillar) => {
+              const pct = Math.min(100, Math.max(0, Math.round(pillar.score)));
+              const status = getStatusBadge(pct);
+              const statusClasses = getToneClasses(status.tone);
+              const isSelected = focusedKey === pillar.key;
 
-            {selectedPillarKey && (
-              <button
-                type="button"
-                onClick={() => {
-                  playSound("click");
-                  onSelectPillar?.(null);
-                  setClickPulse((prev) => ({ key: null, count: prev.count + 1 }));
-                }}
-                className="text-[11px] font-mono text-muted-foreground hover:text-foreground underline shrink-0 cursor-pointer font-bold"
-              >
-                Clear filter
-              </button>
-            )}
+              return (
+                <button
+                  key={pillar.key}
+                  type="button"
+                  onMouseEnter={() => setHoveredKey(pillar.key)}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  onClick={() => handlePillarClick(pillar.key)}
+                  className="w-full text-left cursor-pointer p-4 sm:px-[18px] sm:py-4 rounded-[20px] bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] transition-all duration-200 flex flex-col gap-3.5 focus:outline-none"
+                  style={{
+                    borderColor: isSelected ? pillar.color : undefined,
+                    boxShadow: isSelected
+                      ? `0 0 0 1px ${pillar.color}`
+                      : undefined,
+                  }}
+                >
+                  <span className="flex items-center gap-3 w-full">
+                    <span
+                      className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"
+                      style={{
+                        color: pillar.color,
+                        backgroundColor: `${pillar.color}22`,
+                      }}
+                    >
+                      {getPillarIcon(pillar.key, 20)}
+                    </span>
+
+                    <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                      <span className="text-[14.5px] sm:text-[15px] font-semibold leading-[1.25] truncate">
+                        {pillar.label}
+                      </span>
+                      <span className="text-[12px] sm:text-[12.5px] text-[#646972] dark:text-[#9AA1AB] tabular-nums">
+                        {pillar.weight}% weight · {Math.round(pillar.earned)} /{" "}
+                        {pillar.weight} pts
+                      </span>
+                    </span>
+
+                    <span className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="text-[22px] sm:text-[24px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                        {pct}%
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-semibold ${statusClasses.pill}`}
+                      >
+                        {status.label}
+                      </span>
+                    </span>
+                  </span>
+
+                  {/* Progress Bar */}
+                  <span className="block w-full h-2 rounded-full bg-[#E4E2DA] dark:bg-[#2A2E36] overflow-hidden">
+                    <span
+                      className="block h-full rounded-full transition-all duration-500 ease-out"
+                      style={{
+                        width: `${Math.max(4, pct)}%`,
+                        backgroundColor: pillar.color,
+                      }}
+                    />
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        {/* Bottom Banner: Biggest Gain Available */}
+        {biggestOpportunity.pillar && (
+          <button
+            type="button"
+            onClick={() => handlePillarClick(biggestOpportunity.pillar.key)}
+            className="w-full text-left flex items-center gap-3.5 px-4 py-3.5 sm:px-[18px] rounded-[20px] bg-[#F6F5F1] dark:bg-[#1A1D22] border border-[#E7E5DE] dark:border-[#262A31] hover:border-[#D3D0C7] dark:hover:border-[#363B44] transition-colors cursor-pointer"
+          >
+            <span
+              className="w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center"
+              style={{
+                color: biggestOpportunity.pillar.color,
+                backgroundColor: `${biggestOpportunity.pillar.color}26`,
+              }}
+            >
+              <TrendingUp size={19} strokeWidth={1.9} />
+            </span>
+
+            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="text-[12px] sm:text-[12.5px] text-[#646972] dark:text-[#9AA1AB]">
+                Biggest gain available
+              </span>
+              <span className="text-[14.5px] sm:text-[15px] font-semibold truncate">
+                {biggestOpportunity.pillar.label}
+              </span>
+            </span>
+
+            <span className="flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+              <span className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] tabular-nums">
+                +{biggestOpportunity.ptsAvailable}
+              </span>
+              <span className="text-[12.5px] sm:text-[13px] text-[#646972] dark:text-[#9AA1AB]">
+                pts available
+              </span>
+            </span>
+          </button>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

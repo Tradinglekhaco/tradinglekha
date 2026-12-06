@@ -765,9 +765,9 @@ export default function Home() {
     localStorage.setItem("tradinglekha_feedback_pref", pref);
   };
 
-  // Shared Behavioral Audit Engine Result (Synchronized with Analytics & Journal)
+  // Shared Behavioral Audit Engine Result (Lekha Alert: scoped to 5 most recent trades on Dashboard)
   const behavioralResult = useMemo(() => {
-    return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR);
+    return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR, "last5");
   }, [displayTrades, currency, USD_TO_INR]);
 
   const recentTradeItems = useMemo(() => {
@@ -785,7 +785,7 @@ export default function Home() {
       variants={container}
       initial="hidden"
       animate="show"
-      className="space-y-6 pb-12 transition-all duration-200"
+      className="space-y-4 sm:space-y-6 pb-12 transition-all duration-200"
     >
       {/* Real-Time Subscription & 14-Day Grace Period Preservation Banner */}
       <SubscriptionStatusBanner />
@@ -949,10 +949,10 @@ export default function Home() {
       />
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
-      <div className="bg-card/85 backdrop-blur-md p-3.5 sm:p-5 rounded-2xl border border-border/70 shadow-sm space-y-3">
-        {/* Row 1: Header + Refresh + Currency Switcher + Date Range Dropdown directly beside Dashboard title */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+      <div className="bg-card/85 backdrop-blur-md p-3 sm:p-5 rounded-2xl border border-border/70 shadow-sm space-y-2.5 sm:space-y-3">
+        {/* Row 1: Header on left, Currency Switcher + Date Range right-aligned */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-1.5 sm:gap-2">
               Dashboard
             </h1>
@@ -964,8 +964,10 @@ export default function Home() {
             >
               <RefreshCw size={16} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
+          </div>
 
-            {/* Currency Switcher placed alongside Dashboard Title */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Currency Switcher */}
             <div className="flex items-center gap-0.5 bg-secondary p-0.5 sm:p-1 rounded-xl border border-border shadow-2xs">
               {orderedCurrencies.map((curr) => (
                 <button
@@ -982,7 +984,7 @@ export default function Home() {
               ))}
             </div>
 
-            {/* Date Range Selector Dropdown (Icon-only beside USD/INR switcher) */}
+            {/* Date Range Selector Dropdown */}
             <div className="flex items-center gap-1.5">
               <MobileDropdown
                 iconOnly
@@ -1046,6 +1048,7 @@ export default function Home() {
               )}
             </div>
           </div>
+        </div>
 
           {/* Desktop Portfolio Info */}
           <div className="hidden md:flex items-center gap-2">
@@ -1085,6 +1088,9 @@ export default function Home() {
                     : "bg-emerald-500"
                 }`}
               />
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-black/5 dark:bg-white/10 shrink-0">
+                Lekha Alert
+              </span>
               {/* Direct headline showing the actual analytical insight without truncation */}
               <span className="font-semibold text-xs sm:text-sm leading-tight sm:whitespace-normal line-clamp-2 sm:line-clamp-none">
                 {behavioralResult.headline}

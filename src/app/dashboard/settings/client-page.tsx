@@ -60,6 +60,7 @@ import { MobileCarousel } from "@/components/mobile/mobile-selectors";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { HorizontalTabSlide } from "@/components/motion/horizontal-tab-slide";
 import { PersonaCardClient } from "@/components/persona-card-client";
+import { PERSONA_COLOR_PALETTES } from "@/lib/persona-palettes";
 
 // High-quality Notionist avatar persona directory
 export interface AvatarPersona {
@@ -802,7 +803,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     {
       name: "Pro",
       subtitle: "Monthly ₹299 / Yearly ₹2,499",
-      desc: "Full analytics, Discipline Board, Risk Calculator & Psychology Tracker.",
+      desc: "Full analytics, Discipline Tracker, Risk Calculator & Psychology Tracker.",
       price: 299,
       period: "/mo",
       billingNote: "₹299/mo or ₹2,499/yr (Save 30%) • Cancel anytime",
@@ -818,7 +819,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         "100 AI Vision Scans / month",
         "2-Year trade history retention + 14-day grace",
         "Advanced analytics: Performance, Time, Habits, Insights & Risk",
-        "Full Discipline Board with Execution Quality Dial",
+        "Full Discipline Tracker with Execution Quality Dial",
         "Risk Calculator with position sizing",
         "Psychology Tracker with Cognitive Radar",
       ],
@@ -858,109 +859,144 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     <div className={`w-full max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-24 transition-all ${isRefreshing ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
       
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Settings & Profile</h1>
+      <div className="flex flex-col gap-1.5 border-b border-border/80 pb-4">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Settings &amp; Profile</h1>
             <PlanBadge plan={user?.tier} size="sm" />
           </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Configure your public trader identity, AI OCR extraction quotas, connected accounts, and permanent data retention.
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button 
-            onClick={handleRefresh} 
+          <button
+            onClick={handleRefresh}
             disabled={isRefreshing}
-            className="p-2.5 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 border border-border/80 cursor-pointer shadow-2xs"
+            className="p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-all active:scale-95 disabled:opacity-50 border border-border/80 cursor-pointer shadow-2xs shrink-0"
             title="Refresh Data"
           >
-            <RefreshCw size={16} className={isRefreshing ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} />
           </button>
         </div>
+        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+          Configure your public trader identity, AI OCR extraction quotas, connected accounts, and permanent data retention.
+        </p>
       </div>
 
-      {/* Profile Header Card (shown on both Desktop & Mobile) */}
-      <div className="rounded-3xl border border-border/80 bg-card overflow-hidden shadow-xs">
-        <div
-          className="h-24 w-full relative overflow-hidden bg-gradient-to-b from-zinc-200 to-zinc-300 dark:from-[#1f242d] dark:to-[#14171f]"
-        >
-          <svg
-            viewBox="0 0 400 100"
-            preserveAspectRatio="none"
-            className="absolute inset-0 w-full h-full opacity-55 dark:opacity-70"
-            aria-hidden="true"
-          >
-            <path d="M0,45 Q90,15 180,45 T360,38 L400,45 L400,100 L0,100 Z" fill="currentColor" className="text-black/10 dark:text-white/[0.06]" />
-            <path d="M0,62 Q110,38 220,62 T400,56 L400,100 L0,100 Z" fill="currentColor" className="text-black/15 dark:text-white/[0.09]" />
-            <path d="M0,78 Q120,60 250,78 T400,74 L400,100 L0,100 Z" fill="currentColor" className="text-black/20 dark:text-black/40" />
-          </svg>
-        </div>
+      {/* Profile Header Card (uses user's active Persona / Avatar background) */}
+      {(() => {
+        const cardColorId = (publicProfileConfig as any)?.cardColor || user?.publicProfileConfig?.cardColor;
+        const personaPalette = PERSONA_COLOR_PALETTES.find((p) => p.id === cardColorId);
+        const bannerLightBg =
+          personaPalette?.lightOuterBg ||
+          (avatarBgColor !== "transparent" ? resolvedAvatarBgHex : undefined);
+        const bannerDarkBg = personaPalette?.darkOuterBg;
+        const accentHex = personaPalette?.accentHex;
 
-        <div className="px-4 pb-4 -mt-9 relative z-10 flex items-end justify-between gap-3">
-          <div className="flex items-end gap-3 min-w-0">
-            <div className="w-16 h-16 rounded-full bg-card border-4 border-card shadow-md flex items-center justify-center overflow-hidden shrink-0">
-              {user?.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={fullName || "Trader"}
-                  className="w-full h-full object-cover"
+        return (
+          <div className="rounded-3xl border border-border/80 bg-card overflow-hidden shadow-xs">
+            <div
+              className="h-20 sm:h-24 w-full relative overflow-hidden bg-gradient-to-b from-zinc-200 to-zinc-300 dark:from-[#1f242d] dark:to-[#14171f]"
+              style={
+                bannerLightBg
+                  ? {
+                      background: `linear-gradient(135deg, ${bannerLightBg} 0%, ${accentHex ? `${accentHex}33` : bannerLightBg} 100%)`,
+                    }
+                  : undefined
+              }
+            >
+              {bannerDarkBg && (
+                <div
+                  className="hidden dark:block absolute inset-0"
+                  style={{
+                    background: `linear-gradient(135deg, ${bannerDarkBg} 0%, ${accentHex ? `${accentHex}29` : bannerDarkBg} 100%)`,
+                  }}
                 />
-              ) : (
-                <span className="text-lg font-bold text-foreground">
-                  {(fullName || user?.username || "TR")
-                    .split(" ")
-                    .map((n: string) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </span>
               )}
+              <svg
+                viewBox="0 0 400 100"
+                preserveAspectRatio="none"
+                className="absolute inset-0 w-full h-full opacity-45 dark:opacity-55"
+                aria-hidden="true"
+              >
+                <path d="M0,45 Q90,15 180,45 T360,38 L400,45 L400,100 L0,100 Z" fill="currentColor" className="text-black/[0.06] dark:text-white/[0.05]" />
+                <path d="M0,62 Q110,38 220,62 T400,56 L400,100 L0,100 Z" fill="currentColor" className="text-black/[0.09] dark:text-white/[0.07]" />
+                <path d="M0,78 Q120,60 250,78 T400,74 L400,100 L0,100 Z" fill="currentColor" className="text-black/[0.12] dark:text-black/30" />
+              </svg>
             </div>
-            <div className="pb-0.5 min-w-0">
-              <p className="text-base font-bold text-foreground truncate leading-tight">
-                {fullName || user?.fullName || "Trader"}
-              </p>
-              <p className="text-xs text-muted-foreground truncate">
-                @{username || user?.username || user?.email?.split("@")[0] || "trader"}
-              </p>
+
+            <div className="px-4 pb-4 pt-2.5 relative z-10 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-16 h-16 -mt-10 rounded-full bg-card border-4 border-card shadow-md flex items-center justify-center overflow-hidden shrink-0">
+                  {user?.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={fullName || "Trader"}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-lg font-bold text-foreground">
+                      {(fullName || user?.username || "TR")
+                        .split(" ")
+                        .map((n: string) => n[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-base font-bold text-foreground truncate leading-tight">
+                    {fullName || user?.fullName || "Trader"}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate mt-0.5">
+                    @{username || user?.username || user?.email?.split("@")[0] || "trader"}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  handleTabChange("profile");
+                  setIsEditingProfile((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
+                  isEditingProfile
+                    ? "bg-foreground text-background border-foreground"
+                    : "border-border bg-secondary/80 hover:bg-secondary text-foreground"
+                }`}
+              >
+                <Sliders size={12} />
+                {isEditingProfile ? "Done" : "Edit"}
+              </button>
             </div>
           </div>
+        );
+      })()}
 
-          <button
-            type="button"
-            onClick={() => {
-              handleTabChange("profile");
-              setIsEditingProfile((prev) => !prev);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all active:scale-95 cursor-pointer shrink-0 ${
-              isEditingProfile
-                ? "bg-foreground text-background border-foreground"
-                : "border-border bg-secondary/80 hover:bg-secondary text-foreground"
-            }`}
-          >
-            <Sliders size={12} />
-            {isEditingProfile ? "Done" : "Edit"}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Tab Navigation - Hidden when editing profile */}
+      {/* Mobile Tab Navigation - Clean 4-column fit, no clipping */}
       {!isEditingProfile && (
-      <div className="flex md:hidden w-full">
-        <MobileCarousel
-          items={[
-            { id: 'profile', label: 'Profile & Avatars', icon: <UserCheck size={14} /> },
-            { id: 'subscription', label: 'Subscription & Retention', icon: <TrendingUp size={14} /> },
-            { id: 'accounts', label: 'Connected Accounts', icon: <Layers size={14} /> },
-            { id: 'support', label: 'Help Center', icon: <HelpCircle size={14} /> },
-          ]}
-          activeId={activeTab}
-          onChange={(newTab) => handleTabChange(newTab)}
-          layoutId="settings-tab-indicator-mobile"
-          showArrows={false}
-          className="w-full"
-        />
+      <div className="grid grid-cols-4 md:hidden w-full p-1 bg-secondary/70 rounded-xl border border-border/80 gap-1">
+        {[
+          { id: 'profile', label: 'Profile', icon: <UserCheck size={13} /> },
+          { id: 'subscription', label: 'Plan', icon: <TrendingUp size={13} /> },
+          { id: 'accounts', label: 'Accounts', icon: <Layers size={13} /> },
+          { id: 'support', label: 'Help', icon: <HelpCircle size={13} /> },
+        ].map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={`mob-${tab.id}`}
+              type="button"
+              onClick={() => handleTabChange(tab.id)}
+              className={`flex items-center justify-center gap-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer touch-manipulation ${
+                isActive
+                  ? 'bg-card text-foreground font-bold shadow-xs border border-border/80'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {tab.icon}
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
       )}
 

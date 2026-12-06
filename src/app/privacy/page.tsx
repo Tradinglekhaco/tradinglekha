@@ -43,7 +43,7 @@ const infoCollectedRows = [
   {
     category: "Risk and psychology inputs",
     includes:
-      "Entries you make in the Risk Calculator, Discipline Board and Psychology Tracker, and the scores and charts calculated from them.",
+      "Entries you make in the Risk Calculator, Discipline Tracker and Psychology Tracker, and the scores and charts calculated from them.",
     source: "You",
   },
   {

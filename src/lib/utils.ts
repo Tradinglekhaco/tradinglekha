@@ -120,6 +120,48 @@ export function formatSmartCompactPnl(
     })}`;
   }
 }
+
+/**
+ * Compact currency formatter tailored to the chosen currency's numbering system:
+ * - INR (₹): K (1,000+), L (1,00,000+), Cr (1,00,00,000+)
+ * - USD ($ / others): K (1,000+), M (1,000,000+), B (1,000,000,000+)
+ */
+export function formatCompactCurrencyBySystem(
+  amount: number,
+  currency = "USD",
+  options?: { compactFromThousand?: boolean; showPlus?: boolean }
+): string {
+  const isINR = currency === "INR";
+  const sym = isINR ? "₹" : "$";
+  if (!Number.isFinite(amount) || amount === 0) {
+    return `${sym}0`;
+  }
+
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "-" : options?.showPlus && amount > 0 ? "+" : "";
+  const formatUnit = (val: number, unit: string) => {
+    const fixed = val >= 10 ? val.toFixed(1) : val.toFixed(2);
+    const cleaned = fixed.replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1");
+    return `${sign}${sym}${cleaned}${unit}`;
+  };
+
+  if (isINR) {
+    if (abs >= 10000000) return formatUnit(abs / 10000000, "Cr");
+    if (abs >= 100000) return formatUnit(abs / 100000, "L");
+    if (options?.compactFromThousand && abs >= 1000) {
+      return formatUnit(abs / 1000, "K");
+    }
+    return `${sign}${sym}${Math.round(abs).toLocaleString("en-IN")}`;
+  }
+
+  if (abs >= 1000000000) return formatUnit(abs / 1000000000, "B");
+  if (abs >= 1000000) return formatUnit(abs / 1000000, "M");
+  if (options?.compactFromThousand && abs >= 1000) {
+    return formatUnit(abs / 1000, "K");
+  }
+  return `${sign}${sym}${Math.round(abs).toLocaleString("en-US")}`;
+}
+
 // Utility function to generate a unique ID
 export function generateUniqueId(prefix = "id") {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;

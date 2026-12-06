@@ -153,13 +153,12 @@ function JournalContent() {
       }
     }
 
-    // 3. Ensure visibleCount is expanded to include the target trade so it renders naturally without layout shift pop-in
-    if (trades.length > 0) {
-      const targetIdx = trades.findIndex((t: any) => t.id === tradeParam);
-      if (targetIdx >= 0) {
-        setVisibleCount((prev) => Math.max(prev, targetIdx + 30));
-      }
-    }
+    // 3. Wait until trades are loaded; visibleTrades synchronously includes up to targetIdx + 30
+    if (trades.length === 0) return;
+
+    const targetIdx = trades.findIndex((t: any) => t.id === tradeParam);
+    if (targetIdx < 0) return;
+    setVisibleCount((prev) => Math.max(prev, targetIdx + 30));
 
     // Guard: only execute precision scroll once per trade target to avoid jumping when trades state re-renders
     if (hasScrolledRef.current === tradeParam) return;
@@ -302,9 +301,9 @@ function JournalContent() {
   useEffect(() => {
     setMounted(true);
 
-    // Sync Active Portfolio
+    // Sync Active Portfolio (do not overwrite when deep-linking to a specific trade)
     const cachedAcc = localStorage.getItem('tradinglekha_active_account');
-    if (cachedAcc) setActiveAccountId(cachedAcc);
+    if (cachedAcc && !tradeParam) setActiveAccountId(cachedAcc);
 
     // 1. Instant Cache Hydration: RAM memory first (0.001ms), then localStorage (0.5ms)
     let initialTrades: any[] = [];
@@ -840,22 +839,18 @@ function JournalContent() {
       if (next !== targetedTradeId) {
         setTargetedTradeId(null);
       }
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        const currentUrlTrade = url.searchParams.get('trade') || url.searchParams.get('tradeId');
+        if (currentUrlTrade && currentUrlTrade !== next) {
+          url.searchParams.delete('trade');
+          url.searchParams.delete('tradeId');
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        }
+      }
       return next;
     });
   }, [targetedTradeId]);
-
-  // Synchronize URL search params safely in an effect when the expanded trade collapses or changes
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      const currentUrlTrade = url.searchParams.get('trade') || url.searchParams.get('tradeId');
-      if (currentUrlTrade && currentUrlTrade !== expandedId) {
-        url.searchParams.delete('trade');
-        url.searchParams.delete('tradeId');
-        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
-      }
-    }
-  }, [expandedId]);
 
   const handleEditTrade = useCallback((trade: any) => {
     setTradeToEdit(trade);
@@ -968,14 +963,17 @@ function JournalContent() {
   // Progressive subset (avoids mounting 388 heavy DOM nodes at once)
   const visibleTrades = useMemo(() => {
     if (filteredTrades.length <= visibleCount) return filteredTrades;
-    const slice = filteredTrades.slice(0, visibleCount);
-    // If tradeParam / expandedId is not within first slice, ensure it's included
-    if (expandedId && !slice.some((t: any) => t.id === expandedId)) {
-      const target = filteredTrades.find((t: any) => t.id === expandedId);
-      if (target) slice.push(target);
+    // If targeted/expanded trade is beyond visibleCount, expand the slice up to it synchronously
+    // so it renders in its true chronological position and never jumps after scrolling
+    const activeTargetId = tradeParam || expandedId;
+    if (activeTargetId) {
+      const targetIdx = filteredTrades.findIndex((t: any) => t.id === activeTargetId);
+      if (targetIdx >= visibleCount) {
+        return filteredTrades.slice(0, targetIdx + 30);
+      }
     }
-    return slice;
-  }, [filteredTrades, visibleCount, expandedId]);
+    return filteredTrades.slice(0, visibleCount);
+  }, [filteredTrades, visibleCount, expandedId, tradeParam]);
 
   // Group visible trades by date
   const groupedTrades = useMemo(() => {
@@ -1140,69 +1138,125 @@ function JournalContent() {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
-          {/* Currency Switcher */}
-          <div className="flex items-center gap-0.5 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative shrink-0">
-            {[
-              { id: "ORIGINAL", label: "Native" },
-              { id: "USD", label: "$" },
-              { id: "INR", label: "₹" },
-            ].map((curr) => {
-              const isActive = displayCurrency === curr.id;
-              return (
-                <button
-                  key={curr.id}
-                  type="button"
-                  onClick={() => setDisplayCurrency(curr.id as any)}
-                  className={`relative px-2 py-1 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="journal-currency-pill"
-                      className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/50"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">{curr.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+          {/* Mobile Row 1 / Desktop inline: Currency + Filter + Status (matched to Row 2 button sizing) */}
+          <div className="grid grid-cols-[1.25fr_1fr_1fr] sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+            {/* Currency Switcher */}
+            <div className="grid grid-cols-3 sm:flex items-center gap-0.5 bg-secondary/80 p-0.5 sm:p-1 rounded-lg sm:rounded-xl border border-border text-xs relative shrink-0 w-full sm:w-auto">
+              {[
+                { id: "ORIGINAL", label: "Native" },
+                { id: "USD", label: "$" },
+                { id: "INR", label: "₹" },
+              ].map((curr) => {
+                const isActive = displayCurrency === curr.id;
+                return (
+                  <button
+                    key={curr.id}
+                    type="button"
+                    onClick={() => setDisplayCurrency(curr.id as any)}
+                    className={`relative px-1.5 sm:px-2 py-1 rounded-md sm:rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap text-center ${
+                      isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="journal-currency-pill"
+                        className="absolute inset-0 bg-card rounded-md sm:rounded-lg shadow-xs border border-border/50"
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                      />
+                    )}
+                    <span className="relative z-10">{curr.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* Performance & Time Filter Dropdown (Icon-only) */}
-          <MobileDropdown
-            iconOnly
-            hasActiveFilter={filterType !== "all"}
-            label={
-              filterType === "all"
-                ? "Filter"
-                : filterType === "win"
-                ? "Winners"
-                : filterType === "loss"
-                ? "Losers"
-                : filterType === "today"
-                ? "Today"
-                : filterType === "week"
-                ? "This Week"
-                : filterType === "month"
-                ? "This Month"
-                : "Custom Range"
-            }
-            icon={<Filter size={14} className="text-primary" />}
-            headerTitle="Filter Trade Logs"
-            headerSubtitle="Filter by performance, timeframe, or custom dates"
-            items={[
-              { id: "all", label: "All Trades (Clear Filter)", isSelected: filterType === "all", onSelect: () => { setFilterType("all"); setCustomStartDate(""); setCustomEndDate(""); } },
-              { id: "win", label: "Winning Trades", isSelected: filterType === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterType("win") },
-              { id: "loss", label: "Losing Trades", isSelected: filterType === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterType("loss") },
-              { id: "today", label: "Today", isSelected: filterType === "today", onSelect: () => setFilterType("today") },
-              { id: "week", label: "This Week", isSelected: filterType === "week", onSelect: () => setFilterType("week") },
-              { id: "month", label: "This Month", isSelected: filterType === "month", onSelect: () => setFilterType("month") },
-              { id: "custom", label: "Custom Date Range...", isSelected: filterType === "custom", icon: <Calendar size={14} className="text-primary" />, onSelect: () => setFilterType("custom") },
-            ]}
-          />
+            {/* Performance & Time Filter Dropdown (Full button with label on mobile, compact on desktop) */}
+            <div className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
+              <MobileDropdown
+                hasActiveFilter={filterType !== "all"}
+                trigger={
+                  <span
+                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
+                      filterType !== "all"
+                        ? "bg-primary/10 border-primary/30 text-primary"
+                        : "bg-secondary hover:bg-secondary/80 border-border text-foreground"
+                    }`}
+                  >
+                    <Filter size={13} className="text-primary shrink-0" />
+                    <span className="truncate">
+                      {filterType === "all"
+                        ? "Filter"
+                        : filterType === "win"
+                        ? "Winners"
+                        : filterType === "loss"
+                        ? "Losers"
+                        : filterType === "today"
+                        ? "Today"
+                        : filterType === "week"
+                        ? "Week"
+                        : filterType === "month"
+                        ? "Month"
+                        : "Custom"}
+                    </span>
+                    <ChevronDown size={12} className="text-muted-foreground shrink-0" />
+                  </span>
+                }
+                headerTitle="Filter Trade Logs"
+                headerSubtitle="Filter by performance, timeframe, or custom dates"
+                items={[
+                  { id: "all", label: "All Trades (Clear Filter)", isSelected: filterType === "all", onSelect: () => { setFilterType("all"); setCustomStartDate(""); setCustomEndDate(""); } },
+                  { id: "win", label: "Winning Trades", isSelected: filterType === "win", icon: <TrendingUp size={14} className="text-emerald-500" />, onSelect: () => setFilterType("win") },
+                  { id: "loss", label: "Losing Trades", isSelected: filterType === "loss", icon: <TrendingDown size={14} className="text-rose-500" />, onSelect: () => setFilterType("loss") },
+                  { id: "today", label: "Today", isSelected: filterType === "today", onSelect: () => setFilterType("today") },
+                  { id: "week", label: "This Week", isSelected: filterType === "week", onSelect: () => setFilterType("week") },
+                  { id: "month", label: "This Month", isSelected: filterType === "month", onSelect: () => setFilterType("month") },
+                  { id: "custom", label: "Custom Date Range...", isSelected: filterType === "custom", icon: <Calendar size={14} className="text-primary" />, onSelect: () => setFilterType("custom") },
+                ]}
+              />
+            </div>
+
+            {/* Verification Status Filter Dropdown */}
+            <div className="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
+              <MobileDropdown
+                trigger={
+                  <span
+                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
+                      verificationFilter !== "all"
+                        ? "bg-primary/10 border-primary/30 text-primary"
+                        : "bg-secondary hover:bg-secondary/80 border-border text-foreground"
+                    }`}
+                  >
+                    {verificationFilter === "verified" ? (
+                      <ShieldCheck size={13} className="text-emerald-500 shrink-0" />
+                    ) : verificationFilter === "anomalies" ? (
+                      <AlertTriangle size={13} className="text-rose-500 shrink-0" />
+                    ) : (
+                      <ShieldCheck size={13} className="text-muted-foreground shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {verificationFilter === "all"
+                        ? "Status"
+                        : verificationFilter === "verified"
+                        ? "Verified"
+                        : verificationFilter === "unverified"
+                        ? "Unverified"
+                        : "Anomalies"}
+                    </span>
+                    <ChevronDown size={12} className="text-muted-foreground shrink-0" />
+                  </span>
+                }
+                headerTitle="Verification Status"
+                headerSubtitle="Filter by integrity check or broker sync"
+                items={[
+                  { id: "all", label: "All Statuses (Clear)", isSelected: verificationFilter === "all", onSelect: () => setVerificationFilter("all") },
+                  { id: "verified", label: "Verified Only", icon: <ShieldCheck size={14} className="text-emerald-500" />, isSelected: verificationFilter === "verified", onSelect: () => setVerificationFilter("verified") },
+                  { id: "unverified", label: "Unverified Only", icon: <ShieldCheck size={14} className="text-zinc-400" />, isSelected: verificationFilter === "unverified", onSelect: () => setVerificationFilter("unverified") },
+                  { id: "anomalies", label: "Found Anomalies", icon: <AlertTriangle size={14} className="text-rose-500" />, isSelected: verificationFilter === "anomalies", onSelect: () => setVerificationFilter("anomalies") },
+                ]}
+              />
+            </div>
+          </div>
 
           {filterType === "custom" && (
             <div className="flex flex-wrap items-center gap-1.5 bg-secondary/80 px-2.5 py-1 rounded-lg border border-border text-xs animate-in fade-in">
@@ -1238,90 +1292,63 @@ function JournalContent() {
             </div>
           )}
 
-          {/* Verification Status Filter Dropdown */}
-          <MobileDropdown
-            label={
-              verificationFilter === "all"
-                ? "Status"
-                : verificationFilter === "verified"
-                ? "Verified"
-                : verificationFilter === "unverified"
-                ? "Unverified"
-                : "Anomalies"
-            }
-            icon={
-              verificationFilter === "verified" ? (
-                <ShieldCheck size={14} className="text-emerald-500" />
-              ) : verificationFilter === "anomalies" ? (
-                <AlertTriangle size={14} className="text-rose-500" />
-              ) : (
-                <ShieldCheck size={14} className="text-muted-foreground" />
-              )
-            }
-            headerTitle="Verification Status"
-            headerSubtitle="Filter by integrity check or broker sync"
-            items={[
-              { id: "all", label: "All Statuses (Clear)", isSelected: verificationFilter === "all", onSelect: () => setVerificationFilter("all") },
-              { id: "verified", label: "Verified Only", icon: <ShieldCheck size={14} className="text-emerald-500" />, isSelected: verificationFilter === "verified", onSelect: () => setVerificationFilter("verified") },
-              { id: "unverified", label: "Unverified Only", icon: <ShieldCheck size={14} className="text-zinc-400" />, isSelected: verificationFilter === "unverified", onSelect: () => setVerificationFilter("unverified") },
-              { id: "anomalies", label: "Found Anomalies", icon: <AlertTriangle size={14} className="text-rose-500" />, isSelected: verificationFilter === "anomalies", onSelect: () => setVerificationFilter("anomalies") },
-            ]}
-          />
+          {/* Mobile Row 2 / Desktop inline: Equal-width Select, Export, Sync Broker */}
+          <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+            {/* Batch Selection Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isBatchMode || selectedTradeIds.size > 0) {
+                  handleClearSelection();
+                } else {
+                  setIsBatchMode(true);
+                }
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                isBatchMode || selectedTradeIds.size > 0
+                  ? "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
+                  : "bg-secondary hover:bg-secondary/80 border-border text-foreground"
+              }`}
+              title={isBatchMode || selectedTradeIds.size > 0 ? "Exit selection mode" : "Select multiple trades to delete in batches"}
+            >
+              <CheckSquare size={14} className={isBatchMode || selectedTradeIds.size > 0 ? "text-primary" : "text-muted-foreground"} />
+              <span>{isBatchMode || selectedTradeIds.size > 0 ? "Done" : "Select"}</span>
+            </button>
 
-          {/* Batch Selection Mode Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isBatchMode || selectedTradeIds.size > 0) {
-                handleClearSelection();
-              } else {
-                setIsBatchMode(true);
-              }
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
-              isBatchMode || selectedTradeIds.size > 0
-                ? "bg-primary/10 border-primary/30 text-primary hover:bg-primary/20"
-                : "bg-secondary hover:bg-secondary/80 border-border text-foreground"
-            }`}
-            title={isBatchMode || selectedTradeIds.size > 0 ? "Exit selection mode" : "Select multiple trades to delete in batches"}
-          >
-            <CheckSquare size={14} className={isBatchMode || selectedTradeIds.size > 0 ? "text-primary" : "text-muted-foreground"} />
-            <span>{isBatchMode || selectedTradeIds.size > 0 ? "Done" : "Select"}</span>
-          </button>
+            {/* Export CSV Button */}
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredTrades.length === 0}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades` : `Export ${filteredTrades.length} filtered trades to CSV`}
+            >
+              <Download size={14} className="text-emerald-500" />
+              <span>{selectedTradeIds.size > 0 ? `Export (${selectedTradeIds.size})` : "Export"}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-75 cursor-not-allowed shadow-xs select-none whitespace-nowrap"
+              title="Broker Direct Sync is currently locked / coming soon in automated broker integrations"
+            >
+              <Lock size={13} className="text-amber-500 shrink-0" />
+              <span>Sync Broker</span>
+            </button>
+          </div>
 
           {/* Quick Header Delete Button when Items Selected */}
           {selectedTradeIds.size > 0 && (
             <button
               type="button"
               onClick={() => setIsBatchDeleteModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer animate-in fade-in zoom-in-95 duration-150"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition-all active:scale-95 cursor-pointer animate-in fade-in zoom-in-95 duration-150"
             >
               <Trash2 size={14} />
               <span>Delete ({selectedTradeIds.size})</span>
             </button>
           )}
-
-          {/* Export CSV Button */}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={filteredTrades.length === 0}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all shadow-xs disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
-            title={selectedTradeIds.size > 0 ? `Export ${selectedTradeIds.size} selected trades` : `Export ${filteredTrades.length} filtered trades to CSV`}
-          >
-            <Download size={14} className="text-emerald-500" />
-            <span>{selectedTradeIds.size > 0 ? `Export (${selectedTradeIds.size})` : "Export"}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-border bg-secondary/60 text-muted-foreground opacity-75 cursor-not-allowed shadow-xs select-none whitespace-nowrap shrink-0"
-            title="Broker Direct Sync is currently locked / coming soon in automated broker integrations"
-          >
-            <Lock size={13} className="text-amber-500 shrink-0" />
-            <span>Sync Broker</span>
-          </button>
 
           <button 
             onClick={() => fetchTradesFromDB(true)} 
@@ -1344,7 +1371,7 @@ function JournalContent() {
       </div>
 
       {/* Diary Entries List */}
-      <div className={`space-y-10 transition-all duration-300 ${loading && trades.length > 0 ? "opacity-50 pointer-events-none animate-pulse" : "opacity-100"}`}>
+      <div className={`space-y-6 sm:space-y-10 transition-all duration-300 ${loading && trades.length > 0 ? "opacity-50 pointer-events-none animate-pulse" : "opacity-100"}`}>
           {loading && filteredTrades.length === 0 ? (
              <TradeSkeleton />
         ) : filteredTrades.length === 0 ? (

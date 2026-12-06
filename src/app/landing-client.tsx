@@ -9,16 +9,18 @@ import dynamic from "next/dynamic";
 
 import { ComparisonSection } from "@/components/comparison-section";
 import { StatementSection } from "@/components/hero/statement-section";
+const CollageShowcase = dynamic(() => import("@/components/collage-showcase").then(mod => mod.CollageShowcase));
 const RealFeatureShowcase = dynamic(() => import("@/components/real-feature-showcase").then(mod => mod.RealFeatureShowcase));
 const InteractiveSessionShowcase = dynamic(() => import("@/components/interactive-session-showcase").then(mod => mod.InteractiveSessionShowcase));
-const CsvUploadFeature = dynamic(() => import("@/components/csv-upload-feature").then(mod => mod.CsvUploadFeature));
+const AnalyticsParallax = dynamic(() => import("@/components/analytics-parallax").then(mod => mod.AnalyticsParallax));
+const UspSection = dynamic(() => import("@/components/usp-section").then(mod => mod.UspSection));
 const CalendarHeatmapReveal = dynamic(() => import("@/components/animated-sections/calendar-heatmap").then(mod => mod.CalendarHeatmapReveal));
 const PricingSection = dynamic(() => import("@/components/pricing-section").then(mod => mod.PricingSection));
+const PersonaShowcaseSection = dynamic(() => import("@/components/persona-showcase-section").then(mod => mod.PersonaShowcaseSection));
 const FaqSection = dynamic(() => import("@/components/faq-section").then(mod => mod.FaqSection));
 const FinalCta = dynamic(() => import("@/components/final-cta").then(mod => mod.FinalCta));
+const DeviceShowcaseCta = dynamic(() => import("@/components/device-showcase-cta").then(mod => mod.DeviceShowcaseCta));
 const ShapeWaves = dynamic(() => import("@/components/shape-waves").then(mod => mod.ShapeWaves));
-const LiveTradeTicker = dynamic(() => import("@/components/animated-sections/live-trade-ticker").then(mod => mod.LiveTradeTicker));
-const BrokerMarquee = dynamic(() => import("@/components/animated-sections/broker-marquee").then(mod => mod.BrokerMarquee));
 const WallOfLove = dynamic(() => import("@/components/wall-of-love").then(mod => mod.WallOfLove));
 
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
@@ -78,16 +80,16 @@ export function LandingClient({ user }: { user: any }) {
         <div className="fixed inset-0 pointer-events-none z-0">
           <Aurora
             colorStops={isLightMode ? ["#059669", "#0d9488", "#2563eb"] : ["#1effa0", "#14c8b4", "#3a7bff"]}
-            amplitude={1.65}
+            amplitude={1.1}
             blend={0.85}
-            height={0.45}
+            height={0.26}
             speed={1}
-            glow={0.6}
+            glow={0.4}
             scale={1}
             brightness={1}
             layers={1}
             direction="top"
-            opacity={1}
+            opacity={0.78}
             mouseInteraction
             intro
             lightMode={isLightMode}
@@ -101,42 +103,33 @@ export function LandingClient({ user }: { user: any }) {
 
         <main className="w-full flex flex-col items-center relative z-10 overflow-x-clip">
           <CinematicHero user={user} />
+
+          <CollageShowcase isLoggedIn={isLoggedIn} />
           <div className="relative z-20 w-full flex flex-col items-center overflow-x-clip">
             <StatementSection />
 
             {/* Feature Sections: Real Authentic Screenshots + Consistency Heatmap */}
-            <div id="features" className="mt-16 md:mt-40 w-full flex flex-col gap-16 md:gap-36 mb-16 md:mb-36 overflow-x-clip">
-              <ComparisonSection />
-
+            <div id="features" className="mt-16 md:mt-32 w-full flex flex-col gap-16 md:gap-32 mb-16 md:mb-28 overflow-x-clip">
               {/* Interactive Session Showcase: High-Density Real Data, Dynamic Graphs, and macOS Window */}
               <LazyViewportSection minHeight="850px">
                 <InteractiveSessionShowcase />
               </LazyViewportSection>
 
-              {/* Automated Broker CSV Ingestion Engine */}
-              <LazyViewportSection minHeight="600px">
-                <CsvUploadFeature />
+              {/* Analytics Deep-Dive Parallax Showcase */}
+              <LazyViewportSection minHeight="650px">
+                <AnalyticsParallax />
+              </LazyViewportSection>
+
+              {/* Signature USPs: Discipline Dial, Lekha Alert & Broker Sync */}
+              <LazyViewportSection minHeight="480px">
+                <UspSection />
               </LazyViewportSection>
 
               {/* Consistency Visualized - Heatmap spelling TRADINGLEKHA */}
               <LazyViewportSection minHeight="400px">
                 <CalendarHeatmapReveal />
               </LazyViewportSection>
-
-              <LazyViewportSection minHeight="180px">
-                <BrokerMarquee />
-              </LazyViewportSection>
-
-              <div id="community" className="w-full scroll-mt-28">
-                <LazyViewportSection minHeight="200px">
-                  <LiveTradeTicker />
-                </LazyViewportSection>
-              </div>
             </div>
-
-            <LazyViewportSection minHeight="600px" className="w-full">
-              <PricingSection user={user} />
-            </LazyViewportSection>
 
             {/* Real Trader Testimonials / Wall of Love */}
             <div id="reviews" className="w-full scroll-mt-28">
@@ -145,12 +138,28 @@ export function LandingClient({ user }: { user: any }) {
               </LazyViewportSection>
             </div>
 
+            <LazyViewportSection minHeight="600px" className="w-full my-8 md:my-16">
+              <ComparisonSection />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="600px" className="w-full">
+              <PricingSection user={user} />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="540px" className="w-full">
+              <PersonaShowcaseSection />
+            </LazyViewportSection>
+
             <LazyViewportSection minHeight="400px" className="w-full">
               <FaqSection />
             </LazyViewportSection>
 
             <LazyViewportSection minHeight="400px" className="w-full">
               <FinalCta />
+            </LazyViewportSection>
+
+            <LazyViewportSection minHeight="480px" className="w-full">
+              <DeviceShowcaseCta isLoggedIn={isLoggedIn} />
             </LazyViewportSection>
 
             <LazyViewportSection minHeight="300px" className="w-full">

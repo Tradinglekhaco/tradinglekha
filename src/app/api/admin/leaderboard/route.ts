@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { getOpsActor } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -161,12 +161,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) {
+    const actor = await getOpsActor();
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (user.role !== "admin") {
+    if (actor.role !== "admin") {
       return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
     }
 
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
         where: { id: flagId },
         data: {
           status, // "APPROVED" or "REJECTED"
-          reviewedBy: user.email,
+          reviewedBy: actor.loginId || actor.name,
           reviewNotes: notes || null,
           updatedAt: new Date(),
         },
@@ -270,7 +270,7 @@ export async function POST(req: NextRequest) {
         data: {
           status,
           adminNote: typeof adminNote === "string" ? adminNote.trim() || null : null,
-          reviewedBy: user.email,
+          reviewedBy: actor.loginId || actor.name,
           reviewedAt: new Date(),
         },
       });

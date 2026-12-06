@@ -25,6 +25,8 @@
     "@microkit": "https://microkit.co/r/{name}.json",
     "@bklit": "https://ui.bklit.com/r/{name}.json",
     "@aicanvas": "https://aicanvas.me/r/{name}.json",
-    "@react-bits": "https://reactbits.dev/r/{name}.json"
+    "@react-bits": "https://reactbits.dev/r/{name}.json",
+    "@forgeui": "https://forgeui.in/r/{name}.json",
+    "@magicui": "https://magicui.design/r/{name}"
   }
 }

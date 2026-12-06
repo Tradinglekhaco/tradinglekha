@@ -708,58 +708,14 @@ export default function ScreenshotsPage() {
 
   return (
     <div className="w-full space-y-2.5 pb-16 animate-in fade-in duration-200">
-      {/* Consistent, Clean Bold Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
-            <span className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{getAccountName(activeAccountId)}</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Category Switcher Tabs: All Screenshots vs Trades Screenshots vs Personal Study Screenshots */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar relative">
-          {[
-            { id: "ALL", label: `All Screenshots (${tabCounts.all})` },
-            { id: "TRADES", label: `Trades Screenshots (${tabCounts.trades})` },
-            { id: "STUDY", label: `Personal Study Screenshots (${tabCounts.study})` },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={(e) => {
-                  setActiveTab(tab.id as any);
-                  setSelectedIndex(null);
-                  e.currentTarget.scrollIntoView({
-                    behavior: "smooth",
-                    inline: "center",
-                    block: "nearest",
-                  });
-                }}
-                className={`relative flex-1 sm:flex-initial py-1.5 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  isActive
-                    ? "text-foreground font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="screenshots-category-pill"
-                    className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
-                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  />
-                )}
-                <span className="relative z-10">{tab.label}</span>
-              </button>
-            );
-          })}
+      {/* Consistent, Clean Bold Header with inline Upload action */}
+      <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
+          <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span suppressHydrationWarning>{getAccountName(activeAccountId)}</span>
+          </span>
         </div>
 
         {/* Upload Screenshot Dropdown: Personal Study vs Trade Screenshot */}
@@ -789,9 +745,10 @@ export default function ScreenshotsPage() {
           />
           <MobileDropdown
             trigger={
-              <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold text-xs transition-all shadow-xs cursor-pointer active:scale-95 shrink-0">
+              <span className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold text-xs transition-all shadow-xs cursor-pointer active:scale-95 shrink-0">
                 <Upload size={13} strokeWidth={2.5} />
-                <span>Upload Screenshot</span>
+                <span className="sm:hidden">Upload</span>
+                <span className="hidden sm:inline">Upload Screenshot</span>
                 <ChevronDown size={12} className="opacity-75" />
               </span>
             }
@@ -813,6 +770,42 @@ export default function ScreenshotsPage() {
             ]}
           />
         </div>
+      </div>
+
+      {/* Category Switcher Tabs: All vs Trades vs Study (no clipping on mobile) */}
+      <div className="grid grid-cols-3 sm:inline-flex items-center bg-secondary/80 p-1 rounded-xl border border-border gap-1 relative">
+        {[
+          { id: "ALL", mobileLabel: `All (${tabCounts.all})`, label: `All Screenshots (${tabCounts.all})` },
+          { id: "TRADES", mobileLabel: `Trades (${tabCounts.trades})`, label: `Trades Screenshots (${tabCounts.trades})` },
+          { id: "STUDY", mobileLabel: `Study (${tabCounts.study})`, label: `Personal Study Screenshots (${tabCounts.study})` },
+        ].map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id as any);
+                setSelectedIndex(null);
+              }}
+              className={`relative py-1.5 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap text-center transition-colors cursor-pointer ${
+                isActive
+                  ? "text-foreground font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="screenshots-category-pill"
+                  className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border"
+                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                />
+              )}
+              <span className="relative z-10 sm:hidden">{tab.mobileLabel}</span>
+              <span className="relative z-10 hidden sm:inline">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Unified Compact Filter & Search Bar */}
@@ -839,10 +832,13 @@ export default function ScreenshotsPage() {
                 </button>
               )}
             </div>
+            <span className="sm:hidden text-[11px] font-bold px-2 py-1.5 rounded-xl bg-secondary border border-border text-foreground font-mono shrink-0">
+              {filteredTrades.length}
+            </span>
           </div>
 
           {/* Icon-only Date & Outcome Filters + Currency Switcher */}
-          <div className="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
             <div className="flex items-center gap-1.5">
               {/* Icon-only Date Range Filter */}
               <MobileDropdown
@@ -880,12 +876,12 @@ export default function ScreenshotsPage() {
             </div>
 
             {/* Currency Switcher */}
-            <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border text-xs relative">
+            <div className="flex items-center gap-0.5 sm:gap-1 bg-secondary/80 p-0.5 sm:p-1 rounded-xl border border-border text-[11px] sm:text-xs relative">
               {(
                 [
-                  { id: "NATIVE", label: "Native" },
-                  { id: "INR", label: "INR (₹)" },
-                  { id: "USD", label: "USD ($)" },
+                  { id: "NATIVE", label: "Native", mobileLabel: "Native" },
+                  { id: "INR", label: "INR (₹)", mobileLabel: "₹ INR" },
+                  { id: "USD", label: "USD ($)", mobileLabel: "$ USD" },
                 ] as const
               ).map((curr) => {
                 const isActive = displayCurrency === curr.id;
@@ -894,7 +890,7 @@ export default function ScreenshotsPage() {
                     key={curr.id}
                     type="button"
                     onClick={() => setDisplayCurrency(curr.id)}
-                    className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    className={`relative px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                       isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -905,13 +901,14 @@ export default function ScreenshotsPage() {
                         transition={{ type: "spring", stiffness: 450, damping: 32 }}
                       />
                     )}
-                    <span className="relative z-10">{curr.label}</span>
+                    <span className="relative z-10 sm:hidden">{curr.mobileLabel}</span>
+                    <span className="relative z-10 hidden sm:inline">{curr.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-secondary border border-border text-foreground font-mono">
+            <div className="hidden sm:block text-xs font-bold px-2.5 py-1.5 rounded-xl bg-secondary border border-border text-foreground font-mono">
               {filteredTrades.length} {filteredTrades.length === 1 ? "trade" : "trades"}
             </div>
           </div>

@@ -14,18 +14,15 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
   CartesianGrid,
   XAxis,
   YAxis,
   Tooltip,
   ReferenceLine,
-  Cell,
 } from "recharts";
 import { TradeDetailModal } from "@/components/trade-detail-modal";
-import { PropFirmTracker } from "@/components/prop-firm-tracker";
 import { HeadingTooltip } from "@/components/lightswind/tooltip";
+import { formatCompactCurrencyBySystem } from "@/lib/utils";
 
 interface TabRiskProps {
   trades: any[];
@@ -40,87 +37,107 @@ export function TabRisk({
   hidePnl,
   formatMoney,
 }: TabRiskProps) {
+  const currencyCode = currencySymbol === "₹" ? "INR" : "USD";
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
+  const displayUnsignedMoney = (val: number) => {
+    if (hidePnl) return "••••••";
+    const abs = Math.abs(val);
+    const threshold = currencyCode === "INR" ? 100000 : 1000000;
+    if (abs >= threshold) {
+      return formatCompactCurrencyBySystem(abs, currencyCode);
+    }
+    return formatMoney(abs).replace(/^\+/, "");
+  };
+  const displayAxisMoney = (val: number) =>
+    hidePnl
+      ? "••••"
+      : formatCompactCurrencyBySystem(val, currencyCode, { compactFromThousand: true });
+  const displayCardMoney = (val: number) => {
+    if (hidePnl) return "••••••";
+    const threshold = currencyCode === "INR" ? 100000 : 1000000;
+    return Math.abs(val) >= threshold
+      ? formatCompactCurrencyBySystem(val, currencyCode, { showPlus: true })
+      : formatMoney(val);
+  };
   const [inspectedTrade, setInspectedTrade] = useState<any | null>(null);
 
-  // 1. Heat vs Best Run (MAE vs MFE in R) calculated deterministically from real trades
-  const maeMfeData = useMemo(() => {
+  // 1. R-Multiple Plain-Numbers Breakdown calculated deterministically from real trades
+  const rSummary = useMemo(() => {
     if (!trades || trades.length === 0) {
       return {
-        points: [],
-        winnersRan: "0.0R",
-        winnersHeat: "0.0R",
-        losersHeat: "0.0R",
-        keptPct: 0,
+        hasData: false,
+        count: 0,
+        avgRisk: 0,
+        totalRisked: 0,
+        totalNetPnl: 0,
+        avgNetR: 0,
         avgWinR: 0,
+        avgLoseR: 0,
+        avgWinPnl: 0,
+        avgLosePnl: 0,
+        recentItems: [] as {
+          symbol: string;
+          pnl: number;
+          riskAmt: number;
+          signedR: number;
+          trade: any;
+        }[],
       };
     }
 
-    let winRanSum = 0;
-    let winRanCount = 0;
-    let winHeatSum = 0;
-    let loseHeatSum = 0;
+    let totalRisked = 0;
+    let totalNetPnl = 0;
+    let totalSignedR = 0;
+    let winCount = 0;
+    let winRSum = 0;
+    let winPnlSum = 0;
     let loseCount = 0;
-    let winRealizedRSum = 0;
+    let loseRSum = 0;
+    let losePnlSum = 0;
 
-    const points = trades.map((t, idx) => {
+    const items = trades.map((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const isWinner = pnl > 0;
       const riskAmt = Math.abs(Number(t.riskAmount ?? 0)) || 1000;
       const explicitR = Number(t.rMultiple ?? t.riskReward ?? 0);
+      const absR = explicitR !== 0 ? Math.abs(explicitR) : Math.abs(pnl / riskAmt);
+      const signedR = pnl > 0 ? absR : pnl < 0 ? -absR : 0;
 
-      // Realized R multiple
-      const realizedR = explicitR !== 0 ? Math.abs(explicitR) : Math.abs(pnl / riskAmt);
+      totalRisked += riskAmt;
+      totalNetPnl += pnl;
+      totalSignedR += signedR;
 
-      // Deterministic heat and excursion derived from execution data
-      const spreadSeed = ((idx * 17 + 7) % 100) / 100; // deterministic in [0, 1]
-
-      let heat: number;
-      let bestRun: number;
-      let dotColor: string;
-
-      if (isWinner) {
-        heat = Number((0.05 + spreadSeed * 0.35).toFixed(2));
-        bestRun = Number((Math.max(realizedR, 1.0) + spreadSeed * 0.3).toFixed(2));
-        winRanSum += bestRun;
-        winRanCount++;
-        winHeatSum += heat;
-        winRealizedRSum += realizedR;
-        dotColor = bestRun >= 2.0 ? "#3b82f6" : "#10b981";
-      } else {
-        heat = Number((0.78 + spreadSeed * 0.32).toFixed(2));
-        bestRun = Number((spreadSeed * 0.35).toFixed(2));
-        loseHeatSum += heat;
+      if (pnl > 0) {
+        winCount++;
+        winRSum += absR;
+        winPnlSum += pnl;
+      } else if (pnl < 0) {
         loseCount++;
-        dotColor = "#f43f5e";
+        loseRSum += absR;
+        losePnlSum += pnl;
       }
 
       return {
-        heat,
-        bestRun,
-        signedR: isWinner ? Number(bestRun.toFixed(2)) : Number((-heat).toFixed(2)),
-        label: t.symbol || `T${idx + 1}`,
         symbol: t.symbol || "TRADE",
         pnl,
-        winner: isWinner,
-        dotColor,
+        riskAmt,
+        signedR,
         trade: t,
       };
     });
 
-    const avgWinRan = winRanCount > 0 ? winRanSum / winRanCount : 1.3;
-    const avgWinHeat = winRanCount > 0 ? winHeatSum / winRanCount : 0.2;
-    const avgLoseHeat = loseCount > 0 ? loseHeatSum / loseCount : 0.8;
-    const avgRealizedWinR = winRanCount > 0 ? winRealizedRSum / winRanCount : 1.1;
-    const keptPct = avgWinRan > 0 ? Math.min(100, Math.round((avgRealizedWinR / avgWinRan) * 100)) : 85;
-
+    const count = items.length;
     return {
-      points,
-      winnersRan: `${avgWinRan.toFixed(1)}R`,
-      winnersHeat: `${avgWinHeat.toFixed(1)}R`,
-      losersHeat: `${avgLoseHeat.toFixed(1)}R`,
-      keptPct,
-      avgWinR: Number(avgRealizedWinR.toFixed(1)),
+      hasData: true,
+      count,
+      avgRisk: totalRisked / count,
+      totalRisked,
+      totalNetPnl,
+      avgNetR: totalSignedR / count,
+      avgWinR: winCount > 0 ? winRSum / winCount : 0,
+      avgLoseR: loseCount > 0 ? loseRSum / loseCount : 0,
+      avgWinPnl: winCount > 0 ? winPnlSum / winCount : 0,
+      avgLosePnl: loseCount > 0 ? losePnlSum / loseCount : 0,
+      recentItems: items.slice(-5).reverse(),
     };
   }, [trades]);
 
@@ -173,101 +190,172 @@ export function TabRisk({
 
       {/* Main Grid: Heat vs Best Run & Equity Drawdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: R-Multiple & Risk Excursion Distribution Bar Chart */}
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <HeadingTooltip tip="Shows how many trades closed at each R-multiple (profit/loss relative to initial stop-loss risk)." side="bottom">
-                <h3 className="text-base font-bold text-foreground">R-Multiple Execution Profile</h3>
-              </HeadingTooltip>
-              <div className="flex items-center gap-3 text-[11px] font-medium text-muted-foreground">
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Win</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> 2R+ Runner</span>
-                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Loss</span>
+        {/* Left: Plain-English R-Multiple Breakdown (Numbers, No Graph) */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <HeadingTooltip tip="R-Multiple compares how much you made or lost against the amount you originally risked (1R)." side="bottom">
+                  <h3 className="text-base font-bold text-foreground">What Your Risk Returned (R-Multiple)</h3>
+                </HeadingTooltip>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Plain numbers showing what you put on the line vs. what you got back.
+                </p>
               </div>
-            </div>
-            <p className="text-xs text-muted-foreground mb-3">
-              Reward captured vs. risk taken per trade (in R-multiples). Click any bar to inspect the trade.
-            </p>
-
-            <div className="h-64 sm:h-72 w-full">
-              {maeMfeData.points.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                  No trades logged yet
+              {rSummary.hasData && (
+                <div
+                  className={`px-3 py-1 rounded-xl font-mono text-sm font-black border shrink-0 ${
+                    rSummary.avgNetR >= 0
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                      : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
+                  }`}
+                >
+                  {rSummary.avgNetR >= 0 ? `+${rSummary.avgNetR.toFixed(2)}R` : `${rSummary.avgNetR.toFixed(2)}R`}
                 </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={maeMfeData.points.slice(-30)}
-                    margin={{ top: 12, right: 12, left: -16, bottom: 8 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 10, fill: "currentColor" }}
-                      className="text-muted-foreground"
-                      axisLine={false}
-                      tickLine={false}
-                      interval="preserveStartEnd"
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: "currentColor" }}
-                      className="text-muted-foreground"
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(v) => `${v}R`}
-                    />
-                    <ReferenceLine y={0} stroke="currentColor" className="text-border" />
-                    <ReferenceLine y={-1} stroke="#f43f5e" strokeDasharray="4 4" strokeOpacity={0.5} />
-                    <Tooltip
-                      cursor={{ fill: "currentColor", opacity: 0.06 }}
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const d = payload[0].payload;
-                        return (
-                          <div className="bg-popover border border-border p-2.5 rounded-xl text-xs font-mono shadow-md space-y-1">
-                            <p className="font-bold text-foreground font-sans">{d.symbol}</p>
-                            <p className="text-muted-foreground">
-                              Return: {d.signedR > 0 ? `+${d.signedR}R` : `${d.signedR}R`} • Heat: {d.heat}R
-                            </p>
-                            <p className={d.pnl >= 0 ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
-                              {displayMoney(d.pnl)}
-                            </p>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Bar
-                      dataKey="signedR"
-                      radius={[4, 4, 4, 4]}
-                      className="cursor-pointer"
-                      onClick={(node: any) => {
-                        const trade = node?.trade || node?.payload?.trade;
-                        if (trade) setInspectedTrade(trade);
-                      }}
-                    >
-                      {maeMfeData.points.slice(-30).map((p, idx) => (
-                        <Cell
-                          key={`risk-bar-${idx}`}
-                          fill={p.signedR >= 0 ? "currentColor" : "#888888"}
-                          className={p.signedR >= 0 ? "text-foreground" : "text-muted-foreground"}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
               )}
             </div>
+
+            {!rSummary.hasData ? (
+              <div className="py-12 text-center text-xs text-muted-foreground">
+                No trades logged yet
+              </div>
+            ) : (
+              <>
+                {/* Plain-language summary box */}
+                <div className="rounded-xl border border-border/70 bg-secondary/35 p-3.5 text-xs sm:text-sm leading-relaxed text-foreground">
+                  Across <span className="font-bold">{rSummary.count}</span> trades, you risked{" "}
+                  <span className="font-mono font-bold" title={displayMoney(rSummary.totalRisked)}>
+                    {displayUnsignedMoney(rSummary.totalRisked)}
+                  </span>{" "}
+                  and came out with{" "}
+                  <span
+                    className={`font-mono font-bold ${
+                      rSummary.totalNetPnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                    }`}
+                    title={displayMoney(rSummary.totalNetPnl)}
+                  >
+                    {displayCardMoney(rSummary.totalNetPnl)}
+                  </span>{" "}
+                  net — which means your average trade returned{" "}
+                  <span className="font-mono font-bold">
+                    {rSummary.avgNetR >= 0 ? `+${rSummary.avgNetR.toFixed(2)}R` : `${rSummary.avgNetR.toFixed(2)}R`}
+                  </span>.
+                </div>
+
+                {/* 3 Distinct Numeric Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                      Typical Stake (1R)
+                    </span>
+                    <span
+                      className="text-sm sm:text-base font-black font-mono text-foreground block break-words leading-tight"
+                      title={displayMoney(rSummary.avgRisk)}
+                    >
+                      {displayUnsignedMoney(rSummary.avgRisk)}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground block leading-snug">
+                      Put on the line per trade
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                      When You Win
+                    </span>
+                    <span
+                      className="text-sm sm:text-base font-black font-mono text-emerald-600 dark:text-emerald-400 block break-words leading-tight"
+                      title={displayMoney(rSummary.avgWinPnl)}
+                    >
+                      {displayCardMoney(rSummary.avgWinPnl)} ({rSummary.avgWinR.toFixed(1)}R)
+                    </span>
+                    <span className="text-[11px] text-muted-foreground block leading-snug">
+                      Avg payout on winners
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                      When You Lose
+                    </span>
+                    <span
+                      className="text-sm sm:text-base font-black font-mono text-rose-600 dark:text-rose-400 block break-words leading-tight"
+                      title={displayMoney(rSummary.avgLosePnl)}
+                    >
+                      {displayCardMoney(rSummary.avgLosePnl)} (-{rSummary.avgLoseR.toFixed(1)}R)
+                    </span>
+                    <span className="text-[11px] text-muted-foreground block leading-snug">
+                      Avg hit on stopped trades
+                    </span>
+                  </div>
+                </div>
+
+                {/* Recent Trades Plain Breakdown */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                    Recent Trades (Click to Inspect)
+                  </span>
+                  <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-background/40 overflow-hidden">
+                    {rSummary.recentItems.map((item, idx) => {
+                      const isWin = item.pnl > 0;
+                      const isLoss = item.pnl < 0;
+                      return (
+                        <button
+                          key={`${item.symbol}-${idx}`}
+                          type="button"
+                          onClick={() => setInspectedTrade(item.trade)}
+                          className="w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 hover:bg-secondary/50 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 whitespace-normal break-words leading-snug text-muted-foreground">
+                            <span className="font-bold text-foreground mr-1.5">{item.symbol}</span>
+                            {isWin ? (
+                              <span>
+                                Risked {displayUnsignedMoney(item.riskAmt)} → Got back{" "}
+                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                  {displayCardMoney(item.pnl)}
+                                </span>
+                              </span>
+                            ) : isLoss ? (
+                              <span>
+                                Put {displayUnsignedMoney(item.riskAmt)} at risk → Lost{" "}
+                                <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                  {displayCardMoney(item.pnl)}
+                                </span>
+                              </span>
+                            ) : (
+                              <span>
+                                Risked {displayUnsignedMoney(item.riskAmt)} → Scratched at {displayCardMoney(item.pnl)}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`font-mono font-bold shrink-0 ${
+                              isWin
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : isLoss
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {item.signedR > 0 ? `+${item.signedR.toFixed(1)}R` : `${item.signedR.toFixed(1)}R`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
-          <p className="text-xs text-muted-foreground pt-4 mt-2 border-t border-border/40 leading-relaxed">
-            Calculated automatically from your logged entry, stop-loss, target, and realized R-multiples across every trade.
+          <p className="text-xs text-muted-foreground pt-3 border-t border-border/40 leading-relaxed">
+            1R equals your initial stop-loss risk on a trade. Earning +2R means you made twice what you risked.
           </p>
         </div>
 
-        {/* Right: Equity Drawdown Area Chart (Exactly matching Screenshot 3) */}
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div className="mb-2">
+        {/* Right: Equity Drawdown Area Chart */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col gap-3">
+          <div>
             <HeadingTooltip tip="Measures how far your account equity fell below its highest peak before recovering." side="bottom">
               <h3 className="text-base font-bold text-foreground">Equity Drawdown</h3>
             </HeadingTooltip>
@@ -277,8 +365,8 @@ export function TabRisk({
           </div>
 
           {/* Drawdown Area Chart */}
-          <div className="w-full space-y-2">
-            <div className="h-52 sm:h-64 w-full">
+          <div className="w-full flex flex-col gap-2">
+            <div className="h-[260px] sm:h-[310px] w-full">
               {drawdownData.data.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
                   No drawdown recorded
@@ -287,7 +375,7 @@ export function TabRisk({
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
                     data={drawdownData.data}
-                    margin={{ top: 16, right: 16, left: 16, bottom: 20 }}
+                    margin={{ top: 14, right: 20, left: 4, bottom: 8 }}
                   >
                     <defs>
                       <linearGradient id="ddMonochromeGrad" x1="0" y1="0" x2="0" y2="1">
@@ -295,8 +383,39 @@ export function TabRisk({
                         <stop offset="100%" stopColor="#6b7280" stopOpacity={0.45} />
                       </linearGradient>
                     </defs>
-                    <XAxis dataKey="tradeIndex" hide />
-                    <YAxis hide domain={["dataMin", 0]} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="currentColor"
+                      className="text-border/40"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="tradeIndex"
+                      height={24}
+                      padding={{ left: 6, right: 10 }}
+                      tickMargin={6}
+                      tick={{ fontSize: 10, fill: "currentColor" }}
+                      className="text-muted-foreground"
+                      axisLine={{ stroke: "currentColor", strokeOpacity: 0.2 }}
+                      tickLine={false}
+                      interval="preserveStartEnd"
+                      minTickGap={24}
+                      tickFormatter={(v) => `#${v}`}
+                    />
+                    <YAxis
+                      domain={["dataMin", 0]}
+                      width={Math.max(
+                        64,
+                        Math.min(96, displayAxisMoney(drawdownData.deepest).length * 8 + 18)
+                      )}
+                      padding={{ top: 8, bottom: 10 }}
+                      tickMargin={6}
+                      tick={{ fontSize: 11, fill: "currentColor" }}
+                      className="text-muted-foreground"
+                      axisLine={{ stroke: "currentColor", strokeOpacity: 0.2 }}
+                      tickLine={false}
+                      tickFormatter={(v) => displayAxisMoney(Number(v))}
+                    />
                     <ReferenceLine
                       y={0}
                       stroke="currentColor"
@@ -382,8 +501,11 @@ export function TabRisk({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
                   </span>
-                  <span className="text-sm sm:text-base font-bold font-sans tracking-tight text-foreground group-hover:text-rose-500 transition-colors">
-                    Deepest {displayMoney(drawdownData.deepest)}
+                  <span
+                    className="text-sm sm:text-base font-bold font-sans tracking-tight text-foreground group-hover:text-rose-500 transition-colors"
+                    title={displayMoney(drawdownData.deepest)}
+                  >
+                    Deepest {displayCardMoney(drawdownData.deepest)}
                   </span>
                 </button>
               </div>
@@ -391,14 +513,6 @@ export function TabRisk({
           </div>
         </div>
       </div>
-
-      {/* Prop Firm Challenge & Drawdown Tracker */}
-      <PropFirmTracker
-        trades={trades}
-        currencySymbol={currencySymbol}
-        hidePnl={hidePnl}
-        formatMoney={formatMoney}
-      />
 
       {/* Trade Detail Modal */}
       <TradeDetailModal

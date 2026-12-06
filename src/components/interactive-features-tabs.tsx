@@ -38,7 +38,7 @@ const tabs = [
   {
     id: "discipline",
     icon: Target,
-    label: "Discipline Board",
+    label: "Discipline Tracker",
     tagline: "DISCIPLINE & HABITS",
     title: "Master your psychology and rules.",
     description: "Trading success is 90% discipline. Track daily rule adherence, habit streak scoring, and eliminate unforced behavioral errors before they compound.",
@@ -346,7 +346,7 @@ function JournalSimulation() {
 }
 
 /* =========================================================================
-   2. DISCIPLINE BOARD SIMULATION (Copies Discipline Board from Dashboard)
+   2. Discipline Tracker SIMULATION (Copies Discipline Tracker from Dashboard)
    ========================================================================= */
 function DisciplineSimulation() {
   return (

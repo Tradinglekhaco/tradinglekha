@@ -78,20 +78,8 @@ export async function GET(req: NextRequest) {
     const lastAttempt = lastRecomputeAttempt.get(lockKey) || 0;
     const canAttemptRecompute = Date.now() - lastAttempt > 60 * 1000;
 
-    if (entries.length === 0 && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
-      // Empty period cold boot: calculate fast in parallel
-      lastRecomputeAttempt.set(lockKey, Date.now());
-      recomputingLocks.set(lockKey, true);
-      try {
-        await recomputeLeaderboardForPeriod(period, category);
-        entries = await fetchEntries();
-      } catch (calcErr) {
-        console.error("Leaderboard initial calculation note:", calcErr);
-      } finally {
-        recomputingLocks.delete(lockKey);
-      }
-    } else if (isStale && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
-      // Non-blocking background update: return current cache instantly and refresh in background
+    if ((entries.length === 0 || isStale) && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
+      // Non-blocking background update: return current response immediately and refresh in background
       lastRecomputeAttempt.set(lockKey, Date.now());
       recomputingLocks.set(lockKey, true);
       recomputeLeaderboardForPeriod(period, category)

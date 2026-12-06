@@ -153,6 +153,15 @@
   --color-chart-3: var(----chart-3);
   --color-chart-2: var(----chart-2);
   --color-chart-1: var(----chart-1);
+  --animate-line-shadow: line-shadow 15s linear infinite;
+  @keyframes line-shadow {
+  0% {
+    background-position: 0 0;
+    }
+  100% {
+    background-position: 100% -100%;
+    }
+  }
 
 }
 
@@ -271,4 +280,3 @@ button, a, input, select, textarea, [role="button"], [role="tab"], [role="checkb
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
-

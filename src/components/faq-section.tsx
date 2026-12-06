@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown } from "lucide-react";
+import { MagneticButton } from "@/components/motion/magnetic-button";
 
 export function FaqSection() {
   const [faqTab, setFaqTab] = useState<'general' | 'security' | 'brokers'>('general');
@@ -26,28 +28,41 @@ export function FaqSection() {
   };
 
   return (
-    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-32 flex flex-col md:flex-row gap-8 md:gap-20 border-t border-border/50 overflow-hidden">
-      <div className="w-full md:w-[45%] flex flex-col items-start">
-        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3 sm:mb-4">
-          Frequently <span className="text-emerald-500">Asked Questions</span>
+    <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-16 md:py-28 flex flex-col md:flex-row gap-8 md:gap-20 overflow-x-clip">
+      <div className="w-full md:w-[45%] flex flex-col items-start min-w-0">
+        <h2 className="text-[28px] sm:text-5xl md:text-[56px] lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.15] mb-3 sm:mb-4 break-words">
+          <ScrollTextMorph text="Frequently" />{" "}
+          <span className="text-emerald-500">
+            <ScrollTextMorph text="Asked Questions" delay={0.12} />
+          </span>
         </h2>
         <p className="text-muted-foreground text-sm sm:text-[15px] leading-relaxed mb-6 sm:mb-10 max-w-[95%]">
-          A quick overview of the most common questions about Tradinglekha AI - from data security to supported brokers.
+          A quick overview of the most common questions about Tradinglekha — from data security to broker CSV imports.
         </p>
-        <div className="flex flex-wrap gap-2 mb-6 sm:mb-12">
-          {(['general', 'security', 'brokers'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => { setFaqTab(tab); setOpenFaq(null); }}
-              className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors capitalize border cursor-pointer active:scale-95 ${
-                faqTab === tab 
-                  ? 'bg-foreground border-foreground text-background shadow-xs' 
-                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs mb-6 sm:mb-12 gap-1">
+          {(['general', 'security', 'brokers'] as const).map((tab) => {
+            const isActive = faqTab === tab;
+            return (
+              <MagneticButton key={tab}>
+                <button
+                  type="button"
+                  onClick={() => { setFaqTab(tab); setOpenFaq(null); }}
+                  className={`relative px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors capitalize cursor-pointer ${
+                    isActive ? 'text-white' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="faq-magnetic-slider"
+                      transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                      className="absolute inset-0 rounded-full bg-emerald-500 shadow-sm z-0"
+                    />
+                  )}
+                  <span className="relative z-10">{tab}</span>
+                </button>
+              </MagneticButton>
+            );
+          })}
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground">
           Still need help? <Link href="/contact" className="text-foreground font-medium hover:underline transition-all">Contact us.</Link>

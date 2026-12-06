@@ -234,7 +234,15 @@ function parseCalendarDateParts(dateVal: any): { year: number; month: number; da
   };
 }
 
-export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[]; initialAccounts?: any[] }) {
+export function CalendarClient({
+  trades = [],
+  initialAccounts,
+  demoMode = false,
+}: {
+  trades?: any[];
+  initialAccounts?: any[];
+  demoMode?: boolean;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryDate = searchParams.get('date');
@@ -259,6 +267,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Listen to live account profile rename events & sync from DB
   useEffect(() => {
+    if (demoMode) return;
     setProfiles(getUserProfiles());
     syncUserProfilesFromApi().then((profs) => {
       if (Array.isArray(profs) && profs.length > 0) {
@@ -275,7 +284,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
       window.removeEventListener("accountProfilesUpdated", onProfilesUpdated);
       window.removeEventListener("accountChanged", onProfilesUpdated);
     };
-  }, []);
+  }, [demoMode]);
 
   const [tradeList, setTradeList] = useState<any[]>(trades || []);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
@@ -343,6 +352,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Load and listen to currency changes & cache
   useEffect(() => {
+    if (demoMode) return;
     const memTrades = getTradesFromMemory();
     if (memTrades && memTrades.length > 0) {
       setTradeList(memTrades);
@@ -378,6 +388,7 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
 
   // Synchronize client trades with localStorage cache, background dedupedFetch, and live events
   useEffect(() => {
+    if (demoMode) return;
     const cached = getStoredTrades();
     if (cached && cached.length > 0) {
       setTradeList(cached);
@@ -957,7 +968,13 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                           <li 
                             key={i} 
                             style={{ animationDelay: `${60 + i * 45}ms`, cursor: 'pointer', transition: 'background 0.2s', padding: '9px 8px', borderRadius: '8px' }} 
-                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`)} 
+                            onClick={() => {
+                              if (demoMode) {
+                                router.push('/auth/signup');
+                              } else {
+                                router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`);
+                              }
+                            }} 
                             className="hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -1103,7 +1120,13 @@ export function CalendarClient({ trades = [], initialAccounts }: { trades?: any[
                         return (
                           <li 
                             key={i} 
-                            onClick={() => router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`)} 
+                            onClick={() => {
+                              if (demoMode) {
+                                router.push('/auth/signup');
+                              } else {
+                                router.push(`/dashboard/journal?trade=${t.id}&account=${cat}`);
+                              }
+                            }} 
                             className="p-3 rounded-xl border border-border bg-card hover:bg-secondary/60 flex items-center justify-between gap-3 cursor-pointer touch-manipulation active:scale-[0.98] transition-all"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">

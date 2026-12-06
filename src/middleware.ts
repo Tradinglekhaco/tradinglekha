@@ -50,6 +50,11 @@ export async function middleware(req: NextRequest) {
     }
   }
 
+  // Block legacy /admin discovery path
+  if (req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")) {
+    return NextResponse.rewrite(new URL("/not-found", req.url));
+  }
+
   // Protect /dashboard routes
   if (req.nextUrl.pathname.startsWith("/dashboard")) {
     if (!isAuthenticated) {
@@ -69,5 +74,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/auth/:path*"],
+  matcher: ["/dashboard/:path*", "/auth/:path*", "/admin", "/admin/:path*"],
 };

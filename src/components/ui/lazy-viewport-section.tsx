@@ -12,7 +12,7 @@ interface LazyViewportSectionProps {
 export function LazyViewportSection({
   children,
   minHeight = '320px',
-  rootMargin = '400px 0px',
+  rootMargin = '900px 0px',
   className = '',
 }: LazyViewportSectionProps) {
   const [isVisible, setIsVisible] = useState(false);

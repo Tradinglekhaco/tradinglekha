@@ -2191,7 +2191,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
       {mounted && typeof document !== "undefined" && createPortal(
         <AnimatePresence>
           {isDrawerOpen && (
-            <div className="fixed inset-0 z-[100] overflow-hidden flex justify-end">
+            <div className="fixed inset-0 z-[100] overflow-hidden flex items-end justify-center md:items-stretch md:justify-end">
               {/* Backdrop */}
               <motion.div
                 initial={{ opacity: 0 }}
@@ -2201,16 +2201,28 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                 className="fixed inset-0 bg-background/80 backdrop-blur-xs transition-opacity"
               />
 
-              {/* Slide-over Drawer Panel */}
+              {/* Bottom-sheet on Mobile, Slide-over Drawer on Desktop */}
               <motion.div
-                initial={{ x: "100%" }}
-                animate={{ x: 0 }}
-                exit={{ x: "100%" }}
+                initial={
+                  typeof window !== "undefined" && window.innerWidth < 768
+                    ? { y: "100%", opacity: 0.9 }
+                    : { x: "100%" }
+                }
+                animate={{ x: 0, y: 0, opacity: 1 }}
+                exit={
+                  typeof window !== "undefined" && window.innerWidth < 768
+                    ? { y: "100%", opacity: 0.9 }
+                    : { x: "100%" }
+                }
                 transition={{ type: "spring", damping: 28, stiffness: 300 }}
-                className="relative w-full max-w-lg bg-card border-l border-border h-full shadow-2xl flex flex-col z-10 overflow-hidden"
+                className="relative w-full md:max-w-lg bg-card border-t md:border-t-0 md:border-l border-border rounded-t-3xl md:rounded-none max-h-[92vh] md:max-h-none md:h-full shadow-2xl flex flex-col z-10 overflow-hidden"
               >
+              {/* Mobile Drag Handle */}
+              <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+                <div className="w-10 h-1 rounded-full bg-border" />
+              </div>
               {/* Drawer Header */}
-              <div className="p-6 border-b border-border flex items-center justify-between shrink-0">
+              <div className="px-5 py-4 md:p-6 border-b border-border flex items-center justify-between shrink-0">
                 <div>
                   <h2 className="text-lg font-bold text-foreground">
                     {editingStrategyId ? "Edit Setup" : "Create new setup"}

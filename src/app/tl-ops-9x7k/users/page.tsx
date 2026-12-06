@@ -1,0 +1,528 @@
+'use client';
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { 
+  Search, 
+  Download, 
+  ShieldCheck, 
+  Check, 
+  X,
+  Loader2,
+  RefreshCw,
+  MoreVertical,
+  Ban,
+  CheckCircle2,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+
+interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  tier: "basic" | "pro" | "premium" | "Free" | "Pro" | "Premium";
+  isVerifiedTrader: boolean;
+  isBanned: boolean;
+  banReason?: string | null;
+  totalTrades: number;
+  disciplineScore: number;
+  currency: string;
+  createdAt: string;
+}
+
+export default function AdminUsersPage() {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [tierFilter, setTierFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
+
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set("search", searchQuery.trim());
+      if (tierFilter !== "ALL") params.set("tier", tierFilter.toLowerCase());
+      if (statusFilter !== "ALL") params.set("status", statusFilter.toLowerCase());
+      
+      const res = await fetch(`/api/admin/users?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error("Failed to load registered users");
+      }
+      const data = await res.json();
+      if (data.success && Array.isArray(data.users)) {
+        setUsers(data.users);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Error loading user directory");
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, tierFilter, statusFilter]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  useEffect(() => {
+    if (!openMenuUserId) return;
+    const close = () => setOpenMenuUserId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [openMenuUserId]);
+
+  // Handle Admin User Verification Toggle
+  const handleToggleVerify = async (userId: string, currentStatus: boolean, userName: string) => {
+    setActionLoading((prev) => ({ ...prev, [userId]: true }));
+    try {
+      const res = await fetch("/api/admin/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_verify",
+          targetUserId: userId,
+          isVerified: !currentStatus,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update verification status");
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, isVerifiedTrader: data.isVerified } : u))
+      );
+      toast.success(
+        data.isVerified
+          ? `Verified ${userName}. Account now qualifies for public leaderboard.`
+          : `Revoked verification for ${userName}.`
+      );
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update verification status");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [userId]: false }));
+    }
+  };
+
+  // Handle Suspend / Activate Toggle
+  const toggleStatus = async (userId: string, currentBanned: boolean, userName: string) => {
+    setActionLoading((prev) => ({ ...prev, [userId]: true }));
+    try {
+      const res = await fetch("/api/admin/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_ban",
+          targetUserId: userId,
+          isBanned: !currentBanned,
+          reason: currentBanned ? undefined : "Suspended by admin",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update user status");
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, isBanned: !currentBanned } : u))
+      );
+      toast.success(
+        !currentBanned
+          ? `User ${userName} has been suspended.`
+          : `User ${userName} has been reactivated.`
+      );
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update status");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [userId]: false }));
+    }
+  };
+
+  const handleUpdateTier = async (id: string, newTier: "Free" | "Pro" | "Premium") => {
+    setActionLoading((prev) => ({ ...prev, [id]: true }));
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: id, tier: newTier.toLowerCase() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update tier");
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === id ? { ...u, tier: newTier } : u))
+      );
+      toast.success(`Updated plan to ${newTier}`);
+      setEditingUser(null);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update plan");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleDeleteUser = async (target: AdminUser) => {
+    setActionLoading((prev) => ({ ...prev, [target.id]: true }));
+    try {
+      const res = await fetch(`/api/admin/users?id=${encodeURIComponent(target.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to delete user account");
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      toast.success(`Deleted account for ${target.name}`);
+      setDeletingUser(null);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete account");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [target.id]: false }));
+    }
+  };
+
+  const exportCSV = () => {
+    const headers = "ID,Name,Email,Tier,VerificationStatus,AccountStatus,JoinedDate,TotalTrades,DisciplineScore\n";
+    const rows = users
+      .map(
+        (u) =>
+          `"${u.id}","${u.name}","${u.email}","${u.tier}","${u.isVerifiedTrader ? "VERIFIED" : "UNVERIFIED"}","${u.isBanned ? "Suspended" : "Active"}","${u.createdAt ? new Date(u.createdAt).toLocaleDateString() : ""}","${u.totalTrades}","${u.disciplineScore}"`
+      )
+      .join("\n");
+    const blob = new Blob([headers + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `tradinglekha_users_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("User directory exported to CSV");
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">User Management</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Directory of registered traders, verification controls, account tiers, and access permissions.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => fetchUsers()}
+            disabled={loading}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
+            title="Refresh Users"
+          >
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <span>Refresh</span>
+          </button>
+          <button
+            onClick={exportCSV}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+          >
+            <Download size={14} />
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
+          <input
+            type="text"
+            placeholder="Search by name or email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <select
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
+          >
+            <option value="ALL">All Tiers</option>
+            <option value="basic">Basic / Free</option>
+            <option value="pro">Pro</option>
+            <option value="premium">Premium</option>
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
+          >
+            <option value="ALL">All Status</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+            <option value="verified">Verified Traders</option>
+            <option value="unverified">Unverified</option>
+          </select>
+        </div>
+      </div>
+
+      {/* User Directory Table */}
+      <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                <th className="py-3 px-5">Trader Identity</th>
+                <th className="py-3 px-4">Tier</th>
+                <th className="py-3 px-4">Verification</th>
+                <th className="py-3 px-4">Discipline</th>
+                <th className="py-3 px-4">Trades</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Joined</th>
+                <th className="py-3 px-5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50 text-xs">
+              {loading && users.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                    <Loader2 size={24} className="animate-spin mx-auto mb-2 text-primary" />
+                    <span>Loading traders from database...</span>
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                    No users matching criteria found.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => {
+                  const normalizedTier = (u.tier || "basic").toLowerCase();
+                  const isBusy = actionLoading[u.id];
+
+                  return (
+                    <tr key={u.id} className="hover:bg-secondary/30 transition-colors">
+                      <td className="py-3.5 px-5">
+                        <div className="font-semibold text-foreground">{u.name}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono">{u.email}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                            normalizedTier === "premium"
+                              ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+                              : normalizedTier === "pro"
+                              ? "bg-primary/10 text-primary border border-primary/20"
+                              : "bg-secondary text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {normalizedTier}
+                        </span>
+                      </td>
+                      {/* Feature 6: Verification Status Badge */}
+                      <td className="py-3.5 px-4">
+                        {u.isVerifiedTrader ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
+                            <ShieldCheck size={11} className="text-emerald-500" />
+                            <span>VERIFIED</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-mono">
+                            <span>UNVERIFIED</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono font-semibold text-foreground">
+                        <span className={u.disciplineScore >= 80 ? "text-emerald-500" : "text-amber-500"}>
+                          {u.disciplineScore} / 100
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-muted-foreground">
+                        {u.totalTrades}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                            !u.isBanned
+                              ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                              : "bg-rose-500/10 text-rose-500 border border-rose-500/20"
+                          }`}
+                        >
+                          {!u.isBanned ? "Active" : "Suspended"}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-muted-foreground font-mono text-[11px]">
+                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                      </td>
+                      <td className="py-3.5 px-5 text-right">
+                        <div className="inline-flex items-center gap-1.5 relative">
+                          {/* Solid Verification Control Button */}
+                          <button
+                            onClick={() => handleToggleVerify(u.id, u.isVerifiedTrader, u.name)}
+                            disabled={isBusy}
+                            className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors flex items-center gap-1 disabled:opacity-50 ${
+                              u.isVerifiedTrader
+                                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                                : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                            }`}
+                            title={u.isVerifiedTrader ? "Revoke Verification" : "Verify User Account"}
+                          >
+                            <ShieldCheck size={12} />
+                            <span>{u.isVerifiedTrader ? "Revoke" : "Verify"}</span>
+                          </button>
+
+                          <button
+                            onClick={() => setEditingUser(u)}
+                            className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 cursor-pointer transition-colors"
+                          >
+                            Plan
+                          </button>
+
+                          {/* Three-Dot Menu: Suspend & Delete Account */}
+                          <div className="relative" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                setOpenMenuUserId((prev) => (prev === u.id ? null : u.id))
+                              }
+                              className="p-1.5 rounded-lg bg-secondary hover:bg-zinc-200 dark:hover:bg-zinc-700 text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              aria-label="User actions"
+                              title="More actions"
+                            >
+                              <MoreVertical size={14} />
+                            </button>
+
+                            {openMenuUserId === u.id && (
+                              <div className="absolute right-0 mt-1.5 w-44 rounded-xl border border-border bg-card shadow-lg z-30 py-1 text-left">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuUserId(null);
+                                    toggleStatus(u.id, u.isBanned, u.name);
+                                  }}
+                                  className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer text-foreground"
+                                >
+                                  {!u.isBanned ? (
+                                    <>
+                                      <Ban size={13} className="text-amber-500" />
+                                      <span>Suspend Account</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 size={13} className="text-emerald-500" />
+                                      <span>Activate Account</span>
+                                    </>
+                                  )}
+                                </button>
+                                <div className="my-1 border-t border-border/60" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuUserId(null);
+                                    setDeletingUser(u);
+                                  }}
+                                  className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Delete Account</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Edit Tier Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-sm font-bold text-foreground">Change Subscription Tier</h3>
+              <button
+                onClick={() => setEditingUser(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Select the active tier for <b className="text-foreground">{editingUser.name}</b>:
+            </div>
+            <div className="space-y-2">
+              {(["Free", "Pro", "Premium"] as const).map((tier) => (
+                <button
+                  key={tier}
+                  onClick={() => handleUpdateTier(editingUser.id, tier)}
+                  className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                    (editingUser.tier || "").toLowerCase() === tier.toLowerCase()
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:bg-secondary text-foreground"
+                  }`}
+                >
+                  <span>{tier} Tier</span>
+                  {(editingUser.tier || "").toLowerCase() === tier.toLowerCase() && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account Confirmation Modal */}
+      {deletingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-sm font-bold text-foreground">Delete User Account</h3>
+              <button
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Are you sure you want to permanently delete <b className="text-foreground">{deletingUser.name}</b> ({deletingUser.email})? All trades, journal entries, and subscription records will be removed.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                className="px-3.5 py-2 rounded-lg bg-secondary hover:bg-zinc-200 dark:hover:bg-zinc-700 text-foreground text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(actionLoading[deletingUser.id])}
+                onClick={() => handleDeleteUser(deletingUser)}
+                className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {actionLoading[deletingUser.id] ? "Deleting..." : "Delete Account"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

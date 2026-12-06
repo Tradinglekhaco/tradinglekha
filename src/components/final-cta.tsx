@@ -26,7 +26,7 @@ export function FinalCta() {
     "Broker Sync",
     "Playbook Management",
     "Performance Analytics",
-    "Discipline Board",
+    "Discipline Tracker",
     "Equity Curve Tracking",
     "Calendar View",
     "Custom Tags"

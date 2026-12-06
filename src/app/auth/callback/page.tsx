@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { resetAllClientCaches, setCacheUserId } from "@/lib/client-cache";
 import { RefreshCw } from "lucide-react";
+import TextShimmer from "@/components/forgeui/text-shimmer";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -75,7 +76,9 @@ export default function AuthCallbackPage() {
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background text-foreground">
       <div className="flex flex-col items-center gap-4 text-center max-w-sm">
         <RefreshCw size={28} className="animate-spin text-primary" />
-        <h2 className="text-lg font-bold">Securing your session...</h2>
+        <TextShimmer as="h2" duration={1.6} className="text-lg font-bold">
+          Securing your session...
+        </TextShimmer>
         <p className="text-xs text-muted-foreground">
           {errorMsg ? errorMsg : "Finalizing Google & Supabase authorization. Redirecting you right away."}
         </p>

@@ -697,7 +697,7 @@ export function DisciplineBoardClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe, activeAccountId]);
 
-  // Ensure Discipline Board always opens at the top (showing the Activity Rings, not scrolled to guardrails on mobile)
+  // Ensure Discipline Tracker always opens at the top (showing the Activity Rings, not scrolled to guardrails on mobile)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const resetScrollTop = () => {
@@ -1013,20 +1013,20 @@ export function DisciplineBoardClient() {
   }, [userDisc?.recentVerdicts, activePattern, verdictFilter]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground space-y-6 pb-20 w-full max-w-full overflow-x-hidden transition-colors duration-200">
+    <div className="min-h-screen bg-background text-foreground space-y-3 md:space-y-6 pb-20 w-full max-w-full overflow-x-hidden transition-colors duration-200">
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 md:gap-4 border-b border-border pb-3 md:pb-5">
         <div>
-          <div className="flex items-center gap-3 mb-1 flex-wrap">
+          <div className="flex items-center gap-2 sm:gap-3 mb-0.5 flex-wrap">
             <HeadingTooltip tip="Track your 6 weighted execution pillars, daily rule adherence, and psychological discipline. Hover on desktop or tap on mobile." side="bottom">
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
-                Discipline Board
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-foreground">
+                Discipline Tracker
               </h1>
             </HeadingTooltip>
-            <span className="text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none">
+            <span className="text-[10px] sm:text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none">
               ADV
             </span>
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+            <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>
             </span>
@@ -1034,9 +1034,9 @@ export function DisciplineBoardClient() {
         </div>
 
         {/* Right Tools: Timeframe selector (30 days / 90 days / 1 year) & Controls */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 self-start sm:self-auto">
           {/* Quick Timeframe Pills (7D / 30D / 90D / 1Y / All) + Analytics-Style Range Chooser */}
-          <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border text-xs relative shadow-2xs">
+          <div className="flex items-center gap-0.5 sm:gap-1 bg-secondary/60 p-0.5 sm:p-1 rounded-xl border border-border text-xs relative shadow-2xs">
             {([
               { id: "7d", label: "7D" },
               { id: "30d", label: "30D" },
@@ -1162,13 +1162,13 @@ export function DisciplineBoardClient() {
       </div>
 
       {/* Main Tab Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 md:gap-3 border-b border-border/70 pb-2 md:pb-3">
         {/* Instant Mobile Segmented Switcher (zero-lag tap response) */}
-        <div className="grid grid-cols-3 md:hidden w-full p-1 bg-secondary/80 rounded-xl border border-border gap-1">
+        <div className="grid grid-cols-3 md:hidden w-full p-0.5 bg-secondary/80 rounded-xl border border-border gap-0.5">
           {[
-            { id: "overview" as DisciplineTab, label: "Overview", icon: <Activity size={13} strokeWidth={1.75} /> },
-            { id: "calculator" as DisciplineTab, label: "Risk Calc", icon: <Calculator size={13} strokeWidth={1.75} /> },
-            { id: "psychology" as DisciplineTab, label: "Psychology", icon: <Brain size={13} strokeWidth={1.75} /> },
+            { id: "overview" as DisciplineTab, label: "Overview", icon: <Activity size={12} strokeWidth={1.75} /> },
+            { id: "calculator" as DisciplineTab, label: "Risk Calc", icon: <Calculator size={12} strokeWidth={1.75} /> },
+            { id: "psychology" as DisciplineTab, label: "Psychology", icon: <Brain size={12} strokeWidth={1.75} /> },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -1179,7 +1179,7 @@ export function DisciplineBoardClient() {
                   playSound("toggle");
                   setActiveTab(tab.id);
                 }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-bold transition-colors touch-manipulation cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors touch-manipulation cursor-pointer ${
                   isActive
                     ? "bg-card text-foreground shadow-xs border border-border"
                     : "text-muted-foreground hover:text-foreground"
@@ -1308,14 +1308,14 @@ export function DisciplineBoardClient() {
             {/* TAB 1: UNIFIED DISCIPLINE OVERVIEW (HERO + GUARDRAILS + TAPE)             */}
             {/* ========================================================================= */}
             {activeTab === "overview" && (
-            <div className="space-y-6">
-              {/* Mobile Slide Switcher (Apple Fitness-style x-axis organization for phone screens) */}
-              <div className="flex md:hidden items-center p-1 bg-secondary/80 rounded-xl border border-border gap-1 overflow-x-auto no-scrollbar">
+            <div className="space-y-3 md:space-y-6">
+              {/* Mobile Slide Switcher (compact horizontal strip for phone screens) */}
+              <div className="flex md:hidden items-center p-0.5 bg-secondary/60 rounded-lg border border-border/70 gap-0.5 overflow-x-auto no-scrollbar">
                 {[
-                  { id: "rings", label: "Activity Rings" },
-                  { id: "heatmap", label: "Session Heatmap" },
+                  { id: "rings", label: "Score & Pillars" },
+                  { id: "heatmap", label: "Heatmap" },
                   { id: "commitments", label: "Commitments" },
-                  { id: "patterns", label: "Habit Patterns" },
+                  { id: "patterns", label: "Patterns" },
                 ].map((s) => (
                   <button
                     key={s.id}
@@ -1324,9 +1324,9 @@ export function DisciplineBoardClient() {
                       playSound("toggle");
                       setMobileOverviewSlide(s.id as any);
                     }}
-                    className={`flex-1 py-1.5 px-2.5 text-[11px] font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                    className={`flex-1 py-1 px-2 text-[10.5px] font-semibold rounded-md whitespace-nowrap transition-all cursor-pointer ${
                       mobileOverviewSlide === s.id
-                        ? "bg-card text-foreground shadow-xs border border-border"
+                        ? "bg-card text-foreground shadow-2xs border border-border/80 font-bold"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >

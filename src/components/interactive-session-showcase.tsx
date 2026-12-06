@@ -19,6 +19,7 @@ import {
   ArrowRight,
   CheckCircle2,
 } from "lucide-react";
+import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 
 export type ShowcasePart =
   | "dashboard"
@@ -35,6 +36,10 @@ interface ShowcaseItem {
   icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>;
   url: string;
   imageBase: string;
+  desktopLightSrc?: string;
+  desktopDarkSrc?: string;
+  mobileLightSrc?: string;
+  mobileDarkSrc?: string;
   headline: string;
   description: string;
   bullets: string[];
@@ -47,6 +52,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: LayoutDashboard,
     url: "tradinglekha.com/dashboard",
     imageBase: "/screenshots/showcase/dashboard",
+    desktopLightSrc: "/screenshots/cta/cta-desktop.png",
+    desktopDarkSrc: "/screenshots/cta/cta-desktop-dark.png",
+    mobileLightSrc: "/screenshots/cta/cta-mobile.png",
+    mobileDarkSrc: "/screenshots/cta/cta-mobile-dark.png",
     headline: "Real-time trading telemetry, active streaks, and discipline.",
     description:
       "Inspect your active trading streak, win rate trajectory, live account buffers, and daily discipline score on one unified screen.",
@@ -79,6 +88,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: LineChart,
     url: "tradinglekha.com/dashboard/analytics",
     imageBase: "/screenshots/showcase/analytics",
+    desktopLightSrc: "/screenshots/showcase/analytics-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/analytics-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
     headline: "Deep diagnostics uncovering where your edge actually lies.",
     description:
       "Analyze cumulative equity curves, weekday performance edges, and behavioral habit leak audits to eliminate unforced errors.",
@@ -95,6 +108,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: Trophy,
     url: "tradinglekha.com/dashboard/leaderboard",
     imageBase: "/screenshots/showcase/leaderboard",
+    desktopLightSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
     headline: "Compete on verified discipline, risk control, and consistency.",
     description:
       "Verified trader rankings weighted by execution discipline, profit factor, and drawdown control rather than reckless leverage.",
@@ -171,22 +185,40 @@ export function InteractiveSessionShowcase() {
 
   const activeItem = SHOWCASE_ITEMS.find((item) => item.id === activePart) || SHOWCASE_ITEMS[0];
 
-  const zoomedSrc = `${activeItem.imageBase}-${isMobile ? "mobile" : "desktop"}-${
-    resolvedTheme === "dark" ? "dark" : "light"
-  }.png`;
+  const desktopLightSrc = activeItem.desktopLightSrc || `${activeItem.imageBase}-desktop-light.png`;
+  const desktopDarkSrc = activeItem.desktopDarkSrc || `${activeItem.imageBase}-desktop-dark.png`;
+  const mobileLightSrc = activeItem.mobileLightSrc || `${activeItem.imageBase}-mobile-light.png`;
+  const mobileDarkSrc = activeItem.mobileDarkSrc || `${activeItem.imageBase}-mobile-dark.png`;
+
+  const zoomedSrc = isMobile
+    ? resolvedTheme === "dark"
+      ? mobileDarkSrc
+      : mobileLightSrc
+    : resolvedTheme === "dark"
+      ? desktopDarkSrc
+      : desktopLightSrc;
+
+  const leftItems = SHOWCASE_ITEMS.slice(0, 3);
+  const rightItems = SHOWCASE_ITEMS.slice(3);
 
   return (
-    <section className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-10 md:py-20 font-sans relative">
-      {/* Minimal Header */}
-      <div className="flex flex-col items-center text-center max-w-2xl mx-auto mb-8 sm:mb-10">
-        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground mb-3">
-          Built for real traders.{" "}
-          <span className="text-emerald-500">Every feature is live.</span>
+    <section className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 py-12 md:py-24 font-sans relative">
+      {/* Centered Header */}
+      <div className="flex flex-col items-center text-center max-w-2xl mx-auto mb-8 sm:mb-12">
+        <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.1] mb-3">
+          <ScrollTextMorph text="One journal for" />{" "}
+          <br />
+          <span className="text-emerald-500">
+            <ScrollTextMorph text="the whole session." delay={0.14} />
+          </span>
         </h2>
+        <p className="text-sm sm:text-base text-muted-foreground font-medium">
+          Pick a part to see it in the app.
+        </p>
       </div>
 
-      {/* Mobile Part Selector */}
-      <div className="md:hidden mb-6">
+      {/* Mobile & Tablet Part Selector */}
+      <div className="lg:hidden mb-6">
         <div className="grid grid-cols-4 gap-2 max-w-md mx-auto">
           {SHOWCASE_ITEMS.map((item) => {
             const isActive = activePart === item.id;
@@ -224,148 +256,193 @@ export function InteractiveSessionShowcase() {
         </div>
       </div>
 
-      {/* Desktop Part Selector */}
-      <div className="hidden md:flex items-center justify-center gap-2 mb-8">
-        <div className="flex bg-secondary/80 p-1.5 rounded-2xl border border-border shadow-xs gap-1">
-          {SHOWCASE_ITEMS.map((item) => {
-            const isActive = activePart === item.id;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActivePart(item.id)}
-                className={`relative px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer select-none ${
-                  isActive
-                    ? "text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-                }`}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="showcase-nav-active-pill"
-                    className="absolute inset-0 bg-card rounded-xl border border-border shadow-xs"
-                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-2">
-                  <Icon size={15} className={isActive ? "text-emerald-500" : ""} />
-                  <span>{item.label}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Screenshot Display Window (Theme + Viewport Aware) */}
-      <div className="w-full max-w-5xl mx-auto rounded-2xl sm:rounded-3xl border border-border bg-card shadow-2xl overflow-hidden relative group">
-        <div className="h-10 bg-secondary/60 border-b border-border/80 px-4 sm:px-6 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
-            <Lock size={12} className="text-emerald-500" />
-            <span className="truncate max-w-[200px] sm:max-w-none">{activeItem.url}</span>
+      {/* Desktop Callout Diagram + Center Window (transparent, no background image) */}
+      <div className="relative flex flex-col items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-0">
+          {/* Left Floating Callout Pills */}
+          <div className="hidden lg:flex lg:col-span-2 flex-col items-end justify-center gap-16 pr-0 relative z-20">
+            {leftItems.map((item) => {
+              const isActive = activePart === item.id;
+              const Icon = item.icon;
+              return (
+                <div key={item.id} className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => setActivePart(item.id)}
+                    className={`flex items-center gap-2.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shadow-md backdrop-blur-xl border ${
+                      isActive
+                        ? "bg-card text-foreground border-emerald-500 ring-2 ring-emerald-500/25 scale-105"
+                        : "bg-card/85 text-muted-foreground border-border/80 hover:text-foreground hover:border-emerald-500/40"
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                        isActive
+                          ? "bg-emerald-500 text-white"
+                          : "bg-zinc-900 dark:bg-zinc-800 text-white"
+                      }`}
+                    >
+                      <Icon size={14} strokeWidth={2.2} />
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                  {/* Connector line + dot to window */}
+                  <div className="flex items-center">
+                    <div
+                      className={`w-6 xl:w-10 h-[1.5px] transition-colors ${
+                        isActive ? "bg-emerald-500" : "bg-border"
+                      }`}
+                    />
+                    <div
+                      className={`w-2 h-2 rounded-full transition-colors ${
+                        isActive ? "bg-emerald-500" : "bg-border"
+                      }`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setZoomedOpen(true)}
-            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-            title="View full resolution"
-          >
-            <Maximize2 size={14} />
-          </button>
-        </div>
-
-        <div
-          onClick={() => setZoomedOpen(true)}
-          className="relative w-full aspect-[9/16] max-h-[620px] md:max-h-none md:aspect-[16/10] bg-muted/20 cursor-zoom-in overflow-hidden mx-auto"
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeItem.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="relative w-full h-full"
-            >
-              {/* Desktop Light */}
-              <Image
-                src={`${activeItem.imageBase}-desktop-light.png`}
-                alt={`${activeItem.label} desktop light screenshot`}
-                fill
-                priority
-                sizes="(max-width: 768px) 100vw, 1024px"
-                className="object-contain object-top hidden md:block dark:hidden"
-              />
-              {/* Desktop Dark */}
-              <Image
-                src={`${activeItem.imageBase}-desktop-dark.png`}
-                alt={`${activeItem.label} desktop dark screenshot`}
-                fill
-                priority
-                sizes="(max-width: 768px) 100vw, 1024px"
-                className="object-contain object-top hidden md:dark:block"
-              />
-              {/* Mobile Light */}
-              <Image
-                src={`${activeItem.imageBase}-mobile-light.png`}
-                alt={`${activeItem.label} mobile light screenshot`}
-                fill
-                priority
-                sizes="390px"
-                className="object-contain object-top block md:hidden dark:hidden"
-              />
-              {/* Mobile Dark */}
-              <Image
-                src={`${activeItem.imageBase}-mobile-dark.png`}
-                alt={`${activeItem.label} mobile dark screenshot`}
-                fill
-                priority
-                sizes="390px"
-                className="object-contain object-top hidden dark:block md:dark:hidden"
-              />
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-
-      {/* Feature Capability Card */}
-      <div className="w-full max-w-5xl mx-auto mt-6 bg-card rounded-2xl border border-border p-6 sm:p-8 shadow-xs">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          <div className="md:col-span-7 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
-                {activeItem.label}
-              </span>
-            </div>
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground leading-snug">
-              {activeItem.headline}
-            </h3>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              {activeItem.description}
-            </p>
-          </div>
-
-          <div className="md:col-span-5 space-y-2.5 border-t md:border-t-0 md:border-l border-border/80 pt-4 md:pt-0 md:pl-6">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground block mb-1">
-              Core Capabilities
-            </span>
-            {activeItem.bullets.map((b, idx) => (
-              <div key={idx} className="flex items-start gap-2.5 text-xs text-foreground/90 leading-snug">
-                <CheckCircle2 size={13} className="text-emerald-500 shrink-0 mt-0.5" />
-                <span>{b}</span>
+          {/* Center macOS Window */}
+          <div className="lg:col-span-8 w-full max-w-6xl mx-auto rounded-2xl sm:rounded-3xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden relative group z-10">
+            <div className="h-10 bg-secondary/60 border-b border-border/80 px-4 sm:px-6 flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
               </div>
-            ))}
 
-            <div className="pt-2">
-              <Link
-                href="/auth/signup"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-1"
+              <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
+                <Lock size={11} className="text-emerald-500" />
+                <span className="truncate max-w-[180px] sm:max-w-none">{activeItem.url}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setZoomedOpen(true)}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                title="View full resolution"
               >
-                <span>Sign up to try {activeItem.label.toLowerCase()}</span>
-                <ArrowRight size={12} />
-              </Link>
+                <Maximize2 size={14} />
+              </button>
+            </div>
+
+            <div
+              onClick={() => setZoomedOpen(true)}
+              className="relative w-full aspect-[16/10] bg-muted/20 cursor-zoom-in overflow-hidden mx-auto"
+            >
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeItem.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="relative w-full h-full"
+                >
+                  {/* Desktop Light (shown on both mobile and desktop) */}
+                  <Image
+                    src={desktopLightSrc}
+                    alt={`${activeItem.label} desktop light screenshot`}
+                    fill
+                    priority
+                    sizes="(max-width: 768px) 100vw, 960px"
+                    className="object-contain object-top block dark:hidden"
+                  />
+                  {/* Desktop Dark (shown on both mobile and desktop) */}
+                  <Image
+                    src={desktopDarkSrc}
+                    alt={`${activeItem.label} desktop dark screenshot`}
+                    fill
+                    priority
+                    sizes="(max-width: 768px) 100vw, 960px"
+                    className="object-contain object-top hidden dark:block"
+                  />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* Right Floating Callout Pills */}
+          <div className="hidden lg:flex lg:col-span-2 flex-col items-start justify-center gap-10 pl-0 relative z-20">
+            {rightItems.map((item) => {
+              const isActive = activePart === item.id;
+              const Icon = item.icon;
+              return (
+                <div key={item.id} className="flex items-center">
+                  {/* Connector dot + line from window */}
+                  <div className="flex items-center">
+                    <div
+                      className={`w-2 h-2 rounded-full transition-colors ${
+                        isActive ? "bg-emerald-500" : "bg-border"
+                      }`}
+                    />
+                    <div
+                      className={`w-6 xl:w-10 h-[1.5px] transition-colors ${
+                        isActive ? "bg-emerald-500" : "bg-border"
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePart(item.id)}
+                    className={`flex items-center gap-2.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shadow-md backdrop-blur-xl border ${
+                      isActive
+                        ? "bg-card text-foreground border-emerald-500 ring-2 ring-emerald-500/25 scale-105"
+                        : "bg-card/85 text-muted-foreground border-border/80 hover:text-foreground hover:border-emerald-500/40"
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                        isActive
+                          ? "bg-emerald-500 text-white"
+                          : "bg-zinc-900 dark:bg-zinc-800 text-white"
+                      }`}
+                    >
+                      <Icon size={14} strokeWidth={2.2} />
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Overlapping Floating Feature Info Card */}
+        <div className="w-full max-w-3xl mx-auto mt-5 lg:-mt-12 relative z-20 bg-card/95 dark:bg-zinc-900/95 backdrop-blur-xl rounded-2xl border border-border/80 p-5 sm:p-6 shadow-xl">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div className="md:col-span-6 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
+                  {activeItem.label}
+                </span>
+              </div>
+              <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground leading-snug">
+                {activeItem.headline}
+              </h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {activeItem.description}
+              </p>
+              <div className="pt-1">
+                <Link
+                  href="/auth/signup"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                >
+                  <span>Open {activeItem.label}</span>
+                  <ArrowRight size={12} />
+                </Link>
+              </div>
+            </div>
+
+            <div className="md:col-span-6 space-y-2 border-t md:border-t-0 md:border-l border-border/80 pt-4 md:pt-0 md:pl-5">
+              {activeItem.bullets.slice(0, 3).map((b, idx) => (
+                <div key={idx} className="flex items-start gap-2.5 text-xs text-foreground/90 leading-snug">
+                  <CheckCircle2 size={13} className="text-emerald-500 shrink-0 mt-0.5" />
+                  <span>{b}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

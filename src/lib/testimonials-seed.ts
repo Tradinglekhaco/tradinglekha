@@ -78,7 +78,7 @@ export const initialTestimonials = [
     name: "Aditya Roy",
     role: "MCX Crude & Natural Gas • Kolkata",
     desk: "Kotak Securities Neo",
-    quote: "Commodity volatility requires ice in your veins. The discipline board acts as an unbiased accountability coach keeping my sizing strictly under 1.5%.",
+    quote: "Commodity volatility requires ice in your veins. The Discipline Tracker acts as an unbiased accountability coach keeping my sizing strictly under 1.5%.",
     rating: 5,
     category: "equity",
     metric: "1.5% Max Risk",

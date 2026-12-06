@@ -1315,7 +1315,7 @@ export default function AnalyticsPage() {
     }, 0);
   }, [convertedTrades, currency, rate]);
 
-  // Pre-Trade Checklist Compliance Analytics (Migrated from discipline board)
+  // Pre-Trade Checklist Compliance Analytics (Migrated from Discipline Tracker)
   const checklistCompliance = useMemo(() => {
     if (convertedTrades.length === 0) return { total: 0, compliantCount: 0, rate: 0, compliantWinRate: 0, skippedWinRate: 0 };
     const compliantTrades = convertedTrades.filter(
@@ -1986,7 +1986,7 @@ export default function AnalyticsPage() {
             { id: "time", label: "Time", tip: "Session rankings, hour-by-weekday heatmaps, and hold-time profitability." },
             { id: "habits", label: "Habits", tip: "Rule adherence, day shape, trade number impact, sizing ladder, and mistake cost analysis." },
             { id: "insights", label: "Insights", tip: "AI-surfaced behavioral patterns, biases, and actionable edge recommendations." },
-            { id: "risk", label: "Risk", tip: "R-Multiple execution distribution, underwater equity drawdown, and prop-firm risk tracking." },
+            { id: "risk", label: "Risk", tip: "Plain-numbers R-multiple breakdown and underwater equity drawdown." },
           ].map((tab) => {
             const isLocked = userTier === "basic" && tab.id !== "overview";
             return (

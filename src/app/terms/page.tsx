@@ -53,7 +53,7 @@ const planRows = [
     premium: "✓",
   },
   {
-    feature: "Discipline Board",
+    feature: "Discipline Tracker",
     essential: "—",
     pro: "Full, with Execution Quality Dial",
     premium: "Included",
