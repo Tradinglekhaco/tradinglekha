@@ -2008,13 +2008,19 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </div>
 
                 <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
-                  <Link 
-                    href="/pricing"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer text-center"
-                  >
-                    <ShieldCheck size={15} />
-                    <span>{user?.isPro ? 'Change Plan' : 'Upgrade Membership'}</span>
-                  </Link>
+                  {user?.tier !== "premium" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckoutModalPlan("pro");
+                        setIsCheckoutModalOpen(true);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-primary-foreground text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer text-center"
+                    >
+                      <ShieldCheck size={15} />
+                      <span>{user?.isPro ? 'Change Plan' : 'Upgrade Membership'}</span>
+                    </button>
+                  )}
 
                   {user?.isPro && !subscriptionInfo?.subscription?.cancelAtPeriodEnd && (
                     <button
@@ -3137,6 +3143,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         isOpen={isCheckoutModalOpen}
         onClose={() => setIsCheckoutModalOpen(false)}
         initialPlan={checkoutModalPlan}
+        initialCycle={
+          subscriptionInfo?.subscription?.billingCycle === "yearly" ? "yearly" : "monthly"
+        }
         user={user}
       />
 
