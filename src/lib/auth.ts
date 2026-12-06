@@ -41,27 +41,41 @@ export async function verifyToken(input: string) {
   }
 }
 
-export async function setSession(
+export async function createSessionCookie(
   userId: string,
   rememberMe: boolean = false,
   emailVerified: boolean = true
 ) {
   const expiresInMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const expires = new Date(Date.now() + expiresInMs);
-  
+
   const payload = { userId, expires: expires.toISOString(), rememberMe, emailVerified };
   const session = await signToken(payload, rememberMe);
 
   invalidateUserSessionCache(userId);
 
+  return {
+    name: "tradle_session" as const,
+    value: session,
+    options: {
+      expires: rememberMe ? expires : undefined,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax" as const,
+      path: "/",
+    },
+  };
+}
+
+export async function setSession(
+  userId: string,
+  rememberMe: boolean = false,
+  emailVerified: boolean = true
+) {
+  const cookieData = await createSessionCookie(userId, rememberMe, emailVerified);
   const cookieStore = await cookies();
-  cookieStore.set("tradle_session", session, {
-    expires: rememberMe ? expires : undefined, // If undefined, it acts as a session cookie
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  });
+  cookieStore.set(cookieData.name, cookieData.value, cookieData.options);
+  return cookieData;
 }
 
 export async function getSession() {

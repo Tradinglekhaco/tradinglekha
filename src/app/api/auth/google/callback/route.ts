@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { setSession } from "@/lib/auth";
+import { createSessionCookie } from "@/lib/auth";
 import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
 import { addNewUserToBrevoWelcomeList } from "@/lib/brevo-contacts";
 
@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    await setSession(user.id, true, true);
+    const sessionCookie = await createSessionCookie(user.id, true, true);
 
     const refId = cookieStore.get("tl_partner_ref")?.value;
     if (refId) {
@@ -128,6 +128,7 @@ export async function GET(req: NextRequest) {
     }
 
     const res = NextResponse.redirect(new URL("/dashboard", origin));
+    res.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
     res.cookies.delete("tl_google_oauth_state");
     return res;
   } catch (err: any) {

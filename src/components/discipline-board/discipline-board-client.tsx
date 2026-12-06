@@ -1033,46 +1033,8 @@ export function DisciplineBoardClient() {
           </div>
         </div>
 
-        {/* Right Tools: Timeframe selector (30 days / 90 days / 1 year) & Controls */}
+        {/* Right Tools: Single Unified Date Range Filter & Controls */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 self-start sm:self-auto">
-          {/* Quick Timeframe Pills (7D / 30D / 90D / 1Y / All) + Analytics-Style Range Chooser */}
-          <div className="flex items-center gap-0.5 sm:gap-1 bg-secondary/60 p-0.5 sm:p-1 rounded-xl border border-border text-xs relative shadow-2xs">
-            {([
-              { id: "7d", label: "7D" },
-              { id: "30d", label: "30D" },
-              { id: "90d", label: "90D" },
-              { id: "1y", label: "1Y" },
-              { id: "all", label: "All" },
-            ] as const).map((tf) => {
-              const isActive = timeframe === tf.id;
-              return (
-                <button
-                  key={tf.id}
-                  type="button"
-                  onClick={() => {
-                    playSound("click");
-                    setIsRangeMenuOpen(false);
-                    setTimeframe(tf.id);
-                  }}
-                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                    isActive
-                      ? "text-foreground font-bold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="discipline-timeframe-magnetic-pill"
-                      className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">{tf.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
           <div className="flex items-center gap-1.5">
             <MobileDropdown
               iconOnly
@@ -1082,10 +1044,14 @@ export function DisciplineBoardClient() {
                   ? "All Time"
                   : timeframe === "today"
                   ? "Today"
-                  : timeframe === "week"
+                  : timeframe === "7d" || timeframe === "week"
                   ? "7 Days"
                   : timeframe === "30d"
                   ? "30 Days"
+                  : timeframe === "90d"
+                  ? "90 Days"
+                  : timeframe === "1y"
+                  ? "1 Year"
                   : timeframe === "month"
                   ? "This Month"
                   : timeframe === "ytd"
@@ -1098,9 +1064,11 @@ export function DisciplineBoardClient() {
               items={[
                 { id: "all", label: "All Time", isSelected: timeframe === "all", onSelect: () => { playSound("click"); setTimeframe("all"); } },
                 { id: "today", label: "Today", isSelected: timeframe === "today", onSelect: () => { playSound("click"); setTimeframe("today"); } },
-                { id: "week", label: "Past 7 Days", isSelected: timeframe === "week", onSelect: () => { playSound("click"); setTimeframe("week"); } },
+                { id: "7d", label: "Past 7 Days", isSelected: timeframe === "7d" || timeframe === "week", onSelect: () => { playSound("click"); setTimeframe("7d"); } },
                 { id: "30d", label: "Past 30 Days", isSelected: timeframe === "30d", onSelect: () => { playSound("click"); setTimeframe("30d"); } },
+                { id: "90d", label: "Past 90 Days", isSelected: timeframe === "90d", onSelect: () => { playSound("click"); setTimeframe("90d"); } },
                 { id: "month", label: "This Month", isSelected: timeframe === "month", onSelect: () => { playSound("click"); setTimeframe("month"); } },
+                { id: "1y", label: "Past 1 Year", isSelected: timeframe === "1y", onSelect: () => { playSound("click"); setTimeframe("1y"); } },
                 { id: "ytd", label: "Year to Date", isSelected: timeframe === "ytd", onSelect: () => { playSound("click"); setTimeframe("ytd"); } },
                 { id: "custom", label: "Custom Range...", isSelected: timeframe === "custom", onSelect: () => { playSound("click"); setTimeframe("custom"); } },
               ]}

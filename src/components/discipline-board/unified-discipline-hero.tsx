@@ -363,10 +363,6 @@ export function UnifiedDisciplineHero({
           <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em]">
             Execution quality
           </h2>
-          <span className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[12.5px] font-semibold text-[#15171C] dark:text-[#F2F3F5]">
-            <span>{timeframeBadgeLabel}</span>
-            <ChevronDown size={14} className="text-[#646972] dark:text-[#9AA1AB]" />
-          </span>
         </div>
 
         {/* Ring Dial + Center Readout */}
