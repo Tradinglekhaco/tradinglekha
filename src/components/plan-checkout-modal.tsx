@@ -21,36 +21,26 @@ export interface PlanCheckoutModalProps {
   user?: any;
 }
 
-const COUNTRIES = [
-  { value: "India", label: "India (INR)" },
-  { value: "United States", label: "United States (USD)" },
-  { value: "United Kingdom", label: "United Kingdom (GBP)" },
-  { value: "UAE", label: "United Arab Emirates (AED)" },
-  { value: "Singapore", label: "Singapore (SGD)" },
-];
-
 export function PlanCheckoutModal({
   isOpen,
   onClose,
   initialPlan = "pro",
   initialCycle = "monthly",
+  user,
 }: PlanCheckoutModalProps) {
   const router = useRouter();
 
   const [selectedPlan, setSelectedPlan] = useState<"pro" | "premium" | "basic">("pro");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [currency, setCurrency] = useState<"INR" | "USD">("USD");
+  const [currency, setCurrency] = useState<"INR" | "USD">("INR");
   const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
   const [usdRate, setUsdRate] = useState<number>(95);
   const [isFeaturesExpanded, setIsFeaturesExpanded] = useState(false);
-  const [country, setCountry] = useState("India");
-  const [isCountryOpen, setIsCountryOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPercent: number } | null>(null);
   const [promoError, setPromoError] = useState("");
   const [validatingPromo, setValidatingPromo] = useState(false);
-  const countryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (initialPlan === "premium") {
@@ -64,7 +54,6 @@ export function PlanCheckoutModal({
       setBillingCycle(initialCycle === "yearly" ? "yearly" : "monthly");
     }
     setIsFeaturesExpanded(false);
-    setIsCountryOpen(false);
   }, [initialPlan, initialCycle, isOpen]);
 
   useEffect(() => {
@@ -77,23 +66,6 @@ export function PlanCheckoutModal({
       document.body.style.overflow = "";
     };
   }, [isOpen]);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (countryRef.current && !countryRef.current.contains(e.target as Node)) {
-        setIsCountryOpen(false);
-      }
-    };
-    if (isCountryOpen) {
-      document.addEventListener("mousedown", handleOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [isCountryOpen]);
-
-  useEffect(() => {
-    if (country === "India") setCurrency("INR");
-    else setCurrency("USD");
-  }, [country]);
 
   useEffect(() => {
     let active = true;
@@ -123,6 +95,21 @@ export function PlanCheckoutModal({
   if (!isOpen) return null;
 
   const isPremiumBlocked = selectedPlan === "premium";
+  const currentTier = String(user?.tier || (user?.isPremium ? "premium" : user?.isPro ? "pro" : "basic")).toLowerCase();
+  const currentCycle = String(user?.subscription?.billingCycle || user?.billingCycle || "monthly").toLowerCase();
+
+  let purchaseBlockReason: string | null = null;
+  if (currentTier === "premium") {
+    purchaseBlockReason = "You are already on the Premium plan.";
+  } else if (currentTier === "pro" && selectedPlan === "pro") {
+    if (currentCycle === "yearly" && billingCycle === "monthly") {
+      purchaseBlockReason = "Pro Yearly users cannot switch to Pro Monthly.";
+    } else if (currentCycle === billingCycle) {
+      purchaseBlockReason = "You can do the payment after your plan expires.";
+    }
+  } else if (currentTier === "pro" && selectedPlan === "basic") {
+    purchaseBlockReason = "Included in your active Pro plan.";
+  }
   const basePriceInr =
     selectedPlan === "basic" || isPremiumBlocked
       ? 0
@@ -252,10 +239,8 @@ export function PlanCheckoutModal({
     onClose();
   };
 
-  const activeCountryLabel = COUNTRIES.find((c) => c.value === country)?.label || country;
-
   return (
-    <div data-lenis-prevent="true" className="fixed inset-0 z-[10050] flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain">
+    <div data-lenis-prevent="true" className="fixed inset-0 z-[10050] flex items-center justify-center p-2.5 sm:p-5 overflow-hidden overscroll-contain">
       {/* Light, subtle backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -271,13 +256,13 @@ export function PlanCheckoutModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.98, y: 8 }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className="relative w-full max-w-3xl bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-2xl border border-zinc-200 dark:border-white/10 shadow-xl overflow-hidden my-auto z-10 font-sans"
+        className="relative w-full max-w-3xl max-h-[90dvh] overflow-y-auto bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-2xl border border-zinc-200 dark:border-white/10 shadow-xl z-10 font-sans"
       >
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 z-30 w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-30 w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           aria-label="Close checkout popup"
         >
           <X size={16} />
@@ -285,7 +270,7 @@ export function PlanCheckoutModal({
 
         <div className="grid grid-cols-1 md:grid-cols-12">
           {/* LEFT COLUMN: Plan Selection & Summary */}
-          <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/10">
+          <div className="md:col-span-7 p-4 sm:p-7 flex flex-col justify-between border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/10">
             <div className="space-y-5">
               {/* Header with Enlarged Flush-Left Logo & In-Place Rolling Text */}
               <div>
@@ -487,8 +472,8 @@ export function PlanCheckoutModal({
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Clean Trust & Animated Country Selector */}
-          <div className="md:col-span-5 p-6 sm:p-8 flex flex-col justify-between bg-zinc-50 dark:bg-[#101014]">
+          {/* RIGHT COLUMN: Order Summary & Checkout CTA */}
+          <div className="md:col-span-5 p-4 sm:p-7 flex flex-col justify-between bg-zinc-50 dark:bg-[#101014]">
             <div className="space-y-5">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Order Details</h3>
@@ -577,61 +562,11 @@ export function PlanCheckoutModal({
                 </div>
               )}
 
-              {/* Animated Premium Country Dropdown */}
-              <div className="space-y-1.5" ref={countryRef}>
-                <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
-                  Billing Region
-                </label>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsCountryOpen((o) => !o)}
-                    className="w-full flex items-center justify-between bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 rounded-xl px-3.5 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 transition-colors cursor-pointer"
-                  >
-                    <span>{activeCountryLabel}</span>
-                    <ChevronDown
-                      size={14}
-                      className={`text-zinc-400 transition-transform duration-200 ${
-                        isCountryOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                  </button>
-
-                  <AnimatePresence>
-                    {isCountryOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                        transition={{ duration: 0.16, ease: "easeOut" }}
-                        className="absolute left-0 right-0 mt-1.5 rounded-xl bg-white dark:bg-[#16161B] border border-zinc-200 dark:border-white/15 shadow-xl overflow-hidden z-40 py-1"
-                      >
-                        {COUNTRIES.map((item) => {
-                          const isSelected = country === item.value;
-                          return (
-                            <button
-                              key={item.value}
-                              type="button"
-                              onClick={() => {
-                                setCountry(item.value);
-                                setIsCountryOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
-                                isSelected
-                                  ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium"
-                                  : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-white"
-                              }`}
-                            >
-                              <span>{item.label}</span>
-                              {isSelected && <Check size={13} className="text-zinc-900 dark:text-white" />}
-                            </button>
-                          );
-                        })}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+              {purchaseBlockReason && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {purchaseBlockReason}
                 </div>
-              </div>
+              )}
 
               <p className="text-[11px] text-zinc-500 leading-relaxed">
                 By continuing, you agree to TradingLekha&apos;s terms. Subscriptions can be cancelled anytime from Settings.
@@ -639,21 +574,23 @@ export function PlanCheckoutModal({
             </div>
 
             {/* Bottom CTA */}
-            <div className="pt-6 space-y-3">
+            <div className="pt-5 space-y-3">
               <button
                 type="button"
                 onClick={handleProceedToCheckout}
-                disabled={isSubmitting || isPremiumBlocked}
+                disabled={isSubmitting || isPremiumBlocked || Boolean(purchaseBlockReason)}
                 className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>
                   {isPremiumBlocked
                     ? "Coming Soon"
+                    : purchaseBlockReason
+                    ? "Plan Active"
                     : selectedPlan === "basic"
                     ? "Start Free Account"
                     : "Continue to Razorpay"}
                 </span>
-                {!isPremiumBlocked && <ArrowRight size={15} />}
+                {!isPremiumBlocked && !purchaseBlockReason && <ArrowRight size={15} />}
               </button>
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">

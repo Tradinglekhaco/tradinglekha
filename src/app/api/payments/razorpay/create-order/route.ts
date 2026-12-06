@@ -24,6 +24,57 @@ export async function POST(req: Request) {
     }
     const billingCycle = body.billingCycle === "yearly" ? "yearly" : "monthly";
 
+    // Guardrail: Prevent duplicate same-plan purchases, downgrades (Pro Yearly -> Pro Monthly),
+    // or any checkout when already on Premium.
+    const now = new Date();
+    const [activeSub, latestPaidTx] = await Promise.all([
+      prisma.userSubscription.findFirst({
+        where: {
+          userId: user.id,
+          status: "active",
+          OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.paymentTransaction.findFirst({
+        where: {
+          userId: user.id,
+          status: { in: ["paid", "captured"] },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const currentTier = String(user.tier || activeSub?.planType || "").toLowerCase();
+    const inferredCycle =
+      activeSub?.currentPeriodEnd &&
+      activeSub.currentPeriodEnd.getTime() - activeSub.createdAt.getTime() > 60 * 24 * 60 * 60 * 1000
+        ? "yearly"
+        : "monthly";
+    const currentCycle = String(latestPaidTx?.billingCycle || inferredCycle).toLowerCase();
+
+    if (currentTier === "premium") {
+      return NextResponse.json(
+        { error: "You are already on the Premium plan." },
+        { status: 400 }
+      );
+    }
+
+    if (currentTier === "pro" && activeSub) {
+      if (currentCycle === "yearly" && billingCycle === "monthly") {
+        return NextResponse.json(
+          { error: "Pro Yearly users cannot purchase the Pro Monthly plan." },
+          { status: 400 }
+        );
+      }
+      if (currentCycle === billingCycle) {
+        return NextResponse.json(
+          { error: "You can do the payment after your plan expires." },
+          { status: 400 }
+        );
+      }
+    }
+
     // Server-enforced pricing (tamper-proof):
     // Pro Monthly = INR 299, Pro Yearly = INR 2,499
     const tier = "pro";

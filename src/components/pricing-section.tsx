@@ -14,17 +14,29 @@ export function PricingSection({
   isLoggedIn = false,
   isPro = false,
   userTier,
+  activeBillingCycle,
+  embedded = false,
 }: {
   user?: any;
   isLoggedIn?: boolean;
   isPro?: boolean;
   userTier?: string;
+  activeBillingCycle?: "monthly" | "yearly";
+  embedded?: boolean;
 }) {
   const [clientUser, setClientUser] = useState<any>(user || null);
-  const [proBilling, setProBilling] = useState<"monthly" | "yearly">("monthly");
+  const [proBilling, setProBilling] = useState<"monthly" | "yearly">(
+    activeBillingCycle === "yearly" ? "yearly" : "monthly"
+  );
   const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("USD");
   const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
-  const [mobilePlanKey, setMobilePlanKey] = useState<"basic" | "pro" | "premium">("pro");
+  const initialTierKey: "basic" | "pro" | "premium" =
+    (userTier || user?.tier || (user?.isPremium ? "premium" : user?.isPro || isPro ? "pro" : "basic")).toLowerCase() === "premium"
+      ? "premium"
+      : (userTier || user?.tier || (user?.isPro || isPro ? "pro" : "basic")).toLowerCase() === "pro"
+      ? "pro"
+      : "basic";
+  const [mobilePlanKey, setMobilePlanKey] = useState<"basic" | "pro" | "premium">(initialTierKey);
   const mobileTouchXRef = useRef<number | null>(null);
   const { rate } = useExchangeRate();
 
@@ -126,11 +138,36 @@ export function PricingSection({
     resolvedTier = "basic";
   }
 
+  const currentBillingCycle: "monthly" | "yearly" =
+    (activeBillingCycle || clientUser?.subscription?.billingCycle || clientUser?.billingCycle || "monthly") === "yearly"
+      ? "yearly"
+      : "monthly";
+
+  useEffect(() => {
+    if (activeBillingCycle === "yearly" || activeBillingCycle === "monthly") {
+      setProBilling(activeBillingCycle);
+    }
+  }, [activeBillingCycle]);
+
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
 
+  const isPlanPurchaseBlocked = (planKey: "basic" | "pro" | "premium") => {
+    if (planKey === "premium") return true;
+    if (!loggedIn) return false;
+    if (resolvedTier === "premium") return true;
+    if (resolvedTier === "pro") {
+      if (planKey === "basic") return true;
+      if (planKey === "pro") {
+        if (currentBillingCycle === "yearly") return true;
+        if (currentBillingCycle === proBilling) return true;
+      }
+    }
+    return false;
+  };
+
   const handleOpenPlanModal = (planKey: "basic" | "pro" | "premium") => {
-    if (planKey === "premium") return; // Premium is Coming Soon (promoter-only)
+    if (isPlanPurchaseBlocked(planKey)) return;
     setCheckoutModalPlan(planKey);
     setIsCheckoutModalOpen(true);
   };
@@ -213,12 +250,13 @@ export function PricingSection({
     const isBasic = plan.planKey === "basic";
     const isProCard = plan.planKey === "pro";
 
+    const cardBlocked = isPlanPurchaseBlocked(plan.planKey);
     return (
       <div
         key={plan.planKey}
-        onClick={() => !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
+        onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
         className={`${sizeClass} rounded-[26px] p-6 sm:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
-          plan.isComingSoon ? "cursor-default opacity-95" : "cursor-pointer"
+          plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
         } ${
           isBasic
             ? "bg-card text-foreground border border-border shadow-sm hover:shadow-md"
@@ -398,15 +436,44 @@ export function PricingSection({
             let btnText = plan.ctaText;
             const isCurrent = loggedIn && resolvedTier === plan.planKey;
             const isIncluded = loggedIn && isIncludedInPlan;
+            const isProSameOrDowngrade =
+              loggedIn &&
+              resolvedTier === "pro" &&
+              plan.planKey === "pro" &&
+              (currentBillingCycle === "yearly" || currentBillingCycle === proBilling);
 
             if (loggedIn) {
-              if (isCurrent) btnText = "Current Plan (Dashboard)";
-              else if (isIncluded) btnText = "Included in Your Plan";
-              else btnText = `Upgrade to ${plan.name}`;
+              if (resolvedTier === "premium") {
+                btnText = isCurrent ? "Current Plan (Highest Tier)" : "Included in Your Plan";
+              } else if (isProSameOrDowngrade) {
+                btnText =
+                  currentBillingCycle === "yearly" && proBilling === "monthly"
+                    ? "Included in Pro Yearly"
+                    : "You can do the payment after your plan expires";
+              } else if (isCurrent) {
+                btnText = `Upgrade to ${plan.name}`;
+              } else if (isIncluded) {
+                btnText = "Included in Your Plan";
+              } else {
+                btnText = `Upgrade to ${plan.name}`;
+              }
             }
 
-            if (isCurrent || isIncluded) {
-              return (
+            if (resolvedTier === "premium" || isIncluded || (isCurrent && plan.planKey === "basic")) {
+              return embedded ? (
+                <button
+                  type="button"
+                  disabled
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-full py-3.5 text-center rounded-xl font-bold text-xs block cursor-not-allowed ${
+                    isCurrent
+                      ? "bg-emerald-500 text-white"
+                      : "bg-secondary text-muted-foreground border border-border"
+                  }`}
+                >
+                  {isCurrent ? "Current Active Plan" : btnText}
+                </button>
+              ) : (
                 <Link
                   href="/dashboard"
                   className={`w-full py-3.5 text-center rounded-xl font-bold text-xs transition-colors shadow-sm block ${
@@ -417,6 +484,19 @@ export function PricingSection({
                 >
                   {btnText}
                 </Link>
+              );
+            }
+
+            if (isProSameOrDowngrade) {
+              return (
+                <button
+                  type="button"
+                  disabled
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full py-3.5 px-3 text-center rounded-xl font-bold text-xs bg-white/15 text-white/90 border border-white/25 cursor-not-allowed leading-snug"
+                >
+                  {btnText}
+                </button>
               );
             }
 
@@ -456,18 +536,29 @@ export function PricingSection({
   };
 
   return (
-    <section id="pricing" className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden font-sans">
+    <section
+      id={embedded ? "settings-pricing" : "pricing"}
+      className={
+        embedded
+          ? "w-full overflow-hidden font-sans"
+          : "w-full max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-12 sm:pb-20 overflow-hidden font-sans"
+      }
+    >
       {/* Header section */}
-      <div className="flex flex-col items-center mb-8 sm:mb-12 text-center">
-        <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.1] mb-3 sm:mb-4">
-          <ScrollTextMorph text="Invest in your" />{" "}
-          <span className="text-emerald-500">
-            <ScrollTextMorph text="trading edge." delay={0.14} />
-          </span>
-        </h2>
-        <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl mb-3 sm:mb-4">
-          One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
-        </p>
+      <div className={`flex flex-col items-center ${embedded ? "mb-6" : "mb-8 sm:mb-12"} text-center`}>
+        {!embedded && (
+          <>
+            <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.1] mb-3 sm:mb-4">
+              <ScrollTextMorph text="Invest in your" />{" "}
+              <span className="text-emerald-500">
+                <ScrollTextMorph text="trading edge." delay={0.14} />
+              </span>
+            </h2>
+            <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl mb-3 sm:mb-4">
+              One single tilted trade costs more than a year of Tradinglekha. Start tracking your psychology today.
+            </p>
+          </>
+        )}
 
         {/* Currency & Monthly/Yearly Switchers */}
         <div className="flex flex-wrap items-center justify-center gap-3 mb-2">

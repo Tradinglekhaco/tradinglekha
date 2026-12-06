@@ -1,13 +1,33 @@
+import { cache } from "react";
 import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 
-let realPrismaInstance: PrismaClient | null = null;
+const getRequestScopedPrisma = cache(() => {
+  const connectionString = process.env.DATABASE_URL ?? "";
+  const pool = new Pool({
+    connectionString,
+    max: 3,
+    maxUses: 1,
+  });
+  const adapter = new PrismaPg(pool);
+  return new PrismaClient({
+    adapter,
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
+});
+
+let devPrismaInstance: PrismaClient | null = null;
 function getRealPrisma(): PrismaClient {
-  if (!realPrismaInstance) {
-    realPrismaInstance = new PrismaClient({
-      log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-    });
+  if (process.env.NODE_ENV === "development") {
+    if (!devPrismaInstance) {
+      devPrismaInstance = new PrismaClient({
+        log: ["warn", "error"],
+      });
+    }
+    return devPrismaInstance;
   }
-  return realPrismaInstance;
+  return getRequestScopedPrisma();
 }
 
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {

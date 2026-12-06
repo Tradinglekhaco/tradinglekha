@@ -1,186 +1,129 @@
-import Link from "next/link";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Logo } from "@/components/logo";
-import { PublicNavAuth } from "@/components/public-nav-auth";
 import { FinalCta } from "@/components/final-cta";
 import { ShapeWaves } from "@/components/shape-waves";
-import { AnimatedNavLinks } from "@/components/animated-nav";
-import { 
-  ArrowRight, 
-  BrainCircuit, 
-  Target, 
-  CheckCircle2, 
-  Lock 
-} from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "About Us | Tradinglekha",
-  description: "Built by active traders to eliminate fragmented spreadsheets, emotional revenge trading, and unaccountable execution errors.",
+  title: "Why TradingLekha Started | Tradinglekha",
+  description:
+    "Every trader knows the cycle. Breaking that cycle begins with discipline — discover why Trading Lekha was born.",
 };
 
 export default function AboutPage() {
-  
-
-  const values = [
-    {
-      title: "Process Over Outcome",
-      desc: "A winning trade that broke your rules was a mistake. A losing trade that followed your plan was a victory. We measure execution, not random variance.",
-      icon: Target,
-    },
-    {
-      title: "Zero Broker Credential Storage",
-      desc: "We never ask for, hold, or route your broker passwords or TOTP keys. Your funds and broker access remain strictly isolated on your device.",
-      icon: Lock,
-    },
-    {
-      title: "Psychology Meets Hard Data",
-      desc: "Spreadsheets show your P&L, but they never tell you why you tilted. We connect emotional state, time-of-day biases, and rule adherence in one view.",
-      icon: BrainCircuit,
-    },
+  const missionPoints = [
+    "Track every trade.",
+    "Understand your trading behaviour.",
+    "Identify recurring mistakes.",
+    "Monitor your habits and emotions.",
+    "Build and follow your trading discipline.",
+    "Measure your progress over time.",
   ];
 
   return (
     <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-clip relative flex flex-col justify-between">
-      
       <PublicNavbar />
 
-      <main className="pt-32 pb-16 flex flex-col items-center flex-1">
-        
-        {/* Hero Section */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-12 md:py-20">
-          <h1 className="text-5xl md:text-[76px] lg:text-[88px] leading-[1.05] font-black tracking-tighter text-foreground mb-6">
-            Trading is psychology. <br />
-            <span className="text-emerald-500">The rest is data.</span>
-          </h1>
+      <main className="pt-28 sm:pt-32 pb-16 flex flex-col items-center flex-1">
+        {/* Simple Editorial Story Layout */}
+        <article className="w-full max-w-3xl mx-auto px-6 py-8 md:py-14 space-y-12">
+          {/* Title & Opening */}
+          <header className="space-y-6">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl leading-[1.08] font-black tracking-tighter text-foreground">
+              Why TradingLekha started?
+            </h1>
 
-          <p className="max-w-3xl text-lg md:text-xl text-muted-foreground leading-relaxed font-medium mb-12">
-            Tradinglekha is an AI-powered trade journal built by active Indian & global traders. 
-            We replace scattered spreadsheets, broken macros, and unstructured notes with a singular, 
-            disciplined operating system designed to protect your edge.
-          </p>
-
-          {/* Quick Metrics Banner */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-6 rounded-[2rem] bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
-            <div>
-              <span className="text-3xl md:text-4xl font-black text-foreground block">Zero</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Broker Data Selling</span>
+            <div className="space-y-4 text-base sm:text-lg text-muted-foreground leading-relaxed">
+              <p>
+                Every trader knows the cycle. You take a trade. You lose. You try to recover that loss.
+                You take another trade, risk a little more, and end up losing even more. And the cycle continues.
+              </p>
+              <p>
+                After five years of trading, the founder of Trading Lekha realized something that changed his
+                perspective forever. Trading is a never-ending game, but the cycle of undisciplined trading
+                doesn&rsquo;t have to be.
+              </p>
+              <p className="text-foreground font-medium">
+                The real challenge isn&rsquo;t always the market, the strategy, or the indicators. Sometimes,
+                it&rsquo;s our own habits, emotions, and decisions. And breaking that cycle begins with discipline.
+              </p>
             </div>
-            <div>
-              <span className="text-3xl md:text-4xl font-black text-emerald-500 block">Sub-Sec</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Discipline Auditing</span>
-            </div>
-            <div>
-              <span className="text-3xl md:text-4xl font-black text-foreground block">CSV & Vision</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Universal Import</span>
-            </div>
-            <div>
-              <span className="text-3xl md:text-4xl font-black text-emerald-500 block">100%</span>
-              <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Private & Isolated</span>
-            </div>
-          </div>
-        </section>
+          </header>
 
-        {/* The Problem vs Solution Card Grid */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-10">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            
-            {/* The Old Way */}
-            <div className="bg-[#0f0f11] text-white p-8 md:p-12 rounded-[2.5rem] flex flex-col justify-between shadow-xl">
-              <div>
-                <span className="text-xs font-bold text-rose-400 uppercase tracking-widest block mb-4">
-                  The Fragmented Reality
-                </span>
-                <h3 className="text-2xl md:text-3xl font-black mb-4 tracking-tight">
-                  One journal, not six disconnected tools.
-                </h3>
-                <p className="text-zinc-400 leading-relaxed text-sm md:text-base font-medium">
-                  A clunky Excel sheet, a notebook by your mouse, an analytics calculator, a snipping tool, and a habit tracker. 
-                  Five separate apps and not one of them connecting your emotional state to your actual P&L. 
-                  Tradinglekha brings that entire chain into one unified, sub-second workspace.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 mt-10 pt-4 border-t border-white/10">
-                {['Excel Sheets', 'Notion Notes', 'Snipping Tool', 'Habit Apps', 'Manual Math'].map((tag) => (
-                  <span key={tag} className="px-3 py-1.5 rounded-full border border-white/10 text-white/40 text-[11px] font-medium line-through">
-                    {tag}
-                  </span>
-                ))}
-                <ArrowRight size={14} className="text-emerald-400 mx-2" />
-                <span className="px-4 py-1.5 rounded-full bg-emerald-500 text-white text-[12px] font-bold shadow-[0_0_15px_rgba(16,185,129,0.4)]">
-                  Tradinglekha
-                </span>
-              </div>
-            </div>
-
-            {/* Our Mission */}
-            <div className="bg-white dark:bg-zinc-900 border border-black/5 dark:border-white/10 p-8 md:p-12 rounded-[2.5rem] shadow-sm flex flex-col justify-between">
-              <div>
-                <span className="text-xs font-bold text-emerald-500 uppercase tracking-widest block mb-4">
-                  Our Mission
-                </span>
-                <h3 className="text-2xl md:text-3xl font-black text-foreground mb-4 tracking-tight">
-                  Built to prevent the next blowup.
-                </h3>
-                <p className="text-muted-foreground leading-relaxed text-sm md:text-base font-medium">
-                  Every trader knows that hollow feeling after a revenge-trading spiral. We built Tradinglekha because we needed a platform that would hold us accountable to our hard stops, calculate accurate Indian charges and taxes, and reflect our true statistical edge without sugarcoating.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 mt-10 pt-4 border-t border-black/5 dark:border-white/5">
-                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Process Over Outcome
-                </div>
-                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Multi-Account Isolation
-                </div>
-                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" /> 1-Click CA Tax PnL
-                </div>
-                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Real Mistake Tracking
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </section>
-
-        
-
-        {/* Core Values */}
-        <section className="w-full max-w-[1200px] mx-auto px-6 py-12">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 block mb-2">
-              Our Principles
-            </span>
-            <h2 className="text-3xl md:text-4xl font-black tracking-tight text-foreground mb-4">
-              What we stand for.
+          {/* Why Trading Lekha Was Born */}
+          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-4">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Why Trading Lekha Was Born
             </h2>
-          </div>
+            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
+              <p>
+                The founder realized that one of the most powerful tools for building trading discipline is a
+                trading journal. A journal helps you understand your behaviour, identify your mistakes, track
+                your habits, recognize patterns, and learn from every trade you take.
+              </p>
+              <p>
+                But there was another problem. Many existing trading journals were expensive, complicated, and
+                difficult to use. Something that should be accessible to every trader had become a premium expense.
+              </p>
+              <p className="text-foreground font-medium">
+                So, instead of searching for the perfect trading journal, he decided to build one. And that&rsquo;s
+                how Trading Lekha was born. Not just to solve his own problem, but to solve a problem faced by
+                traders around the world.
+              </p>
+            </div>
+          </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {values.map((v) => {
-              const Icon = v.icon;
-              return (
-                <div
-                  key={v.title}
-                  className="p-8 rounded-[2rem] bg-black/[0.02] dark:bg-white/[0.03] border border-black/5 dark:border-white/5 flex flex-col gap-4"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-lg font-bold text-foreground">{v.title}</h3>
-                  <p className="text-xs md:text-sm text-muted-foreground leading-relaxed font-medium">
-                    {v.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+          {/* Our Mission */}
+          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-5">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Our Mission
+            </h2>
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              We believe every trader deserves access to the tools they need to improve, regardless of their
+              experience, account size, or financial situation. That&rsquo;s why Trading Lekha offers a free-to-use
+              trading journal designed to make journaling simple, accessible, and meaningful.
+            </p>
+
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                A place where you can:
+              </p>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {missionPoints.map((point) => (
+                  <li key={point} className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-2 border-t border-border/60">
+              We don&rsquo;t promise overnight profitability. We give you the tools to understand yourself,
+              improve your decisions, and work towards becoming a more consistent trader.
+            </p>
+          </section>
+
+          {/* Our Philosophy */}
+          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-4">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Our Philosophy
+            </h2>
+            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
+              <p>
+                Trading is not just about making money. It&rsquo;s about becoming someone who can manage risk,
+                control emotions, and make disciplined decisions consistently.
+              </p>
+              <p>
+                You cannot control the market, but you can control how you respond to it. Trading Lekha exists
+                to help you do exactly that.
+              </p>
+              <p className="text-base sm:text-lg font-bold text-foreground pt-2">
+                Break the cycle. Build discipline. Become a better trader. This is Trading Lekha.
+              </p>
+            </div>
+          </section>
+        </article>
 
         <FinalCta />
       </main>

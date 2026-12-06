@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import { PricingSection } from "@/components/pricing-section";
 import { getDailyPlanEnabled, setDailyPlanEnabled } from "@/lib/daily-plan";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { 
@@ -2059,120 +2060,17 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </button>
               </div>
 
-            {/* Plan Tier Selection Cards (Matching pricing-section.tsx design) */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold text-foreground">Compare Plans & Quota Limits</h3>
-                  <p className="text-xs text-muted-foreground">Select a plan to preview features or upgrade your trading terminal.</p>
-                </div>
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 font-mono hidden sm:inline">
-                  Save 37% on Yearly Upgrade
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch p-0.5">
-                {SUBSCRIPTION_PLANS.map((plan, i) => {
-                  const isCurrent = (user?.tier === "premium" && plan.planKey === "premium") || 
-                                    (user?.isPro && !user?.tier && plan.planKey === "pro") || 
-                                    (user?.tier === "pro" && plan.planKey === "pro") ||
-                                    (!user?.isPro && plan.planKey === "basic");
-                  const isSelected = selectedPlanTab === i;
-
-                  return (
-                    <div
-                      key={plan.name}
-                      onClick={() => setSelectedPlanTab(i)}
-                      className={`w-full min-w-0 rounded-2xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden transition-all duration-200 cursor-pointer ${
-                        isSelected 
-                          ? "bg-gradient-to-b from-sky-100 to-sky-50 dark:from-sky-950/40 dark:to-sky-900/20 border-2 border-sky-500 dark:border-sky-400 shadow-md" 
-                          : "border border-border/80 bg-card hover:border-border"
-                      }`}
-                    >
-                      {plan.badge && (
-                        <div className={`absolute top-0 right-0 ${plan.badgeColor} text-[10px] font-bold uppercase tracking-wider px-3.5 py-1 rounded-bl-xl shadow-2xs`}>
-                          {plan.badge}
-                        </div>
-                      )}
-
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <h4 className="text-xl font-bold text-foreground">{plan.name}</h4>
-                          {isCurrent && (
-                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                              Active
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-muted-foreground min-h-[36px] leading-relaxed mb-4">
-                          {plan.desc}
-                        </p>
-
-                        {/* Price */}
-                        <div className="mb-4 flex items-baseline">
-                          <span className="text-3xl font-extrabold text-foreground">
-                            {plan.price === 0 ? "Free" : `₹${plan.price.toLocaleString()}`}
-                          </span>
-                          {plan.period !== "forever" && (
-                            <span className="ml-1.5 text-xs text-muted-foreground font-semibold font-mono">
-                              {plan.period}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Spec HUD */}
-                        <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-secondary/40 border border-border/60 text-center mb-5">
-                          {plan.specs.map((spec) => (
-                            <div key={spec.label} className="min-w-0">
-                              <span className="text-[9px] uppercase font-mono text-muted-foreground block truncate">{spec.label}</span>
-                              <span className="text-xs font-bold font-mono text-foreground block truncate">{spec.val}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Features Checklist */}
-                        <ul className="space-y-2 text-xs text-foreground/90">
-                          {plan.features.map((feat) => (
-                            <li key={feat} className="flex items-start gap-2">
-                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                              <span className="leading-snug">{feat}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="pt-6 mt-6 border-t border-border/60">
-                        {isCurrent ? (
-                          <button 
-                            disabled 
-                            className="w-full py-2.5 rounded-xl bg-secondary text-muted-foreground text-xs font-bold border border-border"
-                          >
-                            Current Active Plan
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCheckoutModalPlan(plan.planKey as any);
-                              setIsCheckoutModalOpen(true);
-                            }}
-                            className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer ${
-                              plan.planKey === "premium" 
-                                ? "bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold"
-                                : "bg-primary hover:opacity-90 text-primary-foreground"
-                            }`}
-                          >
-                            <span>{plan.ctaText}</span>
-                            <ArrowRight size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Plan Tier Selection Cards (Identical to Landing Page Pricing Section) */}
+            <PricingSection
+              user={user}
+              isLoggedIn={true}
+              isPro={user?.isPro}
+              userTier={user?.tier}
+              activeBillingCycle={
+                subscriptionInfo?.subscription?.billingCycle === "yearly" ? "yearly" : "monthly"
+              }
+              embedded
+            />
 
             {/* Retention Matrix Table */}
             <div id="retention-matrix" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
