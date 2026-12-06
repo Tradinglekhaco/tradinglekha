@@ -18,6 +18,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   compress: true,
+  serverExternalPackages: ["pg", "pg-native", "@prisma/adapter-pg"],
   images: {
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 31536000,

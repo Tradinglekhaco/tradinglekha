@@ -14,7 +14,7 @@ import {
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 import { PlanBadge } from "@/components/plan-identifier";
 import { Logo } from "@/components/logo";
-import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-config";
+import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
 type CompetitorCell = "no" | "dash" | string;
 type PlanTierBadge = "pro" | "premium" | null;

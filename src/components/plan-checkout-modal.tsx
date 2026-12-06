@@ -12,7 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-config";
+import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
 export interface PlanCheckoutModalProps {
   isOpen: boolean;

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 import { useExchangeRate } from "@/lib/exchange-rate";
-import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-config";
+import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
 export function PricingSection({
   user,

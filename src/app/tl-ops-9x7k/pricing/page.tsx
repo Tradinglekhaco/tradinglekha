@@ -7,7 +7,7 @@ import {
   DEFAULT_PRICING_CONFIG,
   type DynamicPricingConfig,
   type PlanConfigItem,
-} from "@/lib/pricing-config";
+} from "@/lib/pricing-defaults";
 
 type PlanSectionKey = "basic" | "proMonthly" | "proYearly" | "premium";
 

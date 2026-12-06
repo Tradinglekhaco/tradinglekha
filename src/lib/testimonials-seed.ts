@@ -1,5 +1,3 @@
-import { prisma } from "./prisma";
-
 export const initialTestimonials = [
   // Column 1
   {
@@ -295,14 +293,3 @@ export const initialTestimonials = [
     isActive: true,
   },
 ];
-
-export async function seedTestimonialsIfEmpty() {
-  const count = await prisma.testimonial.count();
-  if (count === 0) {
-    console.log("Seeding initial 24 testimonials...");
-    await prisma.testimonial.createMany({
-      data: initialTestimonials,
-    });
-    console.log("Successfully seeded 24 testimonials into database.");
-  }
-}

@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { initialTestimonials, seedTestimonialsIfEmpty } from "@/lib/testimonials-seed";
+import { initialTestimonials } from "@/lib/testimonials-seed";
+
+async function seedTestimonialsIfEmpty() {
+  const count = await prisma.testimonial.count();
+  if (count === 0) {
+    await prisma.testimonial.createMany({
+      data: initialTestimonials,
+    });
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
