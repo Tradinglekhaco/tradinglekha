@@ -19,20 +19,21 @@ interface CollageCardItem {
 const DEFAULT_CARDS: CollageCardItem[] = [
   {
     imageUrl: "/screenshots/collage/card-1.png",
-    alt: "Cumulative P&L Trajectory",
+    alt: "Execution Radar",
     rotate: -5,
-    note: "Live equity curve",
+    note: "87/100 elite execution",
   },
   {
     imageUrl: "/screenshots/collage/card-2.png",
-    alt: "Execution Radar",
+    alt: "Total P&L & Win Rate",
     rotate: 4,
+    note: "72 trades audited",
   },
   {
     imageUrl: "/screenshots/collage/card-3.png",
-    alt: "Total P&L & Win Rate",
+    alt: "Cumulative P&L",
     rotate: -3,
-    note: "298 trades audited",
+    note: "Live equity curve",
   },
   {
     imageUrl: "/screenshots/collage/card-4.png",
@@ -47,58 +48,20 @@ const DEFAULT_CARDS: CollageCardItem[] = [
   },
   {
     imageUrl: "/screenshots/collage/card-6.png",
-    alt: "What If You Had Rules",
+    alt: "Day Shape Analysis",
     rotate: 3,
-    note: "+$4,644 rule edge",
   },
   {
     imageUrl: "/screenshots/collage/card-7.png",
-    alt: "Day Shape Analysis",
-    rotate: -5,
+    alt: "Sizing Ladder",
+    rotate: -4,
+    note: "Position sizing audit",
   },
   {
     imageUrl: "/screenshots/collage/card-8.png",
-    alt: "Sizing Ladder",
+    alt: "What If You Had Rules",
     rotate: 4,
-    note: "Spot tilt sizing",
-  },
-  {
-    imageUrl: "/screenshots/collage/card-9.png",
-    alt: "Your Best Setup",
-    rotate: -3,
-  },
-  {
-    imageUrl: "/screenshots/collage/card-10.png",
-    alt: "Your Costliest Habit",
-    rotate: 5,
-    note: "No stop-loss leak",
-  },
-  {
-    imageUrl: "/screenshots/collage/card-11.png",
-    alt: "R-Multiple Execution Profile",
-    rotate: -4,
-  },
-  {
-    imageUrl: "/screenshots/collage/card-12.png",
-    alt: "Equity Drawdown",
-    rotate: 3,
-    note: "Drawdown control",
-  },
-  {
-    imageUrl: "/screenshots/collage/card-13.png",
-    alt: "Setup Edge & Performance",
-    rotate: -5,
-  },
-  {
-    imageUrl: "/screenshots/collage/card-14.png",
-    alt: "Pullback Playbook Setup",
-    rotate: 4,
-    note: "100% rule adherence",
-  },
-  {
-    imageUrl: "/screenshots/collage/card-15.png",
-    alt: "Personal Trader Note",
-    rotate: -3,
+    note: "Rule replay edge",
   },
 ];
 
@@ -156,31 +119,14 @@ function AdaptiveCollageCard({
             transition: { type: "spring", stiffness: 380, damping: 18 },
           }}
           whileTap={{ scale: 0.97 }}
-          className="relative w-fit max-w-[360px] sm:max-w-[400px] max-h-full rounded-2xl border border-black/10 dark:border-white/15 bg-card shadow-[0_22px_55px_rgba(0,0,0,0.16)] dark:shadow-[0_22px_55px_rgba(0,0,0,0.55)] overflow-hidden cursor-pointer will-change-transform"
+          className="relative w-fit max-w-[360px] sm:max-w-[400px] max-h-full rounded-2xl border border-black/10 bg-white shadow-[0_22px_55px_rgba(0,0,0,0.12)] overflow-hidden cursor-pointer will-change-transform"
         >
-          {card.darkImageUrl ? (
-            <>
-              <img
-                src={card.imageUrl}
-                alt={card.alt}
-                loading="lazy"
-                className="max-h-[210px] sm:max-h-[235px] w-auto max-w-full object-contain block dark:hidden select-none"
-              />
-              <img
-                src={card.darkImageUrl}
-                alt={card.alt}
-                loading="lazy"
-                className="max-h-[210px] sm:max-h-[235px] w-auto max-w-full object-contain hidden dark:block select-none"
-              />
-            </>
-          ) : (
-            <img
-              src={card.imageUrl}
-              alt={card.alt}
-              loading="lazy"
-              className="max-h-[210px] sm:max-h-[235px] w-auto max-w-full object-contain block select-none"
-            />
-          )}
+          <img
+            src={card.imageUrl}
+            alt={card.alt}
+            loading="lazy"
+            className="max-h-[210px] sm:max-h-[235px] w-auto max-w-full object-contain block select-none"
+          />
 
           {/* Contained Note Tag (moves in lockstep with card on hover) */}
           {card.note && (
