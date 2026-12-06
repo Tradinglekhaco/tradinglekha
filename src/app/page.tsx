@@ -1,6 +1,7 @@
-import { getUser } from "@/lib/auth";
 import { LandingClient } from "./landing-client";
 import type { Metadata } from "next";
+
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Tradinglekha | The Discipline-First AI Trading Journal",
@@ -19,8 +20,6 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function Page() {
-  const user = await getUser();
-  
-  return <LandingClient user={user} />;
+export default function Page() {
+  return <LandingClient user={null} />;
 }

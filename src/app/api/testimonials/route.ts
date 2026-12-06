@@ -28,10 +28,18 @@ export async function GET(req: NextRequest) {
     });
 
     if (testimonials.length === 0 && !includeAll) {
-      return NextResponse.json(initialTestimonials);
+      return NextResponse.json(initialTestimonials, {
+        headers: !includeAll
+          ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
+          : { "Cache-Control": "no-store" },
+      });
     }
 
-    return NextResponse.json(testimonials);
+    return NextResponse.json(testimonials, {
+      headers: !includeAll
+        ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
+        : { "Cache-Control": "no-store" },
+    });
   } catch (error: any) {
     console.error("Failed to fetch testimonials:", error?.message);
     // Graceful fallback to initial testimonials in case of DB glitch

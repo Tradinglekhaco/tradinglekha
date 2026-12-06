@@ -174,7 +174,7 @@ export function DashboardClientLayout({
       if (document.visibilityState === "visible") {
         fetchBroadcastNotifications();
       }
-    }, 15000);
+    }, 120000);
     return () => clearInterval(interval);
   }, [user?.id, fetchBroadcastNotifications]);
 
@@ -230,7 +230,7 @@ export function DashboardClientLayout({
     };
 
     checkSyncVersion();
-    const syncTimer = setInterval(checkSyncVersion, 4000);
+    const syncTimer = setInterval(checkSyncVersion, 60000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") checkSyncVersion();
     };

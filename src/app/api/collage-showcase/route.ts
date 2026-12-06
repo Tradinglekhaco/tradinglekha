@@ -41,7 +41,11 @@ export async function GET(req: NextRequest) {
           `SELECT id, image_url AS "imageUrl", dark_image_url AS "darkImageUrl", alt, note, rotate, display_order AS "displayOrder", is_active AS "isActive", created_at AS "createdAt" FROM "collage_cards" WHERE is_active = true ORDER BY display_order ASC, created_at DESC`
         );
 
-    return NextResponse.json(rows);
+    return NextResponse.json(rows, {
+      headers: !includeAll
+        ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
+        : { "Cache-Control": "no-store" },
+    });
   } catch (err: any) {
     console.error("Failed to fetch collage cards:", err?.message);
     return NextResponse.json([]);

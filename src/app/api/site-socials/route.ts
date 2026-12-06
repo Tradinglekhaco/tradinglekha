@@ -68,10 +68,16 @@ export async function GET(req: NextRequest) {
         );
 
     if (rows.length === 0 && !includeAll) {
-      return NextResponse.json(DEFAULT_SOCIALS);
+      return NextResponse.json(DEFAULT_SOCIALS, {
+        headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
+      });
     }
 
-    return NextResponse.json(rows);
+    return NextResponse.json(rows, {
+      headers: !includeAll
+        ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
+        : { "Cache-Control": "no-store" },
+    });
   } catch (err: any) {
     console.error("Failed to fetch site socials:", err?.message);
     return NextResponse.json(DEFAULT_SOCIALS);
