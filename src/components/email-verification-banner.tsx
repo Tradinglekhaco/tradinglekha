@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { MailCheck, AlertTriangle, X, RefreshCw } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
 import { toast } from "sonner";
 
@@ -36,23 +35,17 @@ export function EmailVerificationBanner({
     setIsSending(true);
     setError("");
     try {
-      if (!supabase || !isSupabaseConfigured) {
-        throw new Error("Email OTP service is currently unavailable. Please try again later.");
-      }
-      const { error: otpErr } = await supabase.auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
+      const response = await fetch("/api/auth/email-otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose: "verify_email" }),
       });
-      if (otpErr) {
-        throw new Error(
-          otpErr.message || "Unable to send OTP right now (daily email limit may still be active)."
-        );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to send the verification code.");
       }
       setOtpSent(true);
-      toast.success(`Verification OTP sent to ${email}`);
+      toast.success(`Verification code sent to ${email}`);
     } catch (err: any) {
       setError(err?.message || "Unable to send OTP right now. Please try again later.");
     } finally {
@@ -78,31 +71,14 @@ export function EmailVerificationBanner({
     setIsVerifying(true);
     setError("");
     try {
-      if (!supabase) throw new Error("Supabase client unavailable.");
-      const { data, error: verifyErr } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: otpCode.trim(),
-        type: "email",
-      });
-      if (verifyErr) throw verifyErr;
-
-      const accessToken = data?.session?.access_token;
-      if (!accessToken) {
-        throw new Error("Verification succeeded, but no session token was returned.");
-      }
-
-      const res = await fetch("/api/auth/supabase-sync", {
+      const response = await fetch("/api/auth/email-otp/verify", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ accessToken, rememberMe: true }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose: "verify_email", code: otpCode.trim() }),
       });
-
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error || "Failed to update verification status");
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to update verification status.");
       }
 
       setIsVerified(true);

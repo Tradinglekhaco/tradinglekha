@@ -410,13 +410,13 @@ export function OnboardingStoryFlow({
                   <div className="text-center space-y-3 my-auto py-4">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src="/images/logo.png?v=20261128"
+                      src="/images/logo.png?v=20261206"
                       alt="TradingLekha"
                       className="h-10 w-auto mx-auto object-contain block dark:hidden"
                     />
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src="/images/logo1.png?v=20261128"
+                      src="/images/logo1.png?v=20261206"
                       alt="TradingLekha"
                       className="h-10 w-auto mx-auto object-contain hidden dark:block"
                     />

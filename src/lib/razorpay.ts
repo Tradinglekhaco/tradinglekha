@@ -77,9 +77,12 @@ export async function createRazorpayOrder({
           isSandboxFallback: false,
         };
       }
-      console.warn("Razorpay API order error:", await res.text());
+      const errText = await res.text();
+      console.error("Razorpay API order error:", res.status, errText);
+      throw new Error(`Razorpay order creation failed (${res.status})`);
     } catch (err) {
       console.error("Razorpay order fetch exception:", err);
+      throw err;
     }
   }
 

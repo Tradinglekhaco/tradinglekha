@@ -876,7 +876,7 @@ export function PersonaCardClient({
             <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.15] origin-left ml-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
+                src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
                 alt="TradingLekha"
                 className="h-8 md:h-9 w-auto object-contain"
               />
@@ -1110,7 +1110,7 @@ export function PersonaCardClient({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128"}
+                src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
                 alt="TradingLekha"
                 className="-ml-1 h-12 sm:h-14 md:h-16 w-auto object-contain object-left shrink-0"
               />

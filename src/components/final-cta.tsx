@@ -44,6 +44,9 @@ export function FinalCta() {
           transition={{ duration: 0.6, ease: "easeOut" }}
           className="flex flex-col items-start"
         >
+          <span className="text-xs font-mono font-bold uppercase tracking-widest text-emerald-500 mb-3">
+            The Game Never Ends · Stay Disciplined
+          </span>
           <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-6 sm:mb-8">
             You focus on <br/>
             <span className="text-emerald-500 relative inline-block">
@@ -105,7 +108,7 @@ export function FinalCta() {
           className="flex flex-col items-start"
         >
           <h2 className="text-3xl sm:text-5xl md:text-[56px] lg:text-[64px] leading-[1.1] font-bold tracking-tighter text-foreground mb-6 sm:mb-8">
-            We'll handle <br/>
+            We&apos;ll handle <br/>
             <span className="text-emerald-500">
               everything else.
             </span>

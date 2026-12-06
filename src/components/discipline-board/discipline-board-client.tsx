@@ -1346,6 +1346,18 @@ export function DisciplineBoardClient() {
                   onSelectTab={(t) => setActiveTab(t as DisciplineTab)}
                   selectedPillarKey={selectedRingKey}
                   onSelectPillar={setSelectedRingKey}
+                  historySpanDays={(() => {
+                    const tape = Array.isArray(userDisc?.disciplineTape) ? userDisc.disciplineTape : [];
+                    let earliest = Infinity;
+                    for (const t of tape) {
+                      const raw = t.date || (t as any).openedAt || (t as any).closedAt || (t as any).createdAt;
+                      if (!raw) continue;
+                      const ts = new Date(raw).getTime();
+                      if (!isNaN(ts) && ts < earliest) earliest = ts;
+                    }
+                    if (!Number.isFinite(earliest)) return 0;
+                    return Math.max(0, (Date.now() - earliest) / (1000 * 60 * 60 * 24));
+                  })()}
                 />
 
                 {/* 2. Slim Guardrails Status Strip (Real today's trade count & revenge-trading monitor) */}

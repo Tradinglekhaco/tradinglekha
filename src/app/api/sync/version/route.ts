@@ -12,7 +12,7 @@ export async function GET() {
   }
 
   try {
-    const [tradeAgg, journalRows, setupAgg] = await Promise.all([
+    const [tradeAgg, journalRows, setupRows] = await Promise.all([
       prisma.trade.aggregate({
         where: { userId: user.id },
         _count: true,
@@ -25,10 +25,10 @@ export async function GET() {
         },
         select: { date: true, updatedAt: true },
       }),
-      prisma.setup.aggregate({
+      prisma.setup.findMany({
         where: { userId: user.id },
-        _count: true,
-        _max: { id: true },
+        select: { id: true, name: true },
+        orderBy: { id: "asc" },
       }),
     ]);
 
@@ -44,7 +44,7 @@ export async function GET() {
         tradesVersion: `${tradeAgg._count}:${tradeAgg._max.createdAt?.getTime() ?? 0}`,
         notesVersion: String(notesRow?.updatedAt?.getTime() ?? 0),
         screenshotsVersion: String(screenshotsRow?.updatedAt?.getTime() ?? 0),
-        setupsVersion: `${setupAgg._count}:${setupAgg._max.id ?? ""}`,
+        setupsVersion: `${setupRows.length}:${setupRows.map((s) => `${s.id}:${s.name}`).join("|")}`,
       },
       {
         headers: {

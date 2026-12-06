@@ -104,3 +104,5 @@ export const apiRateLimit = createLimiter(500, "1 m", 60 * 1000);
 
 // Auth rate limit for Login/Signup routes: 15 requests per minute
 export const authRateLimit = createLimiter(15, "1 m", 60 * 1000);
+
+export const emailOtpRateLimit = createLimiter(5, "1 h", 60 * 60 * 1000);

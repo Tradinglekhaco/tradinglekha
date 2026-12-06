@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
 import { setSession } from "@/lib/auth";
 import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
+import { addNewUserToBrevoWelcomeList } from "@/lib/brevo-contacts";
 
 export async function POST(req: Request) {
   try {
@@ -84,6 +85,12 @@ export async function POST(req: Request) {
         where: { id: user.id },
         data: { avatarUrl },
       }).catch(() => {});
+    }
+
+    if (isNewUser) {
+      await addNewUserToBrevoWelcomeList(user).catch((error: unknown) => {
+        console.error("Could not add newly registered user to Brevo:", user.id, error);
+      });
     }
 
     // Set JWT Session Cookie (with rememberMe duration if checked)

@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { consumeEmailOtp, InvalidEmailOtpError } from "@/lib/email-otp";
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const authHeader = req.headers.get("authorization");
-    const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    const accessToken = bearerToken || (typeof body.accessToken === "string" ? body.accessToken.trim() : null);
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const otpCode = typeof body.otpCode === "string" ? body.otpCode.trim() : "";
     const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
 
-    if (!accessToken) {
-      return NextResponse.json({ error: "Missing Supabase verification token" }, { status: 401 });
+    if (!email || !otpCode) {
+      return NextResponse.json({ error: "Email and verification code are required." }, { status: 400 });
     }
 
     if (!PASSWORD_REGEX.test(newPassword)) {
@@ -24,30 +23,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const supabaseUrl =
-      process.env.NEXT_PUBLIC_SUPABASE_URL || "https://hvbpgwmzbxnykiammevf.supabase.co";
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-    if (!supabaseAnonKey) {
-      return NextResponse.json(
-        { error: "Supabase is not configured on the server." },
-        { status: 500 }
-      );
-    }
-
-    const supabaseServer = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
-    const { data: { user: sbUser }, error: sbError } = await supabaseServer.auth.getUser(accessToken);
-    if (sbError || !sbUser || !sbUser.email) {
-      return NextResponse.json({ error: "Invalid or expired OTP session" }, { status: 401 });
-    }
-
-    const normalizedEmail = sbUser.email.trim().toLowerCase();
-    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    const existingUser = await prisma.user.findUnique({ where: { email } });
     if (!existingUser) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
+
+    try {
+      await consumeEmailOtp(email, "reset_password", otpCode);
+    } catch (error) {
+      if (error instanceof InvalidEmailOtpError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 10);

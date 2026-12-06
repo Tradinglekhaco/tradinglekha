@@ -206,7 +206,7 @@ export default function AdminPromoterPage() {
 
       // Top bar: Logo
       try {
-        const logoSrc = isDark ? "/images/logo1.png?v=20261128" : "/images/logo.png?v=20261128";
+        const logoSrc = isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206";
         const logoImg = await loadImg(logoSrc);
         const targetH = 116;
         const targetW = (logoImg.width / logoImg.height) * targetH;

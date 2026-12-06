@@ -57,19 +57,29 @@ export async function POST(req: NextRequest) {
     let resolvedTier: "basic" | "pro" | "premium" = tier;
 
     if (mode === "existing") {
-      if (!existing || !existing.passwordHash) {
+      if (!existing) {
         return NextResponse.json(
           { error: "No account found with this email." },
           { status: 404 }
         );
       }
 
-      const passwordMatch = await bcrypt.compare(password, existing.passwordHash);
-      if (!passwordMatch) {
-        return NextResponse.json(
-          { error: "Email and password do not match. Cannot issue ID card." },
-          { status: 401 }
-        );
+      if (!existing.passwordHash) {
+        // Account was created via Google OAuth or OTP without a password yet;
+        // allow Admin to set its initial password so a Promoter ID Card can be issued.
+        const initialHash = await bcrypt.hash(password, 10);
+        await prisma.user.update({
+          where: { id: existing.id },
+          data: { passwordHash: initialHash },
+        });
+      } else {
+        const passwordMatch = await bcrypt.compare(password, existing.passwordHash);
+        if (!passwordMatch) {
+          return NextResponse.json(
+            { error: "Email and password do not match. Cannot issue ID card." },
+            { status: 401 }
+          );
+        }
       }
 
       targetUser = existing;

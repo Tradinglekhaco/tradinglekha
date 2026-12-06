@@ -9,7 +9,6 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Logo } from "@/components/logo";
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { resetAllClientCaches, setCacheUserId } from '@/lib/client-cache';
 import { toast } from 'sonner';
 import { MobileOtpInput } from "@/components/mobile/mobile-otp-input";
@@ -32,7 +31,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
   
-  // OTP state via Supabase (required for custom email/password Login and Signup, with graceful fallback)
+  // OTP state for signup and optional passwordless login.
   const [otpSent, setOtpSent] = useState(false);
   const [otpUnavailable, setOtpUnavailable] = useState(false);
   const [otpUnavailableReason, setOtpUnavailableReason] = useState('');
@@ -85,6 +84,22 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setShowPassword(true);
   };
 
+  const requestEmailOtp = async (
+    targetEmail: string,
+    purpose: 'login' | 'signup' | 'reset_password',
+    profile?: { fullName?: string; username?: string }
+  ) => {
+    const response = await fetch('/api/auth/email-otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: targetEmail, purpose, ...profile }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || 'Unable to send the verification code.');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -133,30 +148,17 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
 
     try {
-      // Direct signup without OTP for now; users can verify email later from their profile
       if (mode === 'signup') {
-        resetAllClientCaches();
-        const res = await fetch('/api/auth/signup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: normalizedInput,
-            username: cleanUsername,
-            password,
-            fullName: fullName.trim(),
-            emailVerified: false,
-          }),
+        await requestEmailOtp(normalizedInput, 'signup', {
+          fullName: fullName.trim(),
+          username: cleanUsername,
         });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Could not create account');
-        }
-        if (data.userId) {
-          setCacheUserId(data.userId);
-        }
-        playSound('success_save');
-        markManualLoginWelcome();
-        window.location.assign('/onboarding/congrats');
+        setResolvedOtpEmail(normalizedInput);
+        setOtpCode('');
+        setOtpSent(true);
+        setResendCountdown(30);
+        playSound('click');
+        toast.success(`Verification code sent to ${normalizedInput}!`);
         return;
       }
 
@@ -201,32 +203,17 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       const otpTargetEmail = (data.resolvedEmail || normalizedInput).trim().toLowerCase();
       setResolvedOtpEmail(otpTargetEmail);
 
-      // 2. Send 6-digit OTP via Supabase + Brevo SMTP
-      if (supabase && isSupabaseConfigured) {
-        const { error: otpErr } = await supabase.auth.signInWithOtp({
-          email: otpTargetEmail,
-          options: {
-            shouldCreateUser: true,
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
-          },
-        });
-
-        if (otpErr) {
-          // Daily Brevo quota (300/day) or SMTP failure: let user skip and verify later
-          setOtpUnavailable(true);
-          setOtpUnavailableReason(
-            otpErr.message || 'Unable to send OTP email right now (daily email limit may be reached).'
-          );
-          return;
-        }
-
+      try {
+        await requestEmailOtp(otpTargetEmail, 'login');
         setOtpSent(true);
         setResendCountdown(30);
         playSound('click');
-        toast.success(`Verification OTP sent to ${otpTargetEmail}!`);
-      } else {
+        toast.success(`Verification code sent to ${otpTargetEmail}!`);
+      } catch (error) {
         setOtpUnavailable(true);
-        setOtpUnavailableReason('OTP email service is temporarily unavailable.');
+        setOtpUnavailableReason(
+          error instanceof Error ? error.message : 'Brevo could not send the verification code.'
+        );
       }
     } catch (err: any) {
       setError(err.message);
@@ -235,7 +222,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
   };
 
-  // Fallback when OTP email cannot be sent (e.g. Brevo 300/day quota exhausted)
+  // Fallback when Brevo cannot deliver a login code.
   const handleSkipOtpAndContinue = async () => {
     if (isLoading) return;
     setIsLoading(true);
@@ -283,10 +270,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
   };
 
-  // Supabase Email OTP: Send 6-digit verification code (required for both Login & Signup)
+  // Send verification codes directly through Brevo.
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = (resolvedOtpEmail || email).trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!normalizedEmail || !emailRegex.test(normalizedEmail)) {
       setError('Please enter a valid email address.');
@@ -307,28 +294,15 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setIsSendingOtp(true);
     setError('');
     try {
-      if (supabase && isSupabaseConfigured) {
-        const { error } = await supabase.auth.signInWithOtp({
-          email: normalizedEmail,
-          options: {
-            shouldCreateUser: mode === 'signup',
-            data: mode === 'signup' ? { full_name: fullName.trim() } : undefined,
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
-          },
-        });
-        if (error) {
-          if (error.message?.toLowerCase().includes('signups not allowed')) {
-            throw new Error('No account found for this email. Please switch to Sign Up to create one.');
-          }
-          throw error;
-        }
-        setOtpSent(true);
-        setResendCountdown(30);
-        playSound("click");
-        toast.success(`Verification OTP sent to ${normalizedEmail}!`);
-      } else {
-        setError('Please set NEXT_PUBLIC_SUPABASE_ANON_KEY in .env to send OTP emails through Supabase.');
-      }
+      await requestEmailOtp(
+        normalizedEmail,
+        mode === 'signup' ? 'signup' : 'login',
+        mode === 'signup' ? { fullName: fullName.trim(), username: username.trim().toLowerCase() } : undefined
+      );
+      setOtpSent(true);
+      setResendCountdown(30);
+      playSound("click");
+      toast.success(`Verification code sent to ${normalizedEmail}!`);
     } catch (err: any) {
       setError(err.message || 'Failed to send OTP email');
     } finally {
@@ -336,7 +310,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     }
   };
 
-  // Supabase Email OTP: Verify 6-digit code
+  // Verify the Brevo-delivered code against the server-side OTP challenge.
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalizedEmail = (resolvedOtpEmail || email).trim().toLowerCase();
@@ -347,48 +321,36 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setIsLoading(true);
     setError('');
     try {
-      if (supabase) {
-        const { data, error } = await supabase.auth.verifyOtp({
-          email: normalizedEmail,
-          token: otpCode.trim(),
-          type: 'email',
-        });
-        if (error) throw error;
-
-        const accessToken = data?.session?.access_token;
-        if (!accessToken) {
-          throw new Error('Verification succeeded, but no session token was returned. Please try again.');
-        }
-
-        // Purge any previous account's client caches before binding the new session
-        resetAllClientCaches();
-
-        // Synchronize with database and set verified session cookie
-        const res = await fetch('/api/auth/supabase-sync', {
+      const isSignup = mode === 'signup';
+      const res = await fetch(isSignup ? '/api/auth/signup' : '/api/auth/email-otp/verify', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            accessToken,
-            fullName: mode === 'signup' ? fullName.trim() : undefined,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(isSignup ? {
+            email: normalizedEmail,
+            username: username.trim().toLowerCase(),
+            password,
+            fullName: fullName.trim(),
+            emailOtp: otpCode.trim(),
+          } : {
+            email: normalizedEmail,
+            purpose: 'login',
+            code: otpCode.trim(),
             rememberMe,
           }),
         });
         const syncData = await res.json();
         if (!res.ok) {
-          throw new Error(syncData.error || 'Failed to finalize session');
+          throw new Error(syncData.error || 'Failed to verify the code');
         }
         if (syncData.userId) {
+          resetAllClientCaches();
           setCacheUserId(syncData.userId);
         }
 
         playSound("success_save");
         setIsOtpSuccess(true);
         markManualLoginWelcome();
-        window.location.assign(syncData.redirectTo || (mode === 'signup' ? '/onboarding/congrats' : '/dashboard'));
-      }
+        window.location.assign(syncData.redirectTo || (isSignup ? '/onboarding/congrats' : '/dashboard'));
     } catch (err: any) {
       playSound("error");
       setError(err.message || 'Invalid or expired OTP code');
@@ -423,20 +385,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       const targetEmail = (data.resolvedEmail || normalizedInput).trim().toLowerCase();
       setResolvedOtpEmail(targetEmail);
 
-      if (!supabase || !isSupabaseConfigured) {
-        throw new Error('OTP email service is temporarily unavailable.');
-      }
-
-      const { error: otpErr } = await supabase.auth.signInWithOtp({
-        email: targetEmail,
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-      if (otpErr) {
-        throw new Error(otpErr.message || 'Unable to send password reset OTP right now.');
-      }
+      await requestEmailOtp(targetEmail, 'reset_password');
 
       setOtpCode('');
       setNewPassword('');
@@ -469,29 +418,10 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       if (newPassword !== confirmPassword) {
         throw new Error('Passwords do not match.');
       }
-      if (!supabase) {
-        throw new Error('Authentication service unavailable.');
-      }
-
-      const { data, error: verifyErr } = await supabase.auth.verifyOtp({
-        email: targetEmail,
-        token: otpCode.trim(),
-        type: 'email',
-      });
-      if (verifyErr) throw verifyErr;
-
-      const accessToken = data?.session?.access_token;
-      if (!accessToken) {
-        throw new Error('OTP verified, but no session token was returned. Please try again.');
-      }
-
       const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ accessToken, newPassword }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail, otpCode: otpCode.trim(), newPassword }),
       });
       const resetData = await res.json();
       if (!res.ok) {
@@ -778,7 +708,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                 Unable to send OTP right now
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                {otpUnavailableReason || "Our daily OTP email limit was reached. You can skip verification for now and verify your email later from your dashboard."}
+                {otpUnavailableReason || "Brevo could not send a sign-in code. You can try password sign-in instead."}
               </p>
               {error && (
                 <div className="text-xs text-red-500 font-medium">{error}</div>

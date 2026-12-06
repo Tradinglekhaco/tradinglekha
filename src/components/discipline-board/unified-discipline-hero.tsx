@@ -50,6 +50,7 @@ export interface UnifiedDisciplineHeroProps {
   onSelectTab?: (tab: string) => void;
   selectedPillarKey?: string | null;
   onSelectPillar?: (key: string | null) => void;
+  historySpanDays?: number;
 }
 
 const PILLAR_PALETTE: Record<
@@ -142,6 +143,7 @@ export function UnifiedDisciplineHero({
   pillars: propPillars,
   selectedPillarKey,
   onSelectPillar,
+  historySpanDays,
 }: UnifiedDisciplineHeroProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -260,11 +262,18 @@ export function UnifiedDisciplineHero({
     });
   }, [effectivePillars]);
 
-  // Biggest gain available banner
+  // Biggest gain available banner (requires real data + 30-day baseline, and only considers pillars with activity)
   const biggestOpportunity = useMemo(() => {
-    let best = effectivePillars[0];
+    const hasRealData =
+      score > 0 || effectivePillars.some((p) => p.earned > 0);
+    const has30DayBaseline =
+      hasRealData && (historySpanDays === undefined || historySpanDays >= 30);
+
+    // Only consider pillars where the user has actually earned > 0 pts (ignores unused/N/A 0-pt pillars)
+    const activePillars = effectivePillars.filter((p) => p.earned > 0);
+    let best = activePillars[0] || null;
     let maxAvail = -1;
-    for (const p of effectivePillars) {
+    for (const p of activePillars) {
       const avail = Math.max(0, Math.round(p.weight - p.earned));
       if (avail > maxAvail) {
         maxAvail = avail;
@@ -272,10 +281,16 @@ export function UnifiedDisciplineHero({
       }
     }
     return {
+      hasRealData,
+      has30DayBaseline: has30DayBaseline && Boolean(best),
+      daysRemaining:
+        historySpanDays !== undefined
+          ? Math.max(1, Math.ceil(30 - historySpanDays))
+          : 30,
       pillar: best,
       ptsAvailable: Math.max(0, maxAvail),
     };
-  }, [effectivePillars]);
+  }, [effectivePillars, score, historySpanDays]);
 
   const getPillarIcon = (key: string, size = 20) => {
     switch (key) {
@@ -650,7 +665,7 @@ export function UnifiedDisciplineHero({
         </div>
 
         {/* Bottom Banner: Biggest Gain Available */}
-        {biggestOpportunity.pillar && (
+        {biggestOpportunity.has30DayBaseline && biggestOpportunity.pillar ? (
           <button
             type="button"
             onClick={() => handlePillarClick(biggestOpportunity.pillar.key)}
@@ -671,19 +686,45 @@ export function UnifiedDisciplineHero({
                 Biggest gain available
               </span>
               <span className="text-[14.5px] sm:text-[15px] font-semibold truncate">
-                {biggestOpportunity.pillar.label}
+                {biggestOpportunity.ptsAvailable > 0
+                  ? `${biggestOpportunity.pillar.label} (${Math.round(biggestOpportunity.pillar.earned)}/${biggestOpportunity.pillar.weight} pts)`
+                  : "All active pillars maxed out"}
               </span>
             </span>
 
             <span className="flex items-baseline gap-1.5 whitespace-nowrap shrink-0">
+              <span className="text-[12.5px] sm:text-[13px] text-[#646972] dark:text-[#9AA1AB]">
+                Can gain
+              </span>
               <span className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] tabular-nums">
                 +{biggestOpportunity.ptsAvailable}
               </span>
               <span className="text-[12.5px] sm:text-[13px] text-[#646972] dark:text-[#9AA1AB]">
-                pts available
+                pts
               </span>
             </span>
           </button>
+        ) : (
+          <div className="w-full flex items-center gap-3.5 px-4 py-3.5 sm:px-[18px] rounded-[20px] bg-[#F6F5F1] dark:bg-[#1A1D22] border border-[#E7E5DE] dark:border-[#262A31]">
+            <span className="w-[38px] h-[38px] shrink-0 rounded-xl flex items-center justify-center bg-[#E4E2DA] dark:bg-[#2A2E36] text-[#646972] dark:text-[#9AA1AB]">
+              <TrendingUp size={19} strokeWidth={1.9} />
+            </span>
+
+            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="text-[12px] sm:text-[12.5px] text-[#646972] dark:text-[#9AA1AB]">
+                Biggest gain available
+              </span>
+              <span className="text-[13.5px] sm:text-[14.5px] font-semibold">
+                This will be available after next month
+              </span>
+            </span>
+
+            <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[#646972] dark:text-[#9AA1AB] whitespace-nowrap shrink-0">
+              {biggestOpportunity.hasRealData
+                ? `${biggestOpportunity.daysRemaining}d left (30d min)`
+                : "Needs 30d data"}
+            </span>
+          </div>
         )}
       </div>
     </section>

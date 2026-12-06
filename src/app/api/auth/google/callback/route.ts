@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { setSession } from "@/lib/auth";
 import { recordPartnerLoginAttribution } from "@/lib/promo-codes";
+import { addNewUserToBrevoWelcomeList } from "@/lib/brevo-contacts";
 
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
@@ -71,6 +72,7 @@ export async function GET(req: NextRequest) {
     let user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
     });
+    let isNewUser = false;
 
     if (!user) {
       const seed = fullName.replace(/\s+/g, "") || normalizedEmail.split("@")[0];
@@ -86,6 +88,7 @@ export async function GET(req: NextRequest) {
           isVerifiedTrader: false,
         },
       });
+      isNewUser = true;
 
       await prisma.account
         .create({
@@ -104,6 +107,12 @@ export async function GET(req: NextRequest) {
           data: { avatarUrl: googleAvatar },
         })
         .catch(() => {});
+    }
+
+    if (isNewUser) {
+      await addNewUserToBrevoWelcomeList(user).catch((error: unknown) => {
+        console.error("Could not add newly registered user to Brevo:", user.id, error);
+      });
     }
 
     await setSession(user.id, true, true);

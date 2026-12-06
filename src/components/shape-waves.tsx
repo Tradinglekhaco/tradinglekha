@@ -81,7 +81,11 @@ const footerLinks = {
   ],
 };
 
-export function ShapeWaves() {
+export function ShapeWaves({
+  logoClassName = "h-12 sm:h-14 md:h-16 w-auto object-left object-contain",
+}: {
+  logoClassName?: string;
+}) {
   const [socials, setSocials] = useState<FooterSocial[]>(DEFAULT_FOOTER_SOCIALS);
 
   useEffect(() => {
@@ -115,10 +119,13 @@ export function ShapeWaves() {
           {/* Brand */}
           <div className="col-span-2 flex flex-col items-start">
             <Link href="/" className="inline-flex items-center mb-4 sm:mb-5" title="Tradinglekha">
-              <Logo className="h-12 sm:h-14 md:h-16 w-auto object-left object-contain" />
+              <Logo className={logoClassName} />
             </Link>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 max-w-sm leading-relaxed font-medium">
               The discipline-first trading journal built to sharpen your execution, eliminate tilt, and protect your trading edge.
+            </p>
+            <p className="mt-3 text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Build Habits. <span className="text-emerald-500">Not Hopes.</span>
             </p>
           </div>
 

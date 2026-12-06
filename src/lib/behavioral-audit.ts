@@ -1,18 +1,19 @@
 /**
  * Shared Behavioral Discipline & Habit Audit Engine
  *
- * Rigorously audits every trade for execution discipline, rule breaches,
- * emotional leaks, and plan compliance.
+ * Audits trades purely from execution data (no AI, no stop-loss assumptions)
+ * across 7 practical behavioral habits:
+ * 1. Revenge Trading (re-entering right after a loss on the same day)
+ * 2. Overtrading (excessive daily trade frequency)
+ * 3. Martingale (increasing position size / risk right after a loss)
+ * 4. FOMO Trading (chasing rapid consecutive entries or tagged FOMO)
+ * 5.Impulse Trading (unplanned / impulsive entries or tagged impulse)
+ * 6. Emotional Trading (reactive/tilt emotions logged on trades)
+ * 7. Overconfidence (oversizing immediately after a winning streak)
  *
- * Automated detection covers:
- * 1. Revenge Trading (rapid re-entry after loss, sizing escalation)
- * 2. Position Sizing Outliers & Martingale Tilt (spiking size >= 1.8x median)
- * 3. Overtrading & Session Fatigue (excessive frequency, 4th+ trade decay)
- * 4. Missing Stop Loss / Unprotected Entries
- * 5. Moved Stop Loss / Overstayed Invalidation
- * 6. Asymmetric Holding Time (holding losers longer than winners)
- *
- * Synchronized across Dashboard, Analytics, and Journal.
+ * Produces qualitative, number-free coaching sentences (never showing P&L amounts
+ * on leaks so profitable bad habits are never reinforced) plus appreciation
+ * highlights for clean habits.
  */
 
 export interface TradeForAudit {
@@ -45,19 +46,36 @@ export interface TradeForAudit {
   emotion?: string | null;
   entryReason?: string | null;
   lessonLearned?: string | null;
+  setup?: any;
+  setupLegacy?: string | null;
   psychology?: any;
 }
+
+export type AuditHabitCategory =
+  | "revenge"
+  | "overtrading"
+  | "martingale"
+  | "fomo"
+  | "impulse"
+  | "emotional"
+  | "overconfidence";
 
 export interface DetailedBehavioralAnomaly {
   tradeId: string;
   symbol: string;
   time?: string;
   side?: string;
-  category: "revenge" | "overtrading" | "oversize" | "no_stop" | "moved_stop" | "deviation" | "fomo" | "asymmetric_hold";
+  category: AuditHabitCategory;
   badge: string;
   reason: string;
   cost: number;
   details?: string;
+}
+
+export interface BehavioralSlide {
+  type: "leak" | "edge";
+  habit: string;
+  headline: string;
 }
 
 export interface BehavioralHabitMetrics {
@@ -67,6 +85,11 @@ export interface BehavioralHabitMetrics {
   overtradingCost: number;
   oversizeCount: number;
   oversizeCost: number;
+  martingaleCount: number;
+  fomoCount: number;
+  impulseCount: number;
+  emotionalCount: number;
+  overconfidenceCount: number;
   noStopCount: number;
   noStopCost: number;
   movedStopCount: number;
@@ -74,7 +97,7 @@ export interface BehavioralHabitMetrics {
   totalLeakCost: number;
   cleanTradesCount: number;
   cleanTradesGain: number;
-  holdTimeRatio: number; // avg loser hold / avg winner hold
+  holdTimeRatio: number;
   avgWinnerHoldMinutes: number;
   avgLoserHoldMinutes: number;
 }
@@ -96,23 +119,94 @@ export interface BehavioralAuditResult {
   detailedAnomalies: DetailedBehavioralAnomaly[];
   recentMistakes: DetailedBehavioralAnomaly[];
   strengths: string[];
+  slides: BehavioralSlide[];
   metrics: BehavioralHabitMetrics;
+}
+
+const REACTIVE_EMOTIONS = [
+  "angry",
+  "anger",
+  "frustrated",
+  "anxious",
+  "anxiety",
+  "tilted",
+  "tilt",
+  "scared",
+  "fear",
+  "greedy",
+  "greed",
+  "revenge",
+  "stressed",
+  "impatient",
+  "panic",
+  "sad",
+  "upset",
+];
+
+function getTradeTimestamp(t: TradeForAudit): number {
+  const raw = t.entryTime || t.openedAt || t.createdAt;
+  if (!raw) return 0;
+  const ts = new Date(raw).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+function getTradeExitTimestamp(t: TradeForAudit): number {
+  const raw = t.exitTime || t.closedAt || t.entryTime || t.openedAt || t.createdAt;
+  if (!raw) return 0;
+  const ts = new Date(raw).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+function getTradeSize(t: TradeForAudit): number {
+  return Math.abs(Number(t.size ?? t.quantity ?? t.amount ?? t.riskAmount ?? 0));
+}
+
+function getTradeTagText(t: TradeForAudit): string {
+  const parts: string[] = [];
+  if (Array.isArray(t.mistakes)) parts.push(...t.mistakes);
+  if (t.emotion) parts.push(String(t.emotion));
+  if (t.entryReason) parts.push(String(t.entryReason));
+  if (t.lessonLearned) parts.push(String(t.lessonLearned));
+  if (t.psychology?.emotion) parts.push(String(t.psychology.emotion));
+  return parts.join(" ").toLowerCase();
 }
 
 export function analyzeBehavioralHabits(
   trades: TradeForAudit[],
-  displayCurrency: string = "USD",
-  usdToInrRate: number = 95.0,
-  scope: "all" | "last5" | "last10" | "last20" | "last30" | "7d" | "30d" = "all"
+  _displayCurrency: string = "USD",
+  _usdToInrRate: number = 95.0,
+  scope: "all" | "last5" | "last10" | "last20" | "last30" | "5d" | "7d" | "30d" = "all"
 ): BehavioralAuditResult {
-  const sym = displayCurrency === "INR" ? "₹" : "$";
+  const emptyMetrics: BehavioralHabitMetrics = {
+    revengeCount: 0,
+    revengeCost: 0,
+    overtradingDaysCount: 0,
+    overtradingCost: 0,
+    oversizeCount: 0,
+    oversizeCost: 0,
+    martingaleCount: 0,
+    fomoCount: 0,
+    impulseCount: 0,
+    emotionalCount: 0,
+    overconfidenceCount: 0,
+    noStopCount: 0,
+    noStopCost: 0,
+    movedStopCount: 0,
+    movedStopCost: 0,
+    totalLeakCost: 0,
+    cleanTradesCount: 0,
+    cleanTradesGain: 0,
+    holdTimeRatio: 1,
+    avgWinnerHoldMinutes: 0,
+    avgLoserHoldMinutes: 0,
+  };
 
   if (!Array.isArray(trades) || trades.length === 0) {
     return {
       type: "neutral",
       badge: "No Trades",
-      headline: "No trades logged in this period",
-      description: "Log or import trades to analyze execution discipline and detect behavioral leaks.",
+      headline: "Log trades from the past 5 days to unlock your behavioral audit.",
+      description: "Your 7-habit behavioral audit activates automatically once trades are logged.",
       totalAnalyzed: 0,
       planComplianceRate: 0,
       followedPlanCount: 0,
@@ -124,37 +218,53 @@ export function analyzeBehavioralHabits(
       detailedAnomalies: [],
       recentMistakes: [],
       strengths: [],
-      metrics: {
-        revengeCount: 0,
-        revengeCost: 0,
-        overtradingDaysCount: 0,
-        overtradingCost: 0,
-        oversizeCount: 0,
-        oversizeCost: 0,
-        noStopCount: 0,
-        noStopCost: 0,
-        movedStopCount: 0,
-        movedStopCost: 0,
-        totalLeakCost: 0,
-        cleanTradesCount: 0,
-        cleanTradesGain: 0,
-        holdTimeRatio: 1,
-        avgWinnerHoldMinutes: 0,
-        avgLoserHoldMinutes: 0,
-      },
+      slides: [
+        {
+          type: "edge",
+          habit: "Ready",
+          headline: "Log trades from the past 5 days to unlock your live behavioral audit.",
+        },
+      ],
+      metrics: emptyMetrics,
     };
   }
 
-  // Chronological sort
-  const allSorted = [...trades].sort((a, b) => {
-    const tA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
-    const tB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
-    return tA - tB;
-  });
+  const allSorted = [...trades].sort(
+    (a, b) => getTradeTimestamp(a) - getTradeTimestamp(b)
+  );
 
-  // Scope filter if requested
   let targetTrades = allSorted;
-  if (scope === "last5") {
+  if (scope === "5d") {
+    const cutoff = Date.now() - 5 * 86400000;
+    targetTrades = allSorted.filter((t) => getTradeTimestamp(t) >= cutoff);
+    if (targetTrades.length === 0) {
+      return {
+        type: "neutral",
+        badge: "Past 5 Days",
+        headline: "No trades logged in the past 5 days — stay patient and wait for A+ setups.",
+        description: "Dashboard audit focuses strictly on your past 5 days of trading.",
+        totalAnalyzed: 0,
+        planComplianceRate: 100,
+        followedPlanCount: 0,
+        deviatedCount: 0,
+        unspecifiedCount: 0,
+        leakCounts: {},
+        edgeCounts: {},
+        anomalies: [],
+        detailedAnomalies: [],
+        recentMistakes: [],
+        strengths: ["Zero impulsive entries over the past 5 days."],
+        slides: [
+          {
+            type: "edge",
+            habit: "Past 5 Days",
+            headline: "No trades in the past 5 days — great patience waiting for clean setups.",
+          },
+        ],
+        metrics: emptyMetrics,
+      };
+    }
+  } else if (scope === "last5") {
     targetTrades = allSorted.slice(-5);
   } else if (scope === "last10") {
     targetTrades = allSorted.slice(-10);
@@ -164,17 +274,11 @@ export function analyzeBehavioralHabits(
     targetTrades = allSorted.slice(-30);
   } else if (scope === "7d") {
     const cutoff = Date.now() - 7 * 86400000;
-    targetTrades = allSorted.filter((t) => {
-      const time = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
-      return time >= cutoff;
-    });
+    targetTrades = allSorted.filter((t) => getTradeTimestamp(t) >= cutoff);
     if (targetTrades.length === 0) targetTrades = allSorted.slice(-10);
   } else if (scope === "30d") {
     const cutoff = Date.now() - 30 * 86400000;
-    targetTrades = allSorted.filter((t) => {
-      const time = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
-      return time >= cutoff;
-    });
+    targetTrades = allSorted.filter((t) => getTradeTimestamp(t) >= cutoff);
     if (targetTrades.length === 0) targetTrades = allSorted.slice(-10);
   }
 
@@ -183,17 +287,15 @@ export function analyzeBehavioralHabits(
   const anomalies: { tradeId: string; symbol: string; reason: string; cost: number }[] = [];
   const detailedAnomalies: DetailedBehavioralAnomaly[] = [];
 
-  const addLeak = (key: string, name: string, tradeId: string, cost: number) => {
+  const addLeak = (name: string, tradeId: string) => {
     if (!leaks[name]) leaks[name] = { count: 0, totalCost: 0, tradeIds: [] };
     leaks[name].count += 1;
-    if (cost > 0) leaks[name].totalCost += cost;
     if (!leaks[name].tradeIds.includes(tradeId)) leaks[name].tradeIds.push(tradeId);
   };
 
-  const addEdge = (key: string, name: string, tradeId: string, gain: number) => {
+  const addEdge = (name: string, tradeId: string) => {
     if (!edges[name]) edges[name] = { count: 0, totalGain: 0, tradeIds: [] };
     edges[name].count += 1;
-    if (gain > 0) edges[name].totalGain += gain;
     if (!edges[name].tradeIds.includes(tradeId)) edges[name].tradeIds.push(tradeId);
   };
 
@@ -201,49 +303,36 @@ export function analyzeBehavioralHabits(
   let deviatedCount = 0;
   let unspecifiedCount = 0;
 
-  // Calculate median size from all trades
-  const sizes = allSorted
-    .map((t) => Number(t.size ?? t.quantity ?? t.amount ?? 0))
-    .filter((s) => s > 0)
-    .sort((a, b) => a - b);
-  const medianSize = sizes.length > 0 ? sizes[Math.floor(sizes.length / 2)] : 1;
-
-  // Track hold times
   let totalWinHold = 0;
   let winHoldCount = 0;
   let totalLossHold = 0;
   let lossHoldCount = 0;
 
   let revengeCount = 0;
-  let revengeCost = 0;
-  let oversizeCount = 0;
-  let oversizeCost = 0;
-  let noStopCount = 0;
-  let noStopCost = 0;
-  let movedStopCount = 0;
-  let movedStopCost = 0;
+  let martingaleCount = 0;
+  let fomoCount = 0;
+  let impulseCount = 0;
+  let emotionalCount = 0;
+  let overconfidenceCount = 0;
   let cleanTradesCount = 0;
-  let cleanTradesGain = 0;
 
-  // Track trades per calendar day
   const tradesByDay: Record<string, TradeForAudit[]> = {};
+  let winStreak = 0;
 
   for (let i = 0; i < targetTrades.length; i++) {
     const t = targetTrades[i];
-    const rawPnl = Number(t.netPnl !== undefined && t.netPnl !== null ? t.netPnl : (t.realizedPnl ?? t.pnl ?? 0));
-    const cost = rawPnl < 0 ? Math.abs(rawPnl) : 0;
-    const gain = rawPnl > 0 ? rawPnl : 0;
+    const rawPnl = Number(
+      t.netPnl !== undefined && t.netPnl !== null
+        ? t.netPnl
+        : (t.realizedPnl ?? t.pnl ?? 0)
+    );
     const symbol = t.symbol || "Trade";
     const tradeId = t.id;
     const side = (t.side || "BUY").toUpperCase();
+    const entryTime = getTradeTimestamp(t);
+    const entryDate = new Date(entryTime || Date.now());
+    const exitTime = getTradeExitTimestamp(t);
 
-    // Time calculations
-    const entryDate = new Date(t.entryTime || t.openedAt || t.createdAt || 0);
-    const entryTime = entryDate.getTime();
-    const exitDate = new Date(t.exitTime || t.closedAt || 0);
-    const exitTime = exitDate.getTime();
-
-    // Hold minutes calculation
     let holdMin = t.holdMinutes ?? null;
     if (holdMin === null && exitTime > entryTime && entryTime > 0) {
       holdMin = Math.round((exitTime - entryTime) / 60000);
@@ -258,317 +347,379 @@ export function analyzeBehavioralHabits(
       }
     }
 
-    // Daily grouping
     const dayStr = entryTime > 0 ? entryDate.toISOString().split("T")[0] : "unknown";
     if (dayStr !== "1970-01-01" && dayStr !== "unknown") {
       if (!tradesByDay[dayStr]) tradesByDay[dayStr] = [];
       tradesByDay[dayStr].push(t);
     }
 
-    // Look for preceding trade (even across the boundary of allSorted)
     const globalIdx = allSorted.findIndex((x) => x.id === t.id);
-    const prevTrade = globalIdx > 0 ? allSorted[globalIdx - 1] : (i > 0 ? targetTrades[i - 1] : null);
-    const prevPnl = prevTrade ? Number(prevTrade.netPnl ?? prevTrade.realizedPnl ?? prevTrade.pnl ?? 0) : 0;
-    const prevExitTime = prevTrade ? new Date(prevTrade.exitTime || prevTrade.closedAt || prevTrade.entryTime || 0).getTime() : 0;
-    const timeSincePrevMin = prevExitTime > 0 && entryTime >= prevExitTime ? (entryTime - prevExitTime) / 60000 : 999;
+    const prevTrade =
+      globalIdx > 0 ? allSorted[globalIdx - 1] : i > 0 ? targetTrades[i - 1] : null;
+    const prevPnl = prevTrade
+      ? Number(prevTrade.netPnl ?? prevTrade.realizedPnl ?? prevTrade.pnl ?? 0)
+      : 0;
+    const prevEntryTime = prevTrade ? getTradeTimestamp(prevTrade) : 0;
+    const prevExitTime = prevTrade ? getTradeExitTimestamp(prevTrade) : 0;
+    const prevDayStr =
+      prevEntryTime > 0 ? new Date(prevEntryTime).toISOString().split("T")[0] : "";
+    const isSameDayAsPrev = Boolean(dayStr !== "unknown" && prevDayStr === dayStr);
+    const timeSincePrevMin =
+      prevExitTime > 0 && entryTime >= prevExitTime
+        ? (entryTime - prevExitTime) / 60000
+        : 999;
+
+    const thisSize = getTradeSize(t);
+    const prevSize = prevTrade ? getTradeSize(prevTrade) : 0;
+    const tagText = getTradeTagText(t);
 
     let tradeHadAnomaly = false;
 
-    // 1. Explicit user-marked plan deviation or broken rules
-    if (
-      t.followedPlan === false ||
-      (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) ||
-      (Array.isArray(t.mistakes) && t.mistakes.length > 0) ||
-      (t.psychology && t.psychology.followedPlan === false)
-    ) {
-      deviatedCount++;
-      tradeHadAnomaly = true;
-      addLeak("deviation", "Plan Deviation / Rule Breach", tradeId, cost);
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: "Explicit rule breach or plan deviation logged",
-        cost,
-      });
-      detailedAnomalies.push({
-        tradeId,
-        symbol,
-        side,
-        time: entryDate.toLocaleDateString(),
-        category: "deviation",
-        badge: "Rule Deviation",
-        reason: "Deviated from planned playbook rules",
-        cost,
-        details: Array.isArray(t.mistakes) && t.mistakes.length > 0 ? t.mistakes.join(", ") : "Discipline rule broken",
-      });
-    } else if (t.followedPlan === true || (t.psychology && t.psychology.followedPlan === true)) {
+    if (t.followedPlan === true || t.psychology?.followedPlan === true) {
       followedPlanCount++;
-      addEdge("plan", "Followed Trading Plan", tradeId, gain);
+      addEdge("Followed Trading Plan", tradeId);
+    } else if (t.followedPlan === false || t.psychology?.followedPlan === false) {
+      deviatedCount++;
     } else {
       unspecifiedCount++;
     }
 
-    // 2. Automated Revenge Trading Detection
-    // Criteria: Entered <= 30 mins after a losing trade
-    if (prevTrade && prevPnl < 0 && timeSincePrevMin <= 30 && timeSincePrevMin >= 0) {
+    // 1. Revenge Trading: same-day trade right after a losing trade (<= 30 mins) or tagged revenge
+    const isRevenge =
+      (prevTrade &&
+        isSameDayAsPrev &&
+        prevPnl < 0 &&
+        timeSincePrevMin <= 30 &&
+        timeSincePrevMin >= 0) ||
+      tagText.includes("revenge");
+    if (isRevenge) {
       tradeHadAnomaly = true;
       revengeCount++;
-      revengeCost += cost;
-      addLeak("revenge", "Revenge Trading Entry", tradeId, cost);
-
-      const thisSize = Number(t.size ?? t.quantity ?? t.amount ?? 0);
-      const prevSize = Number(prevTrade.size ?? prevTrade.quantity ?? prevTrade.amount ?? 0);
-      const sizeMultiplier = prevSize > 0 && thisSize > 0 ? (thisSize / prevSize).toFixed(1) : "1.0";
-      const sizeMsg = Number(sizeMultiplier) >= 1.2 ? ` with ${sizeMultiplier}x size jump` : "";
-
-      const reasonMsg = `Revenge entry: opened ${Math.round(timeSincePrevMin)}m after losing ${sym}${Math.abs(Math.round(prevPnl)).toLocaleString()}${sizeMsg}`;
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: reasonMsg,
-        cost,
-      });
+      addLeak("Revenge Trading", tradeId);
+      const reasonMsg = `Revenge trading spotted on ${symbol} right after a losing trade.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
         symbol,
         side,
         time: entryDate.toLocaleDateString(),
         category: "revenge",
-        badge: "Revenge Entry",
+        badge: "Revenge Trading",
         reason: reasonMsg,
-        cost,
-        details: `Quick turnaround (<${Math.round(timeSincePrevMin)}m) after loss on ${prevTrade.symbol || "previous trade"}`,
+        cost: 0,
+        details: "Re-entered immediately on the same day after taking a loss.",
       });
     }
 
-    // 3. Automated Sizing Outlier / Position Sizing Spikes
-    const tradeSize = Number(t.size ?? t.quantity ?? t.amount ?? 0);
-    if (sizes.length >= 4 && tradeSize >= medianSize * 1.8) {
+    // 2. Martingale: increasing position size / risk >= 1.35x right after a loss
+    const isMartingale =
+      (prevTrade &&
+        prevPnl < 0 &&
+        prevSize > 0 &&
+        thisSize >= prevSize * 1.35) ||
+      tagText.includes("martingale");
+    if (isMartingale) {
       tradeHadAnomaly = true;
-      oversizeCount++;
-      oversizeCost += cost;
-      const ratio = (tradeSize / medianSize).toFixed(1);
-      const reasonMsg = `Position size (${tradeSize}) was ${ratio}x higher than median size (${medianSize})`;
-      addLeak("oversize", "Oversized Position / Tilt", tradeId, cost);
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: reasonMsg,
-        cost,
-      });
+      martingaleCount++;
+      addLeak("Martingale", tradeId);
+      const reasonMsg = `Martingale sizing detected on ${symbol} — size increased right after a loss.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
         symbol,
         side,
         time: entryDate.toLocaleDateString(),
-        category: "oversize",
-        badge: "Sizing Spike",
+        category: "martingale",
+        badge: "Martingale",
         reason: reasonMsg,
-        cost,
-        details: `Lot size surged to ${tradeSize} units (normal baseline: ${medianSize} units)`,
+        cost: 0,
+        details: "Increased stake immediately following a losing trade.",
       });
     }
 
-    // 4. Missing Stop Loss Anomaly
-    const stopLossVal = Number(t.stopLoss || 0);
-    const hasExplicitStop = stopLossVal > 0 || (t as any).hasStop === true;
-    if (!hasExplicitStop) {
-      // Flag as leak if lost, or as discipline infraction
+    // 3. FOMO Trading: tagged FOMO/chasing or rapid re-entry <= 5m on same symbol
+    const isFomo =
+      tagText.includes("fomo") ||
+      tagText.includes("chasing") ||
+      (prevTrade &&
+        isSameDayAsPrev &&
+        prevTrade.symbol === t.symbol &&
+        timeSincePrevMin <= 5 &&
+        timeSincePrevMin >= 0);
+    if (isFomo) {
       tradeHadAnomaly = true;
-      noStopCount++;
-      noStopCost += cost;
-      addLeak("no_stop", "Missing Stop Loss", tradeId, cost);
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: "Executed without predefined protective stop loss",
-        cost,
-      });
+      fomoCount++;
+      addLeak("FOMO Trading", tradeId);
+      const reasonMsg = `FOMO entry detected on ${symbol} — jumped in too quickly.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
         symbol,
         side,
         time: entryDate.toLocaleDateString(),
-        category: "no_stop",
-        badge: "No Stop Loss",
-        reason: "Order placed without initial protective stop loss",
-        cost,
-        details: "Exposed account to uncapped market risk without pre-set stop order",
+        category: "fomo",
+        badge: "FOMO Trading",
+        reason: reasonMsg,
+        cost: 0,
+        details: "Entered in a rush without letting the setup settle.",
       });
     }
 
-    // 5. Moved Stop Loss / Uncontrolled Risk
-    const riskAmt = Number(t.riskAmount || 0);
-    if (riskAmt > 0 && cost > riskAmt * 1.3) {
+    // 4. Impulse Trading: explicit plan deviation or tagged impulsive
+    const isImpulse =
+      t.followedPlan === false ||
+      t.psychology?.followedPlan === false ||
+      tagText.includes("impuls");
+    if (isImpulse) {
       tradeHadAnomaly = true;
-      movedStopCount++;
-      movedStopCost += cost;
-      addLeak("moved_stop", "Moved Stop Loss / Overstayed Loss", tradeId, cost);
-      const reasonMsg = `Realized loss (${sym}${cost.toFixed(2)}) exceeded planned risk (${sym}${riskAmt.toFixed(2)})`;
-      anomalies.push({
-        tradeId,
-        symbol,
-        reason: reasonMsg,
-        cost,
-      });
+      impulseCount++;
+      addLeak("Impulse Trading", tradeId);
+      const reasonMsg = `Impulse trade on ${symbol} — entered outside your planned rules.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
         symbol,
         side,
         time: entryDate.toLocaleDateString(),
-        category: "moved_stop",
-        badge: "Moved Stop",
+        category: "impulse",
+        badge: "Impulse Trading",
         reason: reasonMsg,
-        cost,
-        details: "Widened or canceled stop-loss during adverse excursion",
+        cost: 0,
+        details: "Executed without following your setup plan.",
       });
     }
+
+    // 5. Emotional Trading: reactive/negative emotions logged
+    const hasReactiveEmotion = REACTIVE_EMOTIONS.some((kw) =>
+      tagText.includes(kw)
+    );
+    if (hasReactiveEmotion) {
+      tradeHadAnomaly = true;
+      emotionalCount++;
+      addLeak("Emotional Trading", tradeId);
+      const reasonMsg = `Emotional trading flagged on ${symbol} — take a breath before the next order.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "emotional",
+        badge: "Emotional Trading",
+        reason: reasonMsg,
+        cost: 0,
+        details: "Trade logged under an emotional or tilted state.",
+      });
+    }
+
+    // 6. Overconfidence: sizing up >= 1.5x right after >= 2 consecutive wins or tagged overconfident
+    const isOverconfident =
+      (winStreak >= 2 &&
+        prevSize > 0 &&
+        thisSize >= prevSize * 1.5) ||
+      tagText.includes("overconfiden") ||
+      tagText.includes("euphoric");
+    if (isOverconfident) {
+      tradeHadAnomaly = true;
+      overconfidenceCount++;
+      addLeak("Overconfidence", tradeId);
+      const reasonMsg = `Overconfidence pattern on ${symbol} — scaled up aggressively after recent wins.`;
+      anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
+      detailedAnomalies.push({
+        tradeId,
+        symbol,
+        side,
+        time: entryDate.toLocaleDateString(),
+        category: "overconfidence",
+        badge: "Overconfidence",
+        reason: reasonMsg,
+        cost: 0,
+        details: "Increased risk aggressively after a winning streak.",
+      });
+    }
+
+    if (rawPnl > 0) winStreak++;
+    else if (rawPnl < 0) winStreak = 0;
 
     if (!tradeHadAnomaly) {
       cleanTradesCount++;
-      if (gain > 0) cleanTradesGain += gain;
     }
   }
 
-  // 6. Overtrading Check across calendar days
+  // 7. Overtrading: >= 5 trades on a single calendar day
   let overtradingDaysCount = 0;
-  let overtradingCost = 0;
   for (const [day, dayTrades] of Object.entries(tradesByDay)) {
-    if (dayTrades.length >= 4) {
-      // Check 4th+ trade decay
-      const firstThree = dayTrades.slice(0, 3);
-      const fourthAndBeyond = dayTrades.slice(3);
-
-      const beyondLossTrades = fourthAndBeyond.filter((t) => Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) < 0);
-      const beyondNetLoss = fourthAndBeyond.reduce((acc, t) => acc + Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0), 0);
-
-      if (dayTrades.length >= 5 || beyondNetLoss < 0) {
-        overtradingDaysCount++;
-        const dayCost = beyondNetLoss < 0 ? Math.abs(beyondNetLoss) : 0;
-        overtradingCost += dayCost;
-
-        const lastTrade = dayTrades[dayTrades.length - 1];
-        addLeak("overtrading", "Overtrading Session", lastTrade.id, dayCost);
-        const reasonMsg = `Overtrading: ${dayTrades.length} trades executed on ${day}${beyondNetLoss < 0 ? ` (${sym}${Math.abs(Math.round(beyondNetLoss)).toLocaleString()} leak on late trades)` : ""}`;
-        anomalies.push({
-          tradeId: lastTrade.id,
-          symbol: lastTrade.symbol || "Session",
-          reason: reasonMsg,
-          cost: dayCost,
-        });
-        detailedAnomalies.push({
-          tradeId: lastTrade.id,
-          symbol: lastTrade.symbol || "Multiple",
-          time: day,
-          category: "overtrading",
-          badge: "Overtrading",
-          reason: reasonMsg,
-          cost: dayCost,
-          details: `Session fatigue: trade count reached ${dayTrades.length}. Win rate decayed on late trades.`,
-        });
-      }
+    if (dayTrades.length >= 5) {
+      overtradingDaysCount++;
+      const lastTrade = dayTrades[dayTrades.length - 1];
+      addLeak("Overtrading", lastTrade.id);
+      const reasonMsg = `Overtrading detected on ${day} — too many trades in one session.`;
+      anomalies.push({
+        tradeId: lastTrade.id,
+        symbol: lastTrade.symbol || "Session",
+        reason: reasonMsg,
+        cost: 0,
+      });
+      detailedAnomalies.push({
+        tradeId: lastTrade.id,
+        symbol: lastTrade.symbol || "Session",
+        time: day,
+        category: "overtrading",
+        badge: "Overtrading",
+        reason: reasonMsg,
+        cost: 0,
+        details: "Excessive daily trade frequency can drain focus and discipline.",
+      });
     }
   }
 
-  // Asymmetric Hold Time Ratio
-  const avgWinHold = winHoldCount > 0 ? Math.round(totalWinHold / winHoldCount) : 0;
-  const avgLossHold = lossHoldCount > 0 ? Math.round(totalLossHold / lossHoldCount) : 0;
-  const holdTimeRatio = avgWinHold > 0 ? Number((avgLossHold / avgWinHold).toFixed(1)) : 1;
+  const avgWinHold =
+    winHoldCount > 0 ? Math.round(totalWinHold / winHoldCount) : 0;
+  const avgLossHold =
+    lossHoldCount > 0 ? Math.round(totalLossHold / lossHoldCount) : 0;
+  const holdTimeRatio =
+    avgWinHold > 0 ? Number((avgLossHold / avgWinHold).toFixed(1)) : 1;
 
-  if (holdTimeRatio >= 2.2 && avgLossHold >= 15) {
-    const reasonMsg = `Holding losers ${holdTimeRatio}x longer than winners (Avg loss hold: ${avgLossHold}m vs win: ${avgWinHold}m)`;
-    detailedAnomalies.push({
-      tradeId: "hold-asymmetry",
-      symbol: "Portfolio",
-      category: "asymmetric_hold",
-      badge: "Holding Losers",
-      reason: reasonMsg,
-      cost: 0,
-      details: "Disposition effect: holding onto losing trades hoping for breakeven while cutting winners early.",
+  // Build ordered slider items: BAD habits FIRST, then GOOD appreciation highlights
+  const slides: BehavioralSlide[] = [];
+  const strengths: string[] = [];
+
+  if (revengeCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Revenge Trading",
+      headline: "Revenge trading showed up in your recent trades — pause after a loss before entering again.",
+    });
+  } else {
+    const msg = "Zero revenge trading — you stayed composed after losses and avoided chasing!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "No Revenge Trading", headline: msg });
+  }
+
+  if (overtradingDaysCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Overtrading",
+      headline: "Overtrading detected in recent sessions — pacing your daily entries protects your edge.",
+    });
+  } else {
+    const msg = "No overtrading — your recent trade pacing looks great and disciplined!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Controlled Pacing", headline: msg });
+  }
+
+  if (martingaleCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Martingale",
+      headline: "Martingale sizing noticed — avoid increasing your trade size right after a loss.",
+    });
+  } else {
+    const msg = "No Martingale sizing — you kept your risk steady instead of doubling down after losses!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Steady Sizing", headline: msg });
+  }
+
+  if (fomoCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "FOMO Trading",
+      headline: "FOMO entries spotted — wait for your setup confirmation instead of chasing fast moves.",
+    });
+  } else {
+    const msg = "Zero FOMO chasing — great patience waiting for your clean setups!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Patient Entries", headline: msg });
+  }
+
+  if (impulseCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Impulse Trading",
+      headline: "Impulse trades detected — stick to your pre-trade checklist before clicking buy or sell.",
+    });
+  } else {
+    const msg = "No impulse trading — your recent executions stayed aligned with your plan!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Planned Execution", headline: msg });
+  }
+
+  if (emotionalCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Emotional Trading",
+      headline: "Emotional trading flagged — step away for a reset whenever frustration or tilt builds up.",
+    });
+  } else {
+    const msg = "Calm mindset — zero emotional or tilt-driven trades logged!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Emotional Control", headline: msg });
+  }
+
+  if (overconfidenceCount > 0) {
+    slides.push({
+      type: "leak",
+      habit: "Overconfidence",
+      headline: "Overconfidence sizing spike after wins — keep your standard risk even on hot streaks.",
+    });
+  } else {
+    const msg = "Grounded after wins — you avoided overconfidence sizing spikes!";
+    strengths.push(msg);
+    slides.push({ type: "edge", habit: "Grounded Sizing", headline: msg });
+  }
+
+  // Ensure a celebratory overall appreciation slide when user did great
+  const hasAnyLeak = slides.some((s) => s.type === "leak");
+  if (!hasAnyLeak) {
+    slides.unshift({
+      type: "edge",
+      habit: "Great Discipline",
+      headline: "Yes! You did great in the past 5 days — clean, disciplined execution across every habit!",
     });
   }
 
-  // Positive Strengths / Disciplines
-  const strengths: string[] = [];
-  if (revengeCount === 0 && targetTrades.length >= 3) {
-    strengths.push("Zero revenge trading detected: excellent emotional control after losses.");
-  }
-  if (noStopCount === 0 && targetTrades.length >= 3) {
-    strengths.push("100% stop loss protection: every position entered with a protective stop.");
-  }
-  if (oversizeCount === 0 && targetTrades.length >= 4) {
-    strengths.push("Consistent position sizing: disciplined lot allocation without sizing spikes.");
-  }
-  if (overtradingDaysCount === 0 && targetTrades.length >= 4) {
-    strengths.push("Pacing discipline: kept daily execution frequency within sustainable thresholds.");
-  }
-  if (cleanTradesCount >= 5) {
-    strengths.push(`${cleanTradesCount} clean trades executed with zero detected behavioral leaks.`);
-  }
-
   const totalAnalyzed = targetTrades.length;
-  const totalLeakCost = revengeCost + oversizeCost + noStopCost + movedStopCost + overtradingCost;
-
-  // Plan compliance rate: heavily rewards clean trades, penalizes automated leaks
   const leakPenalty = detailedAnomalies.length * 12;
-  const planComplianceRate = Math.max(0, Math.min(100, Math.round(100 - (leakPenalty / Math.max(1, totalAnalyzed)) * 10)));
+  const planComplianceRate = Math.max(
+    0,
+    Math.min(100, Math.round(100 - (leakPenalty / Math.max(1, totalAnalyzed)) * 10))
+  );
 
-  // Generate Recency-Prioritized Headline for Dashboard
-  // Examine the last 5-10 trades for any recent anomaly!
-  const recentSorted = [...detailedAnomalies].reverse(); // newest first
-  const mostRecentLeak = recentSorted.find((a) => a.cost > 0 || a.category === "revenge" || a.category === "no_stop" || a.category === "oversize");
-
-  let headline = "";
-  let badge = "Disciplined";
-  let type: "leak" | "edge" | "neutral" = "edge";
-
-  if (mostRecentLeak) {
-    type = "leak";
-    badge = mostRecentLeak.badge;
-    if (mostRecentLeak.category === "revenge") {
-      headline = `Revenge trading detected: Entry on ${mostRecentLeak.symbol}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
-    } else if (mostRecentLeak.category === "no_stop") {
-      headline = `${noStopCount} trade${noStopCount > 1 ? "s" : ""} executed without stop loss (${sym}${Math.round(noStopCost).toLocaleString()} leak)`;
-    } else if (mostRecentLeak.category === "oversize") {
-      headline = `Position sizing spike detected on ${mostRecentLeak.symbol}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
-    } else if (mostRecentLeak.category === "overtrading") {
-      headline = `Overtrading alert: ${mostRecentLeak.reason}`;
-    } else {
-      headline = `${mostRecentLeak.reason}${mostRecentLeak.cost > 0 ? ` (-${sym}${Math.round(mostRecentLeak.cost).toLocaleString()})` : ""}`;
-    }
-  } else if (totalAnalyzed > 0) {
-    type = "edge";
-    badge = "Disciplined";
-    headline = `${totalAnalyzed} trades audited • Strict discipline with 0 revenge trades or sizing leaks`;
-  }
+  const recentSorted = [...detailedAnomalies].reverse();
+  const primarySlide = slides[0];
 
   const metrics: BehavioralHabitMetrics = {
     revengeCount,
-    revengeCost,
+    revengeCost: 0,
     overtradingDaysCount,
-    overtradingCost,
-    oversizeCount,
-    oversizeCost,
-    noStopCount,
-    noStopCost,
-    movedStopCount,
-    movedStopCost,
-    totalLeakCost,
+    overtradingCost: 0,
+    oversizeCount: martingaleCount + overconfidenceCount,
+    oversizeCost: 0,
+    martingaleCount,
+    fomoCount,
+    impulseCount,
+    emotionalCount,
+    overconfidenceCount,
+    noStopCount: 0,
+    noStopCost: 0,
+    movedStopCount: 0,
+    movedStopCost: 0,
+    totalLeakCost: 0,
     cleanTradesCount,
-    cleanTradesGain,
+    cleanTradesGain: 0,
     holdTimeRatio,
     avgWinnerHoldMinutes: avgWinHold,
     avgLoserHoldMinutes: avgLossHold,
   };
 
   return {
-    type,
-    badge,
-    headline,
-    description: detailedAnomalies.length > 0
-      ? `Audit identified ${detailedAnomalies.length} execution leak${detailedAnomalies.length > 1 ? "s" : ""} across your trading sessions.`
-      : "All audited executions honoured risk guidelines with zero detected behavioral leaks.",
-    primaryTradeId: mostRecentLeak?.tradeId || targetTrades[targetTrades.length - 1]?.id,
+    type: hasAnyLeak ? "leak" : "edge",
+    badge: primarySlide.habit,
+    headline: primarySlide.headline,
+    description: hasAnyLeak
+      ? "Review flagged habits below — focusing on eliminating one habit at a time compounds fast."
+      : "Awesome discipline — you stayed clear of all 7 behavioral traps.",
+    primaryTradeId: recentSorted[0]?.tradeId || targetTrades[targetTrades.length - 1]?.id,
     totalAnalyzed,
     planComplianceRate,
     followedPlanCount,
@@ -580,7 +731,7 @@ export function analyzeBehavioralHabits(
     detailedAnomalies,
     recentMistakes: recentSorted.slice(0, 10),
     strengths,
+    slides,
     metrics,
   };
 }
-

@@ -80,6 +80,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPercent: number } | null>(null);
   const [promoError, setPromoError] = useState("");
   const [validatingPromo, setValidatingPromo] = useState(false);
+  const [paymentReceipt, setPaymentReceipt] = useState<{
+    plan: string;
+    paymentId: string;
+    orderId: string;
+  } | null>(null);
 
   useEffect(() => {
     const initialPromo = searchParams.get("promo");
@@ -200,6 +205,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           description: `Upgrade to Tradinglekha ${selectedPlan.toUpperCase()}`,
           image: "/icon.png",
           order_id: orderId,
+          redirect: false,
           prefill: {
             name: orderData.user?.name || user?.fullName || "",
             email: orderData.user?.email || user?.email || "",
@@ -235,7 +241,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
 
               toast.success(`Welcome to Tradinglekha ${selectedPlan.toUpperCase()}!`);
-              router.push(`/pricing/success?plan=${selectedPlan}&paymentId=${response.razorpay_payment_id}`);
+              setIsProcessing(false);
+              setPaymentReceipt({
+                plan: selectedPlan,
+                paymentId: response.razorpay_payment_id,
+                orderId: response.razorpay_order_id,
+              });
             } catch (vErr: any) {
               console.error("Verification error:", vErr);
               toast.error(vErr.message || "Payment verification failed");
@@ -243,6 +254,9 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
             }
           },
           modal: {
+            backdropclose: false,
+            escape: true,
+            confirm_close: true,
             ondismiss: function () {
               setIsProcessing(false);
             },
@@ -282,7 +296,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
 
         toast.success(`[Sandbox Verified] Upgraded to Tradinglekha ${selectedPlan.toUpperCase()}!`);
-        router.push(`/pricing/success?plan=${selectedPlan}&paymentId=${mockPaymentId}`);
+        setIsProcessing(false);
+        setPaymentReceipt({
+          plan: selectedPlan,
+          paymentId: mockPaymentId,
+          orderId,
+        });
       }
     } catch (err: any) {
       console.error("Payment initiation error:", err);
@@ -320,6 +339,50 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           setTermsError(false);
         }}
       />
+
+      {/* In-Place Payment Confirmed Overlay Card (keeps everything on the same page) */}
+      {paymentReceipt && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold text-foreground">
+                Payment Verified &amp; Activated
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Your <span className="font-bold text-foreground uppercase">{paymentReceipt.plan}</span> plan is now active.
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/40 p-3 text-left text-xs font-mono space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Payment ID</span>
+                <span className="text-foreground font-semibold truncate">{paymentReceipt.paymentId}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Order ID</span>
+                <span className="text-foreground font-semibold truncate">{paymentReceipt.orderId}</span>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <Link
+                href="/dashboard"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors text-center"
+              >
+                Go to Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={() => setPaymentReceipt(null)}
+                className="py-2.5 px-4 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Stay on Page
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Clean Minimalist Header */}
       <header className="h-16 px-6 sm:px-10 flex items-center justify-between border-b border-border/60 bg-background/90 backdrop-blur-md sticky top-0 z-40">

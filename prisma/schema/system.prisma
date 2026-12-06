@@ -8,6 +8,20 @@ model Waitlist {
   @@map("waitlist")
 }
 
+model EmailOtpChallenge {
+  id        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email     String   @db.VarChar(255)
+  purpose   String   @db.VarChar(30)
+  codeHash  String   @map("code_hash") @db.VarChar(64)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  @@unique([email, purpose])
+  @@index([expiresAt])
+  @@map("email_otp_challenges")
+}
+
 model AiExtractionLog {
   id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
   tradeId         String?  @map("trade_id") @db.Uuid

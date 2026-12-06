@@ -765,10 +765,27 @@ export default function Home() {
     localStorage.setItem("tradinglekha_feedback_pref", pref);
   };
 
-  // Shared Behavioral Audit Engine Result (Lekha Alert: scoped to 5 most recent trades on Dashboard)
+  // Shared Behavioral Audit Engine Result (Lekha Alert: strictly past 5 days on Dashboard)
   const behavioralResult = useMemo(() => {
-    return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR, "last5");
+    return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR, "5d");
   }, [displayTrades, currency, USD_TO_INR]);
+
+  const [auditSlideIdx, setAuditSlideIdx] = useState(0);
+  const [auditPaused, setAuditPaused] = useState(false);
+
+  const auditSlides = behavioralResult?.slides || [];
+
+  useEffect(() => {
+    setAuditSlideIdx(0);
+  }, [auditSlides.length]);
+
+  useEffect(() => {
+    if (auditSlides.length <= 1 || auditPaused) return;
+    const timer = setInterval(() => {
+      setAuditSlideIdx((prev) => (prev + 1) % auditSlides.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [auditSlides.length, auditPaused]);
 
   const recentTradeItems = useMemo(() => {
     return displayTrades.slice(0, 10).map((t: any) => ({ ...t, id: t.id }));
@@ -950,9 +967,9 @@ export default function Home() {
 
       {/* Dashboard Top Pill Bar with Controls & Live Behavioral Analysis */}
       <div className="bg-card/85 backdrop-blur-md p-3 sm:p-5 rounded-2xl border border-border/70 shadow-sm space-y-2.5 sm:space-y-3">
-        {/* Row 1: Header on left, Currency Switcher + Date Range right-aligned */}
+        {/* Row 1: Header + Portfolio Info on left, Currency Switcher + Date Range right-aligned */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-1.5 sm:gap-2">
               Dashboard
             </h1>
@@ -964,9 +981,26 @@ export default function Home() {
             >
               <RefreshCw size={16} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
             </button>
+
+            {/* Desktop Portfolio Info */}
+            <div className="hidden md:flex items-center gap-2">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="text-foreground" suppressHydrationWarning>
+                  {getAccountName(activeAccountId)}
+                </span>
+                <span className="text-muted-foreground" suppressHydrationWarning>• {displayTrades.length} trades</span>
+              </div>
+              <div 
+                className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
+                suppressHydrationWarning
+              >
+                1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
             {/* Currency Switcher */}
             <div className="flex items-center gap-0.5 bg-secondary p-0.5 sm:p-1 rounded-xl border border-border shadow-2xs">
               {orderedCurrencies.map((curr) => (
@@ -1048,64 +1082,75 @@ export default function Home() {
               )}
             </div>
           </div>
-
-          {/* Desktop Portfolio Info */}
-          <div className="hidden md:flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border" suppressHydrationWarning>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span className="text-foreground" suppressHydrationWarning>
-                {getAccountName(activeAccountId)}
-              </span>
-              <span className="text-muted-foreground" suppressHydrationWarning>• {displayTrades.length} trades</span>
-            </div>
-            <div 
-              className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
-              suppressHydrationWarning
-            >
-              1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
-            </div>
-          </div>
         </div>
 
-        {/* Row 2: Behavioral Analysis Banner (Larger, mobile-only dot, direct green/red headline without prefix) */}
-        {behavioralResult && (
-          <div
-            className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border transition-all shadow-xs ${
-              behavioralResult.type === "leak"
-                ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/25"
-                : behavioralResult.type === "edge"
-                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/25"
-                : "bg-secondary/40 border-border/70 text-muted-foreground"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              {/* Dot: prominent indicator (Green if compliant/good, Red if leak) */}
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  behavioralResult.type === "leak"
-                    ? "bg-rose-500 animate-pulse"
-                    : "bg-emerald-500"
-                }`}
-              />
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-black/5 dark:bg-white/10 shrink-0">
-                Lekha Alert
-              </span>
-              {/* Direct headline showing the actual analytical insight without truncation */}
-              <span className="font-semibold text-xs sm:text-sm leading-tight sm:whitespace-normal line-clamp-2 sm:line-clamp-none">
-                {behavioralResult.headline}
-              </span>
-            </div>
+        {/* Row 2: Behavioral Analysis Auto-Slider (Past 5 days: Bad habits first, then Good appreciation) */}
+        {behavioralResult && auditSlides.length > 0 && (() => {
+          const activeSlide = auditSlides[auditSlideIdx % auditSlides.length] || {
+            type: behavioralResult.type,
+            habit: behavioralResult.badge,
+            headline: behavioralResult.headline,
+          };
+          const isLeak = activeSlide.type === "leak";
+          const isEdge = activeSlide.type === "edge";
 
-            <Link
-              href="/dashboard/analytics?tab=habits&scope=last10"
-              className="inline-flex items-center gap-1 p-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 group ml-1"
-              title="Inspect Behavioral Analysis"
+          return (
+            <div
+              onMouseEnter={() => setAuditPaused(true)}
+              onMouseLeave={() => setAuditPaused(false)}
+              className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border transition-colors shadow-xs ${
+                isLeak
+                  ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/25"
+                  : isEdge
+                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/25"
+                  : "bg-secondary/40 border-border/70 text-muted-foreground"
+              }`}
             >
-              <span className="hidden sm:inline">Inspect analysis</span>
-              <ArrowRight size={14} className="stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-          </div>
-        )}
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                    isLeak ? "bg-rose-500 animate-pulse" : "bg-emerald-500"
+                  }`}
+                />
+                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-black/5 dark:bg-white/10 shrink-0">
+                  {activeSlide.habit}
+                </span>
+                <span className="font-semibold text-xs sm:text-sm leading-tight sm:whitespace-normal line-clamp-2 sm:line-clamp-none">
+                  {activeSlide.headline}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 ml-1">
+                {auditSlides.length > 1 && (
+                  <div className="hidden md:flex items-center gap-1 mr-1">
+                    {auditSlides.map((sl, idx) => (
+                      <button
+                        key={`${sl.habit}-${idx}`}
+                        type="button"
+                        onClick={() => setAuditSlideIdx(idx)}
+                        aria-label={`Show ${sl.habit}`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          idx === auditSlideIdx % auditSlides.length
+                            ? `w-4 ${sl.type === "leak" ? "bg-rose-500" : "bg-emerald-500"}`
+                            : "w-1.5 bg-current opacity-30 hover:opacity-60"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <Link
+                  href="/dashboard/analytics?tab=habits&section=behavioral-audit"
+                  className="inline-flex items-center gap-1 p-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 group"
+                  title="Inspect Behavioral Analysis"
+                >
+                  <span className="hidden sm:inline">Inspect analysis</span>
+                  <ArrowRight size={14} className="stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <PremiumFeatureModal 

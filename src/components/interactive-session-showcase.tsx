@@ -72,6 +72,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: BookOpen,
     url: "tradinglekha.com/dashboard/journal",
     imageBase: "/screenshots/showcase/journal",
+    desktopLightSrc: "/screenshots/showcase/journal-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/journal-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
     headline: "Verified audit trail with true Net P&L and setup tags.",
     description:
       "Filter trades across Indian F&O, Equity, Forex, and Crypto accounts with automatic fee subtraction and screenshot attachments.",
@@ -157,6 +161,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: ShieldCheck,
     url: "tradinglekha.com/dashboard/discipline-board",
     imageBase: "/screenshots/showcase/discipline",
+    desktopLightSrc: "/screenshots/showcase/discipline-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/discipline-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/discipline-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/discipline-showcase.jpg",
     headline: "6-pillar discipline engine and risk guardrail monitor.",
     description:
       "Track strategy adherence, risk management, stop-loss discipline, and psychology across every session with real-time alerts.",

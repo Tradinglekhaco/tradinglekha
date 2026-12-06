@@ -35,8 +35,59 @@ export function RiskCalculatorInline({
   const [entryPriceStr, setEntryPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2450" : "185");
   const [stopLossPriceStr, setStopLossPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2420" : "180");
   const [targetPriceStr, setTargetPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2525" : "197.5");
+  const [marketType, setMarketType] = useState<
+    "stocks" | "forex" | "crypto" | "futures" | "options" | "cfds"
+  >("stocks");
   const [lotMultiplier, setLotMultiplier] = useState<number>(1);
   const [copied, setCopied] = useState<boolean>(false);
+
+  const marketTypeOptions = [
+    {
+      id: "stocks" as const,
+      label: "Stocks",
+      defaultLot: 1,
+      hint: "1 unit = 1 share.",
+    },
+    {
+      id: "forex" as const,
+      label: "Forex",
+      defaultLot: 1000,
+      hint: "1,000 = micro lot · 100,000 = standard lot.",
+    },
+    {
+      id: "crypto" as const,
+      label: "Crypto",
+      defaultLot: 1,
+      hint: "1 unit = 1 coin or contract.",
+    },
+    {
+      id: "futures" as const,
+      label: "Futures",
+      defaultLot: activeCurrency === "INR" ? 25 : 1,
+      hint:
+        activeCurrency === "INR"
+          ? "1 lot = 25 units (editable per contract)."
+          : "1 contract = 1 unit (editable per symbol).",
+    },
+    {
+      id: "options" as const,
+      label: "Options",
+      defaultLot: activeCurrency === "INR" ? 75 : 100,
+      hint:
+        activeCurrency === "INR"
+          ? "1 lot = 75 units (editable per index)."
+          : "1 contract = 100 shares.",
+    },
+    {
+      id: "cfds" as const,
+      label: "CFDs",
+      defaultLot: 1,
+      hint: "1 unit = 1 CFD contract.",
+    },
+  ];
+
+  const activeMarketOption =
+    marketTypeOptions.find((m) => m.id === marketType) || marketTypeOptions[0];
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -345,14 +396,47 @@ export function RiskCalculatorInline({
             </div>
           </div>
 
-          {/* Instrument Lot / Contract Size Multiplier (Industry-standard segmented + custom input) */}
-          <div className="p-3.5 rounded-xl bg-card border border-border space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div>
-                <span className="font-bold text-foreground block">Lot / Contract Size</span>
-                <span className="text-[10px] text-muted-foreground">Units per lot or contract</span>
+          {/* Asset-Based Market Type & Lot / Contract Size Selector */}
+          <div className="p-4 rounded-2xl bg-card border border-border space-y-4 shadow-2xs">
+            <div className="space-y-2.5">
+              <span className="text-xs font-semibold text-foreground block">
+                Market Type
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {marketTypeOptions.map((item) => {
+                  const active = marketType === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setMarketType(item.id);
+                        setLotMultiplier(item.defaultLot);
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer select-none text-center ${
+                        active
+                          ? "bg-foreground text-background border-foreground shadow-xs font-bold"
+                          : "bg-secondary/60 hover:bg-secondary text-foreground border-border"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex items-center gap-1.5 font-mono">
+            </div>
+
+            <div className="border-t border-border/70 pt-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs sm:text-sm font-bold text-foreground block">
+                    Lot / Contract Size
+                  </span>
+                  <span className="text-[11px] text-muted-foreground block">
+                    Units per lot or contract
+                  </span>
+                </div>
                 <input
                   type="number"
                   min={1}
@@ -361,46 +445,13 @@ export function RiskCalculatorInline({
                     const v = Math.max(1, parseInt(e.target.value || "1", 10) || 1);
                     setLotMultiplier(v);
                   }}
-                  aria-label="Custom lot multiplier"
-                  className="w-16 h-7 px-2 rounded-lg border border-border bg-secondary/60 text-xs font-bold text-foreground text-right focus:outline-hidden focus:border-primary"
+                  aria-label="Lot or contract size"
+                  className="w-24 h-9 px-3 rounded-full border border-border bg-secondary/40 font-mono text-xs sm:text-sm font-bold text-foreground text-center focus:outline-hidden focus:border-primary"
                 />
-                <span className="text-[10px] text-muted-foreground">units/lot</span>
               </div>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1 bg-secondary/60 p-1 rounded-xl border border-border/60">
-              {[
-                { mult: 1, label: "1x", sub: "Equity" },
-                { mult: 15, label: "15", sub: "BNF" },
-                { mult: 25, label: "25", sub: "Nifty" },
-                { mult: 50, label: "50", sub: "Fin" },
-                { mult: 100, label: "100", sub: "Opt" },
-              ].map((item) => {
-                const active = lotMultiplier === item.mult;
-                return (
-                  <button
-                    key={item.mult}
-                    type="button"
-                    onClick={() => {
-                      playSound("click");
-                      setLotMultiplier(item.mult);
-                    }}
-                    className={`relative py-1.5 rounded-lg font-mono text-center transition-colors cursor-pointer select-none ${
-                      active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {active && (
-                      <motion.div
-                        layoutId="risk-lot-multiplier-pill"
-                        className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
-                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      />
-                    )}
-                    <span className="relative z-10 block text-xs leading-none">{item.label}</span>
-                    <span className="relative z-10 block text-[9px] text-muted-foreground mt-0.5">{item.sub}</span>
-                  </button>
-                );
-              })}
+              <p className="text-[11px] text-muted-foreground">
+                {activeMarketOption.hint}
+              </p>
             </div>
           </div>
         </div>

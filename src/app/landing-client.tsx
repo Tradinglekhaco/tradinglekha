@@ -163,7 +163,7 @@ export function LandingClient({ user }: { user: any }) {
             </LazyViewportSection>
 
             <LazyViewportSection minHeight="300px" className="w-full">
-              <ShapeWaves />
+              <ShapeWaves logoClassName="h-16 sm:h-20 md:h-24 w-auto object-left object-contain" />
             </LazyViewportSection>
           </div>
         </main>

@@ -9,11 +9,11 @@ import { markLandingDashboardEntry } from '@/components/welcome-splash';
 import { TextMorph } from '@/components/forgeui/text-morph';
 
 const HERO_MOTTOS = [
-  { highlight: 'Find', rest: 'your flaws' },
-  { highlight: 'Stop', rest: 'being the liquidity' },
   { highlight: 'Master', rest: 'your discipline' },
-  { highlight: 'Protect', rest: 'your mental capital' },
-  { highlight: 'Scale', rest: 'what actually works' },
+  { highlight: 'Build Habits.', rest: 'Not hopes' },
+  { highlight: 'Discipline', rest: 'is forever' },
+  { highlight: 'Stay', rest: 'disciplined' },
+  { highlight: 'The Game', rest: 'is you' },
 ];
 
 const HERO_HIGHLIGHTS = HERO_MOTTOS.map((m) => m.highlight);

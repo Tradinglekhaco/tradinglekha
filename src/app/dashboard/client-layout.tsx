@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   BookOpen,
+  TrendingUp,
   Calendar as CalendarIcon,
   BarChart3,
   BrainCircuit,
@@ -359,7 +360,7 @@ export function DashboardClientLayout({
       items: [
         {
           href: "/dashboard/journal",
-          icon: <BookOpen size={16} />,
+          icon: <TrendingUp size={16} />,
           label: "Trade Logs",
           active: activeRoute === "/dashboard/journal",
         },
@@ -519,7 +520,10 @@ export function DashboardClientLayout({
           {/* Desktop Sidebar */}
           <aside className={`flex-col hidden md:flex border-r border-border bg-background z-20 shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'w-[80px]' : 'w-[230px]'}`}>
             <div className={`pt-6 pb-4 flex flex-col transition-all duration-300 ease-in-out ${isCollapsed ? 'items-center px-4' : 'px-3'}`}>
-              <LogoLink isCollapsed={isCollapsed} />
+              <LogoLink
+                isCollapsed={isCollapsed}
+                className="h-9 md:h-14 w-auto transform origin-left"
+              />
             </div>
 
             <nav

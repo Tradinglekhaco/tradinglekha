@@ -10,7 +10,7 @@ export function Logo({
   return (
     <div className="flex items-center">
       <Image
-        src="/images/logo.png?v=20261128"
+        src="/images/logo.png?v=20261206"
         alt="Tradinglekha Logo"
         width={400}
         height={100}
@@ -19,7 +19,7 @@ export function Logo({
         unoptimized
       />
       <Image
-        src="/images/logo1.png?v=20261128"
+        src="/images/logo1.png?v=20261206"
         alt="Tradinglekha Logo"
         width={400}
         height={100}
@@ -43,7 +43,7 @@ export function LogoLink({
       {/* Full Logo */}
       <div className={`absolute left-0 transition-all duration-300 ease-in-out ${isCollapsed ? 'opacity-0 scale-75 -translate-x-4 pointer-events-none' : 'opacity-100 scale-[1.2] md:scale-[1.3] translate-x-0'}`}>
         <Image
-          src="/images/logo.png?v=20261128"
+          src="/images/logo.png?v=20261206"
           alt="Tradinglekha Logo"
           width={400}
           height={100}
@@ -52,7 +52,7 @@ export function LogoLink({
           unoptimized
         />
         <Image
-          src="/images/logo1.png?v=20261128"
+          src="/images/logo1.png?v=20261206"
           alt="Tradinglekha Logo"
           width={400}
           height={100}
