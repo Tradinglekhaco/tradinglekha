@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -239,34 +240,38 @@ export function PlanCheckoutModal({
     onClose();
   };
 
-  return (
-    <div data-lenis-prevent="true" className="fixed inset-0 z-[10050] flex items-center justify-center p-2.5 sm:p-5 overflow-hidden overscroll-contain">
+  const modalContent = (
+    <div data-lenis-prevent="true" className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-hidden overscroll-contain">
       {/* Light, subtle backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="fixed inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
       />
 
-      {/* Minimalist Theme-Adaptive Matte Checkout Modal */}
+      {/* Mobile Bottom Sheet (70% max-height, slides from bottom) / Desktop Centered Modal */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.98, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.98, y: 8 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
-        className="relative w-full max-w-3xl max-h-[90dvh] overflow-y-auto bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-2xl border border-zinc-200 dark:border-white/10 shadow-xl z-10 font-sans"
+        initial={{ opacity: 0, y: 48 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 48 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="relative w-full max-w-3xl max-h-[70dvh] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-t-3xl sm:rounded-2xl border-t sm:border border-zinc-200 dark:border-white/10 shadow-2xl z-10 font-sans"
       >
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-3.5 right-3.5 z-30 w-8 h-8 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-          aria-label="Close checkout popup"
-        >
-          <X size={16} />
-        </button>
+        {/* Mobile Sticky Handle + Always-Accessible Close Bar */}
+        <div className="sticky top-0 z-30 flex items-center justify-between px-4 pt-2.5 pb-1.5 bg-white/95 dark:bg-[#0B0B0D]/95 backdrop-blur-sm sm:bg-transparent sm:dark:bg-transparent sm:p-0 sm:static">
+          <div className="w-8 sm:hidden" />
+          <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 sm:hidden" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:absolute sm:top-3.5 sm:right-3.5 z-30 w-8 h-8 rounded-full sm:rounded-lg bg-zinc-100 dark:bg-white/10 sm:bg-transparent hover:bg-zinc-200 dark:hover:bg-white/15 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Close checkout popup"
+          >
+            <X size={16} />
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12">
           {/* LEFT COLUMN: Plan Selection & Summary */}
@@ -603,4 +608,6 @@ export function PlanCheckoutModal({
       </motion.div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }
