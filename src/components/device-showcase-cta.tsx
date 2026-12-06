@@ -74,16 +74,11 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
           >
             <div className="relative min-h-[220px] sm:min-h-[360px] md:min-h-[420px] flex items-center w-full">
               {/* Desktop / Tablet Frame (contained fluidly so it never clips on 15.6" or smaller screens) */}
-              <div className="ml-auto w-[calc(100%-2.25rem)] sm:w-[calc(100%-5rem)] lg:w-[calc(100%-6rem)] rounded-xl sm:rounded-2xl border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl overflow-hidden">
+              <div className="ml-auto w-[calc(100%-2.25rem)] sm:w-[calc(100%-5rem)] lg:w-[calc(100%-6rem)] rounded-xl sm:rounded-2xl border-[4px] sm:border-[7px] border-zinc-900 bg-white shadow-2xl overflow-hidden">
                 <img
                   src="/screenshots/cta/cta-desktop.png"
                   alt="Tradinglekha Desktop Dashboard"
-                  className="w-full h-auto block object-cover object-left-top dark:hidden"
-                />
-                <img
-                  src="/screenshots/cta/cta-desktop-dark.png"
-                  alt="Tradinglekha Desktop Dashboard"
-                  className="w-full h-auto hidden dark:block object-cover object-left-top"
+                  className="w-full h-auto block object-cover object-left-top"
                 />
               </div>
 
@@ -95,12 +90,7 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
                 <img
                   src="/screenshots/cta/cta-mobile.png"
                   alt="Tradinglekha Mobile Dashboard"
-                  className="w-full h-auto block object-cover object-top dark:hidden"
-                />
-                <img
-                  src="/screenshots/cta/cta-mobile-dark.png"
-                  alt="Tradinglekha Mobile Dashboard"
-                  className="w-full h-auto hidden dark:block object-cover object-top"
+                  className="w-full h-auto block object-cover object-top"
                 />
 
                 {/* Bottom Home Indicator */}
