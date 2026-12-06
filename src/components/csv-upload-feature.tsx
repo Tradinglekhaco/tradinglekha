@@ -110,16 +110,7 @@ export function CsvUploadFeature() {
                 alt="Tradinglekha CSV Import Desktop Light"
                 fill
                 sizes="(max-width: 1024px) 100vw, 60vw"
-                className="object-contain object-top hidden md:block dark:hidden"
-                priority
-              />
-              {/* Desktop Dark */}
-              <Image
-                src="/screenshots/showcase/csv-import-desktop-dark.png"
-                alt="Tradinglekha CSV Import Desktop Dark"
-                fill
-                sizes="(max-width: 1024px) 100vw, 60vw"
-                className="object-contain object-top hidden md:dark:block"
+                className="object-contain object-top hidden md:block"
                 priority
               />
               {/* Mobile Light */}
@@ -128,16 +119,7 @@ export function CsvUploadFeature() {
                 alt="Tradinglekha CSV Import Mobile Light"
                 fill
                 sizes="390px"
-                className="object-contain object-top block md:hidden dark:hidden"
-                priority
-              />
-              {/* Mobile Dark */}
-              <Image
-                src="/screenshots/showcase/csv-import-mobile-dark.png"
-                alt="Tradinglekha CSV Import Mobile Dark"
-                fill
-                sizes="390px"
-                className="object-contain object-top hidden dark:block md:dark:hidden"
+                className="object-contain object-top block md:hidden"
                 priority
               />
             </div>

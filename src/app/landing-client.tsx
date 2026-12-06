@@ -2,8 +2,6 @@
 import Image from "next/image";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useTheme } from "next-themes";
-import { ThemeToggle } from "@/components/theme-toggle";
 import Aurora from "@/components/Aurora";
 import dynamic from "next/dynamic";
 
@@ -34,14 +32,7 @@ import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function LandingClient({ user }: { user: any }) {
   const [isLoggedIn, setIsLoggedIn] = useState(!!user);
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isLightMode = mounted && resolvedTheme !== "dark";
+  const isLightMode = true;
 
   useEffect(() => {
     if (user) {
@@ -76,10 +67,10 @@ export function LandingClient({ user }: { user: any }) {
 
   return (
     <>
-      <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
+      <div className="min-h-screen bg-[#FDFCF8] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0">
           <Aurora
-            colorStops={isLightMode ? ["#059669", "#0d9488", "#2563eb"] : ["#1effa0", "#14c8b4", "#3a7bff"]}
+            colorStops={["#059669", "#0d9488", "#2563eb"]}
             amplitude={1.1}
             blend={0.85}
             height={0.26}

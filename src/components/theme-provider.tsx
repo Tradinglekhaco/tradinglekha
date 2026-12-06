@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { ThemeProvider as NextThemesProvider } from "next-themes"
 
 // Suppress the React 19 false positive warning caused by next-themes inline script
@@ -27,6 +28,15 @@ export function ThemeProvider({
   children,
   ...props
 }: React.ComponentProps<typeof NextThemesProvider>) {
-  return <NextThemesProvider {...props}>{children}</NextThemesProvider>
+  const pathname = usePathname()
+  const isLandingPage = pathname === "/"
+  return (
+    <NextThemesProvider
+      {...props}
+      forcedTheme={isLandingPage ? "light" : props.forcedTheme}
+    >
+      {children}
+    </NextThemesProvider>
+  )
 }
 

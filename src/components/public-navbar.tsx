@@ -103,7 +103,7 @@ export function PublicNavbar({
         <AnimatedNavLinks links={PUBLIC_NAV_LINKS} />
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <ThemeToggle />
+          {pathname !== "/" && <ThemeToggle />}
           <PublicNavAuth />
         </div>
       </header>

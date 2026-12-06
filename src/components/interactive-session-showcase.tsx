@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useTheme } from "next-themes";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
@@ -52,10 +51,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: LayoutDashboard,
     url: "tradinglekha.com/dashboard",
     imageBase: "/screenshots/showcase/dashboard",
-    desktopLightSrc: "/screenshots/cta/cta-desktop.png",
-    desktopDarkSrc: "/screenshots/cta/cta-desktop-dark.png",
-    mobileLightSrc: "/screenshots/cta/cta-mobile.png",
-    mobileDarkSrc: "/screenshots/cta/cta-mobile-dark.png",
+    desktopLightSrc: "/screenshots/showcase/dashboard-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/dashboard-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/dashboard-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/dashboard-showcase.jpg",
     headline: "Real-time trading telemetry, active streaks, and discipline.",
     description:
       "Inspect your active trading streak, win rate trajectory, live account buffers, and daily discipline score on one unified screen.",
@@ -180,7 +179,6 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
 export function InteractiveSessionShowcase() {
   const [activePart, setActivePart] = useState<ShowcasePart>("dashboard");
   const [zoomedOpen, setZoomedOpen] = useState(false);
-  const { resolvedTheme } = useTheme();
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -194,17 +192,9 @@ export function InteractiveSessionShowcase() {
   const activeItem = SHOWCASE_ITEMS.find((item) => item.id === activePart) || SHOWCASE_ITEMS[0];
 
   const desktopLightSrc = activeItem.desktopLightSrc || `${activeItem.imageBase}-desktop-light.png`;
-  const desktopDarkSrc = activeItem.desktopDarkSrc || `${activeItem.imageBase}-desktop-dark.png`;
   const mobileLightSrc = activeItem.mobileLightSrc || `${activeItem.imageBase}-mobile-light.png`;
-  const mobileDarkSrc = activeItem.mobileDarkSrc || `${activeItem.imageBase}-mobile-dark.png`;
 
-  const zoomedSrc = isMobile
-    ? resolvedTheme === "dark"
-      ? mobileDarkSrc
-      : mobileLightSrc
-    : resolvedTheme === "dark"
-      ? desktopDarkSrc
-      : desktopLightSrc;
+  const zoomedSrc = isMobile ? mobileLightSrc : desktopLightSrc;
 
   const leftItems = SHOWCASE_ITEMS.slice(0, 3);
   const rightItems = SHOWCASE_ITEMS.slice(3);
@@ -349,23 +339,14 @@ export function InteractiveSessionShowcase() {
                   transition={{ duration: 0.2 }}
                   className="relative w-full h-full"
                 >
-                  {/* Desktop Light (shown on both mobile and desktop) */}
+                  {/* Light Showcase Image */}
                   <Image
                     src={desktopLightSrc}
-                    alt={`${activeItem.label} desktop light screenshot`}
+                    alt={`${activeItem.label} showcase screenshot`}
                     fill
                     priority
                     sizes="(max-width: 768px) 100vw, 960px"
-                    className="object-contain object-top block dark:hidden"
-                  />
-                  {/* Desktop Dark (shown on both mobile and desktop) */}
-                  <Image
-                    src={desktopDarkSrc}
-                    alt={`${activeItem.label} desktop dark screenshot`}
-                    fill
-                    priority
-                    sizes="(max-width: 768px) 100vw, 960px"
-                    className="object-contain object-top hidden dark:block"
+                    className="object-contain object-top block"
                   />
                 </motion.div>
               </AnimatePresence>
