@@ -58,7 +58,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
       "10 Trading Playbooks & Report Cards",
       "Study Notes — 10 Folders",
       "100 Screenshot Uploads/month",
-      "2 Broker Connections",
+      "Broker Sync",
     ],
   },
   proYearly: {
@@ -77,7 +77,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
       "10 Trading Playbooks & Report Cards",
       "Study Notes — 10 Folders",
       "100 Screenshot Uploads/month",
-      "2 Broker Connections",
+      "Broker Sync",
     ],
   },
   premium: {
@@ -94,7 +94,6 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
       "Unlimited* Screenshot Gallery",
       "Trade Replay",
       "Trading Coach",
-      "P&L Cards",
       "Lifetime Trade History",
       "Premium Feature Updates",
       "Priority Support",
