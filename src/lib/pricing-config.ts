@@ -87,7 +87,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
     inrAmount: 0,
     usdAmount: 0,
     features: [
-      "Everything in Pro, plus",
+      "Everything in Essential and Pro",
       "3 Trading Profiles",
       "Unlimited* Study Notes",
       "Unlimited* Trading Playbook",
