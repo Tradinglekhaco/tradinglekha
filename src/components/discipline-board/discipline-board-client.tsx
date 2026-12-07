@@ -1023,9 +1023,6 @@ export function DisciplineBoardClient() {
                 Discipline Tracker
               </h1>
             </HeadingTooltip>
-            <span className="text-[10px] sm:text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none">
-              ADV
-            </span>
             <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>

@@ -31,6 +31,11 @@ export function ThemeProvider({
   const pathname = usePathname()
   const isLightOnlyRoute =
     pathname === "/" ||
+    pathname.startsWith("/about") ||
+    pathname.startsWith("/contact") ||
+    pathname.startsWith("/pricing") ||
+    pathname.startsWith("/privacy") ||
+    pathname.startsWith("/terms") ||
     pathname.startsWith("/auth/login") ||
     pathname.startsWith("/auth/signup")
   return (

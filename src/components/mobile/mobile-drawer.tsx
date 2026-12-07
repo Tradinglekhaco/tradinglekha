@@ -265,6 +265,7 @@ export function MobileDrawer({
           icon: <BarChart3 size={18} />,
           label: "Analytics",
           active: pathname === "/dashboard/analytics",
+          isPro: true,
         },
         {
           href: "/dashboard/calendar",
@@ -666,7 +667,7 @@ export function MobileDrawer({
                             <span className="truncate">{item.label}</span>
 
                             <div className="ml-auto flex items-center gap-1.5 shrink-0">
-                              {((item as any).isPremium || (item as any).isPro) && (
+                              {((item as any).isPremium || (item as any).isPro) && isProOrPremium && (
                                 <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
                                   ADV
                                 </span>

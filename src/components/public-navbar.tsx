@@ -108,7 +108,14 @@ export function PublicNavbar({
 
         {/* Right: Theme (non-landing) + Account Pill (V v) + Mobile Hamburger / Close (≡ / X) */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          {pathname !== "/" && <ThemeToggle />}
+          {!(
+            pathname === "/" ||
+            pathname?.startsWith("/about") ||
+            pathname?.startsWith("/contact") ||
+            pathname?.startsWith("/pricing") ||
+            pathname?.startsWith("/privacy") ||
+            pathname?.startsWith("/terms")
+          ) && <ThemeToggle />}
           <PublicNavAuth onMenuOpen={() => setMobileOpen(false)} />
           <motion.button
             type="button"

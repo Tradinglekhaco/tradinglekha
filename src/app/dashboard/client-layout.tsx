@@ -362,6 +362,7 @@ function DashboardClientLayoutInner({
           icon: <BarChart3 size={16} />,
           label: "Analytics",
           active: activeRoute === "/dashboard/analytics",
+          isProFeature: true,
         },
         {
           href: "/dashboard/calendar",
@@ -1006,7 +1007,7 @@ function NavItem({
       {/* Badges for Pro / Premium features or Coming Soon */}
       {!isCollapsed && (isPremiumFeature || isProFeature || showLock || badge) && (
         <div className="relative z-10 ml-auto flex items-center gap-1.5 shrink-0">
-          {(isPremiumFeature || isProFeature) && (
+          {(isPremiumFeature || isProFeature) && !isLocked && (
             <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
               ADV
             </span>
