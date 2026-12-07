@@ -4,8 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
-import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
@@ -24,6 +24,7 @@ export function PricingSection({
   activeBillingCycle?: "monthly" | "yearly";
   embedded?: boolean;
 }) {
+  const router = useRouter();
   const [clientUser, setClientUser] = useState<any>(user || null);
   const [proBilling, setProBilling] = useState<"monthly" | "yearly">(
     activeBillingCycle === "yearly" ? "yearly" : "monthly"
@@ -149,9 +150,6 @@ export function PricingSection({
     }
   }, [activeBillingCycle]);
 
-  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
-  const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
-
   const isPlanPurchaseBlocked = (planKey: "basic" | "pro" | "premium") => {
     if (planKey === "premium") return true;
     if (!loggedIn) return false;
@@ -168,8 +166,12 @@ export function PricingSection({
 
   const handleOpenPlanModal = (planKey: "basic" | "pro" | "premium") => {
     if (isPlanPurchaseBlocked(planKey)) return;
-    setCheckoutModalPlan(planKey);
-    setIsCheckoutModalOpen(true);
+    if (planKey === "basic") {
+      router.push("/auth/signup");
+      return;
+    }
+    const targetCycle = proBilling === "yearly" ? "yearly" : "monthly";
+    router.push(`/pricing/checkout?plan=${planKey}&cycle=${targetCycle}&currency=${pricingCurrency}`);
   };
 
   const activeProCfg = proBilling === "monthly" ? dynamicPricing.proMonthly : dynamicPricing.proYearly;
@@ -745,15 +747,6 @@ export function PricingSection({
           </p>
         </div>
       </div>
-
-      {/* Plan Checkout Popup Modal */}
-      <PlanCheckoutModal
-        isOpen={isCheckoutModalOpen}
-        onClose={() => setIsCheckoutModalOpen(false)}
-        initialPlan={checkoutModalPlan}
-        initialCycle={checkoutModalPlan === "pro" ? proBilling : "yearly"}
-        user={clientUser}
-      />
     </section>
   );
 }

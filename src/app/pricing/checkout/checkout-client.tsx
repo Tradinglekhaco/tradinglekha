@@ -1,11 +1,12 @@
 "use client";
 
 import { useSearchParams, useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Script from "next/script";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   CheckCircle2, 
+  XCircle,
   ArrowLeft, 
   Loader2, 
   ShieldCheck, 
@@ -85,6 +86,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     paymentId: string;
     orderId: string;
   } | null>(null);
+  const [paymentCheckState, setPaymentCheckState] = useState<"idle" | "checking" | "failed">("idle");
+  const [paymentFailureInfo, setPaymentFailureInfo] = useState<{
+    orderId: string;
+    reason: string;
+  } | null>(null);
+  const paymentHandledRef = useRef(false);
 
   useEffect(() => {
     const initialPromo = searchParams.get("promo");
@@ -186,6 +193,9 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
       // 2. If Razorpay client library is available and keys are configured, open Razorpay Standard Modal
       if (typeof window !== "undefined" && (window as any).Razorpay && isConfigured && !razorpayKeyId.includes("placeholder")) {
+        paymentHandledRef.current = false;
+        setPaymentCheckState("idle");
+        setPaymentFailureInfo(null);
         const options = {
           key: razorpayKeyId,
           amount: amount,
@@ -204,6 +214,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
             color: "#10B981", // Emerald 500
           },
           handler: async function (response: any) {
+            paymentHandledRef.current = true;
             try {
               // 3. Verify Razorpay cryptographic signature on server
               const verifyRes = await fetch("/api/payments/razorpay/verify-signature", {
@@ -231,6 +242,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
               toast.success(`Welcome to Tradinglekha ${selectedPlan.toUpperCase()}!`);
               setIsProcessing(false);
+              setPaymentCheckState("idle");
               setPaymentReceipt({
                 plan: selectedPlan,
                 paymentId: response.razorpay_payment_id,
@@ -240,22 +252,70 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               console.error("Verification error:", vErr);
               toast.error(vErr.message || "Payment verification failed");
               setIsProcessing(false);
+              setPaymentFailureInfo({
+                orderId: response.razorpay_order_id || orderId,
+                reason: vErr.message || "Payment verification failed.",
+              });
+              setPaymentCheckState("failed");
             }
           },
           modal: {
             backdropclose: false,
             escape: true,
             confirm_close: true,
-            ondismiss: function () {
+            ondismiss: async function () {
+              if (paymentHandledRef.current) return;
               setIsProcessing(false);
+              setPaymentCheckState("checking");
+              try {
+                const statusRes = await fetch("/api/payments/razorpay/order-status", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    orderId,
+                    plan: selectedPlan,
+                    promoCode: appliedPromo?.code || undefined,
+                    discountInr,
+                  }),
+                });
+                const statusData = await statusRes.json().catch(() => null);
+                if (statusRes.ok && statusData?.status === "captured") {
+                  localStorage.setItem("tradinglekha_tier", selectedPlan);
+                  window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: selectedPlan } }));
+                  window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
+                  toast.success(`Welcome to Tradinglekha ${selectedPlan.toUpperCase()}!`);
+                  setPaymentCheckState("idle");
+                  setPaymentReceipt({
+                    plan: selectedPlan,
+                    paymentId: statusData.paymentId,
+                    orderId,
+                  });
+                  return;
+                }
+                setPaymentFailureInfo({
+                  orderId,
+                  reason: statusData?.reason || "Payment was not completed before closing checkout.",
+                });
+                setPaymentCheckState("failed");
+              } catch {
+                setPaymentFailureInfo({
+                  orderId,
+                  reason: "Could not confirm payment completion.",
+                });
+                setPaymentCheckState("failed");
+              }
             },
           },
         };
 
         const rzp = new (window as any).Razorpay(options);
         rzp.on("payment.failed", function (resp: any) {
-          toast.error(resp.error?.description || "Payment failed. Please try another method.");
+          paymentHandledRef.current = true;
+          const reason = resp.error?.description || "Payment failed. Please try another method.";
+          toast.error(reason);
           setIsProcessing(false);
+          setPaymentFailureInfo({ orderId, reason });
+          setPaymentCheckState("failed");
         });
         rzp.open();
       } else {
@@ -328,6 +388,70 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           setTermsError(false);
         }}
       />
+
+      {/* Checking Payment Status Overlay (shown right after Razorpay modal closes) */}
+      {paymentCheckState === "checking" && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
+              <Loader2 className="w-7 h-7 animate-spin" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg sm:text-xl font-bold text-foreground">
+                Checking if payment succeeded...
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Verifying transaction status with Razorpay. Please wait a moment.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Payment Failed Screen (with Go Back -> /pricing) */}
+      {paymentCheckState === "failed" && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-destructive/15 border border-destructive/30 text-destructive flex items-center justify-center">
+              <XCircle className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold text-foreground">
+                Payment Failed
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                {paymentFailureInfo?.reason || "Your payment could not be completed."}
+              </p>
+            </div>
+            {paymentFailureInfo?.orderId && (
+              <div className="rounded-xl border border-border bg-secondary/40 p-3 text-left text-xs font-mono">
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Order ID</span>
+                  <span className="text-foreground font-semibold truncate">{paymentFailureInfo.orderId}</span>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <Link
+                href="/pricing"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-foreground hover:opacity-90 text-background text-xs font-bold transition-opacity text-center"
+              >
+                Go Back to Pricing
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentCheckState("idle");
+                  setPaymentFailureInfo(null);
+                }}
+                className="py-2.5 px-4 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Try Again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* In-Place Payment Confirmed Overlay Card (keeps everything on the same page) */}
       {paymentReceipt && (
