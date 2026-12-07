@@ -264,8 +264,13 @@ export function PricingSection({
     const cardBlocked = isPlanPurchaseBlocked(plan.planKey);
     return (
         <div className={`${sizeClass} relative pt-3 flex`}>
-          {isProCard && (
-            <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
+          <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
+            {isBasic ? (
+              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-emerald-500/20">
+                <span>★</span>
+                <span>Free Forever</span>
+              </span>
+            ) : isProCard ? (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
                   key={proBilling}
@@ -279,19 +284,24 @@ export function PricingSection({
                   <span>{proBilling === "monthly" ? "Most Affordable" : "Most Popular"}</span>
                 </motion.span>
               </AnimatePresence>
-            </div>
-          )}
+            ) : (
+              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-amber-500/20">
+                <span>★</span>
+                <span>Coming Soon</span>
+              </span>
+            )}
+          </div>
           <div
             key={plan.planKey}
             onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
-            className={`w-full rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
+            className={`w-full rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none bg-card text-foreground ${
               plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
             } ${
               isBasic
-                ? "bg-card text-foreground border border-border shadow-sm hover:shadow-md"
+                ? "border-2 border-emerald-500/45 shadow-sm hover:shadow-md"
                 : isProCard
-                ? "bg-card text-foreground border-2 border-blue-500 shadow-[0_12px_36px_-12px_rgba(37,99,235,0.22)] hover:shadow-[0_16px_42px_-12px_rgba(37,99,235,0.3)]"
-                : "bg-gradient-to-b from-[#10245a] via-[#0b1c48] to-[#071333] text-white border border-blue-400/30 shadow-2xl"
+                ? "border-2 border-blue-500 shadow-[0_12px_36px_-12px_rgba(37,99,235,0.22)] hover:shadow-[0_16px_42px_-12px_rgba(37,99,235,0.3)]"
+                : "border-2 border-amber-500/65 shadow-[0_12px_36px_-12px_rgba(245,158,11,0.18)]"
             }`}
           >
         <div>
@@ -304,7 +314,11 @@ export function PricingSection({
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 className={`text-xl font-extrabold tracking-tight inline-flex items-center gap-1.5 ${
-                  isProCard ? "text-blue-600 dark:text-blue-400" : ""
+                  isBasic
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : isProCard
+                    ? "text-blue-600 dark:text-blue-400"
+                    : "text-amber-600 dark:text-amber-400"
                 }`}
               >
                 {plan.planKey === "premium" && (
@@ -319,6 +333,8 @@ export function PricingSection({
                   ? "bg-emerald-500 text-white"
                   : isProCard
                   ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25"
+                  : !isBasic
+                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25"
                   : plan.badgeStyle
               }`}
             >
@@ -334,9 +350,7 @@ export function PricingSection({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className={`text-xs leading-relaxed ${
-                  isBasic || isProCard ? "text-muted-foreground" : "text-white/80"
-                }`}
+                className="text-xs leading-relaxed text-muted-foreground"
               >
                 {plan.desc}
               </motion.p>
@@ -370,9 +384,7 @@ export function PricingSection({
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                      className={`inline-block text-xs font-medium ${
-                        isBasic || isProCard ? "text-muted-foreground" : "opacity-90"
-                      }`}
+                      className="inline-block text-xs font-medium text-muted-foreground"
                     >
                       {plan.period}
                     </motion.span>
@@ -388,9 +400,7 @@ export function PricingSection({
                   animate={{ y: "0%", opacity: 1 }}
                   exit={{ y: "-100%", opacity: 0 }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className={`text-xs font-medium ${
-                    isBasic || isProCard ? "text-muted-foreground" : "opacity-90"
-                  }`}
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   {plan.billingNote}
                 </motion.p>
@@ -407,23 +417,19 @@ export function PricingSection({
               ? "text-emerald-500"
               : isProCard
               ? "text-blue-500"
-              : "text-amber-400";
+              : "text-amber-500";
 
             return (
               <>
-                <ul
-                  className={`space-y-2 pt-3.5 border-t mb-2.5 text-[11.5px] ${
-                    isBasic || isProCard ? "border-border/60" : "border-white/20"
-                  }`}
-                >
+                <ul className="space-y-2 pt-3.5 border-t border-border/60 mb-2.5 text-[11.5px]">
                   {featureGroup.inheritedFrom && (
                     <li className="flex items-start gap-2.5 leading-snug">
                       <Check
                         size={14}
                         strokeWidth={2.4}
-                        className={`shrink-0 mt-0.5 ${isBasic || isProCard ? "text-foreground" : "text-white/90"}`}
+                        className="shrink-0 mt-0.5 text-foreground"
                       />
-                      <span className={isBasic || isProCard ? "text-foreground font-semibold" : "text-white font-semibold"}>
+                      <span className="text-foreground font-semibold">
                         {featureGroup.inheritedFrom}
                       </span>
                     </li>
@@ -436,7 +442,7 @@ export function PricingSection({
                         strokeWidth={2.2}
                         className={`${highlightedTickClass} shrink-0 mt-0.5`}
                       />
-                      <span className={isBasic || isProCard ? "text-foreground/95 font-medium" : "text-white font-medium"}>
+                      <span className="text-foreground/95 font-medium">
                         {label}
                       </span>
                     </li>
@@ -471,11 +477,9 @@ export function PricingSection({
                             <Check
                               size={13}
                               strokeWidth={2}
-                              className={`shrink-0 mt-0.5 ${
-                                isBasic || isProCard ? "text-muted-foreground/70" : "text-white/55"
-                              }`}
+                              className="shrink-0 mt-0.5 text-muted-foreground/70"
                             />
-                            <span className={isBasic || isProCard ? "text-muted-foreground" : "text-white/70"}>
+                            <span className="text-muted-foreground">
                               {label}
                             </span>
                           </li>
@@ -496,11 +500,7 @@ export function PricingSection({
                         toggleCardFeatures(plan.planKey);
                       }
                     }}
-                    className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      isBasic || isProCard
-                        ? "border-border bg-secondary/60 text-foreground hover:bg-secondary"
-                        : "border-white/25 bg-white/10 text-white hover:bg-white/20"
-                    }`}
+                    className="mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-border bg-secondary/60 text-foreground hover:bg-secondary transition-colors cursor-pointer"
                   >
                     <span>
                       {isExpanded ? "Show less" : `+ ${featureGroup.more.length} more`}
@@ -531,9 +531,9 @@ export function PricingSection({
               </span>
             </div>
           ) : (
-            <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
+            <div className="rounded-2xl p-2.5 bg-amber-500/5 border border-amber-500/20 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span>3 Profiles · Lifetime</span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-[10px] font-bold">
                 Trade Replay &amp; Coach
               </span>
             </div>
@@ -600,7 +600,7 @@ export function PricingSection({
                   type="button"
                   disabled
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full py-3.5 px-3 text-center rounded-xl font-bold text-xs bg-white/15 text-white/90 border border-white/25 cursor-not-allowed leading-snug"
+                  className="w-full py-3.5 px-3 text-center rounded-xl font-bold text-xs bg-secondary text-muted-foreground border border-border cursor-not-allowed leading-snug"
                 >
                   {btnText}
                 </button>
@@ -613,7 +613,7 @@ export function PricingSection({
                   type="button"
                   disabled
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full py-3.5 text-center rounded-xl font-bold text-xs bg-white/15 text-white/75 border border-white/20 cursor-not-allowed"
+                  className="w-full py-3.5 text-center rounded-xl font-bold text-xs bg-secondary text-muted-foreground border border-border cursor-not-allowed"
                 >
                   Coming Soon
                 </button>
