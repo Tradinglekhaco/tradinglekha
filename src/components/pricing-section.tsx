@@ -266,7 +266,7 @@ export function PricingSection({
         <div className={`${sizeClass} relative pt-3 flex`}>
           <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
             {isBasic ? (
-              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-emerald-500/20">
+              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-zinc-600 dark:bg-zinc-700 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-zinc-500/20">
                 <span>★</span>
                 <span>Free Forever</span>
               </span>
@@ -278,15 +278,15 @@ export function PricingSection({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.95 }}
                   transition={{ duration: 0.18, ease: "easeOut" }}
-                  className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-blue-600/25"
+                  className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-[#2563EB] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-[#2563EB]/25"
                 >
                   <span>★</span>
                   <span>{proBilling === "monthly" ? "Most Affordable" : "Most Popular"}</span>
                 </motion.span>
               </AnimatePresence>
             ) : (
-              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-amber-500/20">
-                <span>★</span>
+              <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#B8913A] to-[#D4AF37] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-[#B8913A]/25">
+                <Crown className="w-3 h-3 fill-current shrink-0" />
                 <span>Coming Soon</span>
               </span>
             )}
@@ -298,10 +298,10 @@ export function PricingSection({
               plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
             } ${
               isBasic
-                ? "border-2 border-emerald-500/45 shadow-sm hover:shadow-md"
+                ? "border-2 border-zinc-400/55 dark:border-zinc-700 shadow-sm hover:shadow-md"
                 : isProCard
-                ? "border-2 border-blue-500 shadow-[0_12px_36px_-12px_rgba(37,99,235,0.22)] hover:shadow-[0_16px_42px_-12px_rgba(37,99,235,0.3)]"
-                : "border-2 border-amber-500/65 shadow-[0_12px_36px_-12px_rgba(245,158,11,0.18)]"
+                ? "border-2 border-[#2563EB] shadow-[0_12px_36px_-12px_rgba(37,99,235,0.22)] hover:shadow-[0_16px_42px_-12px_rgba(37,99,235,0.3)]"
+                : "border-2 border-[#B8913A] shadow-[0_12px_36px_-12px_rgba(184,145,58,0.22)]"
             }`}
           >
         <div>
@@ -315,14 +315,14 @@ export function PricingSection({
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 className={`text-xl font-extrabold tracking-tight inline-flex items-center gap-1.5 ${
                   isBasic
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-zinc-700 dark:text-zinc-300"
                     : isProCard
-                    ? "text-blue-600 dark:text-blue-400"
-                    : "text-amber-600 dark:text-amber-400"
+                    ? "text-[#2563EB] dark:text-blue-400"
+                    : "text-[#B8860B] dark:text-[#E5B84B]"
                 }`}
               >
                 {plan.planKey === "premium" && (
-                  <Crown className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
+                  <Crown className="w-4 h-4 text-[#B8913A] fill-[#B8913A] shrink-0" />
                 )}
                 <span>{plan.name}</span>
               </motion.h3>
@@ -332,9 +332,9 @@ export function PricingSection({
                 isUserCurrentPlan
                   ? "bg-emerald-500 text-white"
                   : isProCard
-                  ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25"
+                  ? "bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400 border border-[#2563EB]/25"
                   : !isBasic
-                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25"
+                  ? "bg-[#B8913A]/10 text-[#B8860B] dark:text-[#E5B84B] border border-[#B8913A]/30"
                   : plan.badgeStyle
               }`}
             >
@@ -414,10 +414,10 @@ export function PricingSection({
               ? desktopExpanded
               : Boolean(expandedCards[plan.planKey]);
             const highlightedTickClass = isBasic
-              ? "text-emerald-500"
+              ? "text-zinc-500 dark:text-zinc-400"
               : isProCard
-              ? "text-blue-500"
-              : "text-amber-500";
+              ? "text-[#2563EB]"
+              : "text-[#B8913A]";
 
             return (
               <>
@@ -524,16 +524,16 @@ export function PricingSection({
               </span>
             </div>
           ) : isProCard ? (
-            <div className="rounded-2xl p-2.5 bg-blue-500/5 border border-blue-500/20 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
+            <div className="rounded-2xl p-2.5 bg-[#2563EB]/5 border border-[#2563EB]/20 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span>2 Profiles · 2 years</span>
-              <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400 border border-[#2563EB]/25 text-[10px] font-bold">
                 Advanced Analytics
               </span>
             </div>
           ) : (
-            <div className="rounded-2xl p-2.5 bg-amber-500/5 border border-amber-500/20 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
+            <div className="rounded-2xl p-2.5 bg-[#B8913A]/8 border border-[#B8913A]/25 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span>3 Profiles · Lifetime</span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-[#B8913A]/15 text-[#B8860B] dark:text-[#E5B84B] border border-[#B8913A]/30 text-[10px] font-bold">
                 Trade Replay &amp; Coach
               </span>
             </div>
@@ -631,7 +631,7 @@ export function PricingSection({
                   isBasic
                     ? "bg-foreground text-background hover:bg-foreground/90"
                     : isProCard
-                    ? "bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white shadow-blue-500/20"
+                    ? "bg-[#2563EB] hover:bg-blue-700 text-white shadow-[#2563EB]/25"
                     : "bg-white text-zinc-950 hover:bg-zinc-100"
                 }`}
               >
