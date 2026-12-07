@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createRazorpayOrder, getRazorpayKeys } from "@/lib/razorpay";
-import { validatePromoCode } from "@/lib/promo-codes";
+import { computePromoDiscountInr, validatePromoCode } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       }
       appliedPromoCode = check.promo.code;
       discountPercent = check.promo.discountPercent;
-      discountInr = Math.round((baseAmountInr * discountPercent) / 100);
+      discountInr = computePromoDiscountInr(check.promo, baseAmountInr);
     }
 
     const amountInInr = Math.max(1, baseAmountInr - discountInr);

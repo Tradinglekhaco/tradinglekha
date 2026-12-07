@@ -16,7 +16,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       valid: true,
       code: result.promo.code,
+      discountType: result.promo.discountType || "percent",
       discountPercent: result.promo.discountPercent,
+      discountAmountInr: result.promo.discountAmountInr || 0,
       assignedTo: result.promo.assignedTo,
       applicablePlans: result.promo.applicablePlans || ["all"],
     });

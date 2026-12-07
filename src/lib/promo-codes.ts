@@ -40,7 +40,9 @@ export interface PromoCodeRecord {
   id: string;
   partnerId?: string;
   code: string;
+  discountType?: "percent" | "amount";
   discountPercent: number;
+  discountAmountInr?: number;
   assignedTo: string;
   commissionPercent: number;
   applicablePlans?: string[];
@@ -71,6 +73,8 @@ export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
     return parsed.map((c: PromoCodeRecord) => ({
       ...c,
       partnerId: resolvePartnerId(c),
+      discountType: c.discountType === "amount" ? "amount" : "percent",
+      discountAmountInr: Number(c.discountAmountInr) || 0,
       applicablePlans:
         Array.isArray(c.applicablePlans) && c.applicablePlans.length > 0
           ? c.applicablePlans
@@ -145,6 +149,23 @@ export async function validatePromoCode(
   }
 
   return { valid: true, promo: match };
+}
+
+export function computePromoDiscountInr(
+  promo: {
+    discountType?: "percent" | "amount" | string;
+    discountPercent?: number;
+    discountAmountInr?: number;
+  },
+  baseAmountInr: number
+): number {
+  if (!Number.isFinite(baseAmountInr) || baseAmountInr <= 0) return 0;
+  if (promo.discountType === "amount") {
+    const fixed = Math.max(0, Math.round(Number(promo.discountAmountInr || 0)));
+    return Math.min(baseAmountInr, fixed);
+  }
+  const pct = Math.min(100, Math.max(0, Number(promo.discountPercent || 0)));
+  return Math.round((baseAmountInr * pct) / 100);
 }
 
 export async function recordPromoCodeUsage(params: {

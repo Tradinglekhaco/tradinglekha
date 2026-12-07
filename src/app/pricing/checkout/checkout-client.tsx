@@ -78,7 +78,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   }, [searchParams]);
 
   const [promoInput, setPromoInput] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discountPercent: number } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discountType?: "percent" | "amount";
+    discountPercent: number;
+    discountAmountInr?: number;
+  } | null>(null);
   const [promoError, setPromoError] = useState("");
   const [validatingPromo, setValidatingPromo] = useState(false);
   const [paymentReceipt, setPaymentReceipt] = useState<{
@@ -110,7 +115,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         .then((r) => r.json())
         .then((d) => {
           if (d?.valid) {
-            setAppliedPromo({ code: d.code, discountPercent: d.discountPercent });
+            setAppliedPromo({
+              code: d.code,
+              discountType: d.discountType || "percent",
+              discountPercent: d.discountPercent || 0,
+              discountAmountInr: d.discountAmountInr || 0,
+            });
           } else if (d?.error) {
             setPromoError(d.error);
           }
@@ -139,7 +149,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         setAppliedPromo(null);
         setPromoError(data.error || "Invalid promo code.");
       } else {
-        setAppliedPromo({ code: data.code, discountPercent: data.discountPercent });
+        setAppliedPromo({
+          code: data.code,
+          discountType: data.discountType || "percent",
+          discountPercent: data.discountPercent || 0,
+          discountAmountInr: data.discountAmountInr || 0,
+        });
         setPromoError("");
       }
     } catch {
@@ -152,7 +167,12 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   const isPremiumBlocked = selectedPlan === "premium";
   const basePrice =
     isPremiumBlocked ? 0 : billingCycle === "yearly" ? 2499 : 299;
-  const discountInr = appliedPromo && basePrice > 0 ? Math.round((basePrice * appliedPromo.discountPercent) / 100) : 0;
+  const discountInr =
+    appliedPromo && basePrice > 0
+      ? appliedPromo.discountType === "amount"
+        ? Math.min(basePrice, Math.max(0, Math.round(appliedPromo.discountAmountInr || 0)))
+        : Math.round((basePrice * appliedPromo.discountPercent) / 100)
+      : 0;
   const price = isPremiumBlocked ? 0 : Math.max(1, basePrice - discountInr);
   const billingCycleText =
     isPremiumBlocked
@@ -752,7 +772,13 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                 </div>
                 {appliedPromo && discountInr > 0 && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                    <span>Promo ({appliedPromo.code} · {appliedPromo.discountPercent}% off)</span>
+                    <span>
+                      Promo ({appliedPromo.code} ·{" "}
+                      {appliedPromo.discountType === "amount"
+                        ? `₹${Number(appliedPromo.discountAmountInr || 0).toLocaleString("en-IN")} off`
+                        : `${appliedPromo.discountPercent}% off`}
+                      )
+                    </span>
                     <span className="font-mono">-₹{discountInr.toLocaleString("en-IN")}</span>
                   </div>
                 )}
@@ -800,7 +826,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                 {promoError && <p className="text-[11px] text-rose-500">{promoError}</p>}
                 {appliedPromo && (
                   <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    {appliedPromo.code} applied · {appliedPromo.discountPercent}% off (-₹{discountInr.toLocaleString("en-IN")})
+                    {appliedPromo.code} applied ·{" "}
+                    {appliedPromo.discountType === "amount"
+                      ? `₹${Number(appliedPromo.discountAmountInr || 0).toLocaleString("en-IN")} off`
+                      : `${appliedPromo.discountPercent}% off`}{" "}
+                    (-₹{discountInr.toLocaleString("en-IN")})
                   </p>
                 )}
               </div>

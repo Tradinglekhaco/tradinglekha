@@ -20,7 +20,16 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const code = String(body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-    const discountPercent = Math.min(100, Math.max(1, Number(body.discountPercent) || 0));
+    const discountType: "percent" | "amount" =
+      body.discountType === "amount" ? "amount" : "percent";
+    const discountPercent =
+      discountType === "percent"
+        ? Math.min(100, Math.max(1, Number(body.discountPercent) || 0))
+        : 0;
+    const discountAmountInr =
+      discountType === "amount"
+        ? Math.max(1, Math.round(Number(body.discountAmountInr) || 0))
+        : 0;
     const assignedTo = String(body.assignedTo || "").trim() || "Unassigned";
     const commissionPercent = Math.min(100, Math.max(0, Number(body.commissionPercent) || 0));
     const maxUses =
@@ -45,7 +54,9 @@ export async function POST(req: NextRequest) {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       partnerId: `PRT-${code}`,
       code,
+      discountType,
       discountPercent,
+      discountAmountInr,
       assignedTo,
       commissionPercent,
       applicablePlans,
@@ -87,8 +98,14 @@ export async function PATCH(req: NextRequest) {
       ...codes[idx],
       ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
       ...(body.assignedTo !== undefined ? { assignedTo: String(body.assignedTo).trim() } : {}),
+      ...(body.discountType === "amount" || body.discountType === "percent"
+        ? { discountType: body.discountType }
+        : {}),
       ...(body.discountPercent !== undefined
-        ? { discountPercent: Math.min(100, Math.max(1, Number(body.discountPercent))) }
+        ? { discountPercent: Math.min(100, Math.max(0, Number(body.discountPercent))) }
+        : {}),
+      ...(body.discountAmountInr !== undefined
+        ? { discountAmountInr: Math.max(0, Math.round(Number(body.discountAmountInr))) }
         : {}),
       ...(body.commissionPercent !== undefined
         ? { commissionPercent: Math.min(100, Math.max(0, Number(body.commissionPercent))) }

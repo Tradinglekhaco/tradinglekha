@@ -27,7 +27,9 @@ interface PromoCodeRow {
   id: string;
   partnerId?: string;
   code: string;
+  discountType?: "percent" | "amount";
   discountPercent: number;
+  discountAmountInr?: number;
   assignedTo: string;
   commissionPercent: number;
   applicablePlans?: string[];
@@ -111,7 +113,9 @@ export default function AdminPromoCodesPage() {
   }, [partnerSummaries, selectedPartnerFilter]);
 
   const [code, setCode] = useState("");
+  const [discountType, setDiscountType] = useState<"percent" | "amount">("percent");
   const [discountPercent, setDiscountPercent] = useState("20");
+  const [discountAmountInr, setDiscountAmountInr] = useState("100");
   const [assignedTo, setAssignedTo] = useState("");
   const [commissionPercent, setCommissionPercent] = useState("10");
   const [maxUses, setMaxUses] = useState("");
@@ -169,7 +173,9 @@ export default function AdminPromoCodesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: code.trim().toUpperCase(),
-          discountPercent: Number(discountPercent) || 20,
+          discountType,
+          discountPercent: discountType === "percent" ? Number(discountPercent) || 20 : 0,
+          discountAmountInr: discountType === "amount" ? Number(discountAmountInr) || 100 : 0,
           assignedTo: assignedTo.trim() || "Unassigned",
           commissionPercent: Number(commissionPercent) || 0,
           applicablePlans,
@@ -400,18 +406,56 @@ export default function AdminPromoCodesPage() {
           />
         </div>
         <div>
-          <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-            Discount %
-          </label>
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={discountPercent}
-            onChange={(e) => setDiscountPercent(e.target.value)}
-            required
-            className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
-          />
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-[11px] font-semibold uppercase text-muted-foreground">
+              {discountType === "amount" ? "Amount Off (₹)" : "Discount %"}
+            </label>
+            <div className="inline-flex rounded-lg bg-secondary/70 border border-border p-0.5 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setDiscountType("percent")}
+                className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                  discountType === "percent"
+                    ? "bg-card text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                %
+              </button>
+              <button
+                type="button"
+                onClick={() => setDiscountType("amount")}
+                className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                  discountType === "amount"
+                    ? "bg-card text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                ₹
+              </button>
+            </div>
+          </div>
+          {discountType === "amount" ? (
+            <input
+              type="number"
+              min={1}
+              value={discountAmountInr}
+              onChange={(e) => setDiscountAmountInr(e.target.value)}
+              required
+              placeholder="100"
+              className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
+            />
+          ) : (
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={discountPercent}
+              onChange={(e) => setDiscountPercent(e.target.value)}
+              required
+              className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
+            />
+          )}
         </div>
         <div className="lg:col-span-2">
           <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
@@ -562,8 +606,14 @@ export default function AdminPromoCodesPage() {
                         </td>
                         <td className="py-3 px-4 font-mono text-emerald-500 font-bold">
                           <span className="inline-flex items-center gap-1">
-                            <Percent size={11} />
-                            {row.discountPercent}% OFF
+                            {row.discountType === "amount" ? (
+                              <>₹{Number(row.discountAmountInr || 0).toLocaleString("en-IN")} OFF</>
+                            ) : (
+                              <>
+                                <Percent size={11} />
+                                {row.discountPercent}% OFF
+                              </>
+                            )}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-foreground">
