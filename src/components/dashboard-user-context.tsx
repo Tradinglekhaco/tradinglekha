@@ -89,8 +89,8 @@ export function DashboardUserProvider({
   initialUser?: any;
   children: React.ReactNode;
 }) {
-  const [user, setUser] = useState<any | null>(() => initialUser || readCachedUser());
-  const [isUserLoading, setIsUserLoading] = useState<boolean>(() => !(initialUser || readCachedUser()));
+  const [user, setUser] = useState<any | null>(() => initialUser ?? null);
+  const [isUserLoading, setIsUserLoading] = useState<boolean>(() => !initialUser);
 
   const refreshUser = useCallback(async () => {
     const fresh = await fetchProfileDeduped(true);
