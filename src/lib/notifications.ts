@@ -39,20 +39,14 @@ export function getNotifications(): AppNotification[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return [
-        {
-          id: "notif_blog_welcome",
-          type: "blog",
-          title: "New Blog: Mastering Stop Loss & Risk Control",
-          message: "Learn how mechanical stop loss execution directly prevents account blowups. Tap to read.",
-          timestamp: Date.now() - 3600000 * 4,
-          read: false,
-          link: "https://tradinglekha.com/blog/stop-loss-discipline",
-        },
-      ];
+      return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_NOTIFICATIONS) : [];
+    return Array.isArray(parsed)
+      ? parsed
+          .filter((item: any) => item?.id !== "notif_blog_welcome")
+          .slice(0, MAX_NOTIFICATIONS)
+      : [];
   } catch (err) {
     console.error("Failed to parse notifications from localStorage:", err);
     return [];
