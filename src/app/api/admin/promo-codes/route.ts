@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsActor } from "@/lib/admin-auth";
-import { getPromoCodes, savePromoCodes, PromoCodeRecord } from "@/lib/promo-codes";
+import {
+  buildPartnerIdForOwner,
+  getPromoCodes,
+  resolvePartnerId,
+  savePromoCodes,
+  PromoCodeRecord,
+} from "@/lib/promo-codes";
 
 export async function GET() {
   const actor = await getOpsActor();
@@ -50,9 +56,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Promo code "${code}" already exists.` }, { status: 409 });
     }
 
+    // Reuse the same partnerId (and affiliate referral link) for all codes assigned to the same partner
+    const normalizedOwner = assignedTo.toLowerCase();
+    const existingPartnerCode =
+      normalizedOwner && normalizedOwner !== "unassigned"
+        ? existing.find((c) => c.assignedTo.trim().toLowerCase() === normalizedOwner)
+        : undefined;
+    const sharedPartnerId = existingPartnerCode
+      ? resolvePartnerId(existingPartnerCode)
+      : buildPartnerIdForOwner(assignedTo, code);
+
     const newRecord: PromoCodeRecord = {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      partnerId: `PRT-${code}`,
+      partnerId: sharedPartnerId,
       code,
       discountType,
       discountPercent,

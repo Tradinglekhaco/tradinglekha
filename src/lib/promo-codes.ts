@@ -58,7 +58,26 @@ export interface PromoCodeRecord {
 }
 
 export function resolvePartnerId(record: PromoCodeRecord): string {
-  return record.partnerId || `PRT-${record.code.toUpperCase()}`;
+  if (record.partnerId) return record.partnerId;
+  const ownerSlug = String(record.assignedTo || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (ownerSlug && ownerSlug !== "UNASSIGNED") {
+    return `PRT-${ownerSlug}`;
+  }
+  return `PRT-${record.code.toUpperCase()}`;
+}
+
+export function buildPartnerIdForOwner(assignedTo: string, fallbackCode: string): string {
+  const ownerSlug = String(assignedTo || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (ownerSlug && ownerSlug !== "UNASSIGNED") {
+    return `PRT-${ownerSlug}`;
+  }
+  return `PRT-${fallbackCode.toUpperCase()}`;
 }
 
 export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
@@ -298,5 +317,44 @@ export async function recordPartnerLoginAttribution(params: {
     await savePromoCodes(codes);
   } catch (err) {
     console.error("Partner login attribution error:", err);
+  }
+}
+
+/**
+ * Updates a referred user's plan tier (e.g. essential -> pro / premium) across any
+ * partner referral list when they upgrade, even if they did not enter a promo code.
+ */
+export async function syncPartnerReferralPlan(params: {
+  userId: string;
+  email?: string | null;
+  planType: "pro" | "premium";
+}): Promise<void> {
+  try {
+    const codes = await getPromoCodes();
+    let changed = false;
+    const targetEmail = String(params.email || "").trim().toLowerCase();
+
+    for (let i = 0; i < codes.length; i++) {
+      const referrals = Array.isArray(codes[i].referralSignups) ? [...codes[i].referralSignups!] : [];
+      const refIdx = referrals.findIndex(
+        (r) =>
+          r.userId === params.userId ||
+          (targetEmail && r.email.toLowerCase() === targetEmail)
+      );
+      if (refIdx >= 0 && referrals[refIdx].planType !== params.planType) {
+        referrals[refIdx] = {
+          ...referrals[refIdx],
+          planType: params.planType,
+        };
+        codes[i] = { ...codes[i], referralSignups: referrals };
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await savePromoCodes(codes);
+    }
+  } catch (err) {
+    console.error("Sync partner referral plan error:", err);
   }
 }

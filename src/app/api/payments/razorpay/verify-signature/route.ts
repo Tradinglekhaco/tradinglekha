@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
-import { recordPromoCodeUsage } from "@/lib/promo-codes";
+import { recordPromoCodeUsage, syncPartnerReferralPlan } from "@/lib/promo-codes";
 import { cookies } from "next/headers";
 
 export async function POST(req: Request) {
@@ -104,6 +104,12 @@ export async function POST(req: Request) {
         discountInr: Number(discountInr) || 0,
       }).catch(() => {});
     }
+
+    await syncPartnerReferralPlan({
+      userId: user.id,
+      email: user.email,
+      planType: tier,
+    }).catch(() => {});
 
     // 4. Reset monthly AI vision scans quota on upgrade
     await prisma.user.update({

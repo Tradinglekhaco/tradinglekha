@@ -295,29 +295,46 @@ export default function AdminPromoCodesPage() {
               {visiblePartners.map((p) => (
                 <div key={p.partnerName} className="rounded-2xl border border-border bg-card p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
-                    <div>
-                      <h3 className="text-base font-bold text-foreground">{p.partnerName}</h3>
-                      <div className="text-[11px] font-mono text-muted-foreground">
-                        Partner IDs: {p.partnerIds.join(", ")} · Codes: {p.codes.join(", ")}
+                      <div>
+                        <h3 className="text-base font-bold text-foreground">{p.partnerName}</h3>
+                        <div className="text-[11px] font-mono text-muted-foreground">
+                          Partner ID: {p.partnerIds[0]} · Codes: {p.codes.join(", ")}
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 font-bold">
-                        {p.paidUsersCount} Paid Users
-                      </span>
-                      <span className="px-2.5 py-1 rounded-lg bg-primary/15 text-primary font-bold">
-                        {p.essentialUsersCount} Essential (Free) Users
-                      </span>
-                      <span className="px-2.5 py-1 rounded-lg bg-secondary text-foreground font-semibold">
-                        ₹{p.totalCommissionInr.toLocaleString("en-IN")} Commission
-                      </span>
-                    </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const link = `${window.location.origin}/?ref=${encodeURIComponent(p.partnerIds[0])}`;
+                            try {
+                              await navigator.clipboard.writeText(link);
+                              toast.success(`Affiliate link copied (${p.partnerIds[0]})`);
+                            } catch {
+                              toast.error("Could not copy link");
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-[11px] font-mono text-foreground cursor-pointer"
+                        >
+                          <Link2 size={11} className="text-primary" />
+                          <span>Copy Affiliate Link</span>
+                          <Copy size={10} className="text-muted-foreground" />
+                        </button>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 font-bold">
+                          {p.paidUsersCount} Paid Users
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-primary/15 text-primary font-bold">
+                          {p.essentialUsersCount} Essential (Free) Users
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-secondary text-foreground font-semibold">
+                          ₹{p.totalCommissionInr.toLocaleString("en-IN")} Commission
+                        </span>
+                      </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
-                        Paid Users ({p.paidUsers.length})
+                        Came via Promo Code ({p.paidUsers.length})
                       </h4>
                       {p.paidUsers.length === 0 ? (
                         <p className="text-[11px] text-muted-foreground">No paid conversions yet.</p>
@@ -345,7 +362,7 @@ export default function AdminPromoCodesPage() {
 
                     <div className="space-y-2">
                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                        Essential &amp; Link Logins ({p.referralUsers.length})
+                        Came via Affiliate Link ({p.referralUsers.length})
                       </h4>
                       {p.referralUsers.length === 0 ? (
                         <p className="text-[11px] text-muted-foreground">

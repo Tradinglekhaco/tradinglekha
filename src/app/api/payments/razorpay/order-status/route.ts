@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getRazorpayKeys } from "@/lib/razorpay";
-import { recordPromoCodeUsage } from "@/lib/promo-codes";
+import { recordPromoCodeUsage, syncPartnerReferralPlan } from "@/lib/promo-codes";
 
 export async function POST(req: Request) {
   try {
@@ -113,6 +113,12 @@ export async function POST(req: Request) {
                 discountInr,
               }).catch(() => {});
             }
+
+            await syncPartnerReferralPlan({
+              userId: user.id,
+              email: user.email,
+              planType: tier,
+            }).catch(() => {});
 
             invalidateUserSessionCache(user.id);
 
