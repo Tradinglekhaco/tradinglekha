@@ -712,6 +712,11 @@ export default function ScreenshotsPage() {
       <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-2.5">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Screenshots</h1>
+          {(userTier === "pro" || userTier === "premium") && (
+            <span className="text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none shrink-0">
+              ADV
+            </span>
+          )}
           <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span suppressHydrationWarning>{getAccountName(activeAccountId)}</span>
