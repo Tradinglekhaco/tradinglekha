@@ -383,7 +383,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           >
             <ArrowLeft size={18} />
           </Link>
-          <Logo className="h-9 w-auto -ml-2 object-left" />
+          <Logo className="h-12 sm:h-14 w-auto -ml-2 object-left object-contain" />
         </div>
 
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

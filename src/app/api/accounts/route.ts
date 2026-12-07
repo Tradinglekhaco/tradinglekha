@@ -54,8 +54,15 @@ export async function GET(req: Request) {
     let accounts = await prisma.account.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "asc" },
-      include: {
-        brokerConnections: true,
+      select: {
+        id: true,
+        userId: true,
+        name: true,
+        accountType: true,
+        currency: true,
+        balance: true,
+        accountStatus: true,
+        createdAt: true,
       },
     });
 
@@ -69,108 +76,40 @@ export async function GET(req: Request) {
     const defaultCurrencies = ["INR", "USD", "USD"];
 
     if (accounts.length < accountLimit) {
-      for (let i = accounts.length; i < accountLimit; i++) {
-        try {
-          const created = await prisma.account.create({
-            data: {
-              userId: user.id,
-              name: defaultSlotNames[i],
-              accountType: i === 0 ? "Primary" : i === 1 ? "Secondary" : "Additional",
-              currency: defaultCurrencies[i],
-              balance: i === 0 ? 100000 : i === 1 ? 2000 : 5000,
-            },
-            include: {
-              brokerConnections: true,
-            },
-          });
-          accounts.push(created);
-        } catch (e) {
-          console.warn("Failed creating default account slot", i + 1, e);
-        }
-      }
-    }
-
-    // 2. Auto-heal: If database accounts currently have default/generic names,
-    // inspect the user's trades to see if they previously logged trades with custom names
-    // (e.g. "Main Account", "Binary Account", "The Additional Only")
-    const genericNames = [
-      "primary account",
-      "secondary account",
-      "additional account",
-      "new trading profile",
-      "trading account",
-      "general",
-      "account 1",
-      "account 2",
-      "account 3",
-    ];
-
-    const needsHealing = accounts.some((a) => genericNames.includes(a.name.trim().toLowerCase()));
-
-    if (needsHealing) {
-      try {
-        const trades = await prisma.trade.findMany({
-          where: { userId: user.id },
-          select: {
-            tradeMetadata: true,
-            assetClass: true,
-            account: { select: { name: true } },
-          },
-          take: 100,
-          orderBy: { openedAt: "desc" },
-        });
-
-        const detectedNames: { [key: number]: string } = {};
-
-        for (const t of trades) {
-          const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-          const metaName = meta.accountName || meta.account_name;
-          const cat = String(meta.accountCategory || meta.accountId || "").toLowerCase();
-
-          // Slot 1 (Primary / Main)
-          if (!detectedNames[0]) {
-            if (cat === "profile_1" || cat === "main" || !cat) {
-              if (metaName && !genericNames.includes(metaName.toLowerCase())) {
-                detectedNames[0] = metaName.trim();
-              }
-            }
-          }
-
-          // Slot 2 (Secondary / Binary)
-          if (!detectedNames[1]) {
-            if (cat === "profile_2" || cat === "secondary" || cat === "binary" || t.assetClass === "Binary") {
-              if (metaName && !genericNames.includes(metaName.toLowerCase())) {
-                detectedNames[1] = metaName.trim();
-              } else if (t.assetClass === "Binary" && !detectedNames[1]) {
-                detectedNames[1] = "Binary Account";
-              }
-            }
-          }
-
-          // Slot 3 (Additional / Gold / Commodity)
-          if (!detectedNames[2]) {
-            if (cat === "profile_3" || cat === "additional" || cat === "other") {
-              if (metaName && !genericNames.includes(metaName.toLowerCase())) {
-                detectedNames[2] = metaName.trim();
-              }
-            }
-          }
-        }
-
-        // Apply detected custom names to the database accounts if they had generic names
-        for (let i = 0; i < accounts.length && i < 3; i++) {
-          const acc = accounts[i];
-          const customName = detectedNames[i];
-          if (customName && genericNames.includes(acc.name.trim().toLowerCase())) {
-            await prisma.account.update({
-              where: { id: acc.id },
-              data: { name: customName },
-            });
-            acc.name = customName;
-          }
-        }
-      } catch (err) {
-        console.warn("Auto-heal accounts from trades error:", err);
+      const missingIndices = Array.from(
+        { length: accountLimit - accounts.length },
+        (_, idx) => accounts.length + idx
+      );
+      const createdSlots = await Promise.all(
+        missingIndices.map((i) =>
+          prisma.account
+            .create({
+              data: {
+                userId: user.id,
+                name: defaultSlotNames[i],
+                accountType: i === 0 ? "Primary" : i === 1 ? "Secondary" : "Additional",
+                currency: defaultCurrencies[i],
+                balance: i === 0 ? 100000 : i === 1 ? 2000 : 5000,
+              },
+              select: {
+                id: true,
+                userId: true,
+                name: true,
+                accountType: true,
+                currency: true,
+                balance: true,
+                accountStatus: true,
+                createdAt: true,
+              },
+            })
+            .catch((e) => {
+              console.warn("Failed creating default account slot", i + 1, e);
+              return null;
+            })
+        )
+      );
+      for (const slot of createdSlots) {
+        if (slot) accounts.push(slot);
       }
     }
 

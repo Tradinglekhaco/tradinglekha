@@ -29,11 +29,14 @@ export function ThemeProvider({
   ...props
 }: React.ComponentProps<typeof NextThemesProvider>) {
   const pathname = usePathname()
-  const isLandingPage = pathname === "/"
+  const isLightOnlyRoute =
+    pathname === "/" ||
+    pathname.startsWith("/auth/login") ||
+    pathname.startsWith("/auth/signup")
   return (
     <NextThemesProvider
       {...props}
-      forcedTheme={isLandingPage ? "light" : props.forcedTheme}
+      forcedTheme={isLightOnlyRoute ? "light" : props.forcedTheme}
     >
       {children}
     </NextThemesProvider>

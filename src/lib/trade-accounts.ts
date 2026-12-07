@@ -138,9 +138,19 @@ export function filterTradesByAccount(trades: any[], activeAccountId: string): a
 }
 
 let isSyncing = false;
+const PROFILES_SYNC_TTL_MS = 2 * 60 * 1000;
+const PROFILES_SYNC_TS_KEY = 'tradinglekha_profiles_synced_at';
 
-export async function syncUserProfilesFromApi(): Promise<UserProfileAccount[]> {
+export async function syncUserProfilesFromApi(force = false): Promise<UserProfileAccount[]> {
   if (typeof window === 'undefined' || isSyncing) return getUserProfiles();
+  if (!force) {
+    try {
+      const lastSynced = Number(localStorage.getItem(PROFILES_SYNC_TS_KEY) || '0');
+      if (lastSynced && Date.now() - lastSynced < PROFILES_SYNC_TTL_MS && localStorage.getItem('tradinglekha_user_profiles')) {
+        return getUserProfiles();
+      }
+    } catch {}
+  }
   isSyncing = true;
   try {
     const res = await fetch('/api/accounts', { cache: 'no-store' });
@@ -164,6 +174,9 @@ export async function syncUserProfilesFromApi(): Promise<UserProfileAccount[]> {
         };
       });
       saveUserProfiles(updated);
+      try {
+        localStorage.setItem(PROFILES_SYNC_TS_KEY, String(Date.now()));
+      } catch {}
       return updated;
     }
   } catch (err) {
