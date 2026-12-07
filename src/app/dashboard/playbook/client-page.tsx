@@ -921,7 +921,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
             ? "Fair-use cap of 40 playbook setups reached on Premium."
             : effectiveTier === "pro"
             ? "Pro plan allows up to 10 playbooks. Upgrade to Premium for unlimited* playbooks."
-            : "Basic plan allows 1 playbook. Upgrade to Pro (10 playbooks) or Premium (Unlimited*)."
+            : "Essential plan allows 1 playbook. Upgrade to Pro (10 playbooks) or Premium (Unlimited*)."
         );
         return;
       }

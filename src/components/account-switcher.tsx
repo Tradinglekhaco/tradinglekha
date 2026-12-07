@@ -302,7 +302,7 @@ export function AccountSwitcher({
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               {resolvedTier === 'basic'
-                ? 'Basic: 1 Primary Account'
+                ? 'Essential: 1 Primary Account'
                 : resolvedTier === 'pro'
                 ? 'Pro: 2 Accounts (Primary & Secondary)'
                 : 'Premium: 3 Accounts (Primary, Secondary & Additional)'}

@@ -1708,14 +1708,14 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     ) : null}
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
-                    {user?.tier === "premium" ? 'Premium Annual Plan' : user?.isPro ? 'Pro Monthly Plan' : 'Basic Free Tier'}
+                    {user?.tier === "premium" ? 'Premium Annual Plan' : user?.isPro ? 'Pro Monthly Plan' : 'Essential Free Tier'}
                   </h2>
                   <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                     {user?.tier === "premium"
                       ? 'Your account includes Permanent Lifetime Data Storage, 1,000 AI vision scans every month, Trade Replay Engine, and 3 Isolated Portfolios.'
                       : user?.isPro 
                       ? 'Your account includes 2-Year historical data storage, 150 AI vision scans every month, Clean CSV exports, and 2 Dual Trading Profiles.'
-                      : 'Your account is on the Basic 90-day rolling retention plan with 10 AI scans/month. Upgrade to Pro or Premium to protect your historical edge.'}
+                      : 'Your account is on the Essential 90-day rolling retention plan with 10 AI scans/month. Upgrade to Pro or Premium to protect your historical edge.'}
                   </p>
                   {subscriptionInfo?.subscription?.expiresAt && user?.isPro && (
                     <div className="text-xs font-mono text-muted-foreground flex items-center gap-2 pt-1">
@@ -1774,7 +1774,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       ? "Permanent Lifetime Storage — trades, setups & notes are never pruned."
                       : user?.isPro
                       ? "2-Year Storage (730 days) with a 14-day grace window."
-                      : "Basic plan keeps your newest 90 calendar days."}
+                      : "Essential plan keeps your newest 90 calendar days."}
                   </p>
                 </div>
                 <button
@@ -1820,7 +1820,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </thead>
                   <tbody className="divide-y divide-border/60 text-foreground">
                     <tr>
-                      <td className="py-3 pr-4 font-bold">Basic</td>
+                      <td className="py-3 pr-4 font-bold">Essential</td>
                       <td className="py-3 px-4 font-mono">90 Days Rolling</td>
                       <td className="py-3 px-4 text-muted-foreground">Automated sliding window (Day 91 drops Day 1)</td>
                       <td className="py-3 px-4 font-mono text-muted-foreground">—</td>
@@ -1873,7 +1873,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
-                    {user?.tier === "premium" ? "3 Profiles Unlocked" : user?.isPro ? "2 Profiles Unlocked" : "1 Profile (Basic)"}
+                    {user?.tier === "premium" ? "3 Profiles Unlocked" : user?.isPro ? "2 Profiles Unlocked" : "1 Profile (Essential)"}
                   </span>
                   {ENABLE_TAX_REPORTS && (
                     <Link
@@ -2764,7 +2764,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   Data Retention & 14-Day Grace Periods
                 </span>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Learn how the 90-day Basic sliding window, Pro 2-year retention, and Premium permanent storage work.
+                  Learn how the 90-day Essential sliding window, Pro 2-year retention, and Premium permanent storage work.
                 </p>
                 <Link href="/dashboard/support#faq-section" className="text-xs font-bold text-primary hover:underline block pt-1">
                   Read Data Retention Guide →
@@ -2834,7 +2834,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </p>
                 </div>
                 <p className="text-[11px]">
-                  After expiry, your secondary profiles enter a 14-day grace window, and your account will smoothly revert to the Basic plan.
+                  After expiry, your secondary profiles enter a 14-day grace window, and your account will smoothly revert to the Essential plan.
                 </p>
               </div>
 

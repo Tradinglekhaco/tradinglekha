@@ -704,7 +704,7 @@ export function PricingSection({
         {loggedIn && (
           <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
             <span>
-              Active Plan: <strong className="text-emerald-500 uppercase font-bold">{resolvedTier}</strong>
+              Active Plan: <strong className="text-emerald-500 uppercase font-bold">{resolvedTier === "basic" ? "Essential" : resolvedTier}</strong>
             </span>
             <span className="text-border">Â·</span>
             <Link href="/dashboard" className="text-foreground font-semibold underline underline-offset-4 hover:text-emerald-500 transition-colors">

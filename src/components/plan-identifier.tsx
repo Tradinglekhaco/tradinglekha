@@ -17,8 +17,8 @@ export interface PlanStyleConfig {
 export const PLAN_STYLES: Record<PlanTier, PlanStyleConfig> = {
   basic: {
     id: "basic",
-    label: "Basic",
-    badgeLabel: "BASIC",
+    label: "Essential",
+    badgeLabel: "ESSENTIAL",
     color: "#8A8A8A",
     ringColor: "#8A8A8A",
   },

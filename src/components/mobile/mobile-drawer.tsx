@@ -453,7 +453,7 @@ export function MobileDrawer({
                     <div className="text-[10px] font-semibold text-muted-foreground px-1 pb-0.5 flex items-center justify-between">
                       <span>
                         {resolvedTier === "basic"
-                          ? "Basic Plan (1 Account)"
+                          ? "Essential Plan (1 Account)"
                           : resolvedTier === "pro"
                           ? "Pro Plan (2 Accounts)"
                           : "Premium Plan (3 Accounts)"}
