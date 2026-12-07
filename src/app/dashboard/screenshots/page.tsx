@@ -303,20 +303,26 @@ export default function ScreenshotsPage() {
       return;
     }
 
-    const maxMonthlyScreenshots = userTier === "premium" ? 500 : userTier === "pro" ? 100 : 10;
     const targetMonth = (studyDate || new Date().toISOString().split("T")[0]).slice(0, 7);
     const monthlyStudyCount = studyScreenshots.filter((s) => (s.date || "").startsWith(targetMonth)).length;
     const monthlyTradeCount = trades.filter((t) =>
       String(t.openedAt || t.entryTime || "").startsWith(targetMonth)
     ).length;
 
-    if (monthlyStudyCount + monthlyTradeCount >= maxMonthlyScreenshots) {
+    const isOverQuota =
+      userTier === "premium"
+        ? monthlyStudyCount >= 100
+        : userTier === "pro"
+        ? monthlyStudyCount >= 50
+        : monthlyStudyCount + monthlyTradeCount >= 10;
+
+    if (isOverQuota) {
       toast.error(
         userTier === "premium"
-          ? "Fair-use cap of 500 screenshots per month reached."
+          ? "Premium plan allows up to 100 study screenshots per month (in addition to 1 per trade)."
           : userTier === "pro"
-          ? "Pro plan allows up to 100 screenshots per month."
-          : "Essential plan allows up to 10 screenshots per month. Upgrade to Pro for 100/month."
+          ? "Pro plan allows up to 50 study screenshots per month (in addition to 1 per trade)."
+          : "Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro for 1/trade + 50 study/month."
       );
       return;
     }
