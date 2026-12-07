@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
@@ -71,9 +71,9 @@ export function PricingSection({
   };
 
   const formatPlanPrice = (inrAmount: number, usdOverride?: number) => {
-    if (inrAmount === 0) return pricingCurrency === "USD" ? "$0" : "â‚¹0";
+    if (inrAmount === 0) return pricingCurrency === "USD" ? "$0" : "₹0";
     if (pricingCurrency === "INR") {
-      return `â‚¹${inrAmount.toLocaleString("en-IN")}`;
+      return `₹${inrAmount.toLocaleString("en-IN")}`;
     }
     const usdVal = usdOverride !== undefined ? usdOverride : inrAmount / (rate || 95);
     return `$${usdVal.toFixed(2)}`;
@@ -298,7 +298,7 @@ export function PricingSection({
                 isUserCurrentPlan ? "bg-emerald-500 text-white" : plan.badgeStyle
               }`}
             >
-              {isUserCurrentPlan ? "âœ“ Current Plan" : plan.badge}
+              {isUserCurrentPlan ? "✓ Current Plan" : plan.badge}
             </span>
           </div>
 
@@ -493,7 +493,7 @@ export function PricingSection({
             <div className="rounded-2xl p-2.5 bg-secondary/80 border border-border flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span className="flex items-center gap-1.5">
                 <Zap size={13} className="text-emerald-500 fill-emerald-500" />
-                <span>1 Profile Â· 90 days</span>
+                <span>1 Profile · 90 days</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
                 Core Journal
@@ -501,14 +501,14 @@ export function PricingSection({
             </div>
           ) : isProCard ? (
             <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
-              <span>2 Profiles Â· 2 years</span>
+              <span>2 Profiles · 2 years</span>
               <span className="px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/20 text-[10px] font-bold">
                 Advanced Analytics
               </span>
             </div>
           ) : (
             <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
-              <span>3 Profiles Â· Lifetime</span>
+              <span>3 Profiles · Lifetime</span>
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[10px] font-bold">
                 Trade Replay &amp; Coach
               </span>
@@ -665,7 +665,7 @@ export function PricingSection({
                     />
                   )}
                   <span className="relative z-10 font-mono">
-                    {curr === "INR" ? "â‚¹ INR" : "$ USD"}
+                    {curr === "INR" ? "₹ INR" : "$ USD"}
                   </span>
                 </button>
               );
@@ -700,13 +700,13 @@ export function PricingSection({
           </div>
         </div>
 
-        {/* User plan status indicator â€” clean text only, no pill */}
+        {/* User plan status indicator — clean text only, no pill */}
         {loggedIn && (
           <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
             <span>
               Active Plan: <strong className="text-emerald-500 uppercase font-bold">{resolvedTier === "basic" ? "Essential" : resolvedTier}</strong>
             </span>
-            <span className="text-border">Â·</span>
+            <span className="text-border">·</span>
             <Link href="/dashboard" className="text-foreground font-semibold underline underline-offset-4 hover:text-emerald-500 transition-colors">
               Go to Dashboard
             </Link>
@@ -726,7 +726,7 @@ export function PricingSection({
           {visiblePlans.map((plan) => renderPlanCard(plan, "w-full", false))}
         </div>
 
-        {/* Desktop & Tablet: Compact 2-slot carousel track â€” Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
+        {/* Desktop & Tablet: Compact 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
         <div className="hidden md:block w-[636px] mx-auto overflow-hidden">
           <motion.div
             initial={false}
