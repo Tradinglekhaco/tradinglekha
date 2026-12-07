@@ -24,15 +24,14 @@ const WallOfLove = dynamic(() => import("@/components/wall-of-love").then(mod =>
 import { BarChart3, ArrowRight, Play, LayoutDashboard, ChevronRight } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { motion } from "framer-motion";
+import { useLenis } from "lenis/react";
 import { CinematicHero } from "@/components/hero/cinematic-hero";
-import { StickyStackSection } from "@/components/motion/sticky-stack-section";
-import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { PublicNavbar } from "@/components/public-navbar";
 import { markLandingDashboardEntry } from "@/components/welcome-splash";
 
 export function LandingClient({ user }: { user: any }) {
   const [isLoggedIn, setIsLoggedIn] = useState(!!user);
-  const isLightMode = true;
+  const lenis = useLenis();
 
   useEffect(() => {
     if (user) {
@@ -55,7 +54,12 @@ export function LandingClient({ user }: { user: any }) {
         const tryScroll = () => {
           const el = document.getElementById(targetId);
           if (el) {
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            if (lenis) {
+              lenis.scrollTo(el, { offset: -96, duration: 0.7 });
+            } else {
+              const top = el.getBoundingClientRect().top + window.scrollY - 96;
+              window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+            }
             return;
           }
           if (attempts < 8) {
@@ -85,7 +89,7 @@ export function LandingClient({ user }: { user: any }) {
       window.addEventListener("hashchange", onHashChange);
       return () => window.removeEventListener("hashchange", onHashChange);
     }
-  }, [user]);
+  }, [user, lenis]);
 
   return (
     <>
@@ -102,64 +106,52 @@ export function LandingClient({ user }: { user: any }) {
             <StatementSection />
 
             {/* Feature Sections: Real Authentic Screenshots + Consistency Heatmap */}
-            <div id="features" className="mt-16 md:mt-32 w-full flex flex-col gap-16 md:gap-32 mb-16 md:mb-28 overflow-x-clip">
+            <div id="features" className="mt-16 md:mt-32 w-full flex flex-col gap-16 md:gap-32 mb-16 md:mb-28 overflow-x-clip scroll-mt-28">
               {/* Interactive Session Showcase: High-Density Real Data, Dynamic Graphs, and macOS Window */}
-              <LazyViewportSection minHeight="850px">
-                <InteractiveSessionShowcase />
-              </LazyViewportSection>
+              <InteractiveSessionShowcase />
 
               {/* Analytics Deep-Dive Parallax Showcase */}
-              <LazyViewportSection minHeight="650px">
-                <AnalyticsParallax />
-              </LazyViewportSection>
+              <AnalyticsParallax />
 
               {/* Signature USPs: Discipline Dial, Lekha Alert & Broker Sync */}
-              <LazyViewportSection minHeight="480px">
-                <UspSection />
-              </LazyViewportSection>
+              <UspSection />
 
               {/* Consistency Visualized - Heatmap spelling TRADINGLEKHA */}
-              <LazyViewportSection minHeight="400px">
-                <CalendarHeatmapReveal />
-              </LazyViewportSection>
+              <CalendarHeatmapReveal />
             </div>
 
             {/* Real Trader Testimonials / Wall of Love */}
             <div id="reviews" className="w-full scroll-mt-28">
-              <LazyViewportSection minHeight="500px" className="w-full">
-                <WallOfLove />
-              </LazyViewportSection>
+              <WallOfLove />
             </div>
 
-            <LazyViewportSection minHeight="600px" className="w-full my-8 md:my-16">
+            <div className="w-full my-8 md:my-16">
               <ComparisonSection />
-            </LazyViewportSection>
+            </div>
 
-            <LazyViewportSection minHeight="600px" className="w-full">
+            <div className="w-full">
               <PricingSection user={user} />
-            </LazyViewportSection>
+            </div>
 
             <div id="persona" className="w-full scroll-mt-28">
-              <LazyViewportSection minHeight="540px" className="w-full">
-                <PersonaShowcaseSection />
-              </LazyViewportSection>
+              <PersonaShowcaseSection />
             </div>
 
-            <LazyViewportSection minHeight="400px" className="w-full">
+            <div className="w-full">
               <FaqSection />
-            </LazyViewportSection>
+            </div>
 
-            <LazyViewportSection minHeight="400px" className="w-full">
+            <div className="w-full">
               <FinalCta />
-            </LazyViewportSection>
+            </div>
 
-            <LazyViewportSection minHeight="480px" className="w-full">
+            <div className="w-full">
               <DeviceShowcaseCta isLoggedIn={isLoggedIn} />
-            </LazyViewportSection>
+            </div>
 
-            <LazyViewportSection minHeight="300px" className="w-full">
+            <div className="w-full">
               <ShapeWaves logoClassName="h-16 sm:h-20 md:h-24 w-auto object-left object-contain" />
-            </LazyViewportSection>
+            </div>
           </div>
         </main>
       </div>

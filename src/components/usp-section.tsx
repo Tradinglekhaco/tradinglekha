@@ -354,7 +354,7 @@ export function UspSection() {
                       delay: idx * 0.06,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="flex min-w-0 w-full overflow-hidden"
+                    className="flex min-w-0 w-full overflow-hidden scroll-mt-28"
                   >
                     <ExecutionRadarUspCard />
                   </motion.div>
@@ -363,6 +363,7 @@ export function UspSection() {
               if (card.isBrokerSync) {
                 return (
                   <motion.div
+                    id="brokers"
                     key={card.id}
                     initial={{ opacity: 0, y: 22 }}
                     whileInView={{ opacity: 1, y: 0 }}
@@ -372,7 +373,7 @@ export function UspSection() {
                       delay: idx * 0.06,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="flex min-w-0 w-full overflow-hidden"
+                    className="flex min-w-0 w-full overflow-hidden scroll-mt-28"
                   >
                     <BrokerComingSoonMarquee compact />
                   </motion.div>

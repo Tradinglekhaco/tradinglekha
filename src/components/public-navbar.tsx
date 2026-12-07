@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLenis } from "lenis/react";
 import { ChevronRight, ArrowRight } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,6 +14,7 @@ import { PublicNavAuth } from "@/components/public-nav-auth";
 
 const PUBLIC_NAV_LINKS = [
   { label: "Features", href: "/#features" },
+  { label: "Brokers", href: "/#brokers" },
   { label: "Persona", href: "/#persona" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
@@ -27,6 +29,7 @@ export function PublicNavbar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const lenis = useLenis();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [parallaxHidden, setParallaxHidden] = useState(false);
@@ -93,9 +96,14 @@ export function PublicNavbar({
         if (el) {
           e.preventDefault();
           setTimeout(() => {
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            if (lenis) {
+              lenis.scrollTo(el, { offset: -88, duration: 0.7 });
+            } else {
+              const top = el.getBoundingClientRect().top + window.scrollY - 88;
+              window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+            }
             window.history.replaceState(null, "", `/#${id}`);
-          }, 120);
+          }, 80);
         }
       } else {
         e.preventDefault();

@@ -25,7 +25,7 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
     const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.floor(width * dpr);
@@ -96,10 +96,9 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
         botPts.push({ x: cx, y: cy + halfH });
       }
 
-      // 1. Soft frosted drop-shadow mist beneath the ribbon
+      // 1. Soft drop-shadow mist beneath the ribbon (no software blur for 60-120fps scroll)
       ctx.save();
-      ctx.globalAlpha = opts.opacity * 0.22;
-      ctx.filter = "blur(26px)";
+      ctx.globalAlpha = opts.opacity * 0.1;
       ctx.beginPath();
       ctx.moveTo(topPts[0].x, topPts[0].y + 18);
       for (let i = 1; i <= steps; i++) {
@@ -116,9 +115,6 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       // 2. Main sculpted dark-obsidian ribbon body with vertical 3D gradient
       ctx.save();
       ctx.globalAlpha = opts.opacity;
-      if (opts.frosted) {
-        ctx.filter = "blur(2.5px)";
-      }
 
       ctx.beginPath();
       ctx.moveTo(topPts[0].x, topPts[0].y);
@@ -149,7 +145,6 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
 
       // 3. Frosted specular silk highlight ridge along the inner fold
       ctx.clip();
-      ctx.filter = "blur(9px)";
       ctx.beginPath();
       ctx.moveTo(midPts[0].x, midPts[0].y - opts.thickness * 0.16);
       for (let i = 1; i <= steps; i++) {
@@ -158,11 +153,11 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
         ctx.lineTo(curr.x, curr.y - opts.thickness * 0.14 + offset);
       }
       const sheenGrad = ctx.createLinearGradient(0, 0, width, 0);
-      sheenGrad.addColorStop(0.0, "rgba(255,255,255,0.08)");
-      sheenGrad.addColorStop(0.3, "rgba(255,255,255,0.52)");
-      sheenGrad.addColorStop(0.52, "rgba(228,228,231,0.16)");
-      sheenGrad.addColorStop(0.75, "rgba(255,255,255,0.48)");
-      sheenGrad.addColorStop(1.0, "rgba(255,255,255,0.1)");
+      sheenGrad.addColorStop(0.0, "rgba(255,255,255,0.05)");
+      sheenGrad.addColorStop(0.3, "rgba(255,255,255,0.28)");
+      sheenGrad.addColorStop(0.52, "rgba(228,228,231,0.1)");
+      sheenGrad.addColorStop(0.75, "rgba(255,255,255,0.25)");
+      sheenGrad.addColorStop(1.0, "rgba(255,255,255,0.06)");
 
       ctx.strokeStyle = sheenGrad;
       ctx.lineWidth = Math.max(10, opts.thickness * 0.42);
@@ -170,13 +165,12 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       ctx.stroke();
 
       // 4. Crisp frosty top rim light
-      ctx.filter = "blur(2px)";
       ctx.beginPath();
       ctx.moveTo(topPts[0].x, topPts[0].y + 2);
       for (let i = 1; i <= steps; i++) {
         ctx.lineTo(topPts[i].x, topPts[i].y + 2);
       }
-      ctx.strokeStyle = "rgba(255,255,255,0.34)";
+      ctx.strokeStyle = "rgba(255,255,255,0.26)";
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -185,6 +179,10 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
 
     const startTime = performance.now();
     const render = (now: number) => {
+      if (document.hidden) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
       const t = (now - startTime) * 0.00055; // very slow, fluid motion
       mouse.x += (mouse.tx - mouse.x) * 0.03;
       mouse.y += (mouse.ty - mouse.y) * 0.03;
@@ -235,8 +233,8 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {/* Subtle frosted glass veil so foreground typography stays effortlessly readable */}
-      <div className="absolute inset-0 bg-[#FDFCF8]/18 backdrop-blur-[1.5px]" />
+      {/* Subtle light veil without full-screen backdrop-blur so scrolling stays 60-120fps */}
+      <div className="absolute inset-0 bg-[#FDFCF8]/20" />
     </div>
   );
 }

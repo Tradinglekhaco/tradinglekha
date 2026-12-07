@@ -33,7 +33,7 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <ReactLenis root options={{ lerp: 0.1, duration: 1.0, syncTouch: false }}>
+    <ReactLenis root options={{ lerp: 0.14, duration: 0.85, syncTouch: false }}>
       {children}
     </ReactLenis>
   );

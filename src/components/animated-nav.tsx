@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { useLenis } from "lenis/react";
 
 export interface NavLinkItem {
   label: string;
@@ -13,6 +14,7 @@ export interface NavLinkItem {
 
 const DEFAULT_LINKS: NavLinkItem[] = [
   { label: "Features", href: "/#features" },
+  { label: "Brokers", href: "/#brokers" },
   { label: "Persona", href: "/#persona" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
@@ -29,6 +31,7 @@ export function AnimatedNavLinks({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const lenis = useLenis();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   return (
@@ -53,7 +56,12 @@ export function AnimatedNavLinks({
                   const el = document.getElementById(id);
                   if (el) {
                     e.preventDefault();
-                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    if (lenis) {
+                      lenis.scrollTo(el, { offset: -96, duration: 0.7 });
+                    } else {
+                      const top = el.getBoundingClientRect().top + window.scrollY - 96;
+                      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+                    }
                     window.history.replaceState(null, "", `/#${id}`);
                   }
                 } else {
