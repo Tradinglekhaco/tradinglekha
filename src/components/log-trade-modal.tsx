@@ -4807,6 +4807,24 @@ export function LogTradeModal({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      {/* Market Type (kept visible in Binary mode so user can switch back) */}
+                      <div className="sm:col-span-1 lg:col-span-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Market Type *
+                        </label>
+                        <select
+                          value={marketType}
+                          onChange={(e) => handleMarketTypeChange(e.target.value as MarketTypeOption)}
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold cursor-pointer h-[38px]"
+                        >
+                          {MARKET_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value} className="bg-card text-foreground">
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       {/* Asset / Pair (1 col on lg) */}
                       <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
