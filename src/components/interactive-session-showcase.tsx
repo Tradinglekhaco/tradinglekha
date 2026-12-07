@@ -112,6 +112,9 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     url: "tradinglekha.com/dashboard/leaderboard",
     imageBase: "/screenshots/showcase/leaderboard",
     desktopLightSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
+    desktopDarkSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
+    mobileLightSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
+    mobileDarkSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
     headline: "Compete on verified discipline, risk control, and consistency.",
     description:
       "Verified trader rankings weighted by execution discipline, profit factor, and drawdown control rather than reckless leverage.",
