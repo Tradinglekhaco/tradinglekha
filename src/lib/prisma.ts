@@ -1,38 +1,59 @@
-import { cache } from "react";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { Pool } from "pg";
+import { Client } from "pg";
 
-const getRequestScopedPrisma = cache(() => {
-  const connectionString = process.env.DATABASE_URL ?? "";
-  const pool = new Pool({
-    connectionString,
-    max: 3,
-    maxUses: 1,
-    idleTimeoutMillis: 100,
-    connectionTimeoutMillis: 5000,
-  });
-  pool.on("error", () => {
-    // Prevent unhandled pool/socket errors when Cloudflare tears down request-scoped sockets
-  });
-  const adapter = new PrismaPg(pool);
-  return new PrismaClient({
-    adapter,
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  });
-});
+const globalForPrisma = globalThis as unknown as {
+  __tradinglekhaPrisma?: PrismaClient;
+};
 
-let devPrismaInstance: PrismaClient | null = null;
+function createStatelessPgPool(connectionString: string) {
+  return {
+    on: () => {},
+    query: async (q: any) => {
+      const client = new Client({
+        connectionString,
+        connectionTimeoutMillis: 5000,
+      });
+      client.on("error", () => {});
+      await client.connect();
+      try {
+        return await client.query(q);
+      } finally {
+        await client.end().catch(() => {});
+      }
+    },
+    connect: async () => {
+      const client = new Client({
+        connectionString,
+        connectionTimeoutMillis: 5000,
+      });
+      client.on("error", () => {});
+      await client.connect();
+      (client as any).release = () => {
+        client.end().catch(() => {});
+      };
+      return client;
+    },
+  };
+}
+
 function getRealPrisma(): PrismaClient {
-  if (process.env.NODE_ENV === "development") {
-    if (!devPrismaInstance) {
-      devPrismaInstance = new PrismaClient({
+  if (!globalForPrisma.__tradinglekhaPrisma) {
+    if (process.env.NODE_ENV === "development") {
+      globalForPrisma.__tradinglekhaPrisma = new PrismaClient({
         log: ["warn", "error"],
       });
+    } else {
+      const connectionString = process.env.DATABASE_URL ?? "";
+      const statelessPool = createStatelessPgPool(connectionString);
+      const adapter = new PrismaPg(statelessPool as any);
+      globalForPrisma.__tradinglekhaPrisma = new PrismaClient({
+        adapter,
+        log: ["error"],
+      });
     }
-    return devPrismaInstance;
   }
-  return getRequestScopedPrisma();
+  return globalForPrisma.__tradinglekhaPrisma;
 }
 
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
