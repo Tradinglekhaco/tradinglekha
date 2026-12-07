@@ -6,9 +6,29 @@ interface FrostyDarkRibbonProps {
   className?: string;
 }
 
+interface CloudPuff {
+  ox: number;
+  oy: number;
+  rx: number;
+  ry: number;
+  alpha: number;
+  shade: string;
+}
+
+interface CloudCluster {
+  x: number;
+  yRatio: number;
+  speed: number;
+  scale: number;
+  bobAmp: number;
+  bobSpeed: number;
+  phase: number;
+  puffs: CloudPuff[];
+}
+
 /**
- * Sculptural 3D-shaded flowing dark obsidian silk ribbon with frosted specular
- * highlights sweeping diagonally across the light landing page background.
+ * Atmospheric slow-drifting dark charcoal/black clouds floating across
+ * the light landing page background with soft frosted depth.
  */
 export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -24,8 +44,85 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
     let height = 0;
     const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
 
+    const buildClusters = (): CloudCluster[] => [
+      {
+        x: 0.12,
+        yRatio: 0.18,
+        speed: 0.0085,
+        scale: 1.15,
+        bobAmp: 14,
+        bobSpeed: 0.35,
+        phase: 0.2,
+        puffs: [
+          { ox: -140, oy: 18, rx: 190, ry: 115, alpha: 0.16, shade: "9,9,11" },
+          { ox: 0, oy: -12, rx: 240, ry: 135, alpha: 0.22, shade: "15,15,18" },
+          { ox: 155, oy: 22, rx: 180, ry: 105, alpha: 0.15, shade: "24,24,27" },
+          { ox: 35, oy: 36, rx: 210, ry: 95, alpha: 0.14, shade: "9,9,11" },
+        ],
+      },
+      {
+        x: 0.72,
+        yRatio: 0.28,
+        speed: -0.0068,
+        scale: 1.05,
+        bobAmp: 18,
+        bobSpeed: 0.28,
+        phase: 1.9,
+        puffs: [
+          { ox: -130, oy: 12, rx: 185, ry: 110, alpha: 0.17, shade: "9,9,11" },
+          { ox: 15, oy: -18, rx: 230, ry: 130, alpha: 0.23, shade: "18,18,21" },
+          { ox: 145, oy: 16, rx: 175, ry: 100, alpha: 0.15, shade: "39,39,42" },
+        ],
+      },
+      {
+        x: 0.38,
+        yRatio: 0.58,
+        speed: 0.0062,
+        scale: 1.25,
+        bobAmp: 16,
+        bobSpeed: 0.24,
+        phase: 3.4,
+        puffs: [
+          { ox: -165, oy: 20, rx: 200, ry: 110, alpha: 0.14, shade: "15,15,18" },
+          { ox: -15, oy: -10, rx: 260, ry: 145, alpha: 0.19, shade: "9,9,11" },
+          { ox: 165, oy: 14, rx: 195, ry: 112, alpha: 0.13, shade: "24,24,27" },
+          { ox: 50, oy: 34, rx: 220, ry: 95, alpha: 0.12, shade: "9,9,11" },
+        ],
+      },
+      {
+        x: 0.88,
+        yRatio: 0.78,
+        speed: -0.0075,
+        scale: 1.1,
+        bobAmp: 12,
+        bobSpeed: 0.31,
+        phase: 4.8,
+        puffs: [
+          { ox: -135, oy: 10, rx: 190, ry: 108, alpha: 0.15, shade: "9,9,11" },
+          { ox: 20, oy: -14, rx: 235, ry: 128, alpha: 0.2, shade: "15,15,18" },
+          { ox: 150, oy: 18, rx: 170, ry: 98, alpha: 0.13, shade: "39,39,42" },
+        ],
+      },
+      {
+        x: 0.05,
+        yRatio: 0.84,
+        speed: 0.0055,
+        scale: 0.95,
+        bobAmp: 15,
+        bobSpeed: 0.26,
+        phase: 5.7,
+        puffs: [
+          { ox: -110, oy: 14, rx: 170, ry: 100, alpha: 0.13, shade: "24,24,27" },
+          { ox: 15, oy: -8, rx: 215, ry: 120, alpha: 0.18, shade: "9,9,11" },
+          { ox: 130, oy: 16, rx: 160, ry: 92, alpha: 0.12, shade: "18,18,21" },
+        ],
+      },
+    ];
+
+    const clusters = buildClusters();
+
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.floor(width * dpr);
@@ -44,178 +141,61 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
-    const drawRibbon = (
-      t: number,
-      opts: {
-        yStartRatio: number;
-        yEndRatio: number;
-        amp1: number;
-        amp2: number;
-        thickness: number;
-        phase: number;
-        opacity: number;
-        frosted: boolean;
-      }
-    ) => {
-      const steps = 110;
-      const padX = width * 0.14;
-      const totalW = width + padX * 2;
-      const topPts: { x: number; y: number }[] = [];
-      const botPts: { x: number; y: number }[] = [];
-      const midPts: { x: number; y: number }[] = [];
+    let lastTime = performance.now();
+    const startTime = lastTime;
 
-      const mx = (mouse.x - 0.5) * 28;
-      const my = (mouse.y - 0.5) * 24;
-
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const x = -padX + u * totalW;
-
-        // Diagonal sweep from lower-left up toward middle-right (matching reference)
-        const diagY =
-          height * opts.yStartRatio +
-          (height * opts.yEndRatio - height * opts.yStartRatio) *
-            (0.5 - 0.5 * Math.cos(u * Math.PI));
-
-        const wave1 =
-          Math.sin(u * Math.PI * 2.15 + t * 0.42 + opts.phase) * opts.amp1;
-        const wave2 =
-          Math.cos(u * Math.PI * 3.4 - t * 0.28 + opts.phase * 1.4) * opts.amp2;
-
-        const cy = diagY + wave1 + wave2 + my * Math.sin(u * Math.PI);
-
-        // Breathing ribbon thickness that pinches and widens like twisted silk
-        const twist =
-          0.55 +
-          0.45 * Math.sin(u * Math.PI * 2.6 + t * 0.35 + opts.phase + 0.7);
-        const halfH = opts.thickness * twist;
-
-        const cx = x + mx * (0.5 - Math.abs(u - 0.5));
-        midPts.push({ x: cx, y: cy });
-        topPts.push({ x: cx, y: cy - halfH });
-        botPts.push({ x: cx, y: cy + halfH });
-      }
-
-      // 1. Soft frosted drop-shadow mist beneath the ribbon
-      ctx.save();
-      ctx.globalAlpha = opts.opacity * 0.22;
-      ctx.filter = "blur(26px)";
-      ctx.beginPath();
-      ctx.moveTo(topPts[0].x, topPts[0].y + 18);
-      for (let i = 1; i <= steps; i++) {
-        ctx.lineTo(topPts[i].x, topPts[i].y + 18);
-      }
-      for (let i = steps; i >= 0; i--) {
-        ctx.lineTo(botPts[i].x, botPts[i].y + 26);
-      }
-      ctx.closePath();
-      ctx.fillStyle = "#09090b";
-      ctx.fill();
-      ctx.restore();
-
-      // 2. Main sculpted dark-obsidian ribbon body with vertical 3D gradient
-      ctx.save();
-      ctx.globalAlpha = opts.opacity;
-      if (opts.frosted) {
-        ctx.filter = "blur(2.5px)";
-      }
-
-      ctx.beginPath();
-      ctx.moveTo(topPts[0].x, topPts[0].y);
-      for (let i = 1; i <= steps; i++) {
-        const prev = topPts[i - 1];
-        const curr = topPts[i];
-        ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
-      }
-      ctx.lineTo(topPts[steps].x, topPts[steps].y);
-      for (let i = steps; i >= 1; i--) {
-        const prev = botPts[i];
-        const curr = botPts[i - 1];
-        ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
-      }
-      ctx.lineTo(botPts[0].x, botPts[0].y);
-      ctx.closePath();
-
-      const grad = ctx.createLinearGradient(0, height * 0.12, width, height * 0.92);
-      grad.addColorStop(0.0, "#050507");
-      grad.addColorStop(0.22, "#18181b");
-      grad.addColorStop(0.42, "#3f3f46");
-      grad.addColorStop(0.55, "#09090b");
-      grad.addColorStop(0.78, "#27272a");
-      grad.addColorStop(1.0, "#050507");
-
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      // 3. Frosted specular silk highlight ridge along the inner fold
-      ctx.clip();
-      ctx.filter = "blur(9px)";
-      ctx.beginPath();
-      ctx.moveTo(midPts[0].x, midPts[0].y - opts.thickness * 0.16);
-      for (let i = 1; i <= steps; i++) {
-        const curr = midPts[i];
-        const offset = Math.sin((i / steps) * Math.PI * 3 + t * 0.35 + opts.phase) * opts.thickness * 0.22;
-        ctx.lineTo(curr.x, curr.y - opts.thickness * 0.14 + offset);
-      }
-      const sheenGrad = ctx.createLinearGradient(0, 0, width, 0);
-      sheenGrad.addColorStop(0.0, "rgba(255,255,255,0.08)");
-      sheenGrad.addColorStop(0.3, "rgba(255,255,255,0.52)");
-      sheenGrad.addColorStop(0.52, "rgba(228,228,231,0.16)");
-      sheenGrad.addColorStop(0.75, "rgba(255,255,255,0.48)");
-      sheenGrad.addColorStop(1.0, "rgba(255,255,255,0.1)");
-
-      ctx.strokeStyle = sheenGrad;
-      ctx.lineWidth = Math.max(10, opts.thickness * 0.42);
-      ctx.lineCap = "round";
-      ctx.stroke();
-
-      // 4. Crisp frosty top rim light
-      ctx.filter = "blur(2px)";
-      ctx.beginPath();
-      ctx.moveTo(topPts[0].x, topPts[0].y + 2);
-      for (let i = 1; i <= steps; i++) {
-        ctx.lineTo(topPts[i].x, topPts[i].y + 2);
-      }
-      ctx.strokeStyle = "rgba(255,255,255,0.34)";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.restore();
-    };
-
-    const startTime = performance.now();
     const render = (now: number) => {
-      const t = (now - startTime) * 0.00055; // very slow, fluid motion
-      mouse.x += (mouse.tx - mouse.x) * 0.03;
-      mouse.y += (mouse.ty - mouse.y) * 0.03;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const elapsed = (now - startTime) / 1000;
+
+      mouse.x += (mouse.tx - mouse.x) * 0.025;
+      mouse.y += (mouse.ty - mouse.y) * 0.025;
 
       ctx.clearRect(0, 0, width, height);
 
-      const isMobile = width < 768;
+      const sizeFactor = width < 640 ? 0.62 : width < 1024 ? 0.85 : 1;
+      const mx = (mouse.x - 0.5) * 32;
+      const my = (mouse.y - 0.5) * 22;
 
-      // Secondary soft frosted silver-charcoal echo ribbon behind the main fold
-      drawRibbon(t, {
-        yStartRatio: isMobile ? 0.72 : 0.74,
-        yEndRatio: isMobile ? 0.38 : 0.4,
-        amp1: isMobile ? 34 : 58,
-        amp2: isMobile ? 16 : 26,
-        thickness: isMobile ? 30 : 48,
-        phase: 1.55,
-        opacity: 0.22,
-        frosted: true,
-      });
+      for (let i = 0; i < clusters.length; i++) {
+        const c = clusters[i];
+        c.x += c.speed * dt;
+        // Seamless horizontal wrap with generous offscreen margin
+        if (c.x > 1.38) c.x = -0.38;
+        if (c.x < -0.38) c.x = 1.38;
 
-      // Primary sculptural dark obsidian ribbon sweeping left -> right
-      drawRibbon(t, {
-        yStartRatio: isMobile ? 0.68 : 0.66,
-        yEndRatio: isMobile ? 0.34 : 0.36,
-        amp1: isMobile ? 42 : 76,
-        amp2: isMobile ? 18 : 30,
-        thickness: isMobile ? 34 : 56,
-        phase: 0.25,
-        opacity: 0.86,
-        frosted: false,
-      });
+        const parallax = 0.6 + (i % 3) * 0.25;
+        const cx = c.x * width + mx * parallax;
+        const cy =
+          c.yRatio * height +
+          Math.sin(elapsed * c.bobSpeed + c.phase) * c.bobAmp +
+          my * parallax;
+
+        for (let j = 0; j < c.puffs.length; j++) {
+          const p = c.puffs[j];
+          const px = cx + p.ox * c.scale * sizeFactor;
+          const py = cy + p.oy * c.scale * sizeFactor;
+          const rx = p.rx * c.scale * sizeFactor;
+          const ry = p.ry * c.scale * sizeFactor;
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.scale(1, ry / rx);
+
+          const grad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+          grad.addColorStop(0, `rgba(${p.shade}, ${p.alpha})`);
+          grad.addColorStop(0.45, `rgba(${p.shade}, ${(p.alpha * 0.62).toFixed(3)})`);
+          grad.addColorStop(0.78, `rgba(${p.shade}, ${(p.alpha * 0.18).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${p.shade}, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
 
       rafId = requestAnimationFrame(render);
     };
@@ -235,8 +215,7 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {/* Subtle frosted glass veil so foreground typography stays effortlessly readable */}
-      <div className="absolute inset-0 bg-[#FDFCF8]/18 backdrop-blur-[1.5px]" />
+      <div className="absolute inset-0 bg-[#FDFCF8]/15 backdrop-blur-[1px]" />
     </div>
   );
 }
