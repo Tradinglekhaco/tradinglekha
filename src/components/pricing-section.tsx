@@ -670,9 +670,9 @@ export function PricingSection({
           </>
         )}
 
-        {/* Currency Switcher (Centered, Raised Light Pill) + Monthly/Yearly Toggle Switch Directly Below */}
-        <div className="flex flex-col items-center justify-center gap-3.5 mb-2">
-          <div className="inline-flex items-center p-1 rounded-full bg-secondary/90 dark:bg-zinc-900/90 border border-border/80 shadow-inner">
+        {/* Currency Switcher (Centered, Larger Raised Light Pill) + Monthly/Yearly Toggle Switch Directly Below */}
+        <div className="flex flex-col items-center justify-center gap-4 mb-3">
+          <div className="inline-flex items-center p-1.5 rounded-full bg-secondary/90 dark:bg-zinc-900/90 border border-border/80 shadow-inner">
             {(["USD", "INR"] as const).map((curr) => {
               const isActive = pricingCurrency === curr;
               return (
@@ -680,7 +680,7 @@ export function PricingSection({
                   key={curr}
                   type="button"
                   onClick={() => handleCurrencySwitch(curr)}
-                  className={`relative px-4 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  className={`relative px-6 py-2 rounded-full text-sm font-bold transition-colors cursor-pointer ${
                     isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -691,7 +691,7 @@ export function PricingSection({
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
-                  <span className="relative z-10 font-mono">
+                  <span className="relative z-10 font-mono tracking-tight">
                     {curr === "INR" ? "₹ INR" : "$ USD"}
                   </span>
                 </button>
@@ -699,11 +699,11 @@ export function PricingSection({
             })}
           </div>
 
-          <div className="inline-flex items-center justify-center gap-3 select-none">
+          <div className="inline-flex items-center justify-center gap-3.5 select-none">
             <button
               type="button"
               onClick={() => handleBillingSwitch("monthly")}
-              className={`text-xs sm:text-sm transition-colors cursor-pointer ${
+              className={`text-sm sm:text-base transition-colors cursor-pointer ${
                 proBilling === "monthly"
                   ? "font-bold text-foreground"
                   : "font-medium text-muted-foreground hover:text-foreground"
@@ -718,12 +718,16 @@ export function PricingSection({
               aria-checked={proBilling === "yearly"}
               aria-label="Toggle Monthly or Yearly billing"
               onClick={() => handleBillingSwitch(proBilling === "monthly" ? "yearly" : "monthly")}
-              className="relative w-12 h-7 rounded-full bg-gradient-to-r from-blue-600 to-blue-500 p-1 shadow-inner cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+              className={`relative w-14 h-8 rounded-full p-1 shadow-inner cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/50 ${
+                proBilling === "yearly"
+                  ? "bg-[#2563EB]"
+                  : "bg-zinc-300 dark:bg-zinc-700"
+              }`}
             >
               <motion.span
                 layout
                 transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                className={`block w-5 h-5 rounded-full bg-white shadow-md ${
+                className={`block w-6 h-6 rounded-full bg-white shadow-md ${
                   proBilling === "yearly" ? "ml-auto" : "mr-auto"
                 }`}
               />
@@ -735,7 +739,7 @@ export function PricingSection({
               className="inline-flex items-center gap-2 cursor-pointer"
             >
               <span
-                className={`text-xs sm:text-sm transition-colors ${
+                className={`text-sm sm:text-base transition-colors ${
                   proBilling === "yearly"
                     ? "font-bold text-foreground"
                     : "font-medium text-muted-foreground hover:text-foreground"
@@ -743,7 +747,7 @@ export function PricingSection({
               >
                 Yearly
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-blue-600 to-blue-500 text-white text-[11px] font-bold shadow-xs">
+              <span className="px-3 py-1 rounded-full bg-[#2563EB] text-white text-xs font-bold shadow-xs">
                 Save 30%
               </span>
             </button>
