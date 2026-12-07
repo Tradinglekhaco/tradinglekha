@@ -39,6 +39,7 @@ import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { ResponsiveFormSheet } from "@/components/ui/responsive-form-sheet";
 import { HeadingTooltip } from "@/components/lightswind/tooltip";
+import { StudyNotebookModal } from "@/components/study/study-notebook-modal";
 
 export type NoteSentiment = "positive" | "negative" | "general";
 export type NoteSource = "all" | "trade" | "personal";
@@ -52,6 +53,7 @@ export interface UserPersonalNote {
   id: string;
   title: string;
   content: string;
+  contentHtml?: string;
   sentiment: NoteSentiment;
   date: string; // YYYY-MM-DD
   createdAt: number;
@@ -224,6 +226,7 @@ export default function NotesPage() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formContent, setFormContent] = useState("");
+  const [formContentHtml, setFormContentHtml] = useState("");
   const [formSentiment, setFormSentiment] = useState<NoteSentiment>("general");
   const [formDate, setFormDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [formTagInput, setFormTagInput] = useState("");
@@ -517,6 +520,7 @@ export default function NotesPage() {
     setEditingNoteId(null);
     setFormTitle("");
     setFormContent("");
+    setFormContentHtml("");
     setFormSentiment("general");
     setFormDate(new Date().toISOString().split("T")[0]);
     setFormTagInput("");
@@ -539,6 +543,7 @@ export default function NotesPage() {
     setEditingNoteId(note.id);
     setFormTitle(note.title);
     setFormContent(note.content);
+    setFormContentHtml((note as UserPersonalNote).contentHtml || "");
     setFormSentiment(note.sentiment);
     setFormDate(note.date || new Date().toISOString().split("T")[0]);
     setFormTagInput(tagStr);
@@ -728,6 +733,7 @@ export default function NotesPage() {
                 ...pn,
                 title: formTitle.trim(),
                 content: formContent.trim(),
+                contentHtml: formContentHtml || undefined,
                 sentiment: formSentiment,
                 date: formDate,
                 tags,
@@ -761,6 +767,7 @@ export default function NotesPage() {
           id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
           title: formTitle.trim(),
           content: formContent.trim(),
+          contentHtml: formContentHtml || undefined,
           sentiment: formSentiment,
           date: formDate,
           createdAt: Date.now(),
@@ -907,8 +914,12 @@ export default function NotesPage() {
                 </span>
               </button>
 
-              {/* Rename/delete folder controls on hover */}
-              <div className="absolute -top-1 -right-1 hidden group-hover:flex items-center gap-0.5 bg-background border border-border rounded-lg shadow-sm p-0.5 z-10">
+              {/* Rename/delete folder controls: hover on desktop, active-selection on mobile */}
+              <div
+                className={`absolute -top-1.5 -right-1.5 items-center gap-0.5 bg-background border border-border rounded-lg shadow-sm p-0.5 z-10 ${
+                  isSelected ? "flex sm:hidden sm:group-hover:flex" : "hidden sm:group-hover:flex"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={(e) => {
@@ -975,6 +986,40 @@ export default function NotesPage() {
           </span>
         </button>
       </div>
+
+      {/* Mobile Quick Folder Actions Bar (when a folder is selected on phone) */}
+      {selectedFolderId !== "all" && (() => {
+        const activeFolder = folders.find((f) => f.id === selectedFolderId);
+        if (!activeFolder) return null;
+        return (
+          <div className="sm:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Folder size={13} className="text-primary shrink-0" />
+              <span className="font-bold text-foreground truncate">{activeFolder.name}</span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleOpenEditFolder(activeFolder)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-card border border-border text-[11px] font-semibold text-foreground cursor-pointer"
+              >
+                <Edit3 size={11} />
+                <span>Rename</span>
+              </button>
+              {activeFolder.id !== "general" && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteFolder(activeFolder.id, activeFolder.name)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-500 cursor-pointer"
+                >
+                  <Trash2 size={11} />
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* COMPACT TOOLBAR: SEARCH, VIEW TOGGLE & ICON-ONLY FILTERS (ANALYTICS STYLE) */}
@@ -1277,163 +1322,39 @@ export default function NotesPage() {
       )}
 
       {/* ========================================================================= */}
-      {/* CREATE / EDIT PERSONAL NOTE SHEET / MODAL                                 */}
+      {/* STUDY NOTEBOOK EDITOR (PAGES SIDEBAR + TOOLBAR + LINED PAPER CANVAS)      */}
       {/* ========================================================================= */}
-      <ResponsiveFormSheet
+      <StudyNotebookModal
         isOpen={isNoteModalOpen}
         onClose={handleRequestCloseNoteModal}
-        title={editingNoteId ? "Edit Study Note" : "Create Study Note"}
-        subtitle="Capture strategy insights, rules, or session reflections."
-        maxWidthClass="sm:max-w-lg"
-        zIndexClass="z-[100]"
-        closeAriaLabel="Close study note form"
-        footer={
-          <div className="px-4 sm:px-6 py-3 border-t border-border bg-card flex items-center justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleRequestCloseNoteModal}
-              className="px-4 py-2 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="study-note-form"
-              disabled={isSubmittingNote}
-              className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:bg-foreground/90 shadow-xs disabled:opacity-50 transition-all active:scale-[0.98] cursor-pointer"
-            >
-              {isSubmittingNote ? "Saving..." : editingNoteId ? "Save Changes" : "Create Note"}
-            </button>
-          </div>
-        }
-      >
-        <form id="study-note-form" onSubmit={handleSaveNote} className="p-4 sm:p-6 space-y-4 text-xs">
-          {/* Title */}
-          <div className="space-y-1.5">
-            <label className="font-bold text-foreground block">Note Title</label>
-            <input
-              type="text"
-              placeholder="e.g. Nifty Open Gap Strategy Reflection..."
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground transition-colors"
-              required
-            />
-          </div>
-
-          {/* Sentiment & Date Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="font-bold text-foreground block">Reflection Type</label>
-              <select
-                value={formSentiment}
-                onChange={(e) => setFormSentiment(e.target.value as any)}
-                className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground cursor-pointer"
-              >
-                <option value="general" className="bg-card text-foreground">General Insight</option>
-                <option value="positive" className="bg-card text-foreground">Positive / Winning Habit</option>
-                <option value="negative" className="bg-card text-foreground">Negative / Mistake to Avoid</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="font-bold text-foreground block">Date</label>
-              <input
-                type="date"
-                value={formDate}
-                onChange={(e) => setFormDate(e.target.value)}
-                className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground cursor-pointer"
-                required
-              />
-            </div>
-          </div>
-
-          {/* Folder Selector: Existing vs Make New Folder */}
-          <div className="space-y-2 p-3 rounded-xl bg-secondary/40 border border-border">
-            <div className="flex items-center justify-between gap-2">
-              <label className="font-bold text-foreground block">Organize in Folder</label>
-              <div className="flex items-center gap-1 bg-secondary rounded-lg p-0.5 border border-border/60">
-                <button
-                  type="button"
-                  onClick={() => setModalFolderMode("existing")}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                    modalFolderMode === "existing"
-                      ? "bg-foreground text-background shadow-xs font-bold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Existing folder
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalFolderMode("new")}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                    modalFolderMode === "new"
-                      ? "bg-foreground text-background shadow-xs font-bold"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Plus size={10} />
-                  <span>Make new</span>
-                </button>
-              </div>
-            </div>
-
-            {modalFolderMode === "existing" ? (
-              <select
-                value={formFolderId}
-                onChange={(e) => setFormFolderId(e.target.value)}
-                className="w-full bg-card border border-border rounded-lg px-3 py-2 text-xs outline-none focus:border-foreground cursor-pointer"
-              >
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id} className="bg-card text-foreground">
-                    📁 {f.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="space-y-1">
-                <input
-                  type="text"
-                  placeholder="Enter new folder name (e.g. London, NY Breakout)..."
-                  value={modalNewFolderName}
-                  onChange={(e) => setModalNewFolderName(e.target.value)}
-                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-xs outline-none focus:border-foreground"
-                  autoFocus
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  This folder will be created and this note will be saved into it.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Content Body */}
-          <div className="space-y-1.5">
-            <label className="font-bold text-foreground block">Note Details</label>
-            <textarea
-              rows={5}
-              placeholder="Record your observations, emotional state, rules, or strategy checklist..."
-              value={formContent}
-              onChange={(e) => setFormContent(e.target.value)}
-              className="w-full bg-secondary/50 border border-border rounded-xl p-3 text-xs outline-none focus:border-foreground transition-colors resize-none leading-relaxed"
-              required
-            />
-          </div>
-
-          {/* Tags */}
-          <div className="space-y-1.5">
-            <label className="font-bold text-foreground block">Tags (comma-separated)</label>
-            <input
-              type="text"
-              placeholder="e.g. Psychology, Discipline, BankNifty"
-              value={formTagInput}
-              onChange={(e) => setFormTagInput(e.target.value)}
-              className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground transition-colors"
-            />
-          </div>
-        </form>
-      </ResponsiveFormSheet>
+        editingNoteId={editingNoteId}
+        formTitle={formTitle}
+        setFormTitle={setFormTitle}
+        formContent={formContent}
+        setFormContent={setFormContent}
+        formContentHtml={formContentHtml}
+        setFormContentHtml={setFormContentHtml}
+        formSentiment={formSentiment}
+        setFormSentiment={setFormSentiment}
+        formDate={formDate}
+        setFormDate={setFormDate}
+        formTagInput={formTagInput}
+        setFormTagInput={setFormTagInput}
+        formFolderId={formFolderId}
+        setFormFolderId={setFormFolderId}
+        modalFolderMode={modalFolderMode}
+        setModalFolderMode={setModalFolderMode}
+        modalNewFolderName={modalNewFolderName}
+        setModalNewFolderName={setModalNewFolderName}
+        folders={folders}
+        folderNotes={personalNotes.filter(
+          (n) => !formFolderId || (n.folderId || folders[0]?.id || "new_folder") === formFolderId
+        )}
+        onSelectPage={(n) => handleOpenEditNote(n as UserPersonalNote)}
+        onNewPage={handleOpenAddNote}
+        onSave={handleSaveNote}
+        isSubmitting={isSubmittingNote}
+      />
 
       {/* ========================================================================= */}
       {/* CREATE / RENAME FOLDER SHEET / MODAL                                      */}

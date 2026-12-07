@@ -1,0 +1,632 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Plus,
+  X,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  List,
+  ListOrdered,
+  Undo2,
+  Redo2,
+  Folder,
+  FileText,
+  ChevronDown,
+  Check,
+} from "lucide-react";
+
+export type NotebookSentiment = "positive" | "negative" | "general";
+
+export interface NotebookFolderItem {
+  id: string;
+  name: string;
+}
+
+export interface NotebookPageItem {
+  id: string;
+  title: string;
+  content: string;
+  contentHtml?: string;
+  sentiment: NotebookSentiment;
+  date: string;
+  createdAt?: number;
+  tags?: string[];
+  folderId?: string;
+}
+
+interface StudyNotebookModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  editingNoteId: string | null;
+  formTitle: string;
+  setFormTitle: (v: string) => void;
+  formContent: string;
+  setFormContent: (v: string) => void;
+  formContentHtml: string;
+  setFormContentHtml: (v: string) => void;
+  formSentiment: NotebookSentiment;
+  setFormSentiment: (v: NotebookSentiment) => void;
+  formDate: string;
+  setFormDate: (v: string) => void;
+  formTagInput: string;
+  setFormTagInput: (v: string) => void;
+  formFolderId: string;
+  setFormFolderId: (v: string) => void;
+  modalFolderMode: "existing" | "new";
+  setModalFolderMode: (v: "existing" | "new") => void;
+  modalNewFolderName: string;
+  setModalNewFolderName: (v: string) => void;
+  folders: NotebookFolderItem[];
+  folderNotes: NotebookPageItem[];
+  onSelectPage: (note: NotebookPageItem) => void;
+  onNewPage: () => void;
+  onSave: (e: React.FormEvent) => void;
+  isSubmitting: boolean;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function plainTextToHtml(text: string): string {
+  if (!text) return "";
+  return text
+    .split(/\n/)
+    .map((line) => (line.trim() === "" ? "<p><br/></p>" : `<p>${escapeHtml(line)}</p>`))
+    .join("");
+}
+
+function formatShortDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export function StudyNotebookModal({
+  isOpen,
+  onClose,
+  editingNoteId,
+  formTitle,
+  setFormTitle,
+  formContent,
+  setFormContent,
+  formContentHtml,
+  setFormContentHtml,
+  formSentiment,
+  setFormSentiment,
+  formDate,
+  setFormDate,
+  formTagInput,
+  setFormTagInput,
+  formFolderId,
+  setFormFolderId,
+  modalFolderMode,
+  setModalFolderMode,
+  modalNewFolderName,
+  setModalNewFolderName,
+  folders,
+  folderNotes,
+  onSelectPage,
+  onNewPage,
+  onSave,
+  isSubmitting,
+}: StudyNotebookModalProps) {
+  const [mounted, setMounted] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [showMobilePages, setShowMobilePages] = useState(false);
+  const [showMetaBar, setShowMetaBar] = useState(false);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const lastLoadedKeyRef = useRef<string>("");
+
+  useEffect(() => {
+    setMounted(true);
+    const check = () => setIsMobile(window.innerWidth < 768);
+    check();
+    window.addEventListener("resize", check, { passive: true });
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
+  // Lock body scroll when open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  // Sync incoming note HTML into contentEditable when switching notes or opening modal
+  useEffect(() => {
+    if (!isOpen) {
+      lastLoadedKeyRef.current = "";
+      return;
+    }
+    const key = `${editingNoteId || "new"}`;
+    if (editorRef.current && lastLoadedKeyRef.current !== key) {
+      const initialHtml = formContentHtml || plainTextToHtml(formContent);
+      editorRef.current.innerHTML = initialHtml;
+      lastLoadedKeyRef.current = key;
+    }
+  }, [isOpen, editingNoteId, formContentHtml, formContent]);
+
+  const handleEditorInput = () => {
+    if (!editorRef.current) return;
+    const html = editorRef.current.innerHTML;
+    const text = (editorRef.current.innerText || "").replace(/\u00A0/g, " ").trim();
+    setFormContentHtml(html);
+    setFormContent(text);
+  };
+
+  const execFormat = (command: string, value?: string) => {
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    try {
+      document.execCommand(command, false, value);
+      handleEditorInput();
+    } catch {}
+  };
+
+  if (!mounted || typeof document === "undefined") return null;
+
+  const currentFolderName =
+    folders.find((f) => f.id === formFolderId)?.name || "General";
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingNoteId ? "Edit Study Note" : "Create Study Note"}
+          className="fixed inset-0 z-[100] flex items-end md:items-center justify-center md:p-5"
+          data-lenis-prevent="true"
+        >
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm"
+          />
+
+          {/* Notebook Window (Bottom Sheet on Phone, Centered Studio Window on Desktop) */}
+          <motion.div
+            initial={isMobile ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 16 }}
+            animate={isMobile ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={isMobile ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+            className="relative z-10 w-full md:max-w-5xl h-[92dvh] md:h-[86vh] rounded-t-3xl md:rounded-3xl border border-border bg-secondary/95 dark:bg-zinc-950 shadow-2xl flex flex-col overflow-hidden"
+          >
+            {/* Mobile Drag Handle */}
+            <div className="md:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
+            </div>
+
+            <form
+              id="study-notebook-form"
+              onSubmit={onSave}
+              className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 p-3 sm:p-4 overflow-hidden"
+            >
+              {/* LEFT SIDEBAR: PAGES (Desktop always visible; Mobile collapsible) */}
+              <aside className="hidden md:flex w-64 shrink-0 flex-col rounded-2xl bg-card border border-border/80 p-3.5 shadow-xs overflow-hidden">
+                <div className="flex items-center justify-between mb-3 px-1">
+                  <span className="text-base font-bold text-foreground tracking-tight">
+                    Pages
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onNewPage}
+                    title="New note page"
+                    className="w-7 h-7 rounded-full bg-foreground text-background flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+                  >
+                    <Plus size={15} strokeWidth={2.5} />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-0.5">
+                  {!editingNoteId && (
+                    <div className="w-full text-left rounded-xl px-3.5 py-2.5 bg-foreground text-background shadow-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold truncate">
+                          {formTitle.trim() || "Untitled"}
+                        </span>
+                        <span className="text-[10px] opacity-75 shrink-0">
+                          {formatShortDate(formDate)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] opacity-70 truncate mt-0.5">
+                        {formContent.trim() || "New study note..."}
+                      </p>
+                    </div>
+                  )}
+
+                  {folderNotes.map((n) => {
+                    const isActive = editingNoteId === n.id;
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => onSelectPage(n)}
+                        className={`w-full text-left rounded-xl px-3.5 py-2.5 transition-all cursor-pointer border ${
+                          isActive
+                            ? "bg-foreground text-background border-foreground shadow-sm"
+                            : "bg-secondary/40 hover:bg-secondary/80 text-foreground border-border/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold truncate">
+                            {n.title || "Untitled"}
+                          </span>
+                          <span
+                            className={`text-[10px] shrink-0 ${
+                              isActive ? "opacity-75" : "text-muted-foreground"
+                            }`}
+                          >
+                            {formatShortDate(n.date)}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[11px] truncate mt-0.5 ${
+                            isActive ? "opacity-75" : "text-muted-foreground"
+                          }`}
+                        >
+                          {n.content || "Empty note"}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* RIGHT WORKSPACE: TOOLBAR + METADATA + LINED PAPER CANVAS */}
+              <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+                {/* Top Formatting & Action Bar */}
+                <div className="rounded-2xl bg-card border border-border/80 px-3 py-2 shadow-xs flex flex-col gap-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    {/* Mobile Pages Switcher + Mode Pill */}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowMobilePages((p) => !p)}
+                        className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer"
+                      >
+                        <FileText size={13} />
+                        <span>Pages ({folderNotes.length})</span>
+                        <ChevronDown
+                          size={12}
+                          className={`transition-transform ${showMobilePages ? "rotate-180" : ""}`}
+                        />
+                      </button>
+
+                      <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-foreground text-background text-xs font-bold">
+                        <span className="font-serif">T</span>
+                        <span>Write</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowMetaBar((p) => !p)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-[11px] font-semibold text-foreground cursor-pointer transition-colors"
+                      >
+                        <Folder size={12} className="text-primary" />
+                        <span className="truncate max-w-[90px] sm:max-w-[140px]">
+                          {modalFolderMode === "new" && modalNewFolderName.trim()
+                            ? modalNewFolderName.trim()
+                            : currentFolderName}
+                        </span>
+                        <ChevronDown
+                          size={11}
+                          className={`transition-transform ${showMetaBar ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Save & Close */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={onNewPage}
+                        className="md:hidden w-8 h-8 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground cursor-pointer"
+                        title="New note"
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-xs"
+                      >
+                        <Check size={13} strokeWidth={2.5} />
+                        <span>{isSubmitting ? "Saving..." : editingNoteId ? "Save" : "Create"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close notebook"
+                        className="w-8 h-8 rounded-xl bg-secondary/70 hover:bg-secondary border border-border flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mobile Collapsible Pages List */}
+                  {showMobilePages && (
+                    <div className="md:hidden pt-1 border-t border-border/60 max-h-40 overflow-y-auto space-y-1.5">
+                      {folderNotes.map((n) => {
+                        const isActive = editingNoteId === n.id;
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectPage(n);
+                              setShowMobilePages(false);
+                            }}
+                            className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                              isActive
+                                ? "bg-foreground text-background font-bold"
+                                : "bg-secondary/50 text-foreground"
+                            }`}
+                          >
+                            <span className="truncate">{n.title || "Untitled"}</span>
+                            <span className="text-[10px] opacity-70 shrink-0">
+                              {formatShortDate(n.date)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Rich Text Formatting Toolbar */}
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("formatBlock", "H1")}
+                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-bold text-foreground cursor-pointer"
+                        title="Heading 1"
+                      >
+                        H1
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("formatBlock", "H2")}
+                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-bold text-foreground cursor-pointer"
+                        title="Heading 2"
+                      >
+                        H2
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("formatBlock", "P")}
+                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Body text"
+                      >
+                        Aa
+                      </button>
+                      <span className="w-px h-4 bg-border mx-1" />
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("bold")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Bold"
+                      >
+                        <Bold size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("italic")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Italic"
+                      >
+                        <Italic size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("underline")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Underline"
+                      >
+                        <Underline size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("strikeThrough")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Strikethrough"
+                      >
+                        <Strikethrough size={14} />
+                      </button>
+                      <span className="w-px h-4 bg-border mx-1" />
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("insertUnorderedList")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Bullet list"
+                      >
+                        <List size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("insertOrderedList")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        title="Numbered list"
+                      >
+                        <ListOrdered size={14} />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("undo")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Undo"
+                      >
+                        <Undo2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => execFormat("redo")}
+                        className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Redo"
+                      >
+                        <Redo2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Folder, Sentiment, Date & Tags Bar */}
+                  {showMetaBar && (
+                    <div className="pt-2 border-t border-border/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                            Folder
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModalFolderMode(modalFolderMode === "existing" ? "new" : "existing")
+                            }
+                            className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            {modalFolderMode === "existing" ? "+ New folder" : "Use existing"}
+                          </button>
+                        </div>
+                        {modalFolderMode === "existing" ? (
+                          <select
+                            value={formFolderId}
+                            onChange={(e) => setFormFolderId(e.target.value)}
+                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          >
+                            {folders.map((f) => (
+                              <option key={f.id} value={f.id} className="bg-card text-foreground">
+                                {f.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder="New folder name..."
+                            value={modalNewFolderName}
+                            onChange={(e) => setModalNewFolderName(e.target.value)}
+                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          />
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Sentiment
+                        </label>
+                        <select
+                          value={formSentiment}
+                          onChange={(e) => setFormSentiment(e.target.value as NotebookSentiment)}
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                        >
+                          <option value="general" className="bg-card text-foreground">General Insight</option>
+                          <option value="positive" className="bg-card text-foreground">Positive Habit</option>
+                          <option value="negative" className="bg-card text-foreground">Mistake to Avoid</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Date
+                        </label>
+                        <input
+                          type="date"
+                          value={formDate}
+                          onChange={(e) => setFormDate(e.target.value)}
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Tags
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Discipline, Nifty..."
+                          value={formTagInput}
+                          onChange={(e) => setFormTagInput(e.target.value)}
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Lined Paper Writing Canvas */}
+                <div className="flex-1 min-h-0 rounded-2xl border border-border/80 bg-[#FAF9F5] dark:bg-zinc-900/95 shadow-xs overflow-y-auto custom-scrollbar px-5 sm:px-10 py-6 sm:py-8">
+                  <input
+                    type="text"
+                    value={formTitle}
+                    onChange={(e) => setFormTitle(e.target.value)}
+                    placeholder="Untitled"
+                    className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none mb-3"
+                  />
+
+                  <div className="relative min-h-[380px]">
+                    {!formContent && (
+                      <div className="pointer-events-none absolute top-0 left-0 text-sm sm:text-base text-muted-foreground/45 leading-[32px]">
+                        Start writing...
+                      </div>
+                    )}
+                    <div
+                      ref={editorRef}
+                      contentEditable
+                      suppressContentEditableWarning
+                      onInput={handleEditorInput}
+                      className="min-h-[380px] w-full outline-none text-sm sm:text-base text-foreground leading-[32px] [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:leading-[32px] [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-[32px] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                      style={{
+                        backgroundImage:
+                          "repeating-linear-gradient(to bottom, transparent, transparent 31px, rgba(120, 120, 120, 0.14) 31px, rgba(120, 120, 120, 0.14) 32px)",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
