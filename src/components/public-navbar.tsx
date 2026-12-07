@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, ChevronRight, ArrowRight } from "lucide-react";
+import { ChevronRight, ArrowRight } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AnimatedNavLinks } from "@/components/animated-nav";
@@ -45,6 +45,20 @@ export function PublicNavbar({
     setMobileOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen]);
+
   const handleMobileNavClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     href: string
@@ -75,7 +89,7 @@ export function PublicNavbar({
   return (
     <>
       <header
-        className={`fixed top-3 sm:top-4 md:top-6 left-1/2 -translate-x-1/2 w-[94%] max-w-[1200px] z-50 rounded-full border border-black/5 dark:border-white/10 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2 sm:py-2.5 md:py-3 transition-all duration-300 ${
+        className={`fixed top-2 sm:top-3 md:top-6 left-0 right-0 md:left-1/2 md:right-auto md:-translate-x-1/2 w-full md:w-[94%] md:max-w-[1200px] z-50 md:rounded-full md:border md:border-black/5 md:dark:border-white/10 bg-transparent md:bg-white/85 md:dark:bg-zinc-950/85 md:backdrop-blur-xl shadow-none md:shadow-[0_8px_30px_rgb(0,0,0,0.06)] md:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2.5 md:py-3 transition-all duration-300 ${
           parallaxHidden
             ? "opacity-0 -translate-y-6 pointer-events-none"
             : "opacity-100 translate-y-0"
@@ -96,15 +110,32 @@ export function PublicNavbar({
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {pathname !== "/" && <ThemeToggle />}
           <PublicNavAuth onMenuOpen={() => setMobileOpen(false)} />
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
-            className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-foreground hover:bg-secondary/80 transition-colors cursor-pointer shrink-0"
+            className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-foreground bg-transparent hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
-            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
+            <span className="relative w-5 h-3.5 flex flex-col justify-between items-center" aria-hidden="true">
+              <motion.span
+                animate={mobileOpen ? { rotate: 45, y: 6 } : { rotate: 0, y: 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 26, mass: 0.7 }}
+                className="block w-5 h-[1.75px] rounded-full bg-current origin-center"
+              />
+              <motion.span
+                animate={mobileOpen ? { opacity: 0, scaleX: 0 } : { opacity: 1, scaleX: 1 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="block w-5 h-[1.75px] rounded-full bg-current origin-center"
+              />
+              <motion.span
+                animate={mobileOpen ? { rotate: -45, y: -6 } : { rotate: 0, y: 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 26, mass: 0.7 }}
+                className="block w-5 h-[1.75px] rounded-full bg-current origin-center"
+              />
+            </span>
+          </motion.button>
         </div>
       </header>
 
@@ -124,34 +155,45 @@ export function PublicNavbar({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16 }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                   onClick={() => setMobileOpen(false)}
-                  className="fixed inset-0 bg-black/25 backdrop-blur-[1px]"
+                  className="fixed inset-0 bg-black/35 dark:bg-black/55 backdrop-blur-md"
                 />
 
                 <motion.div
-                  initial={{ opacity: 0, y: -12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="fixed top-[4.5rem] left-3 right-3 z-50 rounded-2xl border border-zinc-200/90 dark:border-white/10 bg-white dark:bg-[#0B0B0D] shadow-xl p-4"
+                  initial={{ opacity: 0, y: -16, scale: 0.96, filter: "blur(6px)" }}
+                  animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, y: -12, scale: 0.97, filter: "blur(4px)" }}
+                  transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                  className="fixed top-[4.25rem] left-3 right-3 z-50 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-[#0B0B0D]/95 backdrop-blur-2xl shadow-2xl p-4"
                 >
                   <nav className="space-y-1">
-                    {PUBLIC_NAV_LINKS.map((link) => {
+                    {PUBLIC_NAV_LINKS.map((link, idx) => {
                       const isActive = pathname === link.href;
                       return (
-                        <Link
+                        <motion.div
                           key={link.href}
-                          href={link.href}
-                          onClick={(e) => handleMobileNavClick(e, link.href)}
-                          className={`block px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                            isActive
-                              ? "bg-zinc-100 dark:bg-white/10 text-foreground font-semibold"
-                              : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/5"
-                          }`}
+                          initial={{ opacity: 0, x: -8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{
+                            delay: 0.04 + idx * 0.035,
+                            duration: 0.26,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
                         >
-                          {link.label}
-                        </Link>
+                          <Link
+                            href={link.href}
+                            onClick={(e) => handleMobileNavClick(e, link.href)}
+                            className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                              isActive
+                                ? "bg-zinc-100 dark:bg-white/10 text-foreground font-semibold"
+                                : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/5"
+                            }`}
+                          >
+                            <span>{link.label}</span>
+                            <ChevronRight size={14} className="opacity-40" />
+                          </Link>
+                        </motion.div>
                       );
                     })}
                   </nav>
