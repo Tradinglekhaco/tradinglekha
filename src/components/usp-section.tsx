@@ -200,11 +200,9 @@ export function UspSection() {
                       delay: idx * 0.06,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="flex"
+                    className="flex min-w-0 w-full overflow-hidden"
                   >
-                    <div className="w-full flex [&>div]:w-full [&>div]:flex [&>div]:flex-col [&>div]:justify-center [&>div]:rounded-lg">
-                      <BrokerComingSoonMarquee />
-                    </div>
+                    <BrokerComingSoonMarquee compact />
                   </motion.div>
                 );
               }

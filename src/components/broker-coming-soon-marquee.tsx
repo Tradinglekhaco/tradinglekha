@@ -97,21 +97,37 @@ function MarqueeBrokerIcon({ item, size = 28 }: { item: MarqueeBrokerItem; size?
   }
 }
 
-export function BrokerComingSoonMarquee({ tier }: { tier?: string | null }) {
+export function BrokerComingSoonMarquee({
+  tier,
+  compact = false,
+}: {
+  tier?: string | null;
+  compact?: boolean;
+}) {
   const track = [...SLIDING_BROKERS, ...SLIDING_BROKERS, ...SLIDING_BROKERS];
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-border/80 bg-gradient-to-b from-secondary/50 via-card to-secondary/40 dark:from-zinc-900/70 dark:via-[#0c0c0f] dark:to-zinc-900/60 px-5 sm:px-8 py-10 sm:py-12 text-center shadow-xs">
+    <div
+      className={`relative w-full min-w-0 overflow-hidden border border-border/80 bg-gradient-to-b from-secondary/50 via-card to-secondary/40 dark:from-zinc-900/70 dark:via-[#0c0c0f] dark:to-zinc-900/60 text-center shadow-xs ${
+        compact
+          ? "rounded-lg px-4 sm:px-6 py-6 sm:py-7 flex flex-col justify-center h-full"
+          : "rounded-3xl px-5 sm:px-8 py-10 sm:py-12"
+      }`}
+    >
       {/* Subtle ambient top glow */}
       <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-96 rounded-full bg-emerald-500/8 dark:bg-emerald-400/10 blur-3xl" />
 
-      <div className="relative z-10 max-w-2xl mx-auto space-y-6">
+      <div className={`relative z-10 w-full min-w-0 mx-auto ${compact ? "space-y-4" : "max-w-2xl space-y-6"}`}>
         {/* Eyebrow + Bold Centered Heading */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600 dark:text-emerald-400">
+        <div className={compact ? "space-y-1.5" : "space-y-2"}>
+          <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600 dark:text-emerald-400">
             Coming Soon · Connect In 60 Seconds
           </p>
-          <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-[1.15] text-foreground">
+          <h3
+            className={`font-extrabold tracking-tight leading-[1.15] text-foreground ${
+              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"
+            }`}
+          >
             Works With 10 Brokers
             <br />
             &amp; Prop Firms
@@ -119,14 +135,24 @@ export function BrokerComingSoonMarquee({ tier }: { tier?: string | null }) {
         </div>
 
         {/* Row 1: Two Featured Platform Cards (MT4 & MT5) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-xl mx-auto">
+        <div
+          className={`grid grid-cols-2 mx-auto w-full ${
+            compact ? "gap-2.5 max-w-md" : "gap-3.5 max-w-xl"
+          }`}
+        >
           {FEATURED_PLATFORMS.map((platform) => (
             <div
               key={platform.id}
-              className="flex items-center justify-center gap-3 rounded-2xl bg-background/95 dark:bg-zinc-900/90 border border-border/80 px-6 py-4 shadow-xs"
+              className={`flex items-center justify-center rounded-2xl bg-background/95 dark:bg-zinc-900/90 border border-border/80 shadow-xs min-w-0 ${
+                compact ? "gap-2 px-3 py-2.5" : "gap-3 px-6 py-4"
+              }`}
             >
-              <MarqueeBrokerIcon item={platform} size={32} />
-              <span className="text-base sm:text-lg font-extrabold tracking-tight text-foreground">
+              <MarqueeBrokerIcon item={platform} size={compact ? 24 : 32} />
+              <span
+                className={`font-extrabold tracking-tight text-foreground truncate ${
+                  compact ? "text-xs sm:text-sm" : "text-base sm:text-lg"
+                }`}
+              >
                 {platform.name}
               </span>
             </div>
@@ -134,9 +160,9 @@ export function BrokerComingSoonMarquee({ tier }: { tier?: string | null }) {
         </div>
 
         {/* Row 2: Smooth Horizontal Sliding Marquee of Remaining 8 Brokers */}
-        <div className="w-full overflow-hidden py-1 [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
+        <div className="w-full min-w-0 overflow-hidden py-1 [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
           <motion.div
-            className="flex items-center gap-3 w-max"
+            className="flex items-center gap-2.5 w-max"
             animate={{ x: ["0%", "-33.333%"] }}
             transition={{
               repeat: Infinity,
@@ -148,10 +174,16 @@ export function BrokerComingSoonMarquee({ tier }: { tier?: string | null }) {
             {track.map((broker, idx) => (
               <div
                 key={`broker-${broker.id}-${idx}`}
-                className="flex items-center gap-2.5 rounded-2xl bg-background/95 dark:bg-zinc-900/90 border border-border/80 px-4 py-2.5 shadow-2xs shrink-0"
+                className={`flex items-center rounded-xl bg-background/95 dark:bg-zinc-900/90 border border-border/80 shadow-2xs shrink-0 ${
+                  compact ? "gap-2 px-3 py-1.5" : "gap-2.5 px-4 py-2.5 rounded-2xl"
+                }`}
               >
-                <MarqueeBrokerIcon item={broker} size={24} />
-                <span className="text-xs sm:text-sm font-bold text-foreground whitespace-nowrap">
+                <MarqueeBrokerIcon item={broker} size={compact ? 20 : 24} />
+                <span
+                  className={`font-bold text-foreground whitespace-nowrap ${
+                    compact ? "text-[11px] sm:text-xs" : "text-xs sm:text-sm"
+                  }`}
+                >
                   {broker.name}
                 </span>
               </div>
@@ -160,7 +192,11 @@ export function BrokerComingSoonMarquee({ tier }: { tier?: string | null }) {
         </div>
 
         {/* Clean Centered Trust Footer */}
-        <div className="pt-1 space-y-0.5 text-xs sm:text-sm text-muted-foreground font-medium">
+        <div
+          className={`pt-0.5 space-y-0.5 text-muted-foreground font-medium ${
+            compact ? "text-[11px] sm:text-xs" : "text-xs sm:text-sm"
+          }`}
+        >
           <p>Secure &amp; encrypted</p>
           <p>Your funds stay with your broker</p>
         </div>
