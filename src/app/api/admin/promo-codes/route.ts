@@ -27,6 +27,10 @@ export async function POST(req: NextRequest) {
       body.maxUses === "" || body.maxUses === null || body.maxUses === undefined
         ? null
         : Math.max(1, Math.floor(Number(body.maxUses)));
+    const rawPlans = Array.isArray(body.applicablePlans)
+      ? body.applicablePlans.map((p: any) => String(p).trim().toLowerCase()).filter(Boolean)
+      : ["all"];
+    const applicablePlans = rawPlans.length === 0 || rawPlans.includes("all") ? ["all"] : rawPlans;
 
     if (!code || code.length < 3) {
       return NextResponse.json({ error: "Promo code must be at least 3 characters." }, { status: 400 });
@@ -44,6 +48,7 @@ export async function POST(req: NextRequest) {
       discountPercent,
       assignedTo,
       commissionPercent,
+      applicablePlans,
       maxUses,
       usedCount: 0,
       totalRevenueInr: 0,
@@ -90,6 +95,14 @@ export async function PATCH(req: NextRequest) {
         : {}),
       ...(body.maxUses !== undefined
         ? { maxUses: body.maxUses === null || body.maxUses === "" ? null : Math.max(1, Math.floor(Number(body.maxUses))) }
+        : {}),
+      ...(Array.isArray(body.applicablePlans)
+        ? {
+            applicablePlans:
+              body.applicablePlans.length === 0 || body.applicablePlans.includes("all")
+                ? ["all"]
+                : body.applicablePlans.map((p: any) => String(p).trim().toLowerCase()).filter(Boolean),
+          }
         : {}),
     };
 

@@ -85,7 +85,10 @@ export async function POST(req: Request) {
     let discountInr = 0;
 
     if (body.promoCode && String(body.promoCode).trim()) {
-      const check = await validatePromoCode(body.promoCode);
+      const check = await validatePromoCode(body.promoCode, {
+        plan: tier,
+        cycle: billingCycle,
+      });
       if (!check.valid || !check.promo) {
         return NextResponse.json({ error: check.error || "Invalid promo code." }, { status: 400 });
       }

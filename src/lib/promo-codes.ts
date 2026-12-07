@@ -21,6 +21,21 @@ export interface PromoReferralEntry {
   source: "referral_link" | "promo_code";
 }
 
+export type PromoPlanTarget =
+  | "all"
+  | "pro_monthly"
+  | "pro_yearly"
+  | "premium_monthly"
+  | "premium_yearly";
+
+export const PROMO_PLAN_LABELS: Record<string, string> = {
+  all: "All Plans",
+  pro_monthly: "Pro Monthly",
+  pro_yearly: "Pro Yearly",
+  premium_monthly: "Premium Monthly",
+  premium_yearly: "Premium Yearly",
+};
+
 export interface PromoCodeRecord {
   id: string;
   partnerId?: string;
@@ -28,6 +43,7 @@ export interface PromoCodeRecord {
   discountPercent: number;
   assignedTo: string;
   commissionPercent: number;
+  applicablePlans?: string[];
   maxUses: number | null;
   usedCount: number;
   totalRevenueInr: number;
@@ -55,6 +71,10 @@ export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
     return parsed.map((c: PromoCodeRecord) => ({
       ...c,
       partnerId: resolvePartnerId(c),
+      applicablePlans:
+        Array.isArray(c.applicablePlans) && c.applicablePlans.length > 0
+          ? c.applicablePlans
+          : ["all"],
       referralSignups: Array.isArray(c.referralSignups) ? c.referralSignups : [],
     }));
   } catch {
@@ -86,7 +106,10 @@ export async function savePromoCodes(codes: PromoCodeRecord[]): Promise<void> {
   }
 }
 
-export async function validatePromoCode(rawCode?: string | null): Promise<{
+export async function validatePromoCode(
+  rawCode?: string | null,
+  planContext?: { plan?: string | null; cycle?: string | null }
+): Promise<{
   valid: boolean;
   error?: string;
   promo?: PromoCodeRecord;
@@ -101,6 +124,26 @@ export async function validatePromoCode(rawCode?: string | null): Promise<{
   if (match.maxUses !== null && match.usedCount >= match.maxUses) {
     return { valid: false, error: "This promo code has reached its usage limit." };
   }
+
+  const allowed =
+    Array.isArray(match.applicablePlans) && match.applicablePlans.length > 0
+      ? match.applicablePlans
+      : ["all"];
+
+  if (!allowed.includes("all") && planContext?.plan) {
+    const p = String(planContext.plan).toLowerCase().trim();
+    const c = String(planContext.cycle || "monthly").toLowerCase().trim();
+    const exactKey = `${p}_${c}`;
+    const isAllowed = allowed.includes(exactKey) || allowed.includes(p);
+    if (!isAllowed) {
+      const readable = allowed.map((k) => PROMO_PLAN_LABELS[k] || k).join(", ");
+      return {
+        valid: false,
+        error: `This promo code is only valid for ${readable}.`,
+      };
+    }
+  }
+
   return { valid: true, promo: match };
 }
 

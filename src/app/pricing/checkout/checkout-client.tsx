@@ -101,11 +101,19 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       fetch("/api/promo/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: clean }),
+        body: JSON.stringify({
+          code: clean,
+          plan: searchParams.get("plan") || "pro",
+          cycle: searchParams.get("cycle") || "monthly",
+        }),
       })
         .then((r) => r.json())
         .then((d) => {
-          if (d?.valid) setAppliedPromo({ code: d.code, discountPercent: d.discountPercent });
+          if (d?.valid) {
+            setAppliedPromo({ code: d.code, discountPercent: d.discountPercent });
+          } else if (d?.error) {
+            setPromoError(d.error);
+          }
         })
         .catch(() => {});
     }
@@ -120,7 +128,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       const res = await fetch("/api/promo/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: clean }),
+        body: JSON.stringify({
+          code: clean,
+          plan: selectedPlan,
+          cycle: billingCycle,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.valid) {

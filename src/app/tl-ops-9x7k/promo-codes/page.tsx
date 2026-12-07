@@ -30,6 +30,7 @@ interface PromoCodeRow {
   discountPercent: number;
   assignedTo: string;
   commissionPercent: number;
+  applicablePlans?: string[];
   maxUses: number | null;
   usedCount: number;
   totalRevenueInr: number;
@@ -114,6 +115,28 @@ export default function AdminPromoCodesPage() {
   const [assignedTo, setAssignedTo] = useState("");
   const [commissionPercent, setCommissionPercent] = useState("10");
   const [maxUses, setMaxUses] = useState("");
+  const [applicablePlans, setApplicablePlans] = useState<string[]>(["all"]);
+
+  const PLAN_OPTIONS = [
+    { key: "all", label: "All Plans" },
+    { key: "pro_monthly", label: "Pro Monthly" },
+    { key: "pro_yearly", label: "Pro Yearly" },
+    { key: "premium_monthly", label: "Premium Monthly" },
+    { key: "premium_yearly", label: "Premium Yearly" },
+  ] as const;
+
+  const togglePlanTarget = (planKey: string) => {
+    if (planKey === "all") {
+      setApplicablePlans(["all"]);
+      return;
+    }
+    setApplicablePlans((prev) => {
+      const withoutAll = prev.filter((p) => p !== "all");
+      const exists = withoutAll.includes(planKey);
+      const next = exists ? withoutAll.filter((p) => p !== planKey) : [...withoutAll, planKey];
+      return next.length === 0 ? ["all"] : next;
+    });
+  };
 
   const loadCodes = async () => {
     try {
@@ -149,6 +172,7 @@ export default function AdminPromoCodesPage() {
           discountPercent: Number(discountPercent) || 20,
           assignedTo: assignedTo.trim() || "Unassigned",
           commissionPercent: Number(commissionPercent) || 0,
+          applicablePlans,
           maxUses: maxUses.trim() ? Number(maxUses) : null,
         }),
       });
@@ -161,6 +185,7 @@ export default function AdminPromoCodesPage() {
       setCode("");
       setAssignedTo("");
       setMaxUses("");
+      setApplicablePlans(["all"]);
       toast.success(`Promo code ${data.code.code} created`);
     } finally {
       setSaving(false);
@@ -426,6 +451,28 @@ export default function AdminPromoCodesPage() {
             />
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+            Valid on plans:
+          </span>
+          {PLAN_OPTIONS.map((opt) => {
+            const active = applicablePlans.includes(opt.key);
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => togglePlanTarget(opt.key)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  active
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
         <button
           type="submit"
           disabled={saving}
@@ -479,6 +526,19 @@ export default function AdminPromoCodesPage() {
                         <td className="py-3 px-4 font-mono">
                           <div className="font-bold text-foreground">{row.code}</div>
                           <div className="text-[10px] text-muted-foreground">ID: {pid}</div>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {(row.applicablePlans && row.applicablePlans.length > 0
+                              ? row.applicablePlans
+                              : ["all"]
+                            ).map((planKey) => (
+                              <span
+                                key={planKey}
+                                className="px-1.5 py-0.5 rounded bg-secondary text-[9px] font-semibold text-muted-foreground border border-border/70"
+                              >
+                                {PLAN_OPTIONS.find((o) => o.key === planKey)?.label || planKey}
+                              </span>
+                            ))}
+                          </div>
                         </td>
                         <td className="py-3 px-4">
                           <button
