@@ -166,7 +166,7 @@ export function PricingComparison() {
         {/* Right Column: Sticky Plan Header + Scrolling Feature Rows */}
         <div className="w-full min-w-0">
           {/* Sticky Plan Header */}
-          <div className="sticky top-0 md:top-[92px] z-20 bg-background/95 backdrop-blur-md border-b border-border py-3 px-1 sm:px-3">
+          <div className="sticky top-[60px] md:top-[92px] z-20 bg-background/95 backdrop-blur-md border-b border-border py-3 px-1 sm:px-3">
             <div className="grid grid-cols-[1.45fr_repeat(3,minmax(0,1fr))] sm:grid-cols-[1.85fr_repeat(3,minmax(0,1fr))] items-center gap-1.5 sm:gap-3">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:invisible">
                 Features

@@ -92,17 +92,17 @@ export function LandingClient({ user }: { user: any }) {
       <div className="min-h-screen bg-[#FDFCF8] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0">
           <Aurora
-            colorStops={["#000000", "#18181b", "#3f3f46"]}
-            amplitude={1.1}
-            blend={0.85}
-            height={0.26}
-            speed={1}
-            glow={0.4}
+            colorStops={["#18181b", "#52525b", "#a1a1aa"]}
+            amplitude={0.95}
+            blend={0.88}
+            height={0.22}
+            speed={0.9}
+            glow={0.25}
             scale={1}
             brightness={1}
             layers={1}
             direction="top"
-            opacity={0.78}
+            opacity={0.28}
             mouseInteraction
             intro
             lightMode={isLightMode}
