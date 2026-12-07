@@ -782,8 +782,30 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     return { all, active, paused, archived, totalMissed };
   }, [liveStrategies]);
 
+  const isPlaybookLimitReached = liveStrategies.length >= maxPlaybooks;
+
   // Open Create Setup Drawer
   const handleOpenCreateDrawer = () => {
+    if (isPlaybookLimitReached) {
+      toast.error(
+        effectiveTier === "premium"
+          ? "Fair-use cap of 40 playbook setups reached."
+          : effectiveTier === "pro"
+          ? "Pro plan allows up to 10 playbook setups. Upgrade to Premium for unlimited* setups."
+          : "Essential plan allows 1 playbook. Get Pro to unlock more playbooks.",
+        effectiveTier !== "premium"
+          ? {
+              action: {
+                label: "Get Pro",
+                onClick: () => {
+                  window.location.href = "/dashboard/settings?tab=subscription";
+                },
+              },
+            }
+          : undefined
+      );
+      return;
+    }
     setEditingStrategyId(null);
     setFormName("");
     setFormInitial("N");
@@ -1823,15 +1845,32 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                   </select>
                 </div>
 
-                {/* Compact + New Setup Icon Button beside Sort */}
+                {/* Compact + New Setup / Locked Icon Button beside Sort */}
                 <button
                   type="button"
                   onClick={handleOpenCreateDrawer}
-                  aria-label="New setup"
-                  title="New setup"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-foreground text-background hover:bg-foreground/90 transition-all active:scale-95 cursor-pointer shadow-xs shrink-0"
+                  aria-label={isPlaybookLimitReached ? "Playbook limit reached — Get Pro" : "New setup"}
+                  title={
+                    isPlaybookLimitReached
+                      ? `Locked (${liveStrategies.length}/${maxPlaybooks}) — Get Pro to unlock more`
+                      : "New setup"
+                  }
+                  className={`inline-flex items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer shadow-xs shrink-0 ${
+                    isPlaybookLimitReached
+                      ? "h-8 px-2.5 gap-1.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 text-[11px] font-bold"
+                      : "w-8 h-8 bg-foreground text-background hover:bg-foreground/90"
+                  }`}
                 >
-                  <Plus size={15} strokeWidth={2.5} />
+                  {isPlaybookLimitReached ? (
+                    <>
+                      <Lock size={13} strokeWidth={2.5} />
+                      <span className="hidden sm:inline">
+                        {effectiveTier === "basic" ? "Get Pro" : "Locked"}
+                      </span>
+                    </>
+                  ) : (
+                    <Plus size={15} strokeWidth={2.5} />
+                  )}
                 </button>
               </div>
             </div>
@@ -2036,17 +2075,40 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
           <button
             type="button"
             onClick={handleOpenCreateDrawer}
-            className="rounded-2xl border-2 border-dashed border-border/80 hover:border-foreground/40 bg-card/40 hover:bg-secondary/30 p-8 flex flex-col items-center justify-center text-center transition-all cursor-pointer group min-h-[260px]"
+            className={`rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center text-center transition-all cursor-pointer group min-h-[260px] ${
+              isPlaybookLimitReached
+                ? "border-amber-500/35 bg-amber-500/5 hover:bg-amber-500/10"
+                : "border-border/80 hover:border-foreground/40 bg-card/40 hover:bg-secondary/30"
+            }`}
           >
-            <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-foreground group-hover:text-background transition-all mb-3">
-              <Plus size={18} strokeWidth={2.5} />
+            <div
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all mb-3 ${
+                isPlaybookLimitReached
+                  ? "bg-amber-500/15 text-amber-500"
+                  : "bg-secondary text-muted-foreground group-hover:text-foreground group-hover:bg-foreground group-hover:text-background"
+              }`}
+            >
+              {isPlaybookLimitReached ? <Lock size={18} strokeWidth={2.5} /> : <Plus size={18} strokeWidth={2.5} />}
             </div>
             <h4 className="font-bold text-sm text-foreground group-hover:text-foreground">
-              Create your own setup
+              {isPlaybookLimitReached
+                ? `Playbook Limit Reached (${liveStrategies.length}/${maxPlaybooks})`
+                : "Create your own setup"}
             </h4>
             <p className="text-xs text-muted-foreground mt-1">
-              Or start from a template
+              {isPlaybookLimitReached
+                ? effectiveTier === "basic"
+                  ? "Get Pro to unlock up to 10 playbooks"
+                  : effectiveTier === "pro"
+                  ? "Get Premium to unlock unlimited* playbooks"
+                  : "Fair-use limit reached"
+                : "Or start from a template"}
             </p>
+            {isPlaybookLimitReached && effectiveTier !== "premium" && (
+              <span className="mt-3 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                Get {effectiveTier === "basic" ? "Pro" : "Premium"} to Unlock
+              </span>
+            )}
           </button>
         </div>
       )}

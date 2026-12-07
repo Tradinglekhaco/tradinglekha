@@ -26,7 +26,8 @@ import {
   FolderOpen,
   MoreVertical,
   LayoutList,
-  LayoutGrid
+  LayoutGrid,
+  Lock
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -555,8 +556,31 @@ export default function NotesPage() {
     setIsNoteModalOpen(true);
   };
 
+  const maxFolders = userTier === "premium" ? 40 : userTier === "pro" ? 10 : 2;
+  const isFolderLimitReached = folders.length >= maxFolders;
+
   // Folder Operations
   const handleOpenCreateFolder = () => {
+    if (isFolderLimitReached) {
+      toast.error(
+        userTier === "premium"
+          ? "Fair-use cap of 40 study note folders reached."
+          : userTier === "pro"
+          ? "Pro plan allows up to 10 study folders. Upgrade to Premium to unlock more."
+          : "Essential plan allows 2 study folders. Get Pro to unlock more.",
+        userTier !== "premium"
+          ? {
+              action: {
+                label: "Get Pro",
+                onClick: () => {
+                  window.location.href = "/dashboard/settings?tab=subscription";
+                },
+              },
+            }
+          : undefined
+      );
+      return;
+    }
     setEditingFolder(null);
     setFolderNameInput("");
     setIsFolderModalOpen(true);
@@ -914,17 +938,40 @@ export default function NotesPage() {
           );
         })}
 
-        {/* New Folder Button matching reference image */}
+        {/* New Folder / Locked Button matching reference image */}
         <button
           type="button"
           onClick={handleOpenCreateFolder}
-          className="group flex flex-col items-center gap-1 p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer min-w-[56px] sm:min-w-[76px] opacity-70 hover:opacity-100"
+          title={
+            isFolderLimitReached
+              ? `Locked (${folders.length}/${maxFolders}) — Get Pro to unlock more folders`
+              : "Create new study folder"
+          }
+          className={`group flex flex-col items-center gap-1 p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer min-w-[56px] sm:min-w-[76px] ${
+            isFolderLimitReached ? "opacity-90 hover:opacity-100" : "opacity-70 hover:opacity-100"
+          }`}
         >
-          <div className="w-10 h-9 sm:w-14 sm:h-12 rounded-xl border-2 border-dashed border-border flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:border-foreground/50 transition-colors bg-secondary/20">
-            <FolderPlus size={17} className="sm:w-[22px] sm:h-[22px]" />
+          <div
+            className={`w-10 h-9 sm:w-14 sm:h-12 rounded-xl border-2 border-dashed flex items-center justify-center transition-colors ${
+              isFolderLimitReached
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-500"
+                : "border-border text-muted-foreground group-hover:text-foreground group-hover:border-foreground/50 bg-secondary/20"
+            }`}
+          >
+            {isFolderLimitReached ? (
+              <Lock size={16} className="sm:w-[20px] sm:h-[20px]" />
+            ) : (
+              <FolderPlus size={17} className="sm:w-[22px] sm:h-[22px]" />
+            )}
           </div>
-          <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground group-hover:text-foreground text-center">
-            New folder
+          <span
+            className={`text-[10px] sm:text-xs font-semibold text-center ${
+              isFolderLimitReached
+                ? "text-amber-600 dark:text-amber-400 font-bold"
+                : "text-muted-foreground group-hover:text-foreground"
+            }`}
+          >
+            {isFolderLimitReached ? (userTier === "basic" ? "Get Pro" : "Locked") : "New folder"}
           </span>
         </button>
       </div>

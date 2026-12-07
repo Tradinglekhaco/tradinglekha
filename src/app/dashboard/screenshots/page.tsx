@@ -28,7 +28,8 @@ import {
   BookOpen,
   Trash2,
   Folder,
-  Filter
+  Filter,
+  Lock
 } from 'lucide-react';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
@@ -291,6 +292,18 @@ export default function ScreenshotsPage() {
   useEffect(() => {
     setStudyScreenshots(getLocalStudyScreenshots(activeAccountId));
   }, [activeAccountId]);
+
+  const currentMonthKey = new Date().toISOString().slice(0, 7);
+  const currentMonthStudyCount = studyScreenshots.filter((s) => (s.date || "").startsWith(currentMonthKey)).length;
+  const currentMonthTradeCount = trades.filter((t) =>
+    String(t.openedAt || t.entryTime || "").startsWith(currentMonthKey)
+  ).length;
+  const isMonthlyScreenshotLimitReached =
+    userTier === "premium"
+      ? currentMonthStudyCount >= 100
+      : userTier === "pro"
+      ? currentMonthStudyCount >= 50
+      : currentMonthStudyCount + currentMonthTradeCount >= 10;
 
   const handleSaveStudyScreenshot = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -754,32 +767,63 @@ export default function ScreenshotsPage() {
               />
             }
           />
-          <MobileDropdown
-            trigger={
-              <span className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold text-xs transition-all shadow-xs cursor-pointer active:scale-95 shrink-0">
-                <Upload size={13} strokeWidth={2.5} />
-                <span className="sm:hidden">Upload</span>
-                <span className="hidden sm:inline">Upload Screenshot</span>
-                <ChevronDown size={12} className="opacity-75" />
-              </span>
-            }
-            headerTitle="Upload Screenshot"
-            headerSubtitle="Choose where to add your chart"
-            items={[
-              {
-                id: "study",
-                label: "Personal Study Screenshots",
-                icon: <BookOpen size={14} className="text-primary" />,
-                onSelect: () => setIsStudyModalOpen(true),
-              },
-              {
-                id: "trade",
-                label: "Trade Screenshot",
-                icon: <Camera size={14} className="text-emerald-500" />,
-                onSelect: () => tradeUploadBtnRef.current?.click(),
-              },
-            ]}
-          />
+          {userTier === "basic" && isMonthlyScreenshotLimitReached ? (
+            <Link
+              href="/dashboard/settings?tab=subscription"
+              title="Essential plan 10/10 monthly screenshot limit reached — Get Pro to unlock more"
+              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 font-bold text-xs transition-all shadow-xs shrink-0"
+            >
+              <Lock size={13} strokeWidth={2.5} />
+              <span className="sm:hidden">Get Pro</span>
+              <span className="hidden sm:inline">Get Pro (10/10 Used)</span>
+            </Link>
+          ) : (
+            <MobileDropdown
+              trigger={
+                <span className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background hover:bg-foreground/90 font-semibold text-xs transition-all shadow-xs cursor-pointer active:scale-95 shrink-0">
+                  <Upload size={13} strokeWidth={2.5} />
+                  <span className="sm:hidden">Upload</span>
+                  <span className="hidden sm:inline">Upload Screenshot</span>
+                  <ChevronDown size={12} className="opacity-75" />
+                </span>
+              }
+              headerTitle="Upload Screenshot"
+              headerSubtitle="Choose where to add your chart"
+              items={[
+                {
+                  id: "study",
+                  label: isMonthlyScreenshotLimitReached
+                    ? "Personal Study (Limit Reached — Upgrade)"
+                    : "Personal Study Screenshots",
+                  icon: isMonthlyScreenshotLimitReached ? (
+                    <Lock size={14} className="text-amber-500" />
+                  ) : (
+                    <BookOpen size={14} className="text-primary" />
+                  ),
+                  onSelect: () => {
+                    if (isMonthlyScreenshotLimitReached) {
+                      toast.error("Monthly study screenshot limit reached. Upgrade to unlock more.", {
+                        action: {
+                          label: "Upgrade",
+                          onClick: () => {
+                            window.location.href = "/dashboard/settings?tab=subscription";
+                          },
+                        },
+                      });
+                      return;
+                    }
+                    setIsStudyModalOpen(true);
+                  },
+                },
+                {
+                  id: "trade",
+                  label: "Trade Screenshot",
+                  icon: <Camera size={14} className="text-emerald-500" />,
+                  onSelect: () => tradeUploadBtnRef.current?.click(),
+                },
+              ]}
+            />
+          )}
         </div>
       </div>
 
