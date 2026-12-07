@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsActor } from "@/lib/admin-auth";
+import { invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
@@ -151,6 +152,8 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const targetUserId = String(body.userId || "").trim();
     const rawTier = String(body.tier || "").toLowerCase().trim();
+    const rawCycle = String(body.cycle || "").toLowerCase().trim();
+    const customDays = Number(body.durationDays || 0);
 
     if (!targetUserId) {
       return NextResponse.json({ error: "Missing userId" }, { status: 400 });
@@ -161,12 +164,36 @@ export async function PATCH(req: NextRequest) {
         where: { userId: targetUserId, status: "active" },
         data: { status: "cancelled", cancelledAt: new Date() },
       });
+      invalidateUserSessionCache(targetUserId);
       return NextResponse.json({ success: true, tier: "basic" });
     }
 
-    if (rawTier === "pro" || rawTier === "premium") {
+    const normalizedTier =
+      rawTier === "pro_monthly" || rawTier === "pro_yearly" || rawTier === "monthly"
+        ? "pro"
+        : rawTier === "premium_monthly" || rawTier === "premium_yearly" || rawTier === "yearly"
+        ? "premium"
+        : rawTier;
+
+    if (normalizedTier === "pro" || normalizedTier === "premium") {
+      const effectiveCycle =
+        rawCycle === "yearly" || rawTier.endsWith("_yearly")
+          ? "yearly"
+          : rawCycle === "monthly" || rawTier.endsWith("_monthly")
+          ? "monthly"
+          : normalizedTier === "premium"
+          ? "yearly"
+          : "monthly";
+
+      const days =
+        Number.isFinite(customDays) && customDays > 0
+          ? Math.round(customDays)
+          : effectiveCycle === "yearly"
+          ? 365
+          : 30;
+
       const periodEnd = new Date();
-      periodEnd.setDate(periodEnd.getDate() + (rawTier === "premium" ? 365 : 30));
+      periodEnd.setDate(periodEnd.getDate() + days);
 
       await prisma.userSubscription.updateMany({
         where: { userId: targetUserId, status: "active" },
@@ -176,12 +203,18 @@ export async function PATCH(req: NextRequest) {
       await prisma.userSubscription.create({
         data: {
           userId: targetUserId,
-          planType: rawTier,
+          planType: normalizedTier,
           status: "active",
           currentPeriodEnd: periodEnd,
         },
       });
-      return NextResponse.json({ success: true, tier: rawTier });
+      invalidateUserSessionCache(targetUserId);
+      return NextResponse.json({
+        success: true,
+        tier: normalizedTier,
+        cycle: effectiveCycle,
+        currentPeriodEnd: periodEnd.toISOString(),
+      });
     }
 
     return NextResponse.json({ error: "Invalid tier" }, { status: 400 });

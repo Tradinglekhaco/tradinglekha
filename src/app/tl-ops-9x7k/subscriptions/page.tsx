@@ -91,22 +91,28 @@ export default function AdminSubscriptionsPage() {
   });
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [razorpayError, setRazorpayError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [razorpayPayments, setRazorpayPayments] = useState<RazorpayPaymentRow[]>([]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const res = await fetch("/api/admin/subscriptions", { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to load subscriptions");
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || `Failed to load subscriptions (${res.status})`);
+      }
       setSummary(data.summary);
       setRazorpayConfigured(Boolean(data.razorpayConfigured));
       setRazorpayError(data.razorpayError || null);
       setTransactions(data.transactions || []);
       setRazorpayPayments(data.razorpayPayments || []);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to load subscription telemetry");
+      const msg = err?.message || "Failed to load subscription telemetry";
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -135,9 +141,32 @@ export default function AdminSubscriptionsPage() {
   };
 
   const filteredTransactions = useMemo(() => {
+    const base: TransactionRow[] =
+      transactions.length > 0
+        ? transactions
+        : razorpayPayments.map((p) => ({
+            id: p.id,
+            orderId: p.orderId,
+            paymentId: p.id,
+            userId: "",
+            userName: p.userName,
+            userEmail: p.userEmail,
+            plan: p.plan,
+            billingCycle: p.billingCycle,
+            amount: p.amount,
+            currency: p.currency,
+            status: p.status,
+            method: p.method,
+            fee: p.fee,
+            tax: p.tax,
+            contact: p.contact,
+            vpa: p.vpa,
+            refundRequest: null,
+            createdAt: p.createdAt,
+          }));
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return transactions;
-    return transactions.filter(
+    if (!q) return base;
+    return base.filter(
       (t) =>
         t.orderId.toLowerCase().includes(q) ||
         (t.paymentId || "").toLowerCase().includes(q) ||
@@ -145,7 +174,7 @@ export default function AdminSubscriptionsPage() {
         t.userEmail.toLowerCase().includes(q) ||
         t.plan.toLowerCase().includes(q)
     );
-  }, [transactions, searchQuery]);
+  }, [transactions, razorpayPayments, searchQuery]);
 
   // In Payments tab, prefer live Razorpay feed if populated, else show DB payment transactions
   const paymentRows = useMemo(() => {
@@ -249,6 +278,20 @@ export default function AdminSubscriptionsPage() {
         </div>
       </div>
 
+      {/* Error Banner */}
+      {loadError && (
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-xl px-4 py-3 text-xs flex items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={fetchData}
+            className="px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* 3 Live Telemetry Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
@@ -308,7 +351,7 @@ export default function AdminSubscriptionsPage() {
             }`}
           >
             <Receipt size={14} />
-            <span>Subscriptions &amp; Invoices ({transactions.length})</span>
+            <span>Subscriptions &amp; Invoices ({filteredTransactions.length})</span>
           </button>
           <button
             type="button"

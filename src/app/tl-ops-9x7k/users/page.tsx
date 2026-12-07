@@ -141,13 +141,21 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleUpdateTier = async (id: string, newTier: "Free" | "Pro" | "Premium") => {
+  const handleUpdateTier = async (
+    id: string,
+    newTier: "Free" | "Pro" | "Premium",
+    cycle?: "monthly" | "yearly"
+  ) => {
     setActionLoading((prev) => ({ ...prev, [id]: true }));
     try {
       const res = await fetch("/api/admin/users", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: id, tier: newTier.toLowerCase() }),
+        body: JSON.stringify({
+          userId: id,
+          tier: newTier.toLowerCase(),
+          ...(cycle ? { cycle } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -156,7 +164,9 @@ export default function AdminUsersPage() {
       setUsers((prev) =>
         prev.map((u) => (u.id === id ? { ...u, tier: newTier } : u))
       );
-      toast.success(`Updated plan to ${newTier}`);
+      toast.success(
+        cycle ? `Updated plan to ${newTier} (${cycle})` : `Updated plan to ${newTier}`
+      );
       setEditingUser(null);
     } catch (err: any) {
       toast.error(err.message || "Failed to update plan");
@@ -467,20 +477,34 @@ export default function AdminUsersPage() {
               Select the active tier for <b className="text-foreground">{editingUser.name}</b>:
             </div>
             <div className="space-y-2">
-              {(["Free", "Pro", "Premium"] as const).map((tier) => (
-                <button
-                  key={tier}
-                  onClick={() => handleUpdateTier(editingUser.id, tier)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${
-                    (editingUser.tier || "").toLowerCase() === tier.toLowerCase()
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border hover:bg-secondary text-foreground"
-                  }`}
-                >
-                  <span>{tier} Tier</span>
-                  {(editingUser.tier || "").toLowerCase() === tier.toLowerCase() && <Check size={14} />}
-                </button>
-              ))}
+              {(
+                [
+                  { label: "Essential (Free)", tier: "Free", cycle: undefined },
+                  { label: "Pro Monthly (30 days)", tier: "Pro", cycle: "monthly" },
+                  { label: "Pro Yearly (365 days)", tier: "Pro", cycle: "yearly" },
+                  { label: "Premium Monthly (30 days)", tier: "Premium", cycle: "monthly" },
+                  { label: "Premium Yearly (365 days)", tier: "Premium", cycle: "yearly" },
+                ] as const
+              ).map((opt) => {
+                const isCurrent =
+                  (editingUser.tier || "").toLowerCase() === opt.tier.toLowerCase() ||
+                  (opt.tier === "Free" && (editingUser.tier || "").toLowerCase() === "basic");
+                return (
+                  <button
+                    key={opt.label}
+                    disabled={Boolean(actionLoading[editingUser.id])}
+                    onClick={() => handleUpdateTier(editingUser.id, opt.tier, opt.cycle)}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors disabled:opacity-50 ${
+                      isCurrent
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border hover:bg-secondary text-foreground"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {isCurrent && <Check size={14} />}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

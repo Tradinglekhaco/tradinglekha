@@ -39,27 +39,42 @@ export async function GET() {
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
     const [activeSubscriptions, transactions, pendingRefunds] = await Promise.all([
-      prisma.userSubscription.findMany({
-        where: { status: "active" },
-        select: { userId: true, planType: true, currentPeriodEnd: true, createdAt: true },
-      }),
-      prisma.paymentTransaction.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        include: {
-          user: {
-            select: { id: true, fullName: true, email: true, username: true },
+      prisma.userSubscription
+        .findMany({
+          where: { status: "active" },
+          select: { userId: true, planType: true, currentPeriodEnd: true, createdAt: true },
+        })
+        .catch((err) => {
+          console.warn("Admin subscriptions userSubscription query warning:", err);
+          return [];
+        }),
+      prisma.paymentTransaction
+        .findMany({
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          include: {
+            user: {
+              select: { id: true, fullName: true, email: true, username: true },
+            },
+            refundRequests: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: { id: true, status: true, reason: true, createdAt: true },
+            },
           },
-          refundRequests: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-            select: { id: true, status: true, reason: true, createdAt: true },
-          },
-        },
-      }),
-      prisma.refundRequest.count({
-        where: { status: { in: ["under_review", "pending"] } },
-      }),
+        })
+        .catch((err) => {
+          console.warn("Admin subscriptions paymentTransaction query warning:", err);
+          return [];
+        }),
+      prisma.refundRequest
+        .count({
+          where: { status: { in: ["under_review", "pending"] } },
+        })
+        .catch((err) => {
+          console.warn("Admin subscriptions refundRequest count warning:", err);
+          return 0;
+        }),
     ]);
 
     // Active paid subscriber counts (unique users)
@@ -112,10 +127,14 @@ export async function GET() {
     if (razorpayConfigured) {
       try {
         const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-        const rzpRes = await fetch("https://api.razorpay.com/v1/payments?count=50", {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        const rzpRes = await fetch("https://api.razorpay.com/v1/payments?count=100", {
           headers: { Authorization: `Basic ${basicAuth}` },
           cache: "no-store",
+          signal: controller.signal,
         });
+        clearTimeout(timeout);
         if (rzpRes.ok) {
           const rzpJson = await rzpRes.json();
           const items: RazorpayPaymentItem[] = Array.isArray(rzpJson?.items) ? rzpJson.items : [];
@@ -129,6 +148,45 @@ export async function GET() {
         }
       } catch (err: any) {
         razorpayError = err?.message || "Could not reach Razorpay API";
+      }
+    }
+
+    // Match Razorpay customer emails to registered users when PaymentTransaction is absent
+    const rzpEmails = Array.from(
+      new Set(
+        razorpayPayments
+          .map((p) => (p.email || "").trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    const matchedUsersByEmail = new Map<string, { id: string; fullName: string | null; email: string }>();
+    if (rzpEmails.length > 0) {
+      const matchedUsers = await prisma.user
+        .findMany({
+          where: { email: { in: rzpEmails } },
+          select: { id: true, fullName: true, email: true },
+        })
+        .catch(() => []);
+      for (const u of matchedUsers) {
+        if (u.email) matchedUsersByEmail.set(u.email.toLowerCase(), u);
+      }
+    }
+
+    // Include captured Razorpay payments not already in PaymentTransaction in revenue metrics
+    const seenPaymentIds = new Set(transactions.map((tx) => tx.paymentId).filter(Boolean) as string[]);
+    const seenOrderIds = new Set(transactions.map((tx) => tx.orderId).filter(Boolean));
+    for (const p of razorpayPayments) {
+      if (p.status !== "captured") continue;
+      if (seenPaymentIds.has(p.id) || (p.order_id && seenOrderIds.has(p.order_id))) continue;
+      const amt = Number((p.amount || 0) / 100);
+      const inrAmt = (p.currency || "INR").toUpperCase() === "USD" ? amt * 86 : amt;
+      totalRevenueInr += inrAmt;
+      const paidAt = new Date((p.created_at || 0) * 1000);
+      if (paidAt >= startOfMonth) {
+        monthlyRevenueInr += inrAmt;
+        const emailKey = (p.email || "").trim().toLowerCase();
+        const userIdKey = matchedUsersByEmail.get(emailKey)?.id || emailKey || p.id;
+        monthlyPayingUserIds.add(userIdKey);
       }
     }
 
@@ -164,11 +222,13 @@ export async function GET() {
       const matchedTx = transactions.find(
         (tx) => tx.paymentId === p.id || tx.orderId === p.order_id
       );
+      const emailKey = (p.email || "").trim().toLowerCase();
+      const matchedUser = matchedUsersByEmail.get(emailKey);
       return {
         id: p.id,
         orderId: p.order_id || "—",
-        userName: matchedTx?.user?.fullName || "Razorpay Customer",
-        userEmail: matchedTx?.user?.email || p.email || "—",
+        userName: matchedTx?.user?.fullName || matchedUser?.fullName || "Razorpay Customer",
+        userEmail: matchedTx?.user?.email || matchedUser?.email || p.email || "—",
         plan: matchedTx?.plan || p.description || "Subscription",
         billingCycle: matchedTx?.billingCycle || "—",
         amount: Number((p.amount || 0) / 100),
