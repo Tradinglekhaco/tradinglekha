@@ -643,8 +643,8 @@ export function PricingSection({
           </>
         )}
 
-        {/* Currency & Monthly/Yearly Switchers */}
-        <div className="flex flex-wrap items-center justify-center gap-3 mb-2">
+        {/* Currency Switcher (Centered) + Monthly/Yearly Switcher Directly Below */}
+        <div className="flex flex-col items-center justify-center gap-2.5 mb-2">
           <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs">
             {(["INR", "USD"] as const).map((curr) => {
               const isActive = pricingCurrency === curr;
