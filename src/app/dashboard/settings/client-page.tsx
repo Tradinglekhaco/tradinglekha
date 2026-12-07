@@ -1300,7 +1300,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     />
                     <div className="sm:col-span-2">
                       <Input 
-                        label={`Unique Username (${typeof window !== "undefined" ? window.location.host : "domain"}/@username)`} 
+                        label="Unique Username (tradinglekha.com/@username)" 
                         type="text" 
                         value={username}
                         onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
