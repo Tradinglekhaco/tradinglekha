@@ -1,91 +1,84 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Check, Minus, Crown } from "lucide-react";
-import { useExchangeRate } from "@/lib/exchange-rate";
+import { Check, Minus, Crown, Clock } from "lucide-react";
 
-type CellVal = string | boolean;
+type CellVal = boolean | string | { badge: string };
 
-interface FeatureRow {
+interface ComparisonRow {
   feature: string;
   essential: CellVal;
-  proMonthly: CellVal;
-  proYearly: CellVal;
+  pro: CellVal;
   premium: CellVal;
 }
 
-interface FeatureCategory {
+interface ComparisonCategory {
   title: string;
-  rows: FeatureRow[];
+  rows: ComparisonRow[];
 }
 
-const FULL_FEATURE_LIST: FeatureCategory[] = [
+const FEATURE_CATEGORIES: ComparisonCategory[] = [
   {
-    title: "Profiles and data",
+    title: "Core & Journaling",
     rows: [
-      { feature: "Trading profiles", essential: "1", proMonthly: "2", proYearly: "2", premium: "3" },
-      { feature: "Trade history retention", essential: "90 days rolling", proMonthly: "2 years + 14-day grace", proYearly: "2 years + 14-day grace", premium: "Lifetime" },
-      { feature: "Broker sync", essential: "1", proMonthly: "2", proYearly: "2", premium: "3" },
-      { feature: "Screenshot gallery (per month)", essential: "10", proMonthly: "100", proYearly: "100", premium: "Unlimited*" },
-      { feature: "Multi-currency support", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Consolidated cross-profile dashboard", essential: false, proMonthly: false, proYearly: false, premium: true },
-      { feature: "Full data export", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "PC and mobile support", essential: true, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Trading Profiles", essential: "1", pro: "2", premium: "3" },
+      { feature: "Switch Between Trading Profiles", essential: false, pro: true, premium: true },
+      { feature: "Journal Trades Across All Markets", essential: true, pro: true, premium: true },
+      { feature: "Manual Trade Entry & CSV Import", essential: true, pro: true, premium: true },
+      { feature: "Trading Dashboard — P&L, Win Rate & Key Metrics", essential: true, pro: true, premium: true },
+      { feature: "Trading Calendar — Daily Planning & Review", essential: true, pro: true, premium: true },
+      { feature: "Daily Trading Plan & End-of-Day Review", essential: true, pro: true, premium: true },
+      { feature: "Leaderboard, Achievements & Shareable Trade Cards", essential: true, pro: true, premium: true },
+      { feature: "Multi-Currency Support — USD & INR", essential: true, pro: true, premium: true },
     ],
   },
   {
-    title: "Dashboard, logging and planning",
+    title: "Analytics & Insights",
     rows: [
-      { feature: "Dashboard: net P&L, win %, day win %, best / worst trade, equity curve, profit factor", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Trade log: manual entry and CSV import", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Trade grade, emotion and pre-trade checklist logging", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Calendar with daily plan and review", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Share your trade as a card", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Study notes (folders)", essential: "2", proMonthly: "10", proYearly: "10", premium: "Unlimited" },
+      { feature: "Total P&L, Payoff Ratio & Profit Factor", essential: true, pro: true, premium: true },
+      { feature: "Best & Worst Trade Analysis & Cumulative P&L Curve", essential: true, pro: true, premium: true },
+      { feature: "Detailed Performance & Time-Based Analytics", essential: false, pro: true, premium: true },
+      { feature: "Trading Habit Analysis & Personal Insights", essential: false, pro: true, premium: true },
+      { feature: "Execution Quality Dial", essential: false, pro: true, premium: true },
+      { feature: "Full Advanced Analytics", essential: false, pro: true, premium: true },
     ],
   },
   {
-    title: "Analytics",
+    title: "Discipline & Risk",
     rows: [
-      { feature: "Overview: total P&L, win rate, profit factor, execution radar, setups that pay vs cost", essential: true, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Performance: win rate by strategy, trade grade, trade type, confluences", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Time: session clock, hour by weekday heatmap, hold time", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Habits: automated behavioral audit, what-if rules, mistake cost, emotion log", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Insights: hold times, discipline, time of day, best setup, win streaks", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Risk: R-multiple profile, equity drawdown, prop firm challenge tracker", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Discipline Board & Trading Discipline Tracking", essential: false, pro: true, premium: "Complete" },
+      { feature: "Psychology Tracker & Cognitive Radar", essential: false, pro: true, premium: "Complete" },
+      { feature: "Risk Analytics & Risk per Trade Calculation", essential: false, pro: true, premium: true },
+      { feature: "Position Size Calculation", essential: false, pro: true, premium: true },
     ],
   },
   {
-    title: "Discipline Tracker, Risk Calculator, Psychology Tracker",
+    title: "Playbook, Notes & Media",
     rows: [
-      { feature: "Full Discipline Tracker with Execution Quality Dial (6 weighted pillars)", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Active session guardrails and live protection", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Patterns in your trades and \"when your discipline slips\" heatmap", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Weekly commitments and recent trade verdicts", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Risk Calculator with position sizing", essential: false, proMonthly: true, proYearly: true, premium: true },
-      { feature: "Psychology Tracker with Cognitive Radar", essential: false, proMonthly: true, proYearly: true, premium: true },
+      { feature: "Trading Playbook Setups", essential: "1 Setup", pro: "10 Setups", premium: "Unlimited" },
+      { feature: "Strategy Performance Report Cards", essential: false, pro: true, premium: true },
+      { feature: "Study Notes & Folders", essential: "2 Folders", pro: "10 Folders", premium: "Unlimited" },
+      { feature: "Screenshots per Trade", essential: "1", pro: "2", premium: "3" },
+      { feature: "Personal Screenshots per Month", essential: "10 / mo", pro: "50 / mo", premium: "100 / mo" },
+      { feature: "Personal Screenshot Gallery", essential: true, pro: true, premium: "Expanded" },
     ],
   },
   {
-    title: "Playbook and community",
+    title: "Data, Sync & Coaching",
     rows: [
-      { feature: "Playbook setups", essential: "Up to 1", proMonthly: "Up to 10 + report card", proYearly: "Up to 10 + report card", premium: "Unlimited*" },
-      { feature: "Leaderboard and achievements", essential: true, proMonthly: true, proYearly: true, premium: true },
-    ],
-  },
-  {
-    title: "Premium tools",
-    rows: [
-      { feature: "Trade Replay", essential: false, proMonthly: false, proYearly: false, premium: true },
-      { feature: "Coach platform", essential: false, proMonthly: false, proYearly: false, premium: true },
-      { feature: "P&L card", essential: false, proMonthly: false, proYearly: false, premium: true },
-      { feature: "Regular Premium feature updates", essential: false, proMonthly: false, proYearly: false, premium: true },
+      { feature: "Trade History Access", essential: "90 days", pro: "2 Years", premium: "Lifetime" },
+      { feature: "Full Data Export", essential: true, pro: true, premium: true },
+      { feature: "Desktop & Mobile Access", essential: true, pro: true, premium: true },
+      { feature: "Broker Auto-Sync", essential: false, pro: { badge: "Coming Soon" }, premium: { badge: "Coming Soon" } },
+      { feature: "Trade Replay — Revisit Your Trading Decisions", essential: false, pro: false, premium: true },
+      { feature: "Trading Coach — Learn From Your Trades", essential: false, pro: false, premium: true },
+      { feature: "Premium Feature Updates", essential: false, pro: false, premium: true },
     ],
   },
   {
     title: "Support",
     rows: [
-      { feature: "Support", essential: "Email", proMonthly: "Email", proYearly: "Email", premium: "Priority" },
+      { feature: "Email Support", essential: true, pro: true, premium: true },
+      { feature: "Priority Support", essential: false, pro: false, premium: true },
     ],
   },
 ];
@@ -116,123 +109,148 @@ const DATA_RETENTION_ROWS = [
 
 function renderCell(val: CellVal) {
   if (val === true) {
-    return <Check size={14} className="text-emerald-600 dark:text-emerald-400 mx-auto" strokeWidth={2.5} />;
+    return (
+      <Check
+        size={15}
+        className="text-foreground mx-auto"
+        strokeWidth={2.2}
+        aria-label="Included"
+      />
+    );
   }
   if (val === false) {
-    return <Minus size={14} className="text-muted-foreground/50 mx-auto" />;
+    return (
+      <Minus
+        size={14}
+        className="text-muted-foreground/45 mx-auto"
+        aria-label="Not included"
+      />
+    );
   }
-  return <span className="text-xs font-medium text-foreground">{val}</span>;
+  if (typeof val === "object" && "badge" in val) {
+    return (
+      <span className="inline-flex items-center justify-center gap-1 rounded-full bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+        <Clock className="w-2.5 h-2.5 shrink-0" />
+        {val.badge}
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs sm:text-[13px] font-medium text-foreground">
+      {val}
+    </span>
+  );
 }
 
 export function PricingComparison() {
-  const [pricingCurrency, setPricingCurrency] = useState<"INR" | "USD">("USD");
-  const { rate } = useExchangeRate();
-
-  useEffect(() => {
-    const sync = (e?: any) => {
-      const next = e?.detail?.currency || localStorage.getItem("tradinglekha_pricing_currency");
-      if (next === "USD" || next === "INR") setPricingCurrency(next);
-    };
-    sync();
-    window.addEventListener("pricingCurrencyChanged", sync);
-    return () => window.removeEventListener("pricingCurrencyChanged", sync);
-  }, []);
-
-  const fmtPrice = (inr: number, suffix: string, usdOverride?: number) => {
-    if (pricingCurrency === "INR") return `₹${inr.toLocaleString("en-IN")}${suffix}`;
-    const usdVal = usdOverride !== undefined ? usdOverride : inr / (rate || 95);
-    return `$${usdVal.toFixed(2)}${suffix}`;
-  };
-
   return (
-    <section id="full-feature-list" className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-12 sm:py-16 font-sans space-y-12 scroll-mt-24">
-      {/* Full Feature List */}
-      <div>
-        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mb-5">
-          Full feature list
-        </h2>
-
-        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
-          <table className="w-full min-w-[780px] text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border bg-secondary/50 text-xs">
-                <th className="py-3.5 px-4 font-bold text-foreground w-[40%]">Feature</th>
-                <th className="py-3.5 px-3 text-center font-bold text-foreground">
-                  Essential
-                  <span className="block text-[10px] font-normal text-muted-foreground">Free</span>
-                </th>
-                <th className="py-3.5 px-3 text-center font-bold text-foreground">
-                  Pro Monthly
-                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(299, "/mo", 3.49)}</span>
-                </th>
-                <th className="py-3.5 px-3 text-center font-bold text-foreground">
-                  Pro Yearly
-                  <span className="block text-[10px] font-normal text-muted-foreground">{fmtPrice(2499, "/yr", 26.99)}</span>
-                </th>
-                <th className="py-3.5 px-3 text-center font-bold text-foreground">
-                  <span className="inline-flex items-center justify-center gap-1">
-                    <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
-                    <span>Premium</span>
-                  </span>
-                  <span className="block text-[10px] font-semibold text-amber-500">Coming Soon</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {FULL_FEATURE_LIST.map((category) => (
-                <React.Fragment key={category.title}>
-                  <tr className="bg-secondary/40 border-b border-border/70">
-                    <td colSpan={5} className="py-2.5 px-4 text-xs font-bold text-foreground">
-                      {category.title}
-                    </td>
-                  </tr>
-                  {category.rows.map((row) => (
-                    <tr key={row.feature} className="border-b border-border/50 last:border-b-0 hover:bg-secondary/20 transition-colors">
-                      <td className="py-2.5 px-4 text-xs text-foreground/90">{row.feature}</td>
-                      <td className="py-2.5 px-3 text-center">{renderCell(row.essential)}</td>
-                      <td className="py-2.5 px-3 text-center">{renderCell(row.proMonthly)}</td>
-                      <td className="py-2.5 px-3 text-center">{renderCell(row.proYearly)}</td>
-                      <td className="py-2.5 px-3 text-center">{renderCell(row.premium)}</td>
-                    </tr>
-                  ))}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
+    <section
+      id="full-feature-list"
+      className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-12 sm:py-20 font-sans space-y-16 scroll-mt-24"
+    >
+      {/* 2-Column Sticky Comparison Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-[270px_1fr] xl:grid-cols-[320px_1fr] gap-8 lg:gap-12 items-start">
+        {/* Sticky Left Column */}
+        <div className="lg:sticky lg:top-24 space-y-2.5">
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.1] text-foreground">
+            Every feature,{" "}
+            <span className="block text-muted-foreground/80 font-semibold">
+              plan by plan
+            </span>
+          </h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Compare Essential, Pro, and Premium side by side.
+          </p>
         </div>
-        <p className="text-[11px] text-muted-foreground mt-2.5">
-          Prices in INR. Premium is billed yearly only. *Fair-use limits apply.
-        </p>
+
+        {/* Right Column: Sticky Plan Header + Scrolling Feature Rows */}
+        <div className="w-full min-w-0">
+          {/* Sticky Plan Header */}
+          <div className="sticky top-16 z-20 bg-background/95 backdrop-blur-md border-b border-border py-3 px-1 sm:px-3">
+            <div className="grid grid-cols-[1.45fr_repeat(3,minmax(0,1fr))] sm:grid-cols-[1.85fr_repeat(3,minmax(0,1fr))] items-center gap-1.5 sm:gap-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:invisible">
+                Features
+              </div>
+              <div className="flex flex-col items-center justify-center">
+                <span className="inline-flex items-center justify-center rounded-full bg-secondary border border-border px-2.5 sm:px-3.5 py-1 text-[11px] sm:text-xs font-semibold text-foreground whitespace-nowrap">
+                  Essential
+                </span>
+              </div>
+              <div className="flex flex-col items-center justify-center">
+                <span className="inline-flex items-center justify-center rounded-full bg-[#1E56F0] px-3 sm:px-4 py-1 text-[11px] sm:text-xs font-semibold text-white shadow-xs whitespace-nowrap">
+                  Pro
+                </span>
+              </div>
+              <div className="flex flex-col items-center justify-center">
+                <span className="inline-flex items-center justify-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-2.5 sm:px-3.5 py-1 text-[11px] sm:text-xs font-semibold text-slate-950 shadow-xs whitespace-nowrap">
+                  <Crown className="w-3 h-3 fill-slate-950/20 shrink-0" />
+                  <span>Premium</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Feature Categories */}
+          <div className="divide-y divide-transparent">
+            {FEATURE_CATEGORIES.map((category, idx) => (
+              <div key={category.title} className={idx === 0 ? "pt-2" : "pt-8"}>
+                <h3 className="text-sm sm:text-base font-bold text-foreground px-1 sm:px-3 pb-3 border-b border-border">
+                  {category.title}
+                </h3>
+                <div className="divide-y divide-border/60">
+                  {category.rows.map((row) => (
+                    <div
+                      key={row.feature}
+                      className="grid grid-cols-[1.45fr_repeat(3,minmax(0,1fr))] sm:grid-cols-[1.85fr_repeat(3,minmax(0,1fr))] items-center gap-1.5 sm:gap-3 py-3.5 px-1 sm:px-3 hover:bg-secondary/25 transition-colors"
+                    >
+                      <div className="text-xs sm:text-[13.5px] text-foreground/90 font-normal leading-snug pr-2">
+                        {row.feature}
+                      </div>
+                      <div className="text-center flex items-center justify-center">
+                        {renderCell(row.essential)}
+                      </div>
+                      <div className="text-center flex items-center justify-center">
+                        {renderCell(row.pro)}
+                      </div>
+                      <div className="text-center flex items-center justify-center">
+                        {renderCell(row.premium)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Data Retention & Storage Window */}
-      <div>
-        <h3 className="text-xl font-bold tracking-tight text-foreground mb-1">
-          Data retention &amp; safety
+      {/* Data Retention & Storage Summary */}
+      <div className="pt-4">
+        <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground mb-4">
+          Data retention &amp; storage policy
         </h3>
-        <p className="text-xs sm:text-sm text-muted-foreground mb-4">
-          How long your trade history is kept on each plan, and the support you get.
-        </p>
-
         <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
-          <table className="w-full min-w-[720px] text-left border-collapse text-xs">
+          <table className="w-full min-w-[640px] text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-secondary/50">
-                <th className="py-3 px-4 font-bold text-foreground">Plan</th>
-                <th className="py-3 px-4 font-bold text-foreground">Storage window</th>
-                <th className="py-3 px-4 font-bold text-foreground">Pruning policy</th>
-                <th className="py-3 px-4 font-bold text-foreground">Grace window</th>
-                <th className="py-3 px-4 font-bold text-foreground">Export</th>
+              <tr className="border-b border-border bg-secondary/50 text-xs">
+                <th className="py-3.5 px-4 font-bold text-foreground">Plan</th>
+                <th className="py-3.5 px-4 font-bold text-foreground">Trade History</th>
+                <th className="py-3.5 px-4 font-bold text-foreground">Retention</th>
+                <th className="py-3.5 px-4 font-bold text-foreground">Grace Window</th>
+                <th className="py-3.5 px-4 font-bold text-foreground">Export</th>
               </tr>
             </thead>
             <tbody>
-              {DATA_RETENTION_ROWS.map((r) => (
-                <tr key={r.plan} className="border-b border-border/50 last:border-b-0">
-                  <td className="py-3 px-4 font-semibold text-foreground">{r.plan}</td>
-                  <td className="py-3 px-4 text-foreground/90">{r.storage}</td>
-                  <td className="py-3 px-4 text-muted-foreground">{r.pruning}</td>
-                  <td className="py-3 px-4 text-foreground/90">{r.grace}</td>
-                  <td className="py-3 px-4 text-foreground/90">{r.exportOpt}</td>
+              {DATA_RETENTION_ROWS.map((row) => (
+                <tr
+                  key={row.plan}
+                  className="border-b border-border/60 last:border-b-0 text-xs"
+                >
+                  <td className="py-3 px-4 font-semibold text-foreground">{row.plan}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{row.storage}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{row.pruning}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{row.grace}</td>
+                  <td className="py-3 px-4 text-muted-foreground">{row.exportOpt}</td>
                 </tr>
               ))}
             </tbody>
