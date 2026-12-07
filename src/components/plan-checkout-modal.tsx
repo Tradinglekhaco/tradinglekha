@@ -42,11 +42,11 @@ interface PlanFeatureGroups {
 export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
   basic: {
     highlighted: [
-      "Trading Dashboard — P&L, Win Rate & Key Metrics",
-      "Trade Log — Manual Entry",
-      "Trading Calendar — Daily Planning & Review",
-      "Performance Analytics — Know Your Numbers",
-      "Trading Playbook — Build Your Strategy",
+      "Trading Dashboard: P&L, Win Rate & Key Metrics",
+      "Trade Log: Manual Entry Only",
+      "Trading Calendar: Daily Planning & Review",
+      "Performance Analytics: Know Your Numbers",
+      "Trading Playbook: Build Your Strategy",
     ],
     more: [
       "1 Trading Profile",
@@ -73,13 +73,15 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
   pro: {
     inheritedFrom: "Everything in Essential",
     highlighted: [
-      "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
-      "Discipline Board — Track Your Trading Discipline",
+      "Trade Log: Manual Entry & Bulk CSV Import",
+      "Advanced Analytics: Performance, Time, Habits, Insights & Risk",
+      "Discipline Board: Track Your Trading Discipline",
       "Psychology Tracker & Cognitive Radar",
       "Risk Calculator & Position Sizing",
-      "Trading Playbook — Strategy Report Cards",
+      "Trading Playbook: Strategy Report Cards",
     ],
     more: [
+      "Manual Trade Entry & Bulk CSV Import",
       "2 Trading Profiles",
       "Switch Between Trading Profiles",
       "Detailed Performance Analysis",
