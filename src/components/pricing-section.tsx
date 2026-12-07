@@ -266,7 +266,7 @@ export function PricingSection({
       <div
         key={plan.planKey}
         onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
-        className={`${sizeClass} rounded-[22px] p-5 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
+        className={`${sizeClass} rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
           plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
         } ${
           isBasic
@@ -717,7 +717,7 @@ export function PricingSection({
       {/* Contained Pricing Box: Mobile horizontal slider + Desktop 2-card layout */}
       <motion.div
         initial={false}
-        animate={{ maxWidth: 684 }}
+        animate={{ maxWidth: 880 }}
         transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
         className="w-full mx-auto p-3 sm:p-5 md:p-6 rounded-[28px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner overflow-hidden"
       >
@@ -726,13 +726,13 @@ export function PricingSection({
           {visiblePlans.map((plan) => renderPlanCard(plan, "w-full", false))}
         </div>
 
-        {/* Desktop & Tablet: Compact 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
-        <div className="hidden md:block w-[636px] mx-auto overflow-hidden">
+        {/* Desktop & Tablet: Wide 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
+        <div className="hidden md:block w-[820px] max-w-full mx-auto overflow-hidden">
           <motion.div
             initial={false}
-            animate={{ x: proBilling === "yearly" ? -326 : 0 }}
+            animate={{ x: proBilling === "yearly" ? -420 : 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
-            className="flex flex-row gap-4 items-stretch"
+            className="flex flex-row gap-5 items-stretch"
           >
             {plans.map((plan) => {
               const isVisibleInCycle =
@@ -742,7 +742,7 @@ export function PricingSection({
                   key={plan.planKey}
                   animate={{ opacity: isVisibleInCycle ? 1 : 0.2, scale: isVisibleInCycle ? 1 : 0.97 }}
                   transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="w-[310px] shrink-0 flex"
+                  className="w-[400px] shrink-0 flex"
                 >
                   {renderPlanCard(plan, "w-full", true)}
                 </motion.div>

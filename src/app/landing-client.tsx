@@ -2,7 +2,7 @@
 import Image from "next/image";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { FrostyDarkRibbon } from "@/components/frosty-dark-ribbon";
+import Aurora from "@/components/Aurora";
 import dynamic from "next/dynamic";
 
 import { ComparisonSection } from "@/components/comparison-section";
@@ -90,7 +90,27 @@ export function LandingClient({ user }: { user: any }) {
   return (
     <>
       <div className="min-h-screen bg-[#FDFCF8] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
-        <FrostyDarkRibbon />
+        <div className="fixed inset-0 pointer-events-none z-0">
+          <Aurora
+            colorStops={["#000000", "#18181b", "#3f3f46"]}
+            amplitude={1.1}
+            blend={0.85}
+            height={0.26}
+            speed={1}
+            glow={0.4}
+            scale={1}
+            brightness={1}
+            layers={1}
+            direction="top"
+            opacity={0.78}
+            mouseInteraction
+            intro
+            lightMode={isLightMode}
+            time={undefined}
+            dpr={undefined}
+            style={{ width: "100%", height: "100%" }}
+          />
+        </div>
 
         <PublicNavbar isLoggedIn={isLoggedIn} />
 

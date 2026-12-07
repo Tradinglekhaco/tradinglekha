@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, Gauge, ShieldAlert, Radar, RefreshCw } from "lucide-react";
-import { BrokerLogo } from "@/components/broker-logos";
+import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 
 interface UspCardItem {
@@ -188,6 +188,26 @@ export function UspSection() {
           {/* Bottom 2-Column Bento USP Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             {USP_CARDS.map((card, idx) => {
+              if (card.isBrokerSync) {
+                return (
+                  <motion.div
+                    key={card.id}
+                    initial={{ opacity: 0, y: 22 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{
+                      duration: 0.5,
+                      delay: idx * 0.06,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="flex"
+                  >
+                    <div className="w-full flex [&>div]:w-full [&>div]:flex [&>div]:flex-col [&>div]:justify-center [&>div]:rounded-lg">
+                      <BrokerComingSoonMarquee />
+                    </div>
+                  </motion.div>
+                );
+              }
               const Icon = card.icon;
               return (
                 <motion.article
@@ -245,20 +265,6 @@ export function UspSection() {
                       <span className="text-xs font-medium text-foreground/75">
                         {card.footerLeft}
                       </span>
-
-                      {card.isBrokerSync && (
-                        <div className="flex items-center gap-1.5">
-                          {["mt4", "mt5", "xm", "zerodha"].map((id) => (
-                            <div
-                              key={id}
-                              title={id.toUpperCase()}
-                              className="rounded-md border border-black/10 dark:border-white/15 bg-white dark:bg-zinc-950 p-0.5 shadow-2xs"
-                            >
-                              <BrokerLogo brokerId={id} size={22} />
-                            </div>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </motion.article>
