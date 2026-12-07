@@ -6,180 +6,216 @@ interface FrostyDarkRibbonProps {
   className?: string;
 }
 
-const VERTEX_SHADER = `
-  attribute vec2 a_position;
-  varying vec2 v_uv;
-  void main() {
-    v_uv = a_position * 0.5 + 0.5;
-    gl_Position = vec4(a_position, 0.0, 1.0);
-  }
-`;
-
-// Domain-warped fBm swirling mist shader tuned for a bright light-mode background
-// with delicate, airy charcoal-slate smoke wisps (much lighter than the dark reference).
-const FRAGMENT_SHADER = `
-  precision highp float;
-  varying vec2 v_uv;
-  uniform float u_time;
-  uniform vec2 u_resolution;
-  uniform vec2 u_mouse;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 5; i++) {
-      v += a * noise(p);
-      p = rot * p * 2.02 + vec2(13.7, 9.2);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    vec2 aspect = vec2(u_resolution.x / max(1.0, u_resolution.y), 1.0);
-    vec2 p = (v_uv - 0.5) * aspect * 2.15;
-
-    // Gentle pointer parallax
-    p += (u_mouse - 0.5) * 0.12;
-
-    float t = u_time * 0.085;
-
-    // Two-stage domain warping creates the fluid, curling smoke tendrils from the video
-    vec2 q = vec2(
-      fbm(p + vec2(t * 0.65, -t * 0.25)),
-      fbm(p + vec2(-t * 0.45 + 4.3, t * 0.35 + 1.9))
-    );
-
-    vec2 r = vec2(
-      fbm(p + 2.4 * q + vec2(1.7 + t * 0.38, 9.2 - t * 0.22)),
-      fbm(p + 2.4 * q + vec2(8.3 - t * 0.32, 2.8 + t * 0.26))
-    );
-
-    float f = fbm(p + 2.1 * r);
-
-    // Shape mist density so it stays very light & airy with only subtle dark tendrils
-    float mist = smoothstep(0.32, 0.88, f);
-    float wispyDetail = smoothstep(0.45, 0.92, length(r) * 0.68);
-
-    // Bright TradingLekha light base (#FDFCF8)
-    vec3 baseLight = vec3(0.992, 0.988, 0.973);
-    // Soft frosty cool-gray mist + very subtle charcoal wisps
-    vec3 softMist = vec3(0.865, 0.875, 0.892);
-    vec3 subtleCharcoal = vec3(0.68, 0.70, 0.74);
-
-    vec3 col = mix(baseLight, softMist, mist * 0.52);
-    col = mix(col, subtleCharcoal, wispyDetail * mist * 0.28);
-
-    // Keep the center slightly brighter so hero text always pops cleanly
-    float centerLift = smoothstep(0.15, 0.95, length((v_uv - vec2(0.5, 0.42)) * vec2(1.15, 1.0)));
-    col = mix(baseLight, col, 0.55 + 0.45 * centerLift);
-
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
+/**
+ * Sculptural 3D-shaded flowing dark obsidian silk ribbon with frosted specular
+ * highlights sweeping diagonally across the light landing page background.
+ */
 export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
-    const gl =
-      canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" }) ||
-      canvas.getContext("experimental-webgl");
-
-    if (!gl) return;
-    const glCtx = gl as WebGLRenderingContext;
-
-    const compile = (type: number, src: string) => {
-      const shader = glCtx.createShader(type);
-      if (!shader) return null;
-      glCtx.shaderSource(shader, src);
-      glCtx.compileShader(shader);
-      if (!glCtx.getShaderParameter(shader, glCtx.COMPILE_STATUS)) {
-        glCtx.deleteShader(shader);
-        return null;
-      }
-      return shader;
-    };
-
-    const vs = compile(glCtx.VERTEX_SHADER, VERTEX_SHADER);
-    const fs = compile(glCtx.FRAGMENT_SHADER, FRAGMENT_SHADER);
-    if (!vs || !fs) return;
-
-    const program = glCtx.createProgram();
-    if (!program) return;
-    glCtx.attachShader(program, vs);
-    glCtx.attachShader(program, fs);
-    glCtx.linkProgram(program);
-    if (!glCtx.getProgramParameter(program, glCtx.LINK_STATUS)) return;
-
-    glCtx.useProgram(program);
-
-    const buffer = glCtx.createBuffer();
-    glCtx.bindBuffer(glCtx.ARRAY_BUFFER, buffer);
-    glCtx.bufferData(
-      glCtx.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      glCtx.STATIC_DRAW
-    );
-
-    const posLoc = glCtx.getAttribLocation(program, "a_position");
-    glCtx.enableVertexAttribArray(posLoc);
-    glCtx.vertexAttribPointer(posLoc, 2, glCtx.FLOAT, false, 0, 0);
-
-    const uTime = glCtx.getUniformLocation(program, "u_time");
-    const uRes = glCtx.getUniformLocation(program, "u_resolution");
-    const uMouse = glCtx.getUniformLocation(program, "u_mouse");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
     let rafId = 0;
+    let width = 0;
+    let height = 0;
     const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
 
     const resize = () => {
-      // Half-res DPR keeps the misty fBm ultra-silky and super light on GPU
-      const scale = Math.min(window.devicePixelRatio || 1, 1.25) * 0.65;
-      const w = Math.max(1, Math.floor(window.innerWidth * scale));
-      const h = Math.max(1, Math.floor(window.innerHeight * scale));
-      canvas.width = w;
-      canvas.height = h;
-      glCtx.viewport(0, 0, w, h);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     const onPointerMove = (e: PointerEvent) => {
       mouse.tx = e.clientX / Math.max(1, window.innerWidth);
-      mouse.ty = 1.0 - e.clientY / Math.max(1, window.innerHeight);
+      mouse.ty = e.clientY / Math.max(1, window.innerHeight);
     };
 
     resize();
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
+    const drawRibbon = (
+      t: number,
+      opts: {
+        yStartRatio: number;
+        yEndRatio: number;
+        amp1: number;
+        amp2: number;
+        thickness: number;
+        phase: number;
+        opacity: number;
+        frosted: boolean;
+      }
+    ) => {
+      const steps = 110;
+      const padX = width * 0.14;
+      const totalW = width + padX * 2;
+      const topPts: { x: number; y: number }[] = [];
+      const botPts: { x: number; y: number }[] = [];
+      const midPts: { x: number; y: number }[] = [];
+
+      const mx = (mouse.x - 0.5) * 28;
+      const my = (mouse.y - 0.5) * 24;
+
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = -padX + u * totalW;
+
+        // Diagonal sweep from lower-left up toward middle-right (matching reference)
+        const diagY =
+          height * opts.yStartRatio +
+          (height * opts.yEndRatio - height * opts.yStartRatio) *
+            (0.5 - 0.5 * Math.cos(u * Math.PI));
+
+        const wave1 =
+          Math.sin(u * Math.PI * 2.15 + t * 0.42 + opts.phase) * opts.amp1;
+        const wave2 =
+          Math.cos(u * Math.PI * 3.4 - t * 0.28 + opts.phase * 1.4) * opts.amp2;
+
+        const cy = diagY + wave1 + wave2 + my * Math.sin(u * Math.PI);
+
+        // Breathing ribbon thickness that pinches and widens like twisted silk
+        const twist =
+          0.55 +
+          0.45 * Math.sin(u * Math.PI * 2.6 + t * 0.35 + opts.phase + 0.7);
+        const halfH = opts.thickness * twist;
+
+        const cx = x + mx * (0.5 - Math.abs(u - 0.5));
+        midPts.push({ x: cx, y: cy });
+        topPts.push({ x: cx, y: cy - halfH });
+        botPts.push({ x: cx, y: cy + halfH });
+      }
+
+      // 1. Soft frosted drop-shadow mist beneath the ribbon
+      ctx.save();
+      ctx.globalAlpha = opts.opacity * 0.22;
+      ctx.filter = "blur(26px)";
+      ctx.beginPath();
+      ctx.moveTo(topPts[0].x, topPts[0].y + 18);
+      for (let i = 1; i <= steps; i++) {
+        ctx.lineTo(topPts[i].x, topPts[i].y + 18);
+      }
+      for (let i = steps; i >= 0; i--) {
+        ctx.lineTo(botPts[i].x, botPts[i].y + 26);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#09090b";
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Main sculpted dark-obsidian ribbon body with vertical 3D gradient
+      ctx.save();
+      ctx.globalAlpha = opts.opacity;
+      if (opts.frosted) {
+        ctx.filter = "blur(2.5px)";
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(topPts[0].x, topPts[0].y);
+      for (let i = 1; i <= steps; i++) {
+        const prev = topPts[i - 1];
+        const curr = topPts[i];
+        ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
+      }
+      ctx.lineTo(topPts[steps].x, topPts[steps].y);
+      for (let i = steps; i >= 1; i--) {
+        const prev = botPts[i];
+        const curr = botPts[i - 1];
+        ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
+      }
+      ctx.lineTo(botPts[0].x, botPts[0].y);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, height * 0.12, width, height * 0.92);
+      grad.addColorStop(0.0, "#050507");
+      grad.addColorStop(0.22, "#18181b");
+      grad.addColorStop(0.42, "#3f3f46");
+      grad.addColorStop(0.55, "#09090b");
+      grad.addColorStop(0.78, "#27272a");
+      grad.addColorStop(1.0, "#050507");
+
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 3. Frosted specular silk highlight ridge along the inner fold
+      ctx.clip();
+      ctx.filter = "blur(9px)";
+      ctx.beginPath();
+      ctx.moveTo(midPts[0].x, midPts[0].y - opts.thickness * 0.16);
+      for (let i = 1; i <= steps; i++) {
+        const curr = midPts[i];
+        const offset = Math.sin((i / steps) * Math.PI * 3 + t * 0.35 + opts.phase) * opts.thickness * 0.22;
+        ctx.lineTo(curr.x, curr.y - opts.thickness * 0.14 + offset);
+      }
+      const sheenGrad = ctx.createLinearGradient(0, 0, width, 0);
+      sheenGrad.addColorStop(0.0, "rgba(255,255,255,0.08)");
+      sheenGrad.addColorStop(0.3, "rgba(255,255,255,0.52)");
+      sheenGrad.addColorStop(0.52, "rgba(228,228,231,0.16)");
+      sheenGrad.addColorStop(0.75, "rgba(255,255,255,0.48)");
+      sheenGrad.addColorStop(1.0, "rgba(255,255,255,0.1)");
+
+      ctx.strokeStyle = sheenGrad;
+      ctx.lineWidth = Math.max(10, opts.thickness * 0.42);
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // 4. Crisp frosty top rim light
+      ctx.filter = "blur(2px)";
+      ctx.beginPath();
+      ctx.moveTo(topPts[0].x, topPts[0].y + 2);
+      for (let i = 1; i <= steps; i++) {
+        ctx.lineTo(topPts[i].x, topPts[i].y + 2);
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.34)";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.restore();
+    };
+
     const startTime = performance.now();
     const render = (now: number) => {
+      const t = (now - startTime) * 0.00055; // very slow, fluid motion
       mouse.x += (mouse.tx - mouse.x) * 0.03;
       mouse.y += (mouse.ty - mouse.y) * 0.03;
 
-      glCtx.uniform1f(uTime, (now - startTime) * 0.001);
-      glCtx.uniform2f(uRes, canvas.width, canvas.height);
-      glCtx.uniform2f(uMouse, mouse.x, mouse.y);
-      glCtx.drawArrays(glCtx.TRIANGLES, 0, 6);
+      ctx.clearRect(0, 0, width, height);
+
+      const isMobile = width < 768;
+
+      // Secondary soft frosted silver-charcoal echo ribbon behind the main fold
+      drawRibbon(t, {
+        yStartRatio: isMobile ? 0.72 : 0.74,
+        yEndRatio: isMobile ? 0.38 : 0.4,
+        amp1: isMobile ? 34 : 58,
+        amp2: isMobile ? 16 : 26,
+        thickness: isMobile ? 30 : 48,
+        phase: 1.55,
+        opacity: 0.22,
+        frosted: true,
+      });
+
+      // Primary sculptural dark obsidian ribbon sweeping left -> right
+      drawRibbon(t, {
+        yStartRatio: isMobile ? 0.68 : 0.66,
+        yEndRatio: isMobile ? 0.34 : 0.36,
+        amp1: isMobile ? 42 : 76,
+        amp2: isMobile ? 18 : 30,
+        thickness: isMobile ? 34 : 56,
+        phase: 0.25,
+        opacity: 0.86,
+        frosted: false,
+      });
 
       rafId = requestAnimationFrame(render);
     };
@@ -190,19 +226,17 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
-      glCtx.deleteProgram(program);
-      glCtx.deleteShader(vs);
-      glCtx.deleteShader(fs);
-      glCtx.deleteBuffer(buffer);
     };
   }, []);
 
   return (
     <div
-      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#FDFCF8] ${className}`}
+      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden ${className}`}
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
+      {/* Subtle frosted glass veil so foreground typography stays effortlessly readable */}
+      <div className="absolute inset-0 bg-[#FDFCF8]/18 backdrop-blur-[1.5px]" />
     </div>
   );
 }
