@@ -1161,8 +1161,105 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
               </div>
             )}
 
+            {/* Settings vs Persona Mode Switcher (when not editing personal profile) */}
+            {!isEditingProfile && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-foreground">
+                    {previewAsPersona ? "Persona" : "Privacy & Settings"}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {previewAsPersona
+                      ? "Customize your standalone public Persona page, style, socials & timeline."
+                      : "Manage your leaderboard privacy toggles, daily plans, and preferences."}
+                  </p>
+                </div>
+                <div className="flex items-center p-1 rounded-xl bg-secondary border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAsPersona(false)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      !previewAsPersona
+                        ? "bg-foreground text-background shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAsPersona(true)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      previewAsPersona
+                        ? "bg-foreground text-background shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Persona
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Full Interactive Persona View & Customizer when switched to Persona */}
+            {!isEditingProfile && previewAsPersona && (
+              <div className="space-y-4">
+                <div className="bg-card rounded-2xl border border-border/80 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold text-foreground">
+                      Persona Visibility ({privacySettings.isPublic ? "Public" : "Private"})
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Control whether your /@{username || "username"} Persona page is publicly accessible.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={privacySettings.isPublic}
+                    onClick={() =>
+                      setPrivacySettings((prev) => ({ ...prev, isPublic: !prev.isPublic }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                      privacySettings.isPublic ? "bg-foreground" : "bg-secondary border-border"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-sm transition duration-200 ${
+                        privacySettings.isPublic ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="rounded-3xl border border-border/80 overflow-hidden bg-card">
+                  <PersonaCardClient
+                    isDemo={false}
+                    isOwner={true}
+                    embedded={true}
+                    currentHost={typeof window !== "undefined" ? window.location.host : "tradinglekha.com"}
+                    username={username || user?.username || "trader"}
+                    initialFullName={fullName || user?.fullName || "Trader"}
+                    initialBio={bio || user?.bio || ""}
+                    initialAvatarUrl={
+                      user?.avatarUrl ||
+                      `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}`
+                    }
+                    isVerifiedTrader={Boolean(user?.isVerifiedTrader)}
+                    subPlan={(user?.tier || "basic").toUpperCase()}
+                    disciplineScore={user?.disciplineScore ?? 50}
+                    currency={(user?.defaultCurrency === "INR" ? "INR" : "USD")}
+                    trades={[]}
+                    initialConfig={
+                      (user?.publicProfileConfig as any) || {}
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
             {/* 2-Column Responsive Workspace: Left Controls (8 cols) + Right Save & Membership (4 cols) */}
-            {true && (
+            {(isEditingProfile || !previewAsPersona) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               
               {/* LEFT COLUMN: Controls & Settings (lg:col-span-7 xl:col-span-8) */}
