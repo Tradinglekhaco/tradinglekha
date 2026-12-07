@@ -263,7 +263,7 @@ export function PricingSection({
 
     const cardBlocked = isPlanPurchaseBlocked(plan.planKey);
     return (
-        <div className={`${sizeClass} relative pt-3 flex`}>
+        <div key={plan.planKey} className={`${sizeClass} relative pt-3 flex`}>
           <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
             {isBasic ? (
               <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-zinc-600 dark:bg-zinc-700 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-zinc-500/20">
@@ -292,7 +292,6 @@ export function PricingSection({
             )}
           </div>
           <div
-            key={plan.planKey}
             onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
             className={`w-full rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none bg-card text-foreground ${
               plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
