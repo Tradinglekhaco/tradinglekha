@@ -224,6 +224,110 @@ export function TabRisk({
     return { deepest: deepestDrawdown, deepestTrade, data };
   }, [trades]);
 
+  // 3. Planned vs Realized Execution & Gross vs Net Fee Impact
+  const executionAudit = useMemo(() => {
+    if (!trades || trades.length === 0) {
+      return {
+        hasData: false,
+        plannedCount: 0,
+        avgPlannedRr: 0,
+        avgRealizedR: 0,
+        targetCapturePct: 0,
+        hitPlanCount: 0,
+        totalGrossPnl: 0,
+        totalFees: 0,
+        totalNetPnl: 0,
+        feeDragPct: 0,
+      };
+    }
+
+    let plannedCount = 0;
+    let plannedRrSum = 0;
+    let realizedRSum = 0;
+    let totalPlannedReward = 0;
+    let totalPlannedNet = 0;
+    let hitPlanCount = 0;
+
+    let totalGrossPnl = 0;
+    let totalFees = 0;
+    let totalNetPnl = 0;
+
+    trades.forEach((t) => {
+      const net = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const fee = Math.abs(Number(t.fees ?? t.commission ?? 0)) || 0;
+      const explicitGross = Number(t.tradeMetadata?.grossPnl ?? t.grossPnl);
+      const gross = Number.isFinite(explicitGross) ? explicitGross : net + fee;
+
+      totalNetPnl += net;
+      totalFees += fee;
+      totalGrossPnl += gross;
+
+      const sz = Math.abs(Number(t.size ?? 1)) || 1;
+      const mult = Math.abs(Number(t.multiplier ?? 1)) || 1;
+      const ep = Number(t.entryPrice ?? 0);
+      const sl = Number(t.stopLoss ?? 0);
+      const tp = Number(t.target ?? 0);
+      const isShort = String(t.side || "LONG").toUpperCase() === "SHORT";
+
+      const riskAmt =
+        Number(t.riskAmount ?? 0) > 0
+          ? Number(t.riskAmount)
+          : ep > 0 && sl > 0 && (isShort ? sl - ep : ep - sl) > 0
+          ? (isShort ? sl - ep : ep - sl) * sz * mult
+          : 0;
+
+      const plannedRew =
+        Number(t.tradeMetadata?.plannedReward ?? 0) > 0
+          ? Number(t.tradeMetadata.plannedReward)
+          : ep > 0 && tp > 0 && (isShort ? ep - tp : tp - ep) > 0
+          ? (isShort ? ep - tp : tp - ep) * sz * mult
+          : 0;
+
+      const plannedRr =
+        Number(t.plannedRr ?? 0) > 0
+          ? Number(t.plannedRr)
+          : riskAmt > 0 && plannedRew > 0
+          ? plannedRew / riskAmt
+          : 0;
+
+      if (plannedRr > 0 && riskAmt > 0) {
+        const realizedR = net / riskAmt;
+        plannedCount++;
+        plannedRrSum += plannedRr;
+        realizedRSum += realizedR;
+        if (plannedRew > 0) {
+          totalPlannedReward += plannedRew;
+          totalPlannedNet += net;
+        }
+        if (realizedR >= plannedRr) hitPlanCount++;
+      }
+    });
+
+    const avgPlannedRr = plannedCount > 0 ? plannedRrSum / plannedCount : 0;
+    const avgRealizedR = plannedCount > 0 ? realizedRSum / plannedCount : 0;
+    const targetCapturePct =
+      totalPlannedReward > 0
+        ? Math.round((totalPlannedNet / totalPlannedReward) * 100)
+        : avgPlannedRr > 0
+        ? Math.round((avgRealizedR / avgPlannedRr) * 100)
+        : 0;
+    const feeDragPct =
+      totalGrossPnl > 0 ? Number(((totalFees / totalGrossPnl) * 100).toFixed(1)) : 0;
+
+    return {
+      hasData: true,
+      plannedCount,
+      avgPlannedRr,
+      avgRealizedR,
+      targetCapturePct,
+      hitPlanCount,
+      totalGrossPnl,
+      totalFees,
+      totalNetPnl,
+      feeDragPct,
+    };
+  }, [trades]);
+
   return (
     <div className="space-y-6 relative">
 
@@ -583,6 +687,103 @@ export function TabRisk({
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Row 2: Planned vs Realized Execution & Gross vs Net Fee Impact */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <HeadingTooltip tip="Compares your Planned R:R from Stop Loss & Take Profit against your actual Realized R-Multiple." side="bottom">
+                <h3 className="text-base font-bold text-foreground">Planned vs Realized Execution</h3>
+              </HeadingTooltip>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                How closely your exits capture your planned reward targets.
+              </p>
+            </div>
+            {executionAudit.plannedCount > 0 && (
+              <span className="px-2.5 py-1 rounded-xl font-mono text-xs font-black border bg-primary/10 text-primary border-primary/25 shrink-0">
+                {executionAudit.targetCapturePct}% Capture
+              </span>
+            )}
+          </div>
+
+          {executionAudit.plannedCount === 0 ? (
+            <div className="py-8 px-4 rounded-xl border border-dashed border-border bg-secondary/20 text-center text-xs text-muted-foreground">
+              Add Stop Loss &amp; Take Profit (or Planned Reward) when logging trades to track Target Capture.
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Avg Planned R:R</span>
+                <span className="text-sm sm:text-base font-black font-mono text-foreground block">
+                  1 : {executionAudit.avgPlannedRr.toFixed(2)}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">Across {executionAudit.plannedCount} trades</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Avg Realized R</span>
+                <span className={`text-sm sm:text-base font-black font-mono block ${executionAudit.avgRealizedR >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                  {executionAudit.avgRealizedR >= 0 ? `+${executionAudit.avgRealizedR.toFixed(2)}R` : `${executionAudit.avgRealizedR.toFixed(2)}R`}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">Actual outcome</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Full Targets Hit</span>
+                <span className="text-sm sm:text-base font-black font-mono text-foreground block">
+                  {executionAudit.hitPlanCount} / {executionAudit.plannedCount}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">Reached planned R:R</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <HeadingTooltip tip="Shows your Gross P&L before brokerage/commissions vs your actual Net P&L after fees." side="bottom">
+                <h3 className="text-base font-bold text-foreground">Gross vs Net P&amp;L (Fee Drag)</h3>
+              </HeadingTooltip>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Brokerage &amp; commission impact on your trading edge.
+              </p>
+            </div>
+            {executionAudit.hasData && executionAudit.totalFees > 0 && (
+              <span className="px-2.5 py-1 rounded-xl font-mono text-xs font-black border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25 shrink-0">
+                {executionAudit.feeDragPct}% Fee Drag
+              </span>
+            )}
+          </div>
+
+          {!executionAudit.hasData ? (
+            <div className="py-8 text-center text-xs text-muted-foreground">No trades logged yet</div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Gross P&amp;L</span>
+                <span className={`text-sm sm:text-base font-black font-mono block ${executionAudit.totalGrossPnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                  {displayCardMoney(executionAudit.totalGrossPnl)}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">Before fees</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Total Fees</span>
+                <span className="text-sm sm:text-base font-black font-mono text-amber-600 dark:text-amber-400 block">
+                  {displayUnsignedMoney(executionAudit.totalFees)}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">Brokerage &amp; charges</span>
+              </div>
+              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-1">
+                <span className="text-[11px] font-semibold text-muted-foreground block">Net P&amp;L</span>
+                <span className={`text-sm sm:text-base font-black font-mono block ${executionAudit.totalNetPnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                  {displayCardMoney(executionAudit.totalNetPnl)}
+                </span>
+                <span className="text-[11px] text-muted-foreground block">After fees</span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

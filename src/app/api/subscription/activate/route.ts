@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { getUser } from "@/lib/auth";
+import { recalculateProMetricsForUser } from "@/lib/recalculate-pro-metrics";
 import { cookies } from "next/headers";
 
 const prisma = new PrismaClient();
@@ -102,6 +103,8 @@ export async function POST(req: Request) {
         },
       });
     }
+
+    await recalculateProMetricsForUser(user.id).catch(() => {});
 
     // 4. Update session cookies for instant seamless client-side rendering
     const cookieStore = await cookies();

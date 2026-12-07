@@ -54,12 +54,29 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const effectiveSide = body.side ?? trade.side;
+    const explicitPlannedReward =
+      body.plannedReward !== undefined
+        ? parseNum(body.plannedReward)
+        : body.tradeMetadata?.plannedReward !== undefined
+        ? parseNum(body.tradeMetadata.plannedReward)
+        : (trade.tradeMetadata as any)?.plannedReward !== undefined
+        ? parseNum((trade.tradeMetadata as any).plannedReward)
+        : null;
+
+    let derivedPlannedReward = explicitPlannedReward;
+    if (derivedPlannedReward === null && tp !== null && entry !== null) {
+      const tpDist = effectiveSide === "SHORT" ? entry - tp : tp - entry;
+      if (tpDist > 0) derivedPlannedReward = Number((tpDist * (qty || 1) * (mult || 1)).toFixed(2));
+    }
+
     let plannedRr = trade.plannedRr !== null ? Number(trade.plannedRr) : null;
     if (isBinaryTrade) {
       const pct = parseNum(body.tradeMetadata?.payoutPercent) || parseNum((trade.tradeMetadata as any)?.payoutPercent);
       if (pct && pct > 0) {
         plannedRr = pct / 100;
       }
+    } else if (derivedPlannedReward !== null && riskAmount !== null && riskAmount > 0 && derivedPlannedReward > 0) {
+      plannedRr = Number((derivedPlannedReward / riskAmount).toFixed(2));
     } else if (tp !== null && sl !== null && entry !== null && entry !== sl) {
       const riskDist = effectiveSide === "LONG" ? entry - sl : sl - entry;
       const rewardDist = effectiveSide === "LONG" ? tp - entry : entry - tp;

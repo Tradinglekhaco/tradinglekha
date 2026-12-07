@@ -42,6 +42,18 @@ import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
+import {
+  MARKET_TYPE_OPTIONS,
+  MarketTypeOption,
+  normalizeMarketType,
+  resolveMarketMultiplier,
+  computeGrossPnl,
+  computeNetPnl,
+  computeRiskAmount,
+  computePlannedReward,
+  computePlannedRr,
+  computeRealizedR,
+} from "@/lib/trade-math";
 import { addNotification } from "@/lib/notifications";
 import { playSound } from "@/lib/sound";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
@@ -772,8 +784,29 @@ export function LogTradeModal({
   const [riskAmount, setRiskAmount] = useState(
     existingTrade?.riskAmount !== undefined && existingTrade?.riskAmount !== null ? String(existingTrade.riskAmount) : ""
   );
+  const [plannedReward, setPlannedReward] = useState(
+    existingTrade?.tradeMetadata?.plannedReward !== undefined && existingTrade?.tradeMetadata?.plannedReward !== null
+      ? String(existingTrade.tradeMetadata.plannedReward)
+      : ""
+  );
   const [riskReward, setRiskReward] = useState(
     existingTrade?.riskReward !== undefined && existingTrade?.riskReward !== null ? String(existingTrade.riskReward) : ""
+  );
+  const [marketType, setMarketType] = useState<MarketTypeOption>(
+    normalizeMarketType(existingTrade?.assetClass)
+  );
+  const [othersPnlMode, setOthersPnlMode] = useState<"manual" | "linear">(
+    existingTrade?.tradeMetadata?.othersPnlMode === "linear" ? "linear" : "manual"
+  );
+  const [manualGrossPnl, setManualGrossPnl] = useState(
+    existingTrade?.tradeMetadata?.manualGrossPnl !== undefined && existingTrade?.tradeMetadata?.manualGrossPnl !== null
+      ? String(existingTrade.tradeMetadata.manualGrossPnl)
+      : ""
+  );
+  const [manualNetPnl, setManualNetPnl] = useState(
+    existingTrade?.tradeMetadata?.manualNetPnl !== undefined && existingTrade?.tradeMetadata?.manualNetPnl !== null
+      ? String(existingTrade.tradeMetadata.manualNetPnl)
+      : ""
   );
 
   // Binary Options Fields
@@ -882,82 +915,144 @@ export function LogTradeModal({
     );
   })();
 
-  // Dynamic Realized P&L Calculation for Visual Feedback
-  const calcNormalPnl = (() => {
-    if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
-      return currentCsvTrade.realizedPnl;
+  const isFixedMultiplierMarket =
+    marketType === "Stocks" ||
+    marketType === "Forex" ||
+    marketType === "Gold" ||
+    marketType === "Silver" ||
+    marketType === "Crypto";
+
+  const handleMarketTypeChange = (nextMarket: MarketTypeOption) => {
+    setMarketType(nextMarket);
+    if (nextMarket === "Binary") {
+      setTradeMode("BINARY");
+      setMultiplier("1");
+      return;
     }
-    if (isExistingPricingUnchanged) {
-      return Number(existingTrade.realizedPnl ?? existingTrade.pnl);
+    setTradeMode("NORMAL");
+    const autoMult = resolveMarketMultiplier(nextMarket, symbol);
+    setMultiplier(String(autoMult));
+  };
+
+  // Dynamic Gross & Net P&L Calculation
+  const autoGrossPnl = (() => {
+    if (currentCsvTrade?.grossPnl !== undefined && currentCsvTrade?.grossPnl !== null) {
+      return currentCsvTrade.grossPnl;
     }
     const e = parseFloat(entryPrice);
     const ex = parseFloat(exitPrice);
     const s = parseFloat(size);
     const m = parseFloat(multiplier) || 1;
-    const f = parseFloat(fees) || 0;
-    if (!isNaN(e) && !isNaN(ex) && !isNaN(s)) {
-      return Number((side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f).toFixed(2));
+    if (isNaN(e) || isNaN(ex) || isNaN(s)) return null;
+    return computeGrossPnl({ side, entryPrice: e, exitPrice: ex, size: s, multiplier: m });
+  })();
+
+  const effectiveGrossPnl = (() => {
+    if (marketType === "Others" && othersPnlMode === "manual") {
+      const mNet = parseFloat(manualNetPnl);
+      const f = parseFloat(fees) || 0;
+      if (!isNaN(mNet)) return Number((mNet + f).toFixed(2));
     }
-    return null;
+    const mGross = parseFloat(manualGrossPnl);
+    if (manualGrossPnl.trim() !== "" && !isNaN(mGross)) return Number(mGross.toFixed(2));
+    return autoGrossPnl;
   })();
 
-  const autoSlRisk = (() => {
-    const ep = parseFloat(entryPrice);
-    const sl = parseFloat(stopLoss);
-    const sz = parseFloat(size) || 1;
-    const mult = parseFloat(multiplier) || 1;
-    if (isNaN(ep) || isNaN(sl)) return null;
-    const dist = side === "LONG" ? ep - sl : sl - ep;
-    return dist > 0 ? Number((dist * sz * mult).toFixed(2)) : null;
+  const calcNormalPnl = (() => {
+    if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
+      return currentCsvTrade.realizedPnl;
+    }
+    if (marketType === "Others" && othersPnlMode === "manual") {
+      const mNet = parseFloat(manualNetPnl);
+      if (!isNaN(mNet)) return Number(mNet.toFixed(2));
+      return null;
+    }
+    const mNet = parseFloat(manualNetPnl);
+    if (manualNetPnl.trim() !== "" && !isNaN(mNet)) return Number(mNet.toFixed(2));
+    if (isExistingPricingUnchanged && manualGrossPnl.trim() === "") {
+      return Number(existingTrade.realizedPnl ?? existingTrade.pnl);
+    }
+    return computeNetPnl({ grossPnl: effectiveGrossPnl, fees: parseFloat(fees) || 0 });
   })();
 
-  // Risk : Reward Calculation on Actual Basis (fallback to Planned SL/TP if no Exit yet)
+  const canUseProMetrics = true;
+
+  const autoSlRisk = canUseProMetrics
+    ? computeRiskAmount({
+        side,
+        entryPrice: parseFloat(entryPrice),
+        stopLoss: parseFloat(stopLoss),
+        size: parseFloat(size) || 1,
+        multiplier: parseFloat(multiplier) || 1,
+      })
+    : null;
+
+  const autoTpReward = canUseProMetrics
+    ? computePlannedReward({
+        side,
+        entryPrice: parseFloat(entryPrice),
+        target: parseFloat(target),
+        size: parseFloat(size) || 1,
+        multiplier: parseFloat(multiplier) || 1,
+      })
+    : null;
+
+  const effectiveRiskAmount = canUseProMetrics
+    ? computeRiskAmount({
+        side,
+        entryPrice: parseFloat(entryPrice),
+        stopLoss: parseFloat(stopLoss),
+        size: parseFloat(size) || 1,
+        multiplier: parseFloat(multiplier) || 1,
+        explicitRiskAmount: parseFloat(riskAmount),
+      })
+    : null;
+
+  const effectivePlannedReward = canUseProMetrics
+    ? computePlannedReward({
+        side,
+        entryPrice: parseFloat(entryPrice),
+        target: parseFloat(target),
+        size: parseFloat(size) || 1,
+        multiplier: parseFloat(multiplier) || 1,
+        explicitPlannedReward: parseFloat(plannedReward),
+      })
+    : null;
+
+  const plannedRrVal = canUseProMetrics
+    ? computePlannedRr(effectiveRiskAmount, effectivePlannedReward)
+    : null;
+
+  const realizedRVal = canUseProMetrics
+    ? computeRealizedR(calcNormalPnl, effectiveRiskAmount)
+    : null;
+
+  // Live Risk : Reward Summary (Pro / Premium only)
   const calculatedRR = (() => {
-    const sz = parseFloat(size) || 1;
-    const mult = parseFloat(multiplier) || 1;
-    const ep = parseFloat(entryPrice);
-    const sl = parseFloat(stopLoss);
-    const tp = parseFloat(target);
-    const explicitRiskVal = parseFloat(riskAmount);
-
-    const slRisk =
-      !isNaN(ep) && !isNaN(sl)
-        ? (side === "LONG" ? ep - sl : sl - ep) * sz * mult
-        : 0;
-    const effectiveRisk =
-      !isNaN(explicitRiskVal) && explicitRiskVal > 0
-        ? explicitRiskVal
-        : slRisk > 0
-        ? slRisk
-        : 0;
-
-    if (effectiveRisk <= 0) return null;
-
+    if (!canUseProMetrics || !effectiveRiskAmount || effectiveRiskAmount <= 0) return null;
     if (calcNormalPnl !== null) {
-      const actualRatio = calcNormalPnl / effectiveRisk;
+      const actualRatio = calcNormalPnl / effectiveRiskAmount;
       return {
         mode: "ACTUAL" as const,
         ratio: actualRatio.toFixed(2),
         ratioNum: actualRatio,
-        riskAmount: effectiveRisk,
+        plannedRatio: plannedRrVal,
+        riskAmount: effectiveRiskAmount,
         rewardAmount: calcNormalPnl,
+        plannedRewardAmount: effectivePlannedReward,
       };
     }
-
-    if (!isNaN(ep) && !isNaN(tp)) {
-      const rewardDist = side === "LONG" ? tp - ep : ep - tp;
-      if (rewardDist <= 0) return null;
-      const rewardAmount = rewardDist * sz * mult;
-      const plannedRatio = rewardAmount / effectiveRisk;
+    if (plannedRrVal !== null && effectivePlannedReward !== null) {
       return {
         mode: "PLANNED" as const,
-        ratio: plannedRatio.toFixed(2),
-        ratioNum: plannedRatio,
-        riskAmount: effectiveRisk,
-        rewardAmount,
+        ratio: plannedRrVal.toFixed(2),
+        ratioNum: plannedRrVal,
+        plannedRatio: plannedRrVal,
+        riskAmount: effectiveRiskAmount,
+        rewardAmount: effectivePlannedReward,
+        plannedRewardAmount: effectivePlannedReward,
       };
     }
-
     return null;
   })();
 
@@ -1088,7 +1183,12 @@ export function LogTradeModal({
         setStopLoss(existingTrade.stopLoss !== undefined && existingTrade.stopLoss !== null ? String(existingTrade.stopLoss) : "");
         setTarget(existingTrade.target !== undefined && existingTrade.target !== null ? String(existingTrade.target) : "");
         setRiskAmount(existingTrade.riskAmount !== undefined && existingTrade.riskAmount !== null ? String(existingTrade.riskAmount) : "");
+        setPlannedReward(existingTrade.tradeMetadata?.plannedReward !== undefined && existingTrade.tradeMetadata?.plannedReward !== null ? String(existingTrade.tradeMetadata.plannedReward) : "");
         setRiskReward(existingTrade.riskReward !== undefined && existingTrade.riskReward !== null ? String(existingTrade.riskReward) : "");
+        setMarketType(normalizeMarketType(existingTrade.assetClass));
+        setOthersPnlMode(existingTrade.tradeMetadata?.othersPnlMode === "linear" ? "linear" : "manual");
+        setManualGrossPnl(existingTrade.tradeMetadata?.manualGrossPnl !== undefined && existingTrade.tradeMetadata?.manualGrossPnl !== null ? String(existingTrade.tradeMetadata.manualGrossPnl) : "");
+        setManualNetPnl(existingTrade.tradeMetadata?.manualNetPnl !== undefined && existingTrade.tradeMetadata?.manualNetPnl !== null ? String(existingTrade.tradeMetadata.manualNetPnl) : "");
 
         // Binary fields
         setOptionType(getInitialOptionType(existingTrade));
@@ -1105,8 +1205,15 @@ export function LogTradeModal({
         
         const matched = userProfs.find((p) => p.id === defaultId) || userProfs[0];
         if (matched) {
-          if (matched.name.toLowerCase().includes("binary")) setTradeMode("BINARY");
-          else setTradeMode("NORMAL");
+          if (matched.name.toLowerCase().includes("binary")) {
+            setTradeMode("BINARY");
+            setMarketType("Binary");
+          } else {
+            setTradeMode("NORMAL");
+            const normMarket = normalizeMarketType(matched.marketType);
+            setMarketType(normMarket);
+            setMultiplier(String(resolveMarketMultiplier(normMarket, "")));
+          }
           if (matched.currency === "INR" || matched.currency === "USD") {
             setTradeCurrency(matched.currency);
           }
@@ -2691,23 +2798,33 @@ export function LogTradeModal({
       tradePayload.stopLoss = stopLoss ? parseFloat(stopLoss) : null;
       tradePayload.target = target ? parseFloat(target) : null;
       const explicitRiskVal = riskAmount ? parseFloat(riskAmount) : null;
-      const effectiveRisk =
-        explicitRiskVal !== null && !isNaN(explicitRiskVal) && explicitRiskVal > 0
-          ? Number(explicitRiskVal.toFixed(2))
-          : autoSlRisk !== null && autoSlRisk > 0
-          ? autoSlRisk
-          : null;
-      tradePayload.riskAmount = effectiveRisk;
-      tradePayload.riskReward = calculatedRR
-        ? Number(calculatedRR.ratioNum.toFixed(2))
-        : (riskReward ? parseFloat(riskReward) : null);
-      tradePayload.realizedPnl = isExistingPricingUnchanged
-        ? Number(existingTrade.realizedPnl ?? existingTrade.pnl)
-        : (side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f);
+      const explicitPlannedRewVal = plannedReward ? parseFloat(plannedReward) : null;
+      tradePayload.riskAmount = canUseProMetrics
+        ? effectiveRiskAmount
+        : explicitRiskVal !== null && !isNaN(explicitRiskVal) && explicitRiskVal > 0
+        ? Number(explicitRiskVal.toFixed(2))
+        : null;
+      tradePayload.plannedReward = canUseProMetrics
+        ? effectivePlannedReward
+        : explicitPlannedRewVal !== null && !isNaN(explicitPlannedRewVal) && explicitPlannedRewVal > 0
+        ? Number(explicitPlannedRewVal.toFixed(2))
+        : null;
+      tradePayload.plannedRr = canUseProMetrics ? plannedRrVal : null;
+      tradePayload.rMultiple = canUseProMetrics ? realizedRVal : null;
+      tradePayload.riskReward = canUseProMetrics
+        ? (realizedRVal ?? plannedRrVal ?? (riskReward ? parseFloat(riskReward) : null))
+        : null;
+      tradePayload.grossPnl = effectiveGrossPnl;
+      tradePayload.realizedPnl =
+        calcNormalPnl !== null
+          ? calcNormalPnl
+          : isExistingPricingUnchanged
+          ? Number(existingTrade.realizedPnl ?? existingTrade.pnl)
+          : (side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f);
       const profs = availableProfiles.length > 0 ? availableProfiles : getUserProfiles();
       const matchedProf = profs.find((p) => p.id === targetAccount);
       const targetAccName = matchedProf?.name || getAccountName(targetAccount);
-      tradePayload.assetClass = matchedProf?.marketType || "Equity";
+      tradePayload.assetClass = marketType;
       tradePayload.accountCategory = targetAccount;
       tradePayload.accountCategorySlot = targetAccount;
       tradePayload.accountId = targetAccount;
@@ -2718,6 +2835,12 @@ export function LogTradeModal({
         accountCategory: targetAccount,
         accountId: targetAccount,
         accountName: targetAccName,
+        marketType,
+        grossPnl: effectiveGrossPnl,
+        plannedReward: tradePayload.plannedReward,
+        ...(marketType === "Others" ? { othersPnlMode } : {}),
+        ...(manualGrossPnl.trim() !== "" ? { manualGrossPnl: parseFloat(manualGrossPnl) } : {}),
+        ...(manualNetPnl.trim() !== "" ? { manualNetPnl: parseFloat(manualNetPnl) } : {}),
       };
     } else {
       const stake = parseFloat(stakeAmount) || 0;
@@ -4116,7 +4239,24 @@ export function LogTradeModal({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                      {/* Row 1: Asset / Symbol (1 col on lg) */}
+                      {/* Row 1: Market Type, Asset / Symbol */}
+                      <div className="sm:col-span-1 lg:col-span-1">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Market Type *
+                        </label>
+                        <select
+                          value={marketType}
+                          onChange={(e) => handleMarketTypeChange(e.target.value as MarketTypeOption)}
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold cursor-pointer h-[38px]"
+                        >
+                          {MARKET_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value} className="bg-card text-foreground">
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Asset / Symbol *
@@ -4125,7 +4265,18 @@ export function LogTradeModal({
                           <Activity className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
                           <input
                             value={symbol}
-                            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                            onChange={(e) => {
+                              const nextSym = e.target.value.toUpperCase();
+                              setSymbol(nextSym);
+                              if (
+                                marketType === "Forex" ||
+                                marketType === "Commodities" ||
+                                marketType === "Futures" ||
+                                marketType === "Index"
+                              ) {
+                                setMultiplier(String(resolveMarketMultiplier(marketType, nextSym)));
+                              }
+                            }}
                             type="text"
                             placeholder="e.g. XAUUSD, RELIANCE, NIFTY, BTC"
                             className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold"
@@ -4290,18 +4441,71 @@ export function LogTradeModal({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Multiplier / Lot Size
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
+                          <span>Multiplier / Lot Size</span>
+                          {isFixedMultiplierMarket && (
+                            <span className="text-[9px] text-primary font-semibold lowercase">Fixed ({marketType})</span>
+                          )}
                         </label>
                         <input
                           value={multiplier}
-                          onChange={(e) => setMultiplier(e.target.value)}
+                          onChange={(e) => {
+                            if (!isFixedMultiplierMarket) setMultiplier(e.target.value);
+                          }}
+                          readOnly={isFixedMultiplierMarket}
                           type="number"
                           step="any"
                           placeholder="1"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
+                          className={`w-full px-3 py-2 border border-border rounded-xl text-base sm:text-sm outline-none text-foreground font-mono ${
+                            isFixedMultiplierMarket
+                              ? "bg-secondary/60 text-muted-foreground cursor-not-allowed"
+                              : "bg-secondary/30 focus:border-primary"
+                          }`}
                         />
                       </div>
+
+                      {/* Others / Custom P&L Mode Selector */}
+                      {marketType === "Others" && (
+                        <div className="sm:col-span-2 lg:col-span-4 p-3 rounded-xl border border-border bg-secondary/25 space-y-2.5">
+                          <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                            Profit &amp; Loss Calculation
+                          </label>
+                          <div className="flex flex-wrap gap-3 text-xs font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => setOthersPnlMode("manual")}
+                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                                othersPnlMode === "manual"
+                                  ? "bg-primary/10 border-primary text-foreground"
+                                  : "bg-card border-border text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <span className={`w-2.5 h-2.5 rounded-full border ${othersPnlMode === "manual" ? "bg-primary border-primary" : "border-muted-foreground"}`} />
+                              Enter Actual P&amp;L
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOthersPnlMode("linear");
+                                setManualNetPnl("");
+                              }}
+                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                                othersPnlMode === "linear"
+                                  ? "bg-primary/10 border-primary text-foreground"
+                                  : "bg-card border-border text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              <span className={`w-2.5 h-2.5 rounded-full border ${othersPnlMode === "linear" ? "bg-primary border-primary" : "border-muted-foreground"}`} />
+                              Calculate Using Contract Size (Linear)
+                            </button>
+                          </div>
+                          {othersPnlMode === "manual" && (
+                            <p className="text-[11px] text-muted-foreground">
+                              Enter the exact net profit or loss shown by your broker in the Net P&amp;L field below.
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {/* Row 3: Stop Loss, Take Profit, Fees, Calculated P&L Preview */}
                       <div>
@@ -4352,7 +4556,7 @@ export function LogTradeModal({
                             type="number"
                             step="any"
                             min="0"
-                            placeholder={autoSlRisk !== null ? `Auto: ${autoSlRisk}` : "Optional"}
+                            placeholder={canUseProMetrics && autoSlRisk !== null ? `Auto: ${autoSlRisk}` : "Optional"}
                             className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
                           />
                         </div>
@@ -4360,7 +4564,27 @@ export function LogTradeModal({
 
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Brokerage & Fees ({tradeCurrency === "USD" ? "$" : "₹"})
+                          Planned Reward ({tradeCurrency === "USD" ? "$" : "₹"})
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-500/80 font-mono select-none">
+                            {tradeCurrency === "USD" ? "$" : "₹"}
+                          </span>
+                          <input
+                            value={plannedReward}
+                            onChange={(e) => setPlannedReward(e.target.value)}
+                            type="number"
+                            step="any"
+                            min="0"
+                            placeholder={canUseProMetrics && autoTpReward !== null ? `Auto: ${autoTpReward}` : "Optional"}
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Brokerage &amp; Fees ({tradeCurrency === "USD" ? "$" : "₹"})
                         </label>
                         <input
                           value={fees}
@@ -4372,24 +4596,90 @@ export function LogTradeModal({
                         />
                       </div>
 
-                      <div className="sm:col-span-2 lg:col-span-4">
+                      <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Estimated Net P&amp;L
+                          Gross P&amp;L ({tradeCurrency === "USD" ? "$" : "₹"})
                         </label>
-                        <div className={`w-full px-3 py-2 rounded-xl border text-sm font-mono font-bold flex items-center justify-between ${
-                          calcNormalPnl !== null
-                            ? calcNormalPnl >= 0
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
-                              : "bg-rose-500/10 border-rose-500/30 text-rose-500"
-                            : "bg-secondary/30 border-border text-muted-foreground"
-                        }`}>
-                          <span>{calcNormalPnl !== null ? (calcNormalPnl >= 0 ? "+" : "") + formatNumberSystem(calcNormalPnl, tradeCurrency) : "--"}</span>
-                          <span className="text-[10px] font-sans font-normal opacity-60">Live</span>
+                        <input
+                          value={manualGrossPnl}
+                          onChange={(e) => setManualGrossPnl(e.target.value)}
+                          type="number"
+                          step="any"
+                          placeholder={effectiveGrossPnl !== null ? `Auto: ${effectiveGrossPnl}` : "Auto / Manual"}
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          {marketType === "Others" && othersPnlMode === "manual"
+                            ? `Actual Net P&L (${tradeCurrency === "USD" ? "$" : "₹"}) *`
+                            : `Net P&L (${tradeCurrency === "USD" ? "$" : "₹"})`}
+                        </label>
+                        <input
+                          value={manualNetPnl}
+                          onChange={(e) => setManualNetPnl(e.target.value)}
+                          type="number"
+                          step="any"
+                          placeholder={calcNormalPnl !== null ? `Auto: ${calcNormalPnl}` : "Auto / Manual"}
+                          className={`w-full px-3 py-2 border rounded-xl text-base sm:text-sm outline-none focus:border-primary font-mono font-bold ${
+                            calcNormalPnl !== null
+                              ? calcNormalPnl >= 0
+                                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500"
+                                : "bg-rose-500/10 border-rose-500/30 text-rose-500"
+                              : "bg-secondary/30 border-border text-foreground"
+                          }`}
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Planned R:R (Auto)
+                        </label>
+                        <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
+                          {canUseProMetrics ? (
+                            <span className="text-foreground">
+                              {plannedRrVal !== null ? `1 : ${plannedRrVal.toFixed(2)}` : "--"}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
+                          )}
+                          <span className="text-[10px] font-sans font-normal opacity-60">
+                            {canUseProMetrics ? "Target / Risk" : "Locked"}
+                          </span>
                         </div>
                       </div>
 
-                      {/* Live Risk : Reward Ratio (Actual P&L / Risk or Planned SL/TP) */}
-                      {calculatedRR && (
+                      <div className="sm:col-span-2 lg:col-span-2">
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Realized R-Multiple (Auto)
+                        </label>
+                        <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
+                          {canUseProMetrics ? (
+                            <span
+                              className={
+                                realizedRVal !== null
+                                  ? realizedRVal >= 0
+                                    ? "text-emerald-500"
+                                    : "text-rose-500"
+                                  : "text-muted-foreground"
+                              }
+                            >
+                              {realizedRVal !== null
+                                ? `${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R`
+                                : "--"}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
+                          )}
+                          <span className="text-[10px] font-sans font-normal opacity-60">
+                            {canUseProMetrics ? "Net P&L / Risk" : "Locked"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Live Risk : Reward Ratio (Pro / Premium only) */}
+                      {canUseProMetrics && calculatedRR && (
                         <div className="sm:col-span-2 lg:col-span-4 p-2.5 rounded-xl bg-secondary/50 border border-border flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold text-muted-foreground uppercase">

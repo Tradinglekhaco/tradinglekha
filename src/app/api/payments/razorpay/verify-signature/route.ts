@@ -3,6 +3,7 @@ import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
 import { recordPromoCodeUsage, syncPartnerReferralPlan } from "@/lib/promo-codes";
+import { recalculateProMetricsForUser } from "@/lib/recalculate-pro-metrics";
 import { cookies } from "next/headers";
 
 export async function POST(req: Request) {
@@ -156,6 +157,8 @@ export async function POST(req: Request) {
         },
       });
     }
+
+    await recalculateProMetricsForUser(user.id).catch(() => {});
 
     // 6. Invalidate server RAM user session cache
     invalidateUserSessionCache(user.id);

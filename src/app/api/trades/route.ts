@@ -367,6 +367,12 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
   
   let riskAmount = data.riskAmount ?? null;
+  let plannedRewardVal = parseNum((json as any).plannedReward ?? data.tradeMetadata?.plannedReward);
+  const grossPnlVal = parseNum((json as any).grossPnl ?? data.tradeMetadata?.grossPnl) ?? (
+    exit !== null
+      ? Number(((data.side === "LONG" ? exit - entry : entry - exit) * qty * mult).toFixed(2))
+      : null
+  );
 
   // If Binary Options, override PnL and riskAmount
   if (data.assetClass === 'Binary' || json.tradeMode === 'BINARY') {
@@ -389,7 +395,13 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       riskAmount = metaStake;
     }
   } else if (sl !== null && riskAmount === null) {
-    riskAmount = Math.abs(entry - sl) * qty * mult;
+    const slDist = data.side === "LONG" ? entry - sl : sl - entry;
+    if (slDist > 0) riskAmount = Number((slDist * qty * mult).toFixed(2));
+  }
+
+  if (plannedRewardVal === null && tp !== null && entry !== null) {
+    const tpDist = data.side === "LONG" ? tp - entry : entry - tp;
+    if (tpDist > 0) plannedRewardVal = Number((tpDist * qty * mult).toFixed(2));
   }
   
   let rMultiple: number | null = null;
@@ -398,11 +410,13 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   }
   
   let plannedRr: number | null = null;
-  if (tp !== null && sl !== null && entry !== sl) {
+  if (plannedRewardVal !== null && riskAmount !== null && riskAmount > 0 && plannedRewardVal > 0) {
+    plannedRr = Number((plannedRewardVal / riskAmount).toFixed(2));
+  } else if (tp !== null && sl !== null && entry !== sl) {
     const riskDist = data.side === "LONG" ? entry - sl : sl - entry;
     const rewardDist = data.side === "LONG" ? tp - entry : entry - tp;
     if (riskDist > 0 && rewardDist > 0) {
-      plannedRr = rewardDist / riskDist;
+      plannedRr = Number((rewardDist / riskDist).toFixed(2));
     }
   }
   
@@ -564,6 +578,8 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
         pnlInInr: lockedPnlInInr,
         integrityCheck,
         verificationStatus: integrityCheck.status,
+        ...(grossPnlVal !== null ? { grossPnl: grossPnlVal } : {}),
+        ...(plannedRewardVal !== null ? { plannedReward: plannedRewardVal } : {}),
         ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
       },
       entryReason: data.entryReason ?? null,

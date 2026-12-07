@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { resolveTradeTimeframe } from "@/lib/timeframe";
+import { normalizeMarketType } from "@/lib/trade-math";
 
 interface TabPerformanceProps {
   trades: any[];
@@ -343,6 +344,25 @@ export function TabPerformance({
       })
       .sort((a, b) => b.trades - a.trades || b.pnl - a.pnl)
       .slice(0, 4);
+  }, [trades]);
+
+  const marketBreakdown = useMemo(() => {
+    const map = new Map<string, { market: string; count: number; wins: number; pnl: number }>();
+    trades.forEach((t) => {
+      const m = normalizeMarketType(t.assetClass || t.tradeMetadata?.marketType);
+      const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const cur = map.get(m) || { market: m, count: 0, wins: 0, pnl: 0 };
+      cur.count += 1;
+      if (pnl > 0) cur.wins += 1;
+      cur.pnl += pnl;
+      map.set(m, cur);
+    });
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        winRate: item.count > 0 ? Math.round((item.wins / item.count) * 100) : 0,
+      }))
+      .sort((a, b) => b.pnl - a.pnl);
   }, [trades]);
 
   return (
@@ -819,6 +839,40 @@ export function TabPerformance({
           </div>
         </div>
       </div>
+
+      {/* Performance by Market Type */}
+      {marketBreakdown.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Performance by market type</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Net P&amp;L and win rate segmented across each market category you trade
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {marketBreakdown.map((m) => (
+              <div
+                key={m.market}
+                className="rounded-xl border border-border bg-secondary/20 p-3.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-foreground block truncate">{m.market}</span>
+                  <span className="text-[11px] font-mono text-muted-foreground">
+                    {m.winRate}% WR · {m.count}t
+                  </span>
+                </div>
+                <span
+                  className={`text-sm font-black font-mono shrink-0 ${
+                    m.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {displayMoney(m.pnl)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
