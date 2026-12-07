@@ -2863,30 +2863,78 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-5 rounded-xl border border-border bg-card space-y-2">
-                <span className="font-bold text-xs text-foreground flex items-center gap-2">
-                  <Database size={14} className="text-primary" />
-                  Data Retention & 14-Day Grace Periods
-                </span>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Learn how the 90-day Essential sliding window, Pro 2-year retention, and Premium permanent storage work.
-                </p>
-                <Link href="/dashboard/support#faq-section" className="text-xs font-bold text-primary hover:underline block pt-1">
-                  Read Data Retention Guide →
-                </Link>
+              <div className="p-5 sm:p-6 rounded-xl border border-border bg-card flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <span className="font-bold text-sm text-foreground flex items-center gap-2">
+                    <Database size={15} className="text-primary shrink-0" />
+                    Data Retention &amp; 14-Day Grace Periods
+                  </span>
+                  <div className="space-y-2 text-xs text-muted-foreground leading-relaxed">
+                    <p>
+                      Your trade logs, screenshots, and analytics history are retained based on your active plan:
+                    </p>
+                    <ul className="space-y-1.5 pl-4 list-disc">
+                      <li>
+                        <strong className="text-foreground">Essential:</strong> 90-day sliding window for active trade history.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">Pro:</strong> 2-year full retention across trade logs, screenshots, and discipline audits.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">Premium:</strong> Permanent unlimited storage across all trading profiles.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">14-Day Grace Period:</strong> After cancellation or expiry, secondary profiles and older history enter a 14-day grace window so you can export or renew without immediate data loss.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div className="pt-3 border-t border-border/60">
+                  <Link
+                    href="/dashboard/support"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground transition-colors"
+                  >
+                    <span>Need more help?</span>
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
               </div>
 
-              <div className="p-5 rounded-xl border border-border bg-card space-y-2">
-                <span className="font-bold text-xs text-foreground flex items-center gap-2">
-                  <Key size={14} className="text-primary" />
-                  Broker API & Webhook Troubleshooting
-                </span>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Configure Zerodha Kite API keys, Dhan webhooks, and MetaTrader 5 Expert Advisors without latency.
-                </p>
-                <Link href="/dashboard/support#faq-section" className="text-xs font-bold text-primary hover:underline block pt-1">
-                  Broker Setup Instructions →
-                </Link>
+              <div className="p-5 sm:p-6 rounded-xl border border-border bg-card flex flex-col justify-between gap-4">
+                <div className="space-y-3">
+                  <span className="font-bold text-sm text-foreground flex items-center gap-2">
+                    <Key size={15} className="text-primary shrink-0" />
+                    Broker API &amp; Webhook Troubleshooting
+                  </span>
+                  <div className="space-y-2 text-xs text-muted-foreground leading-relaxed">
+                    <p>
+                      Follow these steps if broker trades are delayed or fail to sync:
+                    </p>
+                    <ul className="space-y-1.5 pl-4 list-disc">
+                      <li>
+                        <strong className="text-foreground">Read-Only Access:</strong> Only grant read-only order/tradebook permissions. Never enable order execution or withdrawal rights.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">Zerodha Kite &amp; Dhan:</strong> Daily access tokens expire every 24 hours — refresh your connection if today&apos;s executions stop appearing, and verify your webhook URL matches.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">MetaTrader 5 (MT5):</strong> Ensure Investor (read-only) credentials are valid and WebRequest URLs are allowed in MT5 terminal settings.
+                      </li>
+                      <li>
+                        <strong className="text-foreground">CSV Fallback:</strong> You can always bulk-import broker statements from Trade Logs if an API session is down.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div className="pt-3 border-t border-border/60">
+                  <Link
+                    href="/dashboard/support"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground transition-colors"
+                  >
+                    <span>Need more help?</span>
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
               </div>
             </div>
           </motion.div>
