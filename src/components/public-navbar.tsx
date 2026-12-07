@@ -89,7 +89,7 @@ export function PublicNavbar({
   return (
     <>
       <header
-        className={`fixed top-2 sm:top-3 md:top-6 left-0 right-0 md:left-1/2 md:right-auto md:-translate-x-1/2 w-full md:w-[94%] md:max-w-[1200px] z-50 md:rounded-full md:border md:border-black/5 md:dark:border-white/10 bg-transparent md:bg-white/85 md:dark:bg-zinc-950/85 md:backdrop-blur-xl shadow-none md:shadow-[0_8px_30px_rgb(0,0,0,0.06)] md:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2.5 md:py-3 transition-all duration-300 ${
+        className={`absolute md:fixed top-2 sm:top-3 md:top-6 left-0 right-0 md:left-1/2 md:right-auto md:-translate-x-1/2 w-full md:w-[94%] md:max-w-[1200px] z-50 md:rounded-full md:border md:border-black/5 md:dark:border-white/10 bg-transparent md:bg-white/85 md:dark:bg-zinc-950/85 md:backdrop-blur-xl shadow-none md:shadow-[0_8px_30px_rgb(0,0,0,0.06)] md:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2.5 md:py-3 transition-all duration-300 ${
           parallaxHidden
             ? "opacity-0 -translate-y-6 pointer-events-none"
             : "opacity-100 translate-y-0"

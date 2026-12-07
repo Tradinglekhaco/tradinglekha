@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, useRef } from "react";
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
@@ -71,9 +71,9 @@ export function PricingSection({
   };
 
   const formatPlanPrice = (inrAmount: number, usdOverride?: number) => {
-    if (inrAmount === 0) return pricingCurrency === "USD" ? "$0" : "₹0";
+    if (inrAmount === 0) return pricingCurrency === "USD" ? "$0" : "â‚¹0";
     if (pricingCurrency === "INR") {
-      return `₹${inrAmount.toLocaleString("en-IN")}`;
+      return `â‚¹${inrAmount.toLocaleString("en-IN")}`;
     }
     const usdVal = usdOverride !== undefined ? usdOverride : inrAmount / (rate || 95);
     return `$${usdVal.toFixed(2)}`;
@@ -152,6 +152,7 @@ export function PricingSection({
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [desktopExpanded, setDesktopExpanded] = useState(false);
 
   const toggleCardFeatures = (planKey: string) => {
     setExpandedCards((prev) => ({ ...prev, [planKey]: !prev[planKey] }));
@@ -246,7 +247,11 @@ export function PricingSection({
       ? resolvedMobileIdx
       : Math.max(0, visiblePlans.findIndex((p) => p.planKey === "pro"));
 
-  const renderPlanCard = (plan: (typeof plans)[number], sizeClass: string) => {
+  const renderPlanCard = (
+    plan: (typeof plans)[number],
+    sizeClass: string,
+    isDesktopMode: boolean = false
+  ) => {
     const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
     const isIncludedInPlan =
       loggedIn &&
@@ -261,7 +266,7 @@ export function PricingSection({
       <div
         key={plan.planKey}
         onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
-        className={`${sizeClass} rounded-[26px] p-6 sm:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
+        className={`${sizeClass} rounded-[22px] p-5 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
           plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
         } ${
           isBasic
@@ -280,10 +285,10 @@ export function PricingSection({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="text-2xl font-extrabold tracking-tight inline-flex items-center gap-2"
+                className="text-xl font-extrabold tracking-tight inline-flex items-center gap-1.5"
               >
                 {plan.planKey === "premium" && (
-                  <Crown className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
+                  <Crown className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
                 )}
                 <span>{plan.name}</span>
               </motion.h3>
@@ -293,11 +298,11 @@ export function PricingSection({
                 isUserCurrentPlan ? "bg-emerald-500 text-white" : plan.badgeStyle
               }`}
             >
-              {isUserCurrentPlan ? "✓ Current Plan" : plan.badge}
+              {isUserCurrentPlan ? "âœ“ Current Plan" : plan.badge}
             </span>
           </div>
 
-          <div className="overflow-hidden mb-4 min-h-[34px]">
+          <div className="overflow-hidden mb-3 min-h-[30px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.p
                 key={plan.desc}
@@ -314,7 +319,7 @@ export function PricingSection({
             </AnimatePresence>
           </div>
 
-          <div className="mb-4">
+          <div className="mb-3.5">
             <div className="flex items-baseline gap-1.5">
               <div className="relative overflow-hidden inline-flex items-baseline">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -325,7 +330,7 @@ export function PricingSection({
                     exit={{ y: "-100%", opacity: 0 }}
                     transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     className={`inline-block font-extrabold tracking-tight tabular-nums whitespace-nowrap ${
-                      plan.priceText === "Coming Soon" ? "text-3xl sm:text-[34px]" : "text-4xl sm:text-5xl"
+                      plan.priceText === "Coming Soon" ? "text-2xl sm:text-[28px]" : "text-3xl sm:text-4xl"
                     }`}
                   >
                     {plan.priceText}
@@ -371,7 +376,9 @@ export function PricingSection({
 
           {(() => {
             const featureGroup = PLAN_FEATURES[plan.planKey];
-            const isExpanded = Boolean(expandedCards[plan.planKey]);
+            const isExpanded = isDesktopMode
+              ? desktopExpanded
+              : Boolean(expandedCards[plan.planKey]);
             const highlightedTickClass = isBasic
               ? "text-emerald-500"
               : isProCard
@@ -381,7 +388,7 @@ export function PricingSection({
             return (
               <>
                 <ul
-                  className={`space-y-2.5 pt-4 border-t mb-3 text-xs ${
+                  className={`space-y-2 pt-3.5 border-t mb-2.5 text-[11.5px] ${
                     isBasic ? "border-border/60" : "border-white/20"
                   }`}
                 >
@@ -410,30 +417,45 @@ export function PricingSection({
                       </span>
                     </li>
                   ))}
-
-                  {isExpanded &&
-                    featureGroup.more.map((label, idx) => (
-                      <li key={`more-${idx}`} className="flex items-start gap-2.5 leading-snug">
-                        <Check
-                          size={13}
-                          strokeWidth={2}
-                          className={`shrink-0 mt-0.5 ${
-                            isBasic ? "text-muted-foreground/70" : "text-white/55"
-                          }`}
-                        />
-                        <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
-                          {label}
-                        </span>
-                      </li>
-                    ))}
                 </ul>
+
+                <AnimatePresence initial={false}>
+                  {isExpanded && featureGroup.more.length > 0 && (
+                    <motion.ul
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="space-y-2 mb-2.5 text-[11.5px] overflow-hidden"
+                    >
+                      {featureGroup.more.map((label, idx) => (
+                        <li key={`more-${idx}`} className="flex items-start gap-2.5 leading-snug">
+                          <Check
+                            size={13}
+                            strokeWidth={2}
+                            className={`shrink-0 mt-0.5 ${
+                              isBasic ? "text-muted-foreground/70" : "text-white/55"
+                            }`}
+                          />
+                          <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
+                            {label}
+                          </span>
+                        </li>
+                      ))}
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
 
                 {featureGroup.more.length > 0 && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      toggleCardFeatures(plan.planKey);
+                      if (isDesktopMode) {
+                        setDesktopExpanded((prev) => !prev);
+                      } else {
+                        toggleCardFeatures(plan.planKey);
+                      }
                     }}
                     className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                       isBasic
@@ -456,7 +478,7 @@ export function PricingSection({
             <div className="rounded-2xl p-2.5 bg-secondary/80 border border-border flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span className="flex items-center gap-1.5">
                 <Zap size={13} className="text-emerald-500 fill-emerald-500" />
-                <span>1 Profile · 90 days</span>
+                <span>1 Profile Â· 90 days</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
                 Core Journal
@@ -464,14 +486,14 @@ export function PricingSection({
             </div>
           ) : isProCard ? (
             <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
-              <span>2 Profiles · 2 years</span>
+              <span>2 Profiles Â· 2 years</span>
               <span className="px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/20 text-[10px] font-bold">
                 Advanced Analytics
               </span>
             </div>
           ) : (
             <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
-              <span>3 Profiles · Lifetime</span>
+              <span>3 Profiles Â· Lifetime</span>
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[10px] font-bold">
                 Trade Replay &amp; Coach
               </span>
@@ -628,7 +650,7 @@ export function PricingSection({
                     />
                   )}
                   <span className="relative z-10 font-mono">
-                    {curr === "INR" ? "₹ INR" : "$ USD"}
+                    {curr === "INR" ? "â‚¹ INR" : "$ USD"}
                   </span>
                 </button>
               );
@@ -663,13 +685,13 @@ export function PricingSection({
           </div>
         </div>
 
-        {/* User plan status indicator — clean text only, no pill */}
+        {/* User plan status indicator â€” clean text only, no pill */}
         {loggedIn && (
           <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
             <span>
               Active Plan: <strong className="text-emerald-500 uppercase font-bold">{resolvedTier}</strong>
             </span>
-            <span className="text-border">·</span>
+            <span className="text-border">Â·</span>
             <Link href="/dashboard" className="text-foreground font-semibold underline underline-offset-4 hover:text-emerald-500 transition-colors">
               Go to Dashboard
             </Link>
@@ -680,77 +702,22 @@ export function PricingSection({
       {/* Contained Pricing Box: Mobile horizontal slider + Desktop 2-card layout */}
       <motion.div
         initial={false}
-        animate={{ maxWidth: 772 }}
+        animate={{ maxWidth: 684 }}
         transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full mx-auto p-3 sm:p-5 md:p-6 rounded-[32px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner overflow-hidden"
+        className="w-full mx-auto p-3 sm:p-5 md:p-6 rounded-[28px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner overflow-hidden"
       >
-        {/* Mobile: Plan Switcher + Horizontal Slider (container stays fixed size) */}
-        <div className="lg:hidden space-y-3">
-          <div className="flex items-center justify-center">
-            <div className="inline-flex items-center p-1 rounded-full bg-background/80 border border-border shadow-xs">
-              {visiblePlans.map((p, idx) => {
-                const isActive = safeMobileIdx === idx;
-                return (
-                  <button
-                    key={p.planKey}
-                    type="button"
-                    onClick={() => setMobilePlanKey(p.planKey)}
-                    className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                      isActive ? "text-background" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="mobile-plan-pill"
-                        className="absolute inset-0 bg-foreground rounded-full shadow-xs"
-                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      />
-                    )}
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      {p.planKey === "premium" && (
-                        <Crown className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
-                      )}
-                      {p.planKey === "basic" ? "Essential" : p.planKey === "pro" ? "Pro" : "Premium"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div
-            className="overflow-hidden rounded-[26px]"
-            onTouchStart={(e) => {
-              mobileTouchXRef.current = e.touches[0]?.clientX ?? null;
-            }}
-            onTouchEnd={(e) => {
-              if (mobileTouchXRef.current === null) return;
-              const delta = (e.changedTouches[0]?.clientX ?? 0) - mobileTouchXRef.current;
-              mobileTouchXRef.current = null;
-              if (delta < -40 && safeMobileIdx < visiblePlans.length - 1) {
-                setMobilePlanKey(visiblePlans[safeMobileIdx + 1].planKey);
-              } else if (delta > 40 && safeMobileIdx > 0) {
-                setMobilePlanKey(visiblePlans[safeMobileIdx - 1].planKey);
-              }
-            }}
-          >
-            <motion.div
-              animate={{ x: `-${safeMobileIdx * 100}%` }}
-              transition={{ type: "spring", stiffness: 320, damping: 32 }}
-              className="flex items-stretch"
-            >
-              {visiblePlans.map((plan) => renderPlanCard(plan, "w-full shrink-0"))}
-            </motion.div>
-          </div>
+        {/* Mobile: Stacked vertically one by one (Monthly: Essential -> Pro; Yearly: Pro -> Premium) */}
+        <div className="md:hidden flex flex-col gap-4">
+          {visiblePlans.map((plan) => renderPlanCard(plan, "w-full", false))}
         </div>
 
-        {/* Desktop: Smooth 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
-        <div className="hidden lg:block w-[724px] mx-auto overflow-hidden">
+        {/* Desktop & Tablet: Compact 2-slot carousel track â€” Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
+        <div className="hidden md:block w-[636px] mx-auto overflow-hidden">
           <motion.div
             initial={false}
-            animate={{ x: proBilling === "yearly" ? -372 : 0 }}
-            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-row gap-5 items-stretch"
+            animate={{ x: proBilling === "yearly" ? -326 : 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 32 }}
+            className="flex flex-row gap-4 items-stretch"
           >
             {plans.map((plan) => {
               const isVisibleInCycle =
@@ -758,11 +725,11 @@ export function PricingSection({
               return (
                 <motion.div
                   key={plan.planKey}
-                  animate={{ opacity: isVisibleInCycle ? 1 : 0.25, scale: isVisibleInCycle ? 1 : 0.98 }}
-                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                  className="w-[352px] shrink-0 flex"
+                  animate={{ opacity: isVisibleInCycle ? 1 : 0.2, scale: isVisibleInCycle ? 1 : 0.97 }}
+                  transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                  className="w-[310px] shrink-0 flex"
                 >
-                  {renderPlanCard(plan, "w-full")}
+                  {renderPlanCard(plan, "w-full", true)}
                 </motion.div>
               );
             })}

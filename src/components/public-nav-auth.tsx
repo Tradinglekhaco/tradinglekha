@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 interface CachedNavUser {
   fullName?: string | null;
   email?: string | null;
+  avatarUrl?: string | null;
   tier?: string | null;
   isPro?: boolean;
   isPremium?: boolean;
@@ -45,7 +46,10 @@ export function PublicNavAuth({
     // Avoid firing /api/user/profile on every public page navigation for visitors
     try {
       const lastChecked = Number(sessionStorage.getItem("tradinglekha_public_auth_checked_at") || "0");
-      if (lastChecked && Date.now() - lastChecked < 5 * 60 * 1000) {
+      const hasAvatar = Boolean(
+        hasCachedAuth && JSON.parse(localStorage.getItem("tradinglekha_user") || "{}")?.avatarUrl
+      );
+      if (lastChecked && Date.now() - lastChecked < 5 * 60 * 1000 && (!hasCachedAuth || hasAvatar)) {
         return;
       }
       // If visitor has no cached session in localStorage, still do one initial check per 5m window
@@ -57,7 +61,12 @@ export function PublicNavAuth({
       .then(async (res) => {
         if (res.ok) {
           const data = await res.json().catch(() => null);
-          if (data?.user) setNavUser(data.user);
+          if (data?.user) {
+            setNavUser(data.user);
+            try {
+              localStorage.setItem("tradinglekha_user", JSON.stringify(data.user));
+            } catch {}
+          }
           setIsLoggedIn(true);
         } else if (res.status === 401) {
           setIsLoggedIn(false);
@@ -115,9 +124,17 @@ export function PublicNavAuth({
           aria-label="Account menu"
           className="md:hidden inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
         >
-          <span className="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-            {initial}
-          </span>
+          {navUser?.avatarUrl ? (
+            <img
+              src={navUser.avatarUrl}
+              alt={displayName}
+              className="w-7 h-7 rounded-full object-cover bg-zinc-100 dark:bg-zinc-800 shrink-0"
+            />
+          ) : (
+            <span className="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {initial}
+            </span>
+          )}
           <ChevronDown
             size={14}
             className={`text-zinc-600 dark:text-zinc-300 transition-transform duration-200 ${
