@@ -808,6 +808,9 @@ export function LogTradeModal({
       ? String(existingTrade.tradeMetadata.manualNetPnl)
       : ""
   );
+  const [tradeType, setTradeType] = useState<string>(
+    existingTrade?.tradeMetadata?.tradeType || existingTrade?.tradeType || "AUTO"
+  );
 
   // Binary Options Fields
   const [optionType, setOptionType] = useState<string>(
@@ -1189,6 +1192,7 @@ export function LogTradeModal({
         setOthersPnlMode(existingTrade.tradeMetadata?.othersPnlMode === "linear" ? "linear" : "manual");
         setManualGrossPnl(existingTrade.tradeMetadata?.manualGrossPnl !== undefined && existingTrade.tradeMetadata?.manualGrossPnl !== null ? String(existingTrade.tradeMetadata.manualGrossPnl) : "");
         setManualNetPnl(existingTrade.tradeMetadata?.manualNetPnl !== undefined && existingTrade.tradeMetadata?.manualNetPnl !== null ? String(existingTrade.tradeMetadata.manualNetPnl) : "");
+        setTradeType(existingTrade.tradeMetadata?.tradeType || existingTrade.tradeType || "AUTO");
 
         // Binary fields
         setOptionType(getInitialOptionType(existingTrade));
@@ -2838,6 +2842,7 @@ export function LogTradeModal({
         marketType,
         grossPnl: effectiveGrossPnl,
         plannedReward: tradePayload.plannedReward,
+        ...(tradeType && tradeType !== "AUTO" ? { tradeType } : {}),
         ...(marketType === "Others" ? { othersPnlMode } : {}),
         ...(manualGrossPnl.trim() !== "" ? { manualGrossPnl: parseFloat(manualGrossPnl) } : {}),
         ...(manualNetPnl.trim() !== "" ? { manualNetPnl: parseFloat(manualNetPnl) } : {}),
@@ -4389,7 +4394,24 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* Row 2: Quantity, Entry, Exit, Multiplier */}
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Trade Type
+                        </label>
+                        <select
+                          value={tradeType}
+                          onChange={(e) => setTradeType(e.target.value)}
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold cursor-pointer h-[38px]"
+                        >
+                          <option value="AUTO" className="bg-card text-foreground">Auto (By Hold Time)</option>
+                          <option value="Scalp" className="bg-card text-foreground">Scalp</option>
+                          <option value="Day" className="bg-card text-foreground">Day / Intraday</option>
+                          <option value="Swing" className="bg-card text-foreground">Swing</option>
+                          <option value="Positional" className="bg-card text-foreground">Positional</option>
+                        </select>
+                      </div>
+
+                      {/* Row 2: Quantity, Entry, Exit */}
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Quantity / Lots *

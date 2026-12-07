@@ -872,10 +872,16 @@ export default function AnalyticsPage() {
 
       // 4. Trade Type Filter
       if (filterState.tradeType !== "all") {
-        const hold = Number(t.holdMinutes ?? 0);
-        if (filterState.tradeType === "scalp" && hold > 5) return false;
-        if (filterState.tradeType === "day" && (hold <= 5 || hold > 240)) return false;
-        if (filterState.tradeType === "swing" && hold <= 240) return false;
+        const explicitType = String((t.tradeMetadata as any)?.tradeType || "").toLowerCase();
+        if (explicitType) {
+          if (explicitType !== filterState.tradeType) return false;
+        } else {
+          const hold = Number(t.holdMinutes ?? 0);
+          if (filterState.tradeType === "scalp" && hold > 5) return false;
+          if (filterState.tradeType === "day" && (hold <= 5 || hold > 240)) return false;
+          if (filterState.tradeType === "swing" && hold <= 240) return false;
+          if (filterState.tradeType === "positional" && hold <= 1440) return false;
+        }
       }
 
       // 5. Market / Asset Class Filter

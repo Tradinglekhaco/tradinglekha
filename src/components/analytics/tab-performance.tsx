@@ -229,34 +229,44 @@ export function TabPerformance({
     }));
   }, [trades]);
 
-  // 4. Win Rate by Trade Type (Scalp <=5m, Day 5m-4h, Swing >4h)
+  // 4. Win Rate & P&L by Trade Type (Explicit Trade Type first, fallback to hold time)
   const wrByTradeType = useMemo(() => {
-    const map: Record<string, { wins: number; total: number }> = {
-      Scalp: { wins: 0, total: 0 },
-      Day: { wins: 0, total: 0 },
-      Swing: { wins: 0, total: 0 },
+    const map: Record<string, { wins: number; total: number; pnl: number }> = {
+      Scalp: { wins: 0, total: 0, pnl: 0 },
+      Day: { wins: 0, total: 0, pnl: 0 },
+      Swing: { wins: 0, total: 0, pnl: 0 },
+      Positional: { wins: 0, total: 0, pnl: 0 },
     };
 
     trades.forEach((t) => {
-      let hold = Number(t.holdMinutes ?? 0);
-      if (hold === 0 && t.entryTime && t.exitTime) {
-        const diffMs =
-          new Date(t.exitTime).getTime() - new Date(t.entryTime).getTime();
-        hold = Math.max(0, Math.round(diffMs / 60000));
-      }
+      const explicitType = String(t.tradeMetadata?.tradeType || t.tradeType || "").trim();
+      let cat = "";
+      if (explicitType === "Scalp" || explicitType === "Day" || explicitType === "Swing" || explicitType === "Positional") {
+        cat = explicitType;
+      } else {
+        let hold = Number(t.holdMinutes ?? 0);
+        if (hold === 0 && t.entryTime && t.exitTime) {
+          const diffMs =
+            new Date(t.exitTime).getTime() - new Date(t.entryTime).getTime();
+          hold = Math.max(0, Math.round(diffMs / 60000));
+        }
 
-      let cat = "Day";
-      if (hold > 0 && hold <= 5) cat = "Scalp";
-      else if (hold > 240) cat = "Swing";
+        cat = "Day";
+        if (hold > 0 && hold <= 5) cat = "Scalp";
+        else if (hold > 240) cat = "Swing";
+      }
 
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       map[cat].total++;
+      map[cat].pnl += pnl;
       if (pnl > 0) map[cat].wins++;
     });
 
-    return ["Scalp", "Day", "Swing"].map((k) => ({
+    const keys = map.Positional.total > 0 ? ["Scalp", "Day", "Swing", "Positional"] : ["Scalp", "Day", "Swing"];
+    return keys.map((k) => ({
       type: k,
       total: map[k].total,
+      pnl: map[k].pnl,
       winRate:
         map[k].total > 0
           ? Math.round((map[k].wins / map[k].total) * 100)
@@ -617,9 +627,19 @@ export function TabPerformance({
                 key={item.type}
                 className="rounded-xl border border-border/70 bg-secondary/20 px-3.5 py-2.5 space-y-2"
               >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-foreground">{item.type}</span>
-                  <span className="font-mono font-bold text-foreground">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-foreground">{item.type}</span>
+                    {item.total > 0 && (
+                      <span className="text-[11px] font-mono text-muted-foreground">
+                        {item.total}t ·{" "}
+                        <span className={item.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
+                          {displayMoney(item.pnl)}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono font-bold text-foreground shrink-0">
                     {item.total > 0 ? `${item.winRate}%` : "—"}
                   </span>
                 </div>
