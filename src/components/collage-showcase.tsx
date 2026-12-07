@@ -65,16 +65,28 @@ const DEFAULT_CARDS: CollageCardItem[] = [
   },
 ];
 
+function normalizeCollageUrl(url: unknown): string {
+  if (typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  return trimmed.replace(
+    /\/screenshots\/collage\/card-(1|3|5|6|8)\.png(\?.*)?$/i,
+    "/screenshots/collage/card-$1.jpg$2"
+  );
+}
+
 function AdaptiveCollageCard({
   card,
   batchKey,
   delay,
   notePosition = "bottom",
+  onImageError,
 }: {
   card: CollageCardItem;
   batchKey: string;
   delay: number;
   notePosition?: "top" | "bottom";
+  onImageError?: (url: string) => void;
 }) {
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
@@ -125,6 +137,7 @@ function AdaptiveCollageCard({
             src={card.imageUrl}
             alt={card.alt}
             loading="lazy"
+            onError={() => onImageError?.(card.imageUrl)}
             className="max-h-[210px] sm:max-h-[235px] w-auto max-w-full object-contain block select-none"
           />
 
@@ -156,11 +169,11 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (active && Array.isArray(data) && data.length > 0) {
-          setCards(
-            data.map((item: any, idx: number) => ({
+          const validCards = data
+            .map((item: any, idx: number) => ({
               id: item.id,
-              imageUrl: item.imageUrl,
-              darkImageUrl: item.darkImageUrl,
+              imageUrl: normalizeCollageUrl(item.imageUrl),
+              darkImageUrl: normalizeCollageUrl(item.darkImageUrl) || null,
               alt: item.alt || "Tradinglekha Preview",
               note: item.note,
               rotate: Number.isFinite(Number(item.rotate))
@@ -169,7 +182,10 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
                   ? -4
                   : 4,
             }))
-          );
+            .filter((item) => Boolean(item.imageUrl));
+          if (validCards.length > 0) {
+            setCards(validCards);
+          }
         }
       })
       .catch(() => {});
@@ -177,6 +193,13 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
       active = false;
     };
   }, []);
+
+  const handleImageError = (brokenUrl: string) => {
+    setCards((prev) => {
+      const remaining = prev.filter((c) => c.imageUrl !== brokenUrl);
+      return remaining.length > 0 ? remaining : DEFAULT_CARDS;
+    });
+  };
 
   // Rotate visible 6-card set smoothly in real time
   useEffect(() => {
@@ -204,6 +227,7 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
               batchKey={`b-${batchIndex}-top-${i}`}
               delay={i * 0.05}
               notePosition="bottom"
+              onImageError={handleImageError}
             />
           ))}
         </div>
@@ -266,6 +290,7 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
               batchKey={`b-${batchIndex}-bot-${i}`}
               delay={i * 0.05}
               notePosition="top"
+              onImageError={handleImageError}
             />
           ))}
         </div>
