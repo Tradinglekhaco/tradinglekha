@@ -359,38 +359,56 @@ export function TabOverview({
           </span>
         </div>
 
-        {/* Payoff Ratio */}
+        {/* Avg Win vs Loss (formerly Payoff Ratio) */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <HeadingTooltip tip="Average winning trade profit divided by average losing trade loss (Average win / loss)." side="bottom">
+          <HeadingTooltip tip="How much larger your average winning trade is compared to your average losing trade." side="bottom">
             <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-              Payoff Ratio
+              Avg Win vs Loss
             </span>
           </HeadingTooltip>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            {stats.lossCount > 0 ? (
+            {stats.totalTrades === 0 ? (
+              "—"
+            ) : stats.lossCount > 0 ? (
               <>
-                <AnimatedCounter value={stats.payoffRatio} decimals={2} />:1
+                <AnimatedCounter value={stats.payoffRatio} decimals={2} suffix="x" />
               </>
             ) : stats.winCount > 0 ? (
-              "N/A"
+              "All Wins"
             ) : (
-              "0.00:1"
+              "—"
             )}
           </div>
-          <span className="text-[10px] text-muted-foreground truncate">Average win / loss</span>
+          <span className="text-[10px] text-muted-foreground truncate">
+            {stats.totalTrades === 0
+              ? "Log trades to calculate"
+              : stats.lossCount > 0
+              ? `Avg win is ${stats.payoffRatio.toFixed(2)}× avg loss`
+              : stats.winCount > 0
+              ? "No losing trades yet"
+              : "No closed P&L yet"}
+          </span>
         </div>
 
         {/* Profit Factor */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <HeadingTooltip tip="Total gross profits divided by total gross losses. Above 1.5 indicates a healthy positive expectancy." side="bottom">
+          <HeadingTooltip tip="Total gross profits divided by total gross losses. Above 1.5 indicates a healthy edge." side="bottom">
             <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
               Profit Factor
             </span>
           </HeadingTooltip>
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
-            <AnimatedCounter value={stats.profitFactor} decimals={2} />
+            {stats.totalTrades === 0 ? (
+              "—"
+            ) : stats.grossLoss === 0 && stats.grossProfit > 0 ? (
+              "All Wins"
+            ) : (
+              <AnimatedCounter value={stats.profitFactor} decimals={2} />
+            )}
           </div>
-          <span className="text-[10px] text-muted-foreground truncate">Gross profit / loss</span>
+          <span className="text-[10px] text-muted-foreground truncate">
+            {stats.totalTrades === 0 ? "Log trades to calculate" : "Total profit / total loss"}
+          </span>
         </div>
 
         {/* Best Trade (Auto-shrinking text, single sign, clickable to inspect) */}
@@ -416,6 +434,8 @@ export function TabOverview({
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-emerald-500 truncate my-1">
             {hidePnl ? (
               "••••••"
+            ) : stats.totalTrades === 0 ? (
+              "—"
             ) : (
               <AnimatedCounter
                 value={Math.abs(stats.bestTrade)}
