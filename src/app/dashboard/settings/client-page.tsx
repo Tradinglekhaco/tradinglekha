@@ -50,6 +50,7 @@ import {
 import { useSound } from "@/hooks/use-sound";
 import { SUPPORTED_BROKERS, BrokerDefinition } from "@/lib/brokers/types";
 import { BrokerLogo } from "@/components/broker-logos";
+import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
 import { dedupedFetch } from "@/lib/client-cache";
@@ -1956,6 +1957,11 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             transition={{ duration: 0.2 }}
             className="space-y-6"
           >
+            <BrokerComingSoonMarquee tier={user?.tier} />
+
+            {/* Paused for now — uncomment by changing false -> true when broker sync launches */}
+            {false && (
+              <>
             {/* Multi-Profile Selector Bar */}
             <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
@@ -2348,6 +2354,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 })}
               </div>
             </div>
+              </>
+            )}
 
             {/* Connect Broker Modal */}
             <AnimatePresence>
