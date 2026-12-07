@@ -22,6 +22,16 @@ const PUBLIC_NAV_LINKS = [
   { label: "Contact", href: "/contact" },
 ];
 
+const MOBILE_NAV_LINKS = [
+  { label: "Features", href: "/#features" },
+  { label: "Persona", href: "/#persona" },
+  { label: "Brokers", href: "/#brokers" },
+  { label: "Reviews", href: "/#reviews" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "About", href: "/about" },
+  { label: "Contact", href: "/contact" },
+];
+
 export function PublicNavbar({
   isLoggedIn,
 }: {
@@ -206,7 +216,7 @@ export function PublicNavbar({
                   className="fixed top-[4.25rem] left-3 right-3 z-50 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-[#0B0B0D]/95 backdrop-blur-2xl shadow-2xl p-4"
                 >
                   <nav className="space-y-1">
-                    {PUBLIC_NAV_LINKS.map((link, idx) => {
+                    {MOBILE_NAV_LINKS.map((link, idx) => {
                       const isActive = pathname === link.href;
                       return (
                         <motion.div
