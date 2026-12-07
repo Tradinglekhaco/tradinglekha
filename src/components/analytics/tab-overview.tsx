@@ -48,7 +48,10 @@ export function TabOverview({
   formatMoney,
 }: TabOverviewProps) {
   // Safe display for money respecting hidePnl (formatMoney already includes +/- sign)
+  const activeCurrencyCode = currencySymbol === "₹" ? "INR" : "USD";
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
+  const formatCompactCardPnl = (val: number, compactThreshold = 10000) =>
+    formatSmartCompactPnl(val, activeCurrencyCode, Math.abs(val) >= compactThreshold);
   const [inspectedTrade, setInspectedTrade] = useState<any | null>(null);
 
   // Compute Overview Metrics
@@ -313,15 +316,18 @@ export function TabOverview({
             className={`text-base sm:text-xl font-bold tracking-tight font-mono truncate my-1 ${
               stats.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
             }`}
+            title={hidePnl ? undefined : formatMoney(stats.netPnl)}
           >
             {hidePnl ? (
               "••••••"
+            ) : Math.abs(stats.netPnl) >= 10000 ? (
+              formatCompactCardPnl(stats.netPnl)
             ) : (
               <AnimatedCounter
                 value={Math.abs(stats.netPnl)}
                 prefix={`${stats.netPnl >= 0 ? "+" : "-"}${currencySymbol}`}
                 decimals={2}
-                currency={currencySymbol === "₹" ? "INR" : "USD"}
+                currency={activeCurrencyCode}
               />
             )}
           </div>
@@ -333,8 +339,9 @@ export function TabOverview({
               className={`font-mono font-semibold truncate ${
                 stats.grossPnl >= 0 ? "text-emerald-500/90" : "text-rose-500/90"
               }`}
+              title={hidePnl ? undefined : formatMoney(stats.grossPnl)}
             >
-              {hidePnl ? "••••••" : formatMoney(stats.grossPnl)}
+              {hidePnl ? "••••••" : formatCompactCardPnl(stats.grossPnl, 1000)}
             </span>
           </div>
         </div>
@@ -451,17 +458,22 @@ export function TabOverview({
               </span>
             )}
           </div>
-          <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-emerald-500 truncate my-1">
+          <div
+            className="text-base sm:text-xl font-bold tracking-tight font-mono text-emerald-500 truncate my-1"
+            title={hidePnl || stats.totalTrades === 0 ? undefined : formatMoney(stats.bestTrade)}
+          >
             {hidePnl ? (
               "••••••"
             ) : stats.totalTrades === 0 ? (
               "—"
+            ) : Math.abs(stats.bestTrade) >= 10000 ? (
+              formatCompactCardPnl(stats.bestTrade)
             ) : (
               <AnimatedCounter
                 value={Math.abs(stats.bestTrade)}
                 prefix={`${stats.bestTrade >= 0 ? "+" : "-"}${currencySymbol}`}
                 decimals={2}
-                currency={currencySymbol === "₹" ? "INR" : "USD"}
+                currency={activeCurrencyCode}
               />
             )}
           </div>
@@ -490,15 +502,20 @@ export function TabOverview({
               </span>
             )}
           </div>
-          <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-rose-500 truncate my-1">
+          <div
+            className="text-base sm:text-xl font-bold tracking-tight font-mono text-rose-500 truncate my-1"
+            title={hidePnl ? undefined : formatMoney(stats.worstTrade)}
+          >
             {hidePnl ? (
               "••••••"
+            ) : Math.abs(stats.worstTrade) >= 10000 ? (
+              formatCompactCardPnl(stats.worstTrade)
             ) : (
               <AnimatedCounter
                 value={Math.abs(stats.worstTrade)}
                 prefix={`${stats.worstTrade < 0 ? "-" : "+"}${currencySymbol}`}
                 decimals={2}
-                currency={currencySymbol === "₹" ? "INR" : "USD"}
+                currency={activeCurrencyCode}
               />
             )}
           </div>
