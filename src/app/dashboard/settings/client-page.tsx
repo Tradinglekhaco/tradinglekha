@@ -794,7 +794,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         "10 AI Vision Scans / month",
         "90-Day rolling trade history",
         "Dashboard: net P&L, win %, profit factor",
-        "Trade log: manual entry and CSV import",
+        "Trade log: manual entry",
         "Calendar with daily plan and review",
         "Leaderboard and achievements",
       ],

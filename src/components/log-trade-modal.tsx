@@ -424,6 +424,7 @@ export function LogTradeModal({
   const [isSaving, setIsSaving] = useState(false);
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [mobileActiveTab, setMobileActiveTab] = useState<"manual" | "csv" | "ai">("manual");
+  const [userTier, setUserTier] = useState<string>("basic");
   const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
 
   // Feature toggle: Set to false to pause & hide AI OCR without removing code
@@ -1143,6 +1144,7 @@ export function LogTradeModal({
   // Live quota synchronization with server on modal mount
   useEffect(() => {
     if (isOpen) {
+      setUserTier(checkMonthlyScanQuota().tier);
       fetch("/api/user/ai-quota")
         .then((res) => res.json())
         .then((data) => {
@@ -1151,13 +1153,17 @@ export function LogTradeModal({
             const storageKey = `tradinglekha_scans_${currentMonth}`;
             localStorage.setItem(storageKey, String(data.used));
             if (data.tier) {
-              localStorage.setItem("tradinglekha_tier", String(data.tier).toLowerCase());
+              const normalizedTier = String(data.tier).toLowerCase();
+              localStorage.setItem("tradinglekha_tier", normalizedTier);
+              setUserTier(normalizedTier);
             }
           }
         })
         .catch(() => {});
     }
   }, [isOpen]);
+
+  const canUseCsvImport = userTier === "pro" || userTier === "premium";
 
   const recordScanUsage = (serverQuota?: any) => {
     if (typeof window === "undefined") return;
@@ -1251,10 +1257,10 @@ export function LogTradeModal({
     const quota = checkMonthlyScanQuota();
     if (!quota.allowed) {
       const desc = quota.tier === "premium"
-        ? `You have reached your 1,000 Premium AI vision scans for this month (${quota.limit}/${quota.limit} used). Quota resets on the 1st of next month. Note: CSV trade imports are always 100% free & unlimited for lifetime.`
+        ? `You have reached your 1,000 Premium AI vision scans for this month (${quota.limit}/${quota.limit} used). Quota resets on the 1st of next month.`
         : quota.tier === "pro"
-        ? `You have reached your 150 Pro AI vision scans for this month (${quota.limit}/${quota.limit} used). Upgrade to Premium for 1,000 monthly scans, or continue using unlimited free CSV imports.`
-        : `Free monthly AI vision limit reached (${quota.limit}/${quota.limit} used). Note: CSV trade imports are 100% free & unlimited for lifetime! Upgrade to Pro (150/mo) or Premium (1,000/mo) for more AI scans.`;
+        ? `You have reached your 150 Pro AI vision scans for this month (${quota.limit}/${quota.limit} used). Upgrade to Premium for 1,000 monthly scans, or continue using unlimited CSV imports.`
+        : `Free monthly AI vision limit reached (${quota.limit}/${quota.limit} used). Upgrade to Pro (150/mo + CSV Import) or Premium (1,000/mo + CSV Import).`;
 
       toast.error("Monthly AI Vision Limit Reached", {
         description: desc,
@@ -2336,7 +2342,14 @@ export function LogTradeModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Note: CSV imports are 100% free & unlimited for all users for lifetime (no quota restrictions)
+    if (!canUseCsvImport) {
+      if (csvInputRef.current) csvInputRef.current.value = "";
+      toast.error("CSV Import is a Pro & Premium feature", {
+        description: "Upgrade to Pro or Premium to import broker CSV statements.",
+      });
+      return;
+    }
+
     setIsProcessing(true);
     setProcessStep("Parsing CSV columns & rows...");
 
@@ -3222,9 +3235,9 @@ export function LogTradeModal({
                     <div className={`grid ${ENABLE_AI_OCR ? "grid-cols-3" : "grid-cols-2"} sm:flex w-full sm:w-auto bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative`}>
                       {[
                         { id: "manual", label: "Manual Entry", icon: <FileText size={13} /> },
-                        { id: "csv", label: "CSV File Import", icon: <FileSpreadsheet size={13} />, count: csvTrades.length },
+                        { id: "csv", label: "CSV File Import", icon: <FileSpreadsheet size={13} />, count: csvTrades.length, proOnly: !canUseCsvImport },
                         ...(ENABLE_AI_OCR ? [{ id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> }] : []),
-                      ].map((tab) => {
+                      ].map((tab: any) => {
                         const isSelected = mobileActiveTab === tab.id;
                         return (
                           <button
@@ -3253,6 +3266,11 @@ export function LogTradeModal({
                               {Boolean(tab.count) && (
                                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-primary/10 text-primary font-bold">
                                   {tab.count}
+                                </span>
+                              )}
+                              {tab.proOnly && (
+                                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 font-bold uppercase">
+                                  Pro
                                 </span>
                               )}
                             </span>
@@ -3574,6 +3592,30 @@ export function LogTradeModal({
                   {/* CSV Tab */}
                   {(!ENABLE_AI_OCR || ingestionTab === "CSV") && (
                     <div className="space-y-3.5">
+                      {!canUseCsvImport ? (
+                        <div className="border border-amber-500/30 bg-amber-500/5 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2">
+                          <div className="w-10 h-10 rounded-full bg-amber-500/15 flex items-center justify-center text-amber-500 mb-0.5">
+                            <FileSpreadsheet size={20} />
+                          </div>
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider text-amber-500">
+                            Pro &amp; Premium Feature
+                          </div>
+                          <h3 className="text-sm font-bold text-foreground">
+                            CSV Trade Import Requires Pro or Premium
+                          </h3>
+                          <p className="text-xs text-muted-foreground max-w-md">
+                            Essential plan includes Manual Trade Entry. Upgrade to Pro or Premium to bulk-import trades from any broker CSV statement.
+                          </p>
+                          <a
+                            href="/dashboard/settings?tab=subscription"
+                            onClick={() => setIsOpen(false)}
+                            className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity"
+                          >
+                            Upgrade to Pro / Premium
+                          </a>
+                        </div>
+                      ) : (
+                      <>
                       <input
                         type="file"
                         ref={csvInputRef}
@@ -3639,6 +3681,8 @@ export function LogTradeModal({
                             </button>
                           </div>
                         </div>
+                      )}
+                      </>
                       )}
                     </div>
                   )}

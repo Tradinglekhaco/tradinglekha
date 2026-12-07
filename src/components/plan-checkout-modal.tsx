@@ -43,7 +43,7 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
   basic: {
     highlighted: [
       "Trading Dashboard — P&L, Win Rate & Key Metrics",
-      "Trade Log — Manual Entry & CSV Import",
+      "Trade Log — Manual Entry",
       "Trading Calendar — Daily Planning & Review",
       "Performance Analytics — Know Your Numbers",
       "Trading Playbook — Build Your Strategy",
@@ -52,7 +52,6 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
       "1 Trading Profile",
       "Journal Trades Across All Markets",
       "Manual Trade Entry",
-      "CSV Trade Import",
       "Total P&L & Win Rate Tracking",
       "Payoff Ratio & Profit Factor",
       "Best & Worst Trade Analysis",

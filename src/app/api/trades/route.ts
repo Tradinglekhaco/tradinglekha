@@ -929,6 +929,14 @@ export async function POST(req: NextRequest) {
 
     // High-performance batch submission (e.g. from multi-trade CSV import)
     if (json.batch === true && Array.isArray(json.trades)) {
+      const userTier = String((user as any).tier || ((user as any).isPro ? "pro" : "basic")).toLowerCase();
+      if (userTier !== "pro" && userTier !== "premium" && !(user as any).isPro) {
+        return NextResponse.json(
+          { error: "CSV trade import is available on Pro and Premium plans.", upgradeRequired: true },
+          { status: 403 }
+        );
+      }
+
       const batchResult = await processBatchTrades(user, json.trades);
 
       // Enqueue async job to recompute insights once in background
