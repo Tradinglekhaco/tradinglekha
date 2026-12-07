@@ -764,21 +764,6 @@ export function CalendarClient({
           </div>
 
           <nav className="tc-nav" aria-label="Month">
-            {/* Live Exchange Rate Pill */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-secondary/80 border border-border text-xs font-mono">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-muted-foreground">1 USD ≈</span>
-              <span className="font-bold text-foreground" suppressHydrationWarning>₹{rate.toFixed(2)}</span>
-              <button 
-                onClick={() => refreshRate()} 
-                title={`Live exchange rate (Click to refresh). Last updated: ${lastUpdated || 'just now'}`}
-                className="ml-1 p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                aria-label="Refresh live rate"
-              >
-                <RefreshCw size={12} className={rateLoading ? "animate-spin" : ""} />
-              </button>
-            </div>
-
             {/* Symbol-only Currency Switcher ($ / ₹) */}
             <div className="flex items-center gap-0.5 bg-secondary p-0.5 rounded-xl border border-border relative">
               {orderedCurrencies.map((curr) => {

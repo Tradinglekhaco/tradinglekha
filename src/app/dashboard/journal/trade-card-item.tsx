@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
+import { getTradeFxRate, getLockedTradePnl } from "@/lib/exchange-rate";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   TrendingUp,
@@ -89,16 +90,17 @@ export const TradeCardItem = memo(function TradeCardItem({
       : trade.pnl || 0
   );
 
+  const lockedRate = getTradeFxRate(trade, USD_TO_INR);
   let activePnl = rawPnl;
   let activeSymbol = origSymbol;
   let isConverted = false;
 
   if (displayCurrency === "USD" && origCurrency === "INR") {
-    activePnl = rawPnl / USD_TO_INR;
+    activePnl = getLockedTradePnl(trade, "USD", lockedRate);
     activeSymbol = "$";
     isConverted = true;
   } else if (displayCurrency === "INR" && origCurrency === "USD") {
-    activePnl = rawPnl * USD_TO_INR;
+    activePnl = getLockedTradePnl(trade, "INR", lockedRate);
     activeSymbol = "₹";
     isConverted = true;
   }

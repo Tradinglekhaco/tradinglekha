@@ -991,12 +991,6 @@ export default function Home() {
                 </span>
                 <span className="text-muted-foreground" suppressHydrationWarning>• {displayTrades.length} trades</span>
               </div>
-              <div 
-                className="hidden sm:flex items-center text-[11px] font-mono font-medium px-2 py-1 rounded-md bg-secondary/80 text-muted-foreground border border-border/60"
-                suppressHydrationWarning
-              >
-                1 USD ≈ ₹{USD_TO_INR.toFixed(2)}
-              </div>
             </div>
           </div>
 

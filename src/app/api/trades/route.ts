@@ -203,6 +203,8 @@ export async function GET(req: NextRequest) {
       accountCategory: cat,
       accountCategorySlot: cat,
       usdInrRate: Number(meta.usdInrRate || meta.fxRate) || null,
+      pnlInUsd: Number.isFinite(Number(meta.pnlInUsd)) ? Number(meta.pnlInUsd) : null,
+      pnlInInr: Number.isFinite(Number(meta.pnlInInr)) ? Number(meta.pnlInInr) : null,
       accountName: t.account?.name || (cat === "profile_2" ? "Secondary Account" : cat === "profile_3" ? "Additional Account" : "Primary Account"),
     };
   });
@@ -516,6 +518,20 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   const historicalUsdInrRate =
     Number((data.tradeMetadata as any)?.usdInrRate || (data.tradeMetadata as any)?.fxRate) ||
     (await getHistoricalUsdInrRate(entryTime));
+  const tradeOrigCurrency =
+    String(data.currency || user.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
+  const lockedPnlInUsd =
+    pnl === null
+      ? null
+      : tradeOrigCurrency === "USD"
+      ? pnl
+      : Number((pnl / historicalUsdInrRate).toFixed(2));
+  const lockedPnlInInr =
+    pnl === null
+      ? null
+      : tradeOrigCurrency === "INR"
+      ? pnl
+      : Number((pnl * historicalUsdInrRate).toFixed(2));
 
   const trade = await prisma.trade.create({
     data: {
@@ -540,6 +556,8 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
         accountId: targetCategory,
         accountName: targetAccountName,
         usdInrRate: historicalUsdInrRate,
+        pnlInUsd: lockedPnlInUsd,
+        pnlInInr: lockedPnlInInr,
         integrityCheck,
         verificationStatus: integrityCheck.status,
         ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
@@ -792,6 +810,20 @@ async function processBatchTrades(user: any, items: any[]) {
     const batchUsdInrRate =
       Number(item.tradeMetadata?.usdInrRate || item.tradeMetadata?.fxRate) ||
       (await getHistoricalUsdInrRate(entryTime));
+    const batchOrigCurrency =
+      String(item.currency || user.defaultCurrency || "INR").toUpperCase() === "INR" ? "INR" : "USD";
+    const batchPnlInUsd =
+      pnl === null
+        ? null
+        : batchOrigCurrency === "USD"
+        ? pnl
+        : Number((pnl / batchUsdInrRate).toFixed(2));
+    const batchPnlInInr =
+      pnl === null
+        ? null
+        : batchOrigCurrency === "INR"
+        ? pnl
+        : Number((pnl * batchUsdInrRate).toFixed(2));
 
     preparedTrades.push({
       userId: user.id,
@@ -843,6 +875,8 @@ async function processBatchTrades(user: any, items: any[]) {
         accountId: targetCat,
         accountName: targetAcc.name,
         usdInrRate: batchUsdInrRate,
+        pnlInUsd: batchPnlInUsd,
+        pnlInInr: batchPnlInInr,
         brokerTradeId: resolvedBrokerTradeId,
         brokerName: item.brokerName || null,
         integrityCheck,

@@ -66,6 +66,31 @@ export function convertPnl(
   return amount;
 }
 
+export function getLockedTradePnl(
+  trade: any,
+  toCurr: 'USD' | 'INR',
+  fallbackRate: number = DEFAULT_RATE
+): number {
+  const rawPnl = Number(
+    trade?.realizedPnl !== undefined && trade?.realizedPnl !== null
+      ? trade.realizedPnl
+      : trade?.pnl || 0
+  );
+  const fromCurr = detectTradeCurrency(trade);
+  if (fromCurr === toCurr) return rawPnl;
+
+  const storedLocked =
+    toCurr === 'USD'
+      ? trade?.pnlInUsd ?? trade?.tradeMetadata?.pnlInUsd
+      : trade?.pnlInInr ?? trade?.tradeMetadata?.pnlInInr;
+  const lockedNum = Number(storedLocked);
+  if (storedLocked !== null && storedLocked !== undefined && Number.isFinite(lockedNum)) {
+    return lockedNum;
+  }
+
+  return convertPnl(rawPnl, fromCurr, toCurr, getTradeFxRate(trade, fallbackRate));
+}
+
 let inFlightExchangeRatePromise: Promise<number> | null = null;
 
 export async function fetchLiveExchangeRate(): Promise<number> {
@@ -126,10 +151,10 @@ export function useExchangeRate() {
       setRate(Number(cached));
     }
 
-    // Check if we need to refresh (older than 5 minutes or not set)
+    // Check if we need to refresh (older than 24 hours or not set)
     const cachedTime = localStorage.getItem(STORAGE_KEY_TIME);
     const now = Date.now();
-    if (!cachedTime || now - Number(cachedTime) > 5 * 60 * 1000) {
+    if (!cachedTime || now - Number(cachedTime) > 24 * 60 * 60 * 1000) {
       refreshRate();
     }
 
