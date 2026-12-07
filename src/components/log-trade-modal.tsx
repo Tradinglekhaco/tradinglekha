@@ -576,12 +576,14 @@ export function LogTradeModal({
       ? "BINARY"
       : "NORMAL"
   );
-  const [tradeCurrency, setTradeCurrency] = useState<"USD" | "INR">(
-    existingTrade?.currency === "INR" || existingTrade?.currency === "USD"
-      ? existingTrade.currency
-      : getActiveCurrency()
-  );
-  const { orderedCurrencies } = useMemo(() => getCurrencyBreakdown(), []);
+  const [tradeCurrency, setTradeCurrency] = useState<"USD" | "INR">(() => {
+    if (existingTrade?.currency === "INR" || existingTrade?.currency === "USD") {
+      return existingTrade.currency;
+    }
+    const bd = getCurrencyBreakdown();
+    return bd.counts.INR > bd.counts.USD ? "INR" : "USD";
+  });
+  const orderedCurrencies: ["USD", "INR"] = ["USD", "INR"];
 
   const handleAccountChange = (accId: string) => {
     setTargetAccount(accId);
@@ -1225,9 +1227,8 @@ export function LogTradeModal({
             setMarketType(normMarket);
             setMultiplier(String(resolveMarketMultiplier(normMarket, "")));
           }
-          if (matched.currency === "INR" || matched.currency === "USD") {
-            setTradeCurrency(matched.currency);
-          }
+          const acctBreakdown = getCurrencyBreakdown(undefined, defaultId);
+          setTradeCurrency(acctBreakdown.counts.INR > acctBreakdown.counts.USD ? "INR" : "USD");
         }
       }
     }
