@@ -1252,6 +1252,10 @@ export default function LeaderboardPage() {
                 selectedTrader.name
                   ?.toLowerCase()
                   .replace(/[^a-z0-9]+/g, "") || "trader";
+              const isSelectedVerified = Boolean(
+                selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED"
+              );
+              const hasTrades = Number(selectedTrader.totalTrades || 0) > 0;
               return (
                 <div
                   onClick={(e) => {
@@ -1296,7 +1300,9 @@ export default function LeaderboardPage() {
                           <span>
                             {typeof selectedTrader.rank === "number" && selectedTrader.rank > 0
                               ? `Rank #${selectedTrader.rank} · Verified`
-                              : "Leaderboard Trader"}
+                              : isSelectedVerified
+                              ? "Rank — · Verified"
+                              : "Unverified · Personal Progress"}
                           </span>
                         </div>
 
@@ -1342,16 +1348,20 @@ export default function LeaderboardPage() {
                           <div className="flex items-center gap-2.5 mt-1 text-[11px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
                               <Flame size={11} className="text-orange-500" />
-                              <span>{selectedTrader.winStreak || 5}d streak</span>
+                              <span>{selectedTrader.winStreak != null ? `${selectedTrader.winStreak}d streak` : "—"}</span>
                             </span>
                             <span>·</span>
-                            <span>{selectedTrader.totalTrades} verified trades</span>
+                            <span>
+                              {hasTrades
+                                ? `${selectedTrader.totalTrades} ${isSelectedVerified ? "verified" : "unverified"} trades`
+                                : "— trades"}
+                            </span>
                           </div>
                         </div>
                       </div>
 
                       <p className="text-xs text-muted-foreground mt-3.5 leading-relaxed">
-                        {selectedTrader.bio || "Disciplined systematic trader executing verified rules on TradingLekha."}
+                        {selectedTrader.bio || "—"}
                       </p>
                     </div>
 
@@ -1369,6 +1379,10 @@ export default function LeaderboardPage() {
                                 <Lock size={12} />
                                 Private
                               </span>
+                            ) : !hasTrades ? (
+                              <span className="text-base sm:text-lg font-bold text-muted-foreground">
+                                —
+                              </span>
                             ) : (
                               <span className={`text-base sm:text-lg font-bold ${getItemProfitColor(selectedTrader)}`}>
                                 {formatProfit(selectedTrader)}
@@ -1376,7 +1390,11 @@ export default function LeaderboardPage() {
                             )}
                           </div>
                           <span className="text-[10px] text-muted-foreground font-sans block">
-                            {isPnlHidden(selectedTrader) ? "Hidden by user preference" : "Realized net returns"}
+                            {isPnlHidden(selectedTrader)
+                              ? "Hidden by user preference"
+                              : hasTrades
+                              ? "Realized net returns"
+                              : "No trades in this period"}
                           </span>
                         </div>
 
@@ -1385,8 +1403,8 @@ export default function LeaderboardPage() {
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                             Return Rate %
                           </span>
-                          <span className={`text-base sm:text-lg font-bold block ${getReturnPercentColor(selectedTrader.returnPercent)}`}>
-                            {formatReturnPercent(selectedTrader.returnPercent)}
+                          <span className={`text-base sm:text-lg font-bold block ${hasTrades ? getReturnPercentColor(selectedTrader.returnPercent) : "text-muted-foreground"}`}>
+                            {hasTrades ? formatReturnPercent(selectedTrader.returnPercent) : "—"}
                           </span>
                           <span className="text-[10px] text-muted-foreground font-sans block truncate">
                             Profit / Starting Capital
@@ -1398,13 +1416,13 @@ export default function LeaderboardPage() {
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                             Win Rate
                           </span>
-                          <span className="text-base sm:text-lg font-bold text-foreground block">
-                            {selectedTrader.winRate}%
+                          <span className={`text-base sm:text-lg font-bold block ${hasTrades ? "text-foreground" : "text-muted-foreground"}`}>
+                            {hasTrades ? `${selectedTrader.winRate}%` : "—"}
                           </span>
                           <div className="h-1 w-full rounded-full bg-border/80 overflow-hidden">
                             <div
                               className="h-full rounded-full bg-emerald-500"
-                              style={{ width: `${Math.min(100, Math.max(0, selectedTrader.winRate || 0))}%` }}
+                              style={{ width: `${hasTrades ? Math.min(100, Math.max(0, selectedTrader.winRate || 0)) : 0}%` }}
                             />
                           </div>
                         </div>
@@ -1414,8 +1432,8 @@ export default function LeaderboardPage() {
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                             Profit Factor
                           </span>
-                          <span className="text-base sm:text-lg font-bold text-foreground block">
-                            {selectedTrader.profitFactor || 2.1}x
+                          <span className={`text-base sm:text-lg font-bold block ${hasTrades && selectedTrader.profitFactor != null ? "text-foreground" : "text-muted-foreground"}`}>
+                            {hasTrades && selectedTrader.profitFactor != null ? `${selectedTrader.profitFactor}x` : "—"}
                           </span>
                           <span className="text-[10px] text-muted-foreground font-sans block">
                             Gross Win / Gross Loss
@@ -1428,9 +1446,9 @@ export default function LeaderboardPage() {
                         <span className="text-muted-foreground font-medium">
                           Account:{" "}
                           <strong className="text-foreground">
-                            {selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
+                            {hasTrades && selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
                               ? selectedTrader.accountsIncluded.join(", ")
-                              : "Primary Account"}
+                              : "—"}
                           </strong>
                         </span>
                         <span className="px-2.5 py-0.5 rounded-full bg-secondary border border-border/70 text-[11px] font-semibold text-foreground capitalize">
