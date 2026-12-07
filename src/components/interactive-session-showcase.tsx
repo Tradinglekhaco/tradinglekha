@@ -128,6 +128,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: GraduationCap,
     url: "tradinglekha.com/dashboard/notes",
     imageBase: "/screenshots/showcase/study",
+    desktopLightSrc: "/screenshots/showcase/study-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/study-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/study-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/study-showcase.jpg",
     headline: "Structured trading notebooks and session review folders.",
     description:
       "Organize market observations, post-session reflections, and psychology notes into dedicated folders linked to your trades.",
@@ -144,6 +148,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: Layers,
     url: "tradinglekha.com/dashboard/playbook",
     imageBase: "/screenshots/showcase/playbook",
+    desktopLightSrc: "/screenshots/showcase/playbook-showcase.jpg",
+    desktopDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
+    mobileLightSrc: "/screenshots/showcase/playbook-showcase.jpg",
+    mobileDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
     headline: "Document your setups and verify their statistical expectancy.",
     description:
       "Define systematic setups, track rule adherence against live trades, and cut out the setups that silently drain your account.",
