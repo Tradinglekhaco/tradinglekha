@@ -536,6 +536,9 @@ export default function NotesPage() {
       newFolderName: "",
     });
     setIsNoteModalOpen(true);
+    if (typeof document !== "undefined") {
+      document.querySelector("main")?.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
   };
 
   const handleOpenEditNote = (note: UserPersonalNote | UnifiedNote) => {
@@ -559,6 +562,9 @@ export default function NotesPage() {
       newFolderName: "",
     });
     setIsNoteModalOpen(true);
+    if (typeof document !== "undefined") {
+      document.querySelector("main")?.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
   };
 
   const maxFolders = userTier === "premium" ? 40 : userTier === "pro" ? 10 : 2;
@@ -812,7 +818,9 @@ export default function NotesPage() {
   };
 
   return (
-    <div className="space-y-2.5 sm:space-y-4 max-w-6xl mx-auto pb-16 animate-in fade-in duration-300">
+    <div className={`space-y-2.5 sm:space-y-4 max-w-6xl mx-auto animate-in fade-in duration-300 ${isNoteModalOpen ? "pb-16 md:pb-0" : "pb-16"}`}>
+      {/* Header + Folder Strip (hidden on desktop when inline notebook is open so it fits in the same viewport) */}
+      <div className={isNoteModalOpen ? "md:hidden space-y-2.5 sm:space-y-4" : "space-y-2.5 sm:space-y-4"}>
       {/* ========================================================================= */}
       {/* HEADER: TITLE, SUBTITLE & "+ NEW STUDY NOTE" BUTTON                       */}
       {/* ========================================================================= */}
@@ -1020,6 +1028,7 @@ export default function NotesPage() {
           </div>
         );
       })()}
+      </div>
 
       {/* ========================================================================= */}
       {/* STUDY NOTEBOOK EDITOR (INLINE ON DESKTOP, BOTTOM SHEET ON MOBILE)         */}
