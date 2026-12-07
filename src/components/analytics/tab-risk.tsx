@@ -61,33 +61,63 @@ export function TabRisk({
   };
   const [inspectedTrade, setInspectedTrade] = useState<any | null>(null);
 
-  // 1. R-Multiple Plain-Numbers Breakdown calculated deterministically from real trades
+  // 1. R-Multiple & Actual Risk:Reward Breakdown calculated strictly from real risk data
   const rSummary = useMemo(() => {
-    if (!trades || trades.length === 0) {
-      return {
-        hasData: false,
-        count: 0,
-        avgRisk: 0,
-        totalRisked: 0,
-        totalNetPnl: 0,
-        avgNetR: 0,
-        avgWinR: 0,
-        avgLoseR: 0,
-        avgWinPnl: 0,
-        avgLosePnl: 0,
-        recentItems: [] as {
-          symbol: string;
-          pnl: number;
-          riskAmt: number;
-          signedR: number;
-          trade: any;
-        }[],
-      };
-    }
+    const empty = {
+      hasData: false,
+      hasRiskData: false,
+      count: 0,
+      riskTradeCount: 0,
+      avgRisk: 0,
+      totalRisked: 0,
+      totalNetPnl: 0,
+      avgNetR: 0,
+      avgWinR: 0,
+      avgLoseR: 0,
+      avgWinPnl: 0,
+      avgLosePnl: 0,
+      recentItems: [] as {
+        symbol: string;
+        pnl: number;
+        riskAmt: number | null;
+        signedR: number | null;
+        trade: any;
+      }[],
+    };
+
+    if (!trades || trades.length === 0) return empty;
+
+    const resolveRealRisk = (t: any): number | null => {
+      const explicitRisk = Number(t.riskAmount ?? 0);
+      if (Number.isFinite(explicitRisk) && explicitRisk > 0) return explicitRisk;
+
+      const isBin =
+        t.tradeMode === "BINARY" ||
+        t.assetClass === "Binary" ||
+        Boolean(t.tradeMetadata?.payoutPercent);
+      if (isBin) {
+        const stake = Number(
+          t.tradeMetadata?.stake ?? t.tradeMetadata?.amount ?? t.stake ?? 0
+        );
+        if (Number.isFinite(stake) && stake > 0) return stake;
+      }
+
+      const ep = Number(t.entryPrice ?? 0);
+      const sl = Number(t.stopLoss ?? 0);
+      if (Number.isFinite(ep) && Number.isFinite(sl) && ep > 0 && sl > 0 && ep !== sl) {
+        const sz = Math.abs(Number(t.size ?? 1)) || 1;
+        const mult = Math.abs(Number(t.multiplier ?? 1)) || 1;
+        const slRisk = Math.abs(ep - sl) * sz * mult;
+        if (Number.isFinite(slRisk) && slRisk > 0) return slRisk;
+      }
+
+      return null;
+    };
 
     let totalRisked = 0;
     let totalNetPnl = 0;
     let totalSignedR = 0;
+    let riskTradeCount = 0;
     let winCount = 0;
     let winRSum = 0;
     let winPnlSum = 0;
@@ -97,47 +127,62 @@ export function TabRisk({
 
     const items = trades.map((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const riskAmt = Math.abs(Number(t.riskAmount ?? 0)) || 1000;
-      const explicitR = Number(t.rMultiple ?? t.riskReward ?? 0);
-      const absR = explicitR !== 0 ? Math.abs(explicitR) : Math.abs(pnl / riskAmt);
-      const signedR = pnl > 0 ? absR : pnl < 0 ? -absR : 0;
+      const riskAmt = resolveRealRisk(t);
 
-      totalRisked += riskAmt;
-      totalNetPnl += pnl;
-      totalSignedR += signedR;
+      if (riskAmt !== null && riskAmt > 0) {
+        const signedR = pnl / riskAmt;
+        const absR = Math.abs(signedR);
 
-      if (pnl > 0) {
-        winCount++;
-        winRSum += absR;
-        winPnlSum += pnl;
-      } else if (pnl < 0) {
-        loseCount++;
-        loseRSum += absR;
-        losePnlSum += pnl;
+        riskTradeCount++;
+        totalRisked += riskAmt;
+        totalNetPnl += pnl;
+        totalSignedR += signedR;
+
+        if (pnl > 0) {
+          winCount++;
+          winRSum += absR;
+          winPnlSum += pnl;
+        } else if (pnl < 0) {
+          loseCount++;
+          loseRSum += absR;
+          losePnlSum += pnl;
+        }
+
+        return {
+          symbol: t.symbol || "TRADE",
+          pnl,
+          riskAmt,
+          signedR,
+          trade: t,
+        };
       }
 
       return {
         symbol: t.symbol || "TRADE",
         pnl,
-        riskAmt,
-        signedR,
+        riskAmt: null,
+        signedR: null,
         trade: t,
       };
     });
 
-    const count = items.length;
+    const riskItems = items.filter((item) => item.riskAmt !== null);
+    const recentPool = riskItems.length > 0 ? riskItems : items;
+
     return {
       hasData: true,
-      count,
-      avgRisk: totalRisked / count,
+      hasRiskData: riskTradeCount > 0,
+      count: items.length,
+      riskTradeCount,
+      avgRisk: riskTradeCount > 0 ? totalRisked / riskTradeCount : 0,
       totalRisked,
       totalNetPnl,
-      avgNetR: totalSignedR / count,
+      avgNetR: riskTradeCount > 0 ? totalSignedR / riskTradeCount : 0,
       avgWinR: winCount > 0 ? winRSum / winCount : 0,
       avgLoseR: loseCount > 0 ? loseRSum / loseCount : 0,
       avgWinPnl: winCount > 0 ? winPnlSum / winCount : 0,
       avgLosePnl: loseCount > 0 ? losePnlSum / loseCount : 0,
-      recentItems: items.slice(-5).reverse(),
+      recentItems: recentPool.slice(-5).reverse(),
     };
   }, [trades]);
 
@@ -195,22 +240,29 @@ export function TabRisk({
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <HeadingTooltip tip="R-Multiple compares how much you made or lost against the amount you originally risked (1R)." side="bottom">
-                  <h3 className="text-base font-bold text-foreground">What Your Risk Returned (R-Multiple)</h3>
+                <HeadingTooltip tip="Actual Risk : Reward and R-Multiple compare your real Net P&L against the real Risk Amount or Stop Loss on each trade." side="bottom">
+                  <h3 className="text-base font-bold text-foreground">Actual Risk : Reward &amp; R-Multiple</h3>
                 </HeadingTooltip>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Plain numbers showing what you put on the line vs. what you got back.
+                  Real numbers from your logged Risk Amount or Stop Loss — no estimated defaults.
                 </p>
               </div>
-              {rSummary.hasData && (
-                <div
-                  className={`px-3 py-1 rounded-xl font-mono text-sm font-black border shrink-0 ${
-                    rSummary.avgNetR >= 0
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
-                      : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
-                  }`}
-                >
-                  {rSummary.avgNetR >= 0 ? `+${rSummary.avgNetR.toFixed(2)}R` : `${rSummary.avgNetR.toFixed(2)}R`}
+              {rSummary.hasRiskData && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {rSummary.avgWinR > 0 && (
+                    <div className="px-2.5 py-1 rounded-xl font-mono text-xs font-black border bg-primary/10 text-primary border-primary/25">
+                      Avg Win 1:{rSummary.avgWinR.toFixed(2)}
+                    </div>
+                  )}
+                  <div
+                    className={`px-3 py-1 rounded-xl font-mono text-sm font-black border ${
+                      rSummary.avgNetR >= 0
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+                        : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
+                    }`}
+                  >
+                    {rSummary.avgNetR >= 0 ? `+${rSummary.avgNetR.toFixed(2)}R` : `${rSummary.avgNetR.toFixed(2)}R`}
+                  </div>
                 </div>
               )}
             </div>
@@ -219,11 +271,18 @@ export function TabRisk({
               <div className="py-12 text-center text-xs text-muted-foreground">
                 No trades logged yet
               </div>
+            ) : !rSummary.hasRiskData ? (
+              <div className="py-10 px-4 rounded-xl border border-dashed border-border bg-secondary/20 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-foreground">No Risk Amount or Stop Loss logged yet</p>
+                <p className="text-[11px] text-muted-foreground max-w-sm mx-auto">
+                  Add a Risk Amount (or Stop Loss) when logging or importing trades to see your real Risk : Reward and R-Multiple here.
+                </p>
+              </div>
             ) : (
               <>
                 {/* Plain-language summary box */}
                 <div className="rounded-xl border border-border/70 bg-secondary/35 p-3.5 text-xs sm:text-sm leading-relaxed text-foreground">
-                  Across <span className="font-bold">{rSummary.count}</span> trades, you risked{" "}
+                  Across <span className="font-bold">{rSummary.riskTradeCount}</span>{rSummary.riskTradeCount < rSummary.count ? ` of ${rSummary.count}` : ""} trades with risk logged, you risked{" "}
                   <span className="font-mono font-bold" title={displayMoney(rSummary.totalRisked)}>
                     {displayUnsignedMoney(rSummary.totalRisked)}
                   </span>{" "}
@@ -236,7 +295,7 @@ export function TabRisk({
                   >
                     {displayCardMoney(rSummary.totalNetPnl)}
                   </span>{" "}
-                  net — which means your average trade returned{" "}
+                  net — an average return of{" "}
                   <span className="font-mono font-bold">
                     {rSummary.avgNetR >= 0 ? `+${rSummary.avgNetR.toFixed(2)}R` : `${rSummary.avgNetR.toFixed(2)}R`}
                   </span>.
@@ -308,7 +367,14 @@ export function TabRisk({
                         >
                           <div className="min-w-0 whitespace-normal break-words leading-snug text-muted-foreground">
                             <span className="font-bold text-foreground mr-1.5">{item.symbol}</span>
-                            {isWin ? (
+                            {item.riskAmt === null ? (
+                              <span>
+                                No risk logged → Net{" "}
+                                <span className={isWin ? "text-emerald-600 dark:text-emerald-400 font-semibold" : isLoss ? "text-rose-600 dark:text-rose-400 font-semibold" : ""}>
+                                  {displayCardMoney(item.pnl)}
+                                </span>
+                              </span>
+                            ) : isWin ? (
                               <span>
                                 Risked {displayUnsignedMoney(item.riskAmt)} → Got back{" "}
                                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -330,14 +396,20 @@ export function TabRisk({
                           </div>
                           <span
                             className={`font-mono font-bold shrink-0 ${
-                              isWin
+                              item.signedR === null
+                                ? "text-muted-foreground"
+                                : isWin
                                 ? "text-emerald-600 dark:text-emerald-400"
                                 : isLoss
                                 ? "text-rose-600 dark:text-rose-400"
                                 : "text-muted-foreground"
                             }`}
                           >
-                            {item.signedR > 0 ? `+${item.signedR.toFixed(1)}R` : `${item.signedR.toFixed(1)}R`}
+                            {item.signedR === null
+                              ? "—"
+                              : item.signedR > 0
+                              ? `1:${item.signedR.toFixed(2)} (+${item.signedR.toFixed(2)}R)`
+                              : `${item.signedR.toFixed(2)}R`}
                           </span>
                         </button>
                       );
@@ -349,7 +421,7 @@ export function TabRisk({
           </div>
 
           <p className="text-xs text-muted-foreground pt-3 border-t border-border/40 leading-relaxed">
-            1R equals your initial stop-loss risk on a trade. Earning +2R means you made twice what you risked.
+            1R equals your logged Risk Amount (or Stop Loss risk) on a trade. Only trades with real risk logged are included — no estimated defaults.
           </p>
         </div>
 

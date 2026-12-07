@@ -1287,7 +1287,11 @@ export default function ScreenshotsPage() {
                       <div className="p-3 rounded-lg bg-secondary/50 border border-border">
                         <span className="text-[11px] text-muted-foreground block">Realized R:R</span>
                         <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.riskReward ? `1 : ${selectedTrade.riskReward}` : "-"}
+                          {selectedTrade.riskReward
+                            ? Number(selectedTrade.riskReward) >= 0
+                              ? `1 : ${Number(selectedTrade.riskReward).toFixed(2)}`
+                              : `${Number(selectedTrade.riskReward).toFixed(2)}R`
+                            : "-"}
                         </span>
                       </div>
 

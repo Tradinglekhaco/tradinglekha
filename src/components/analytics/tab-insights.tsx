@@ -386,7 +386,7 @@ export function TabInsights({
 
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const rr = Number(t.plannedRr ?? t.riskReward ?? 1.5);
+      const rr = Number(t.rMultiple ?? t.riskReward ?? t.plannedRr ?? 0);
       const hasPlan = t.followedPlan === true;
       let grade = "B";
       if (t.grade) {
