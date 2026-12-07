@@ -25,6 +25,8 @@ export type SemanticTargetField =
   | "brokerTradeId"
   | "stopLoss"
   | "target"
+  | "riskAmount"
+  | "riskReward"
   | "fees"
   | "currency"
   | "timeframe"
@@ -162,6 +164,14 @@ export const HEADER_CONTENT_DICTIONARY: Record<string, HeaderDefinition> = {
   sl: { targetField: "stopLoss", contentType: "PRICE_NUMERIC", description: "Stop loss trigger level", knownBrokers: ["MetaTrader", "cTrader"] },
   target: { targetField: "target", contentType: "PRICE_NUMERIC", description: "Take profit target price", knownBrokers: ["TradingView", "Generic"] },
   tp: { targetField: "target", contentType: "PRICE_NUMERIC", description: "Take profit limit level", knownBrokers: ["MetaTrader", "cTrader"] },
+  risk: { targetField: "riskAmount", contentType: "AMOUNT_NUMERIC", description: "Capital risked on the trade", knownBrokers: ["Generic", "Prop Firms"] },
+  riskamount: { targetField: "riskAmount", contentType: "AMOUNT_NUMERIC", description: "Explicit dollar or rupee risk amount", knownBrokers: ["Generic", "TradingView"] },
+  initialrisk: { targetField: "riskAmount", contentType: "AMOUNT_NUMERIC", description: "Initial risk amount", knownBrokers: ["Generic"] },
+  maxrisk: { targetField: "riskAmount", contentType: "AMOUNT_NUMERIC", description: "Maximum risk amount", knownBrokers: ["Generic"] },
+  risked: { targetField: "riskAmount", contentType: "AMOUNT_NUMERIC", description: "Amount risked on trade", knownBrokers: ["Generic"] },
+  riskreward: { targetField: "riskReward", contentType: "PERCENTAGE_OR_PNL", description: "Risk to reward ratio", knownBrokers: ["Generic", "TradingView"] },
+  rr: { targetField: "riskReward", contentType: "PERCENTAGE_OR_PNL", description: "Risk-reward ratio", knownBrokers: ["Generic"] },
+  rmultiple: { targetField: "riskReward", contentType: "PERCENTAGE_OR_PNL", description: "Realized R-multiple", knownBrokers: ["Generic"] },
 
   // 10. Fees, Commission, Swap & Taxes
   fees: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Brokerage charges and regulatory taxes", knownBrokers: ["Binance", "Coinbase"] },
@@ -318,6 +328,8 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     brokerTradeId: new Array(rawHeaders.length).fill(0),
     stopLoss: new Array(rawHeaders.length).fill(0),
     target: new Array(rawHeaders.length).fill(0),
+    riskAmount: new Array(rawHeaders.length).fill(0),
+    riskReward: new Array(rawHeaders.length).fill(0),
     fees: new Array(rawHeaders.length).fill(0),
     currency: new Array(rawHeaders.length).fill(0),
     timeframe: new Array(rawHeaders.length).fill(0),
@@ -333,7 +345,7 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     "price", "rate", "cost", "strike", "val", "value", "amt", "amount", "qty", "quantity", "size",
     "lot", "lots", "vol", "volume", "time", "date", "pnl", "profit", "loss", "income", "yield",
     "return", "fee", "fees", "tax", "taxes", "comm", "commission", "swap", "id", "ticket", "order", "type",
-    "side", "status", "exec", "sl", "tp", "stop", "target", "action", "account", "net", "balance"
+    "side", "status", "exec", "sl", "tp", "stop", "target", "risk", "reward", "rr", "action", "account", "net", "balance"
   ];
 
   for (let i = 0; i < rawHeaders.length; i++) {
@@ -560,6 +572,43 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       scores.target[i] -= 1000;
     }
 
+    // 12.5. RISK AMOUNT & RISK REWARD Scoring
+    if (
+      compact === "riskamount" ||
+      compact === "risk" ||
+      compact === "initialrisk" ||
+      compact === "maxrisk" ||
+      compact === "risked" ||
+      compact === "riskcapital" ||
+      compact === "dollarrisk" ||
+      compact === "riskamt" ||
+      compact === "riskusd" ||
+      compact === "riskinr"
+    ) {
+      scores.riskAmount[i] += 100;
+    } else if (tokens.includes("risk") && !tokens.includes("reward") && !tokens.includes("ratio") && !tokens.includes("percent") && !tokens.includes("pct")) {
+      scores.riskAmount[i] += 90;
+    }
+    if (tokens.includes("reward") || tokens.includes("ratio") || tokens.includes("time") || tokens.includes("date")) {
+      scores.riskAmount[i] -= 1000;
+    }
+
+    if (
+      compact === "riskreward" ||
+      compact === "riskrewardratio" ||
+      compact === "rr" ||
+      compact === "rrratio" ||
+      compact === "rmultiple" ||
+      compact === "plannedrr"
+    ) {
+      scores.riskReward[i] += 100;
+    } else if (tokens.includes("risk") && tokens.includes("reward")) {
+      scores.riskReward[i] += 95;
+    }
+    if (tokens.includes("amount") || tokens.includes("amt") || tokens.includes("time") || tokens.includes("date")) {
+      scores.riskReward[i] -= 1000;
+    }
+
     // 13. FEES Scoring
     if (
       compact === "fees" ||
@@ -653,6 +702,8 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     brokerTradeId: pickBest(scores.brokerTradeId),
     stopLoss: pickBest(scores.stopLoss),
     target: pickBest(scores.target),
+    riskAmount: pickBest(scores.riskAmount),
+    riskReward: pickBest(scores.riskReward),
     fees: pickBest(scores.fees),
     currency: pickBest(scores.currency),
     timeframe: pickBest(scores.timeframe),

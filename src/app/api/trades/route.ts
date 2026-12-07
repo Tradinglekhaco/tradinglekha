@@ -392,14 +392,18 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     riskAmount = Math.abs(entry - sl) * qty * mult;
   }
   
-  let rMultiple = null;
-  if (pnl !== null && riskAmount !== null && riskAmount > 0 && (data.assetClass === 'Binary' || json.tradeMode === 'BINARY' || sl !== null)) {
-    rMultiple = pnl / riskAmount;
+  let rMultiple: number | null = null;
+  if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+    rMultiple = Number((pnl / riskAmount).toFixed(2));
   }
   
-  let plannedRr = null;
+  let plannedRr: number | null = null;
   if (tp !== null && sl !== null && entry !== sl) {
-    plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
+    const riskDist = data.side === "LONG" ? entry - sl : sl - entry;
+    const rewardDist = data.side === "LONG" ? tp - entry : entry - tp;
+    if (riskDist > 0 && rewardDist > 0) {
+      plannedRr = rewardDist / riskDist;
+    }
   }
   
   const hasStop = sl !== null;
@@ -545,7 +549,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       stopLoss: sl,
       target: tp,
       riskAmount: riskAmount,
-      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward && data.riskReward > 0 ? data.riskReward : null),
+      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward !== undefined && data.riskReward !== null ? data.riskReward : rMultiple),
       timeframe: data.timeframe,
       screenshotUrl: data.screenshotUrl || json.screenshotUrl || null,
       setupLegacy: data.setup ?? null,
@@ -748,14 +752,18 @@ async function processBatchTrades(user: any, items: any[]) {
       riskAmount = Math.abs(entry - sl) * qty * mult;
     }
 
-    let rMultiple = null;
-    if (pnl !== null && riskAmount !== null && riskAmount > 0 && (isBinaryItem || sl !== null)) {
-      rMultiple = pnl / riskAmount;
+    let rMultiple: number | null = null;
+    if (pnl !== null && riskAmount !== null && riskAmount > 0) {
+      rMultiple = Number((pnl / riskAmount).toFixed(2));
     }
 
-    let plannedRr = null;
+    let plannedRr: number | null = null;
     if (tp !== null && sl !== null && entry !== sl) {
-      plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
+      const riskDist = side === "LONG" ? entry - sl : sl - entry;
+      const rewardDist = side === "LONG" ? tp - entry : entry - tp;
+      if (riskDist > 0 && rewardDist > 0) {
+        plannedRr = rewardDist / riskDist;
+      }
     }
 
     const entryTime = item.entryTime ? new Date(item.entryTime) : (item.openedAt ? new Date(item.openedAt) : new Date());
@@ -842,7 +850,7 @@ async function processBatchTrades(user: any, items: any[]) {
       stopLoss: sl,
       target: tp,
       riskAmount: riskAmount,
-      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) || null),
+      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) ?? rMultiple),
       plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
       rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
       hasStop: sl !== null,

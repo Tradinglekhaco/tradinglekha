@@ -900,30 +900,64 @@ export function LogTradeModal({
     return null;
   })();
 
-  // Risk : Reward Calculation for Professional Trade Planning
+  const autoSlRisk = (() => {
+    const ep = parseFloat(entryPrice);
+    const sl = parseFloat(stopLoss);
+    const sz = parseFloat(size) || 1;
+    const mult = parseFloat(multiplier) || 1;
+    if (isNaN(ep) || isNaN(sl)) return null;
+    const dist = side === "LONG" ? ep - sl : sl - ep;
+    return dist > 0 ? Number((dist * sz * mult).toFixed(2)) : null;
+  })();
+
+  // Risk : Reward Calculation on Actual Basis (fallback to Planned SL/TP if no Exit yet)
   const calculatedRR = (() => {
+    const sz = parseFloat(size) || 1;
+    const mult = parseFloat(multiplier) || 1;
     const ep = parseFloat(entryPrice);
     const sl = parseFloat(stopLoss);
     const tp = parseFloat(target);
-    if (isNaN(ep) || isNaN(sl) || isNaN(tp)) return null;
+    const explicitRiskVal = parseFloat(riskAmount);
 
-    let risk = 0;
-    let reward = 0;
-    if (side === "LONG") {
-      risk = ep - sl;
-      reward = tp - ep;
-    } else {
-      risk = sl - ep;
-      reward = ep - tp;
+    const slRisk =
+      !isNaN(ep) && !isNaN(sl)
+        ? (side === "LONG" ? ep - sl : sl - ep) * sz * mult
+        : 0;
+    const effectiveRisk =
+      !isNaN(explicitRiskVal) && explicitRiskVal > 0
+        ? explicitRiskVal
+        : slRisk > 0
+        ? slRisk
+        : 0;
+
+    if (effectiveRisk <= 0) return null;
+
+    if (calcNormalPnl !== null) {
+      const actualRatio = calcNormalPnl / effectiveRisk;
+      return {
+        mode: "ACTUAL" as const,
+        ratio: actualRatio.toFixed(2),
+        ratioNum: actualRatio,
+        riskAmount: effectiveRisk,
+        rewardAmount: calcNormalPnl,
+      };
     }
 
-    if (risk <= 0 || reward <= 0) return null;
-    const ratio = (reward / risk).toFixed(2);
-    const sz = parseFloat(size) || 1;
-    const mult = parseFloat(multiplier) || 1;
-    const riskAmount = risk * sz * mult;
-    const rewardAmount = reward * sz * mult;
-    return { ratio, riskAmount, rewardAmount };
+    if (!isNaN(ep) && !isNaN(tp)) {
+      const rewardDist = side === "LONG" ? tp - ep : ep - tp;
+      if (rewardDist <= 0) return null;
+      const rewardAmount = rewardDist * sz * mult;
+      const plannedRatio = rewardAmount / effectiveRisk;
+      return {
+        mode: "PLANNED" as const,
+        ratio: plannedRatio.toFixed(2),
+        ratioNum: plannedRatio,
+        riskAmount: effectiveRisk,
+        rewardAmount,
+      };
+    }
+
+    return null;
   })();
 
   const calcBinaryPnl = (() => {
@@ -1761,10 +1795,21 @@ export function LogTradeModal({
 
       const extractedStopLoss = cleanNum(getVal("stopLoss"));
       const extractedTarget = cleanNum(getVal("target"));
+      const csvExplicitRisk = cleanNum(getVal("riskAmount"));
+      const rawCsvRr = getVal("riskReward");
+      let csvExplicitRr: number | null = null;
+      if (rawCsvRr) {
+        const colonMatch = rawCsvRr.match(/1\s*:\s*([+-]?\d+(?:\.\d+)?)/);
+        csvExplicitRr = colonMatch ? cleanNum(colonMatch[1]) : cleanNum(rawCsvRr.replace(/R$/i, ""));
+      }
 
       let extractedRisk = isBinaryMode ? finalStake : null;
-      if (!isBinaryMode && extractedEntryPrice !== null && extractedStopLoss !== null) {
-        extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * finalSize).toFixed(2));
+      if (!isBinaryMode) {
+        if (csvExplicitRisk !== null && csvExplicitRisk !== 0) {
+          extractedRisk = Number(Math.abs(csvExplicitRisk).toFixed(2));
+        } else if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedEntryPrice !== extractedStopLoss) {
+          extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * finalSize).toFixed(2));
+        }
       }
 
       const tradeId = getVal("brokerTradeId") || null;
@@ -1783,10 +1828,14 @@ export function LogTradeModal({
       let extractedRr: number | null = null;
       if (isBinaryMode && payoutPct !== null && payoutPct > 0) {
         extractedRr = Number((payoutPct / 100).toFixed(2));
+      } else if (csvExplicitRr !== null) {
+        extractedRr = Number(csvExplicitRr.toFixed(2));
+      } else if (extractedRisk !== null && extractedRisk > 0 && extractedPnl !== null) {
+        extractedRr = Number((extractedPnl / extractedRisk).toFixed(2));
       } else if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
-        const rad = Math.abs(extractedEntryPrice - extractedStopLoss);
-        const rew = Math.abs(extractedTarget - extractedEntryPrice);
-        if (rad > 0) extractedRr = Number((rew / rad).toFixed(2));
+        const rad = detectedSide === "LONG" ? extractedEntryPrice - extractedStopLoss : extractedStopLoss - extractedEntryPrice;
+        const rew = detectedSide === "LONG" ? extractedTarget - extractedEntryPrice : extractedEntryPrice - extractedTarget;
+        if (rad > 0 && rew > 0) extractedRr = Number((rew / rad).toFixed(2));
       }
 
       // Timestamp assembly with split Date and Time support (FundingPips, Quotex, MT4/MT5, cTrader)
@@ -1909,10 +1958,8 @@ export function LogTradeModal({
     setFees(String(trade.fees ?? 0));
     if (trade.stopLoss !== null) {
       setStopLoss(String(trade.stopLoss));
-    } else if (trade.entryPrice && !isBinary) {
-      const ep = Number(trade.entryPrice);
-      const isShort = trade.side === "SHORT";
-      setStopLoss((isShort ? ep * 1.015 : ep * 0.985).toFixed(2));
+    } else {
+      setStopLoss("");
     }
     if (trade.target !== null) setTarget(String(trade.target));
     if (isBinary) {
@@ -1932,6 +1979,8 @@ export function LogTradeModal({
       }
     } else if (trade.riskAmount !== null) {
       setRiskAmount(String(trade.riskAmount));
+    } else {
+      setRiskAmount("");
     }
     if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
     if (trade.timeframe) setTimeframe(trade.timeframe);
@@ -2628,8 +2677,17 @@ export function LogTradeModal({
       tradePayload.size = s;
       tradePayload.stopLoss = stopLoss ? parseFloat(stopLoss) : null;
       tradePayload.target = target ? parseFloat(target) : null;
-      tradePayload.riskAmount = riskAmount ? parseFloat(riskAmount) : null;
-      tradePayload.riskReward = riskReward ? parseFloat(riskReward) : null;
+      const explicitRiskVal = riskAmount ? parseFloat(riskAmount) : null;
+      const effectiveRisk =
+        explicitRiskVal !== null && !isNaN(explicitRiskVal) && explicitRiskVal > 0
+          ? Number(explicitRiskVal.toFixed(2))
+          : autoSlRisk !== null && autoSlRisk > 0
+          ? autoSlRisk
+          : null;
+      tradePayload.riskAmount = effectiveRisk;
+      tradePayload.riskReward = calculatedRR
+        ? Number(calculatedRR.ratioNum.toFixed(2))
+        : (riskReward ? parseFloat(riskReward) : null);
       tradePayload.realizedPnl = isExistingPricingUnchanged
         ? Number(existingTrade.realizedPnl ?? existingTrade.pnl)
         : (side === "LONG" ? (ex - e) * s * m - f : (e - ex) * s * m - f);
@@ -4238,6 +4296,26 @@ export function LogTradeModal({
 
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Risk Amount ({tradeCurrency === "USD" ? "$" : "₹"})
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-rose-500/80 font-mono select-none">
+                            {tradeCurrency === "USD" ? "$" : "₹"}
+                          </span>
+                          <input
+                            value={riskAmount}
+                            onChange={(e) => setRiskAmount(e.target.value)}
+                            type="number"
+                            step="any"
+                            min="0"
+                            placeholder={autoSlRisk !== null ? `Auto: ${autoSlRisk}` : "Optional"}
+                            className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Brokerage & Fees ({tradeCurrency === "USD" ? "$" : "₹"})
                         </label>
                         <input
@@ -4250,7 +4328,7 @@ export function LogTradeModal({
                         />
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-2 lg:col-span-4">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Estimated Net P&amp;L
                         </label>
@@ -4266,23 +4344,32 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* Live Risk : Reward Planning Ratio */}
+                      {/* Live Risk : Reward Ratio (Actual P&L / Risk or Planned SL/TP) */}
                       {calculatedRR && (
                         <div className="sm:col-span-2 lg:col-span-4 p-2.5 rounded-xl bg-secondary/50 border border-border flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-muted-foreground uppercase">Risk : Reward</span>
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase">
+                              {calculatedRR.mode === "ACTUAL" ? "Actual Risk : Reward" : "Planned Risk : Reward"}
+                            </span>
                             <span className={`px-2 py-0.5 rounded-md font-bold text-xs ${
-                              parseFloat(calculatedRR.ratio) >= 1.5
+                              calculatedRR.ratioNum >= 1.5
                                 ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
-                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                                : calculatedRR.ratioNum >= 0
+                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                                : "bg-rose-500/15 text-rose-500 border border-rose-500/30"
                             }`}>
-                              1 : {calculatedRR.ratio}
+                              {calculatedRR.ratioNum >= 0 ? `1 : ${calculatedRR.ratio}` : `${calculatedRR.ratio}R`}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                             <span>Risk: <b className="text-rose-500 font-bold">{tradeCurrency === "USD" ? "$" : "₹"}{formatNumberSystem(calculatedRR.riskAmount, tradeCurrency)}</b></span>
                             <span>•</span>
-                            <span>Target: <b className="text-emerald-500 font-bold">{tradeCurrency === "USD" ? "$" : "₹"}{formatNumberSystem(calculatedRR.rewardAmount, tradeCurrency)}</b></span>
+                            <span>
+                              {calculatedRR.mode === "ACTUAL" ? "Net P&L: " : "Target: "}
+                              <b className={`font-bold ${calculatedRR.rewardAmount >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {calculatedRR.rewardAmount < 0 ? "-" : ""}{tradeCurrency === "USD" ? "$" : "₹"}{formatNumberSystem(Math.abs(calculatedRR.rewardAmount), tradeCurrency)}
+                              </b>
+                            </span>
                           </div>
                         </div>
                       )}

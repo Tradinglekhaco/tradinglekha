@@ -53,6 +53,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       riskAmount = Math.abs(entry - sl) * (qty || 1) * (mult || 1);
     }
 
+    const effectiveSide = body.side ?? trade.side;
     let plannedRr = trade.plannedRr !== null ? Number(trade.plannedRr) : null;
     if (isBinaryTrade) {
       const pct = parseNum(body.tradeMetadata?.payoutPercent) || parseNum((trade.tradeMetadata as any)?.payoutPercent);
@@ -60,7 +61,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         plannedRr = pct / 100;
       }
     } else if (tp !== null && sl !== null && entry !== null && entry !== sl) {
-      plannedRr = Math.abs(tp - entry) / Math.abs(entry - sl);
+      const riskDist = effectiveSide === "LONG" ? entry - sl : sl - entry;
+      const rewardDist = effectiveSide === "LONG" ? tp - entry : entry - tp;
+      plannedRr = riskDist > 0 && rewardDist > 0 ? rewardDist / riskDist : null;
     }
 
     let rMultiple = trade.rMultiple !== null ? Number(trade.rMultiple) : null;
@@ -124,7 +127,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         stopLoss: sl,
         target: tp,
         riskAmount: riskAmount,
-        riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (trade.riskReward && Number(trade.riskReward) > 0 ? trade.riskReward : null),
+        riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (rMultiple !== null ? Number(rMultiple.toFixed(2)) : (trade.riskReward !== null ? trade.riskReward : null)),
         plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
         rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
         timeframe: body.timeframe ?? trade.timeframe,

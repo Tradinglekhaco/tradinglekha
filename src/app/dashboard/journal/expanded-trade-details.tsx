@@ -181,31 +181,34 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
     }
   }
 
-  // Realized R-Multiple
+  // Realized R-Multiple (uses explicit Risk Amount or Stop Loss risk)
   const hasStopLoss = Boolean(trade.stopLoss && Number(trade.stopLoss) > 0);
+  const hasRiskBasis = Boolean(hasStopLoss || (displayRiskAmount && Number(displayRiskAmount) > 0));
   let realizedRVal: number | null = null;
   if (isBinary && binaryStake && binaryStake > 0 && netPnl !== null) {
     realizedRVal = netPnl / binaryStake;
-  } else if (hasStopLoss) {
-    if (trade.rMultiple !== null && trade.rMultiple !== undefined && (!isBinary || Number(trade.rMultiple) <= 20)) {
+  } else if (hasRiskBasis) {
+    if (displayRiskAmount && Number(displayRiskAmount) > 0 && netPnl !== null) {
+      realizedRVal = netPnl / Number(displayRiskAmount);
+    } else if (trade.rMultiple !== null && trade.rMultiple !== undefined && (!isBinary || Number(trade.rMultiple) <= 20)) {
       realizedRVal = Number(trade.rMultiple);
     } else if (trade.riskReward && Number(trade.riskReward) < 0) {
       realizedRVal = Number(trade.riskReward);
-    } else if (displayRiskAmount && Number(displayRiskAmount) > 0 && netPnl !== null) {
-      realizedRVal = netPnl / Number(displayRiskAmount);
     }
   }
 
-  let rrDisplay = hasStopLoss || isBinary ? "-" : "N/A";
+  let rrDisplay = hasRiskBasis || isBinary ? "-" : "N/A";
   if (plannedRrVal) {
     rrDisplay = `1:${plannedRrVal.toFixed(2)}`;
     if (realizedRVal !== null && !isNaN(realizedRVal)) {
       rrDisplay += ` (${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R)`;
-    } else if (!hasStopLoss && !isBinary) {
+    } else if (!hasRiskBasis && !isBinary) {
       rrDisplay += " (N/A)";
     }
   } else if (realizedRVal !== null && !isNaN(realizedRVal)) {
-    rrDisplay = `${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R`;
+    rrDisplay = realizedRVal >= 0
+      ? `1:${realizedRVal.toFixed(2)} (+${realizedRVal.toFixed(2)}R)`
+      : `${realizedRVal.toFixed(2)}R`;
   }
 
   const accCat = getTradeAccountCategory(trade);
