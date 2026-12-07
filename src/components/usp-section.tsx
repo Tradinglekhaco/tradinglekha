@@ -35,7 +35,7 @@ const USP_CARDS: UspCardItem[] = [
     eyebrow: "Coming Soon",
     title: "Direct Broker Sync",
     description:
-      "Zero-touch trade imports straight from your terminal—automatically syncing fills, stops, and timestamps across MT4, MT5, XM, and Zerodha.",
+      "Zero-touch trade imports straight from your terminal, automatically syncing fills, stops, and timestamps across MT4, MT5, XM, and Zerodha.",
     footerLeft: "Automated ingestion",
     image: "/images/usp/broker-sync.jpg",
     imageAlt: "TradingLekha Direct Broker Sync Integrations",
@@ -279,7 +279,7 @@ export function UspSection() {
                       Discipline Dial
                     </h3>
                     <p className="text-sm text-muted-foreground leading-relaxed pt-0.5">
-                      A live weighted dial that scores your rule adherence, stop-loss respect, and sizing consistency in real time—before tilt compounds.
+                      A live weighted dial that scores your rule adherence, stop-loss respect, and sizing consistency in real time before tilt compounds.
                     </p>
                   </div>
                 </div>

@@ -37,7 +37,7 @@ export function FaqSection() {
           </span>
         </h2>
         <p className="text-muted-foreground text-sm sm:text-[15px] leading-relaxed mb-6 sm:mb-10 max-w-[95%]">
-          A quick overview of the most common questions about Tradinglekha — from data security to broker CSV imports.
+          A quick overview of the most common questions about Tradinglekha, from data security to broker CSV imports.
         </p>
         <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs mb-6 sm:mb-12 gap-1">
           {(['general', 'security', 'brokers'] as const).map((tab) => {

@@ -76,7 +76,7 @@ export function CsvUploadFeature() {
           <span className="text-emerald-500">We handle the rest.</span>
         </h2>
         <p className="text-sm sm:text-base text-muted-foreground">
-          Export your tradebook from Zerodha, Groww, Angel One, or Upstox—parsed in milliseconds.
+          Export your tradebook from Zerodha, Groww, Angel One, or Upstox, parsed in milliseconds.
         </p>
       </div>
 

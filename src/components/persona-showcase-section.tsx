@@ -116,7 +116,7 @@ export function PersonaShowcaseSection() {
           </span>
         </h2>
         <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-xl leading-relaxed mb-6">
-          Turn your real TradingLekha stats into an interactive public Persona page—complete with your discipline score, risk rules, and live equity telemetry.
+          Turn your real TradingLekha stats into an interactive public Persona page, complete with your discipline score, risk rules, and live equity telemetry.
         </p>
         <Link
           href="/auth/signup"
