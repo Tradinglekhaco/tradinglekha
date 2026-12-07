@@ -3,19 +3,25 @@ import { NextResponse } from 'next/server';
 let cachedRate: number | null = null;
 let lastFetchedTime = 0;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
+const EDGE_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+};
 
 export async function GET() {
   const now = Date.now();
 
   // Return cached rate if fresh
   if (cachedRate && now - lastFetchedTime < CACHE_TTL_MS) {
-    return NextResponse.json({
-      rate: cachedRate,
-      base: 'USD',
-      target: 'INR',
-      cached: true,
-      lastUpdated: new Date(lastFetchedTime).toISOString(),
-    });
+    return NextResponse.json(
+      {
+        rate: cachedRate,
+        base: 'USD',
+        target: 'INR',
+        cached: true,
+        lastUpdated: new Date(lastFetchedTime).toISOString(),
+      },
+      { headers: EDGE_CACHE_HEADERS }
+    );
   }
 
   try {
@@ -29,13 +35,16 @@ export async function GET() {
       if (data && data.rates && typeof data.rates.INR === 'number') {
         cachedRate = Number(data.rates.INR.toFixed(2));
         lastFetchedTime = now;
-        return NextResponse.json({
-          rate: cachedRate,
-          base: 'USD',
-          target: 'INR',
-          cached: false,
-          lastUpdated: new Date().toISOString(),
-        });
+        return NextResponse.json(
+          {
+            rate: cachedRate,
+            base: 'USD',
+            target: 'INR',
+            cached: false,
+            lastUpdated: new Date().toISOString(),
+          },
+          { headers: EDGE_CACHE_HEADERS }
+        );
       }
     }
   } catch (err) {
@@ -52,13 +61,16 @@ export async function GET() {
       if (data2 && data2.rates && typeof data2.rates.INR === 'number') {
         cachedRate = Number(data2.rates.INR.toFixed(2));
         lastFetchedTime = now;
-        return NextResponse.json({
-          rate: cachedRate,
-          base: 'USD',
-          target: 'INR',
-          cached: false,
-          lastUpdated: new Date().toISOString(),
-        });
+        return NextResponse.json(
+          {
+            rate: cachedRate,
+            base: 'USD',
+            target: 'INR',
+            cached: false,
+            lastUpdated: new Date().toISOString(),
+          },
+          { headers: EDGE_CACHE_HEADERS }
+        );
       }
     }
   } catch (err2) {
@@ -67,12 +79,15 @@ export async function GET() {
 
   // Fallback to cached or verified real market rate if external network is unavailable
   const fallback = cachedRate || 95.00;
-  return NextResponse.json({
-    rate: fallback,
-    base: 'USD',
-    target: 'INR',
-    cached: true,
-    isFallback: true,
-    lastUpdated: new Date().toISOString(),
-  });
+  return NextResponse.json(
+    {
+      rate: fallback,
+      base: 'USD',
+      target: 'INR',
+      cached: true,
+      isFallback: true,
+      lastUpdated: new Date().toISOString(),
+    },
+    { headers: EDGE_CACHE_HEADERS }
+  );
 }

@@ -26,6 +26,7 @@ export function PublicNavAuth({
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let hasCachedAuth = false;
     try {
       const rawUser = localStorage.getItem("tradinglekha_user");
       const cachedTier = localStorage.getItem("tradinglekha_tier");
@@ -33,10 +34,23 @@ export function PublicNavAuth({
       if (rawUser) {
         setNavUser(JSON.parse(rawUser));
         setIsLoggedIn(true);
+        hasCachedAuth = true;
       } else if (cachedTier || cachedProfiles) {
         setNavUser({ tier: cachedTier || "basic" });
         setIsLoggedIn(true);
+        hasCachedAuth = true;
       }
+    } catch {}
+
+    // Avoid firing /api/user/profile on every public page navigation for visitors
+    try {
+      const lastChecked = Number(sessionStorage.getItem("tradinglekha_public_auth_checked_at") || "0");
+      if (lastChecked && Date.now() - lastChecked < 5 * 60 * 1000) {
+        return;
+      }
+      // If visitor has no cached session in localStorage, still do one initial check per 5m window
+      sessionStorage.setItem("tradinglekha_public_auth_checked_at", String(Date.now()));
+      if (!hasCachedAuth && lastChecked > 0) return;
     } catch {}
 
     fetch("/api/user/profile", { method: "GET" })
