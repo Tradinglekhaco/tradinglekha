@@ -6,196 +6,180 @@ interface FrostyDarkRibbonProps {
   className?: string;
 }
 
-interface CloudPuff {
-  ox: number;
-  oy: number;
-  rx: number;
-  ry: number;
-  alpha: number;
-  shade: string;
-}
+const VERTEX_SHADER = `
+  attribute vec2 a_position;
+  varying vec2 v_uv;
+  void main() {
+    v_uv = a_position * 0.5 + 0.5;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+  }
+`;
 
-interface CloudCluster {
-  x: number;
-  yRatio: number;
-  speed: number;
-  scale: number;
-  bobAmp: number;
-  bobSpeed: number;
-  phase: number;
-  puffs: CloudPuff[];
-}
+// Domain-warped fBm swirling mist shader tuned for a bright light-mode background
+// with delicate, airy charcoal-slate smoke wisps (much lighter than the dark reference).
+const FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform float u_time;
+  uniform vec2 u_resolution;
+  uniform vec2 u_mouse;
 
-/**
- * Atmospheric slow-drifting dark charcoal/black clouds floating across
- * the light landing page background with soft frosted depth.
- */
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+    for (int i = 0; i < 5; i++) {
+      v += a * noise(p);
+      p = rot * p * 2.02 + vec2(13.7, 9.2);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec2 aspect = vec2(u_resolution.x / max(1.0, u_resolution.y), 1.0);
+    vec2 p = (v_uv - 0.5) * aspect * 2.15;
+
+    // Gentle pointer parallax
+    p += (u_mouse - 0.5) * 0.12;
+
+    float t = u_time * 0.085;
+
+    // Two-stage domain warping creates the fluid, curling smoke tendrils from the video
+    vec2 q = vec2(
+      fbm(p + vec2(t * 0.65, -t * 0.25)),
+      fbm(p + vec2(-t * 0.45 + 4.3, t * 0.35 + 1.9))
+    );
+
+    vec2 r = vec2(
+      fbm(p + 2.4 * q + vec2(1.7 + t * 0.38, 9.2 - t * 0.22)),
+      fbm(p + 2.4 * q + vec2(8.3 - t * 0.32, 2.8 + t * 0.26))
+    );
+
+    float f = fbm(p + 2.1 * r);
+
+    // Shape mist density so it stays very light & airy with only subtle dark tendrils
+    float mist = smoothstep(0.32, 0.88, f);
+    float wispyDetail = smoothstep(0.45, 0.92, length(r) * 0.68);
+
+    // Bright TradingLekha light base (#FDFCF8)
+    vec3 baseLight = vec3(0.992, 0.988, 0.973);
+    // Soft frosty cool-gray mist + very subtle charcoal wisps
+    vec3 softMist = vec3(0.865, 0.875, 0.892);
+    vec3 subtleCharcoal = vec3(0.68, 0.70, 0.74);
+
+    vec3 col = mix(baseLight, softMist, mist * 0.52);
+    col = mix(col, subtleCharcoal, wispyDetail * mist * 0.28);
+
+    // Keep the center slightly brighter so hero text always pops cleanly
+    float centerLift = smoothstep(0.15, 0.95, length((v_uv - vec2(0.5, 0.42)) * vec2(1.15, 1.0)));
+    col = mix(baseLight, col, 0.55 + 0.45 * centerLift);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
 export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+
+    const gl =
+      canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" }) ||
+      canvas.getContext("experimental-webgl");
+
+    if (!gl) return;
+    const glCtx = gl as WebGLRenderingContext;
+
+    const compile = (type: number, src: string) => {
+      const shader = glCtx.createShader(type);
+      if (!shader) return null;
+      glCtx.shaderSource(shader, src);
+      glCtx.compileShader(shader);
+      if (!glCtx.getShaderParameter(shader, glCtx.COMPILE_STATUS)) {
+        glCtx.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
+
+    const vs = compile(glCtx.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = compile(glCtx.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    if (!vs || !fs) return;
+
+    const program = glCtx.createProgram();
+    if (!program) return;
+    glCtx.attachShader(program, vs);
+    glCtx.attachShader(program, fs);
+    glCtx.linkProgram(program);
+    if (!glCtx.getProgramParameter(program, glCtx.LINK_STATUS)) return;
+
+    glCtx.useProgram(program);
+
+    const buffer = glCtx.createBuffer();
+    glCtx.bindBuffer(glCtx.ARRAY_BUFFER, buffer);
+    glCtx.bufferData(
+      glCtx.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      glCtx.STATIC_DRAW
+    );
+
+    const posLoc = glCtx.getAttribLocation(program, "a_position");
+    glCtx.enableVertexAttribArray(posLoc);
+    glCtx.vertexAttribPointer(posLoc, 2, glCtx.FLOAT, false, 0, 0);
+
+    const uTime = glCtx.getUniformLocation(program, "u_time");
+    const uRes = glCtx.getUniformLocation(program, "u_resolution");
+    const uMouse = glCtx.getUniformLocation(program, "u_mouse");
 
     let rafId = 0;
-    let width = 0;
-    let height = 0;
     const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
 
-    const buildClusters = (): CloudCluster[] => [
-      {
-        x: 0.12,
-        yRatio: 0.18,
-        speed: 0.0085,
-        scale: 1.15,
-        bobAmp: 14,
-        bobSpeed: 0.35,
-        phase: 0.2,
-        puffs: [
-          { ox: -140, oy: 18, rx: 190, ry: 115, alpha: 0.16, shade: "9,9,11" },
-          { ox: 0, oy: -12, rx: 240, ry: 135, alpha: 0.22, shade: "15,15,18" },
-          { ox: 155, oy: 22, rx: 180, ry: 105, alpha: 0.15, shade: "24,24,27" },
-          { ox: 35, oy: 36, rx: 210, ry: 95, alpha: 0.14, shade: "9,9,11" },
-        ],
-      },
-      {
-        x: 0.72,
-        yRatio: 0.28,
-        speed: -0.0068,
-        scale: 1.05,
-        bobAmp: 18,
-        bobSpeed: 0.28,
-        phase: 1.9,
-        puffs: [
-          { ox: -130, oy: 12, rx: 185, ry: 110, alpha: 0.17, shade: "9,9,11" },
-          { ox: 15, oy: -18, rx: 230, ry: 130, alpha: 0.23, shade: "18,18,21" },
-          { ox: 145, oy: 16, rx: 175, ry: 100, alpha: 0.15, shade: "39,39,42" },
-        ],
-      },
-      {
-        x: 0.38,
-        yRatio: 0.58,
-        speed: 0.0062,
-        scale: 1.25,
-        bobAmp: 16,
-        bobSpeed: 0.24,
-        phase: 3.4,
-        puffs: [
-          { ox: -165, oy: 20, rx: 200, ry: 110, alpha: 0.14, shade: "15,15,18" },
-          { ox: -15, oy: -10, rx: 260, ry: 145, alpha: 0.19, shade: "9,9,11" },
-          { ox: 165, oy: 14, rx: 195, ry: 112, alpha: 0.13, shade: "24,24,27" },
-          { ox: 50, oy: 34, rx: 220, ry: 95, alpha: 0.12, shade: "9,9,11" },
-        ],
-      },
-      {
-        x: 0.88,
-        yRatio: 0.78,
-        speed: -0.0075,
-        scale: 1.1,
-        bobAmp: 12,
-        bobSpeed: 0.31,
-        phase: 4.8,
-        puffs: [
-          { ox: -135, oy: 10, rx: 190, ry: 108, alpha: 0.15, shade: "9,9,11" },
-          { ox: 20, oy: -14, rx: 235, ry: 128, alpha: 0.2, shade: "15,15,18" },
-          { ox: 150, oy: 18, rx: 170, ry: 98, alpha: 0.13, shade: "39,39,42" },
-        ],
-      },
-      {
-        x: 0.05,
-        yRatio: 0.84,
-        speed: 0.0055,
-        scale: 0.95,
-        bobAmp: 15,
-        bobSpeed: 0.26,
-        phase: 5.7,
-        puffs: [
-          { ox: -110, oy: 14, rx: 170, ry: 100, alpha: 0.13, shade: "24,24,27" },
-          { ox: 15, oy: -8, rx: 215, ry: 120, alpha: 0.18, shade: "9,9,11" },
-          { ox: 130, oy: 16, rx: 160, ry: 92, alpha: 0.12, shade: "18,18,21" },
-        ],
-      },
-    ];
-
-    const clusters = buildClusters();
-
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Half-res DPR keeps the misty fBm ultra-silky and super light on GPU
+      const scale = Math.min(window.devicePixelRatio || 1, 1.25) * 0.65;
+      const w = Math.max(1, Math.floor(window.innerWidth * scale));
+      const h = Math.max(1, Math.floor(window.innerHeight * scale));
+      canvas.width = w;
+      canvas.height = h;
+      glCtx.viewport(0, 0, w, h);
     };
 
     const onPointerMove = (e: PointerEvent) => {
       mouse.tx = e.clientX / Math.max(1, window.innerWidth);
-      mouse.ty = e.clientY / Math.max(1, window.innerHeight);
+      mouse.ty = 1.0 - e.clientY / Math.max(1, window.innerHeight);
     };
 
     resize();
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
-    let lastTime = performance.now();
-    const startTime = lastTime;
-
+    const startTime = performance.now();
     const render = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-      const elapsed = (now - startTime) / 1000;
+      mouse.x += (mouse.tx - mouse.x) * 0.03;
+      mouse.y += (mouse.ty - mouse.y) * 0.03;
 
-      mouse.x += (mouse.tx - mouse.x) * 0.025;
-      mouse.y += (mouse.ty - mouse.y) * 0.025;
-
-      ctx.clearRect(0, 0, width, height);
-
-      const sizeFactor = width < 640 ? 0.62 : width < 1024 ? 0.85 : 1;
-      const mx = (mouse.x - 0.5) * 32;
-      const my = (mouse.y - 0.5) * 22;
-
-      for (let i = 0; i < clusters.length; i++) {
-        const c = clusters[i];
-        c.x += c.speed * dt;
-        // Seamless horizontal wrap with generous offscreen margin
-        if (c.x > 1.38) c.x = -0.38;
-        if (c.x < -0.38) c.x = 1.38;
-
-        const parallax = 0.6 + (i % 3) * 0.25;
-        const cx = c.x * width + mx * parallax;
-        const cy =
-          c.yRatio * height +
-          Math.sin(elapsed * c.bobSpeed + c.phase) * c.bobAmp +
-          my * parallax;
-
-        for (let j = 0; j < c.puffs.length; j++) {
-          const p = c.puffs[j];
-          const px = cx + p.ox * c.scale * sizeFactor;
-          const py = cy + p.oy * c.scale * sizeFactor;
-          const rx = p.rx * c.scale * sizeFactor;
-          const ry = p.ry * c.scale * sizeFactor;
-
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.scale(1, ry / rx);
-
-          const grad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
-          grad.addColorStop(0, `rgba(${p.shade}, ${p.alpha})`);
-          grad.addColorStop(0.45, `rgba(${p.shade}, ${(p.alpha * 0.62).toFixed(3)})`);
-          grad.addColorStop(0.78, `rgba(${p.shade}, ${(p.alpha * 0.18).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(${p.shade}, 0)`);
-
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(0, 0, rx, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
+      glCtx.uniform1f(uTime, (now - startTime) * 0.001);
+      glCtx.uniform2f(uRes, canvas.width, canvas.height);
+      glCtx.uniform2f(uMouse, mouse.x, mouse.y);
+      glCtx.drawArrays(glCtx.TRIANGLES, 0, 6);
 
       rafId = requestAnimationFrame(render);
     };
@@ -206,16 +190,19 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
+      glCtx.deleteProgram(program);
+      glCtx.deleteShader(vs);
+      glCtx.deleteShader(fs);
+      glCtx.deleteBuffer(buffer);
     };
   }, []);
 
   return (
     <div
-      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden ${className}`}
+      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#FDFCF8] ${className}`}
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
-      <div className="absolute inset-0 bg-[#FDFCF8]/15 backdrop-blur-[1px]" />
     </div>
   );
 }
