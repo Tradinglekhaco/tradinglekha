@@ -547,12 +547,12 @@ export function PlanCheckoutModal({
                   <div className="inline-grid grid-cols-2 items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative">
                     <motion.div
                       initial={false}
-                      animate={{ x: currency === "INR" ? "0%" : "100%" }}
+                      animate={{ x: currency === "USD" ? "0%" : "100%" }}
                       transition={{ type: "spring", stiffness: 500, damping: 35 }}
                       style={{ width: "calc(50% - 2px)" }}
                       className="absolute top-0.5 bottom-0.5 left-0.5 rounded-md bg-zinc-900 dark:bg-white pointer-events-none"
                     />
-                    {(["INR", "USD"] as const).map((curr) => {
+                    {(["USD", "INR"] as const).map((curr) => {
                       const active = currency === curr;
                       return (
                         <button
