@@ -137,9 +137,9 @@ export function StudyNotebookModal({
     return () => window.removeEventListener("resize", check);
   }, []);
 
-  // Lock body scroll when open
+  // Lock body scroll only on mobile bottom-sheet
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !isMobile) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
@@ -150,7 +150,7 @@ export function StudyNotebookModal({
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, isMobile, onClose]);
 
   // Sync incoming note HTML into contentEditable when switching notes or opening modal
   useEffect(() => {
@@ -188,44 +188,12 @@ export function StudyNotebookModal({
   const currentFolderName =
     folders.find((f) => f.id === formFolderId)?.name || "General";
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={editingNoteId ? "Edit Study Note" : "Create Study Note"}
-          className="fixed inset-0 z-[100] flex items-end md:items-center justify-center md:p-5"
-          data-lenis-prevent="true"
-        >
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm"
-          />
-
-          {/* Notebook Window (Bottom Sheet on Phone, Centered Studio Window on Desktop) */}
-          <motion.div
-            initial={isMobile ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 16 }}
-            animate={isMobile ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={isMobile ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ type: "spring", stiffness: 360, damping: 34 }}
-            className="relative z-10 w-full md:max-w-5xl h-[92dvh] md:h-[86vh] rounded-t-3xl md:rounded-3xl border border-border bg-secondary/95 dark:bg-zinc-950 shadow-2xl flex flex-col overflow-hidden"
-          >
-            {/* Mobile Drag Handle */}
-            <div className="md:hidden pt-2.5 pb-1 flex justify-center shrink-0">
-              <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
-            </div>
-
-            <form
-              id="study-notebook-form"
-              onSubmit={onSave}
-              className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 p-3 sm:p-4 overflow-hidden"
-            >
+  const notebookFormContent = (
+    <form
+      id="study-notebook-form"
+      onSubmit={onSave}
+      className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 p-3 sm:p-4 overflow-hidden"
+    >
               {/* LEFT SIDEBAR: PAGES (Desktop always visible; Mobile collapsible) */}
               <aside className="hidden md:flex w-64 shrink-0 flex-col rounded-2xl bg-card border border-border/80 p-3.5 shadow-xs overflow-hidden">
                 <div className="flex items-center justify-between mb-3 px-1">
@@ -623,6 +591,53 @@ export function StudyNotebookModal({
                 </div>
               </div>
             </form>
+  );
+
+  // Desktop: inline embedded notebook workspace (no pop-up modal)
+  if (!isMobile) {
+    if (!isOpen) return null;
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="w-full rounded-3xl border border-border bg-secondary/95 dark:bg-zinc-950 shadow-sm h-[calc(100vh-14.5rem)] min-h-[560px] flex flex-col overflow-hidden"
+      >
+        {notebookFormContent}
+      </motion.div>
+    );
+  }
+
+  // Mobile: slide-up bottom sheet
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingNoteId ? "Edit Study Note" : "Create Study Note"}
+          className="fixed inset-0 z-[100] flex items-end justify-center"
+          data-lenis-prevent="true"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+            className="relative z-10 w-full h-[92dvh] rounded-t-3xl border-t border-border bg-secondary/95 dark:bg-zinc-950 shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
+            </div>
+            {notebookFormContent}
           </motion.div>
         </div>
       )}

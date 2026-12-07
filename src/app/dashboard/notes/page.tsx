@@ -1022,6 +1022,42 @@ export default function NotesPage() {
       })()}
 
       {/* ========================================================================= */}
+      {/* STUDY NOTEBOOK EDITOR (INLINE ON DESKTOP, BOTTOM SHEET ON MOBILE)         */}
+      {/* ========================================================================= */}
+      <StudyNotebookModal
+        isOpen={isNoteModalOpen}
+        onClose={handleRequestCloseNoteModal}
+        editingNoteId={editingNoteId}
+        formTitle={formTitle}
+        setFormTitle={setFormTitle}
+        formContent={formContent}
+        setFormContent={setFormContent}
+        formContentHtml={formContentHtml}
+        setFormContentHtml={setFormContentHtml}
+        formSentiment={formSentiment}
+        setFormSentiment={setFormSentiment}
+        formDate={formDate}
+        setFormDate={setFormDate}
+        formTagInput={formTagInput}
+        setFormTagInput={setFormTagInput}
+        formFolderId={formFolderId}
+        setFormFolderId={setFormFolderId}
+        modalFolderMode={modalFolderMode}
+        setModalFolderMode={setModalFolderMode}
+        modalNewFolderName={modalNewFolderName}
+        setModalNewFolderName={setModalNewFolderName}
+        folders={folders}
+        folderNotes={personalNotes.filter(
+          (n) => !formFolderId || (n.folderId || folders[0]?.id || "new_folder") === formFolderId
+        )}
+        onSelectPage={(n) => handleOpenEditNote(n as UserPersonalNote)}
+        onNewPage={handleOpenAddNote}
+        onSave={handleSaveNote}
+        isSubmitting={isSubmittingNote}
+      />
+
+      <div className={isNoteModalOpen ? "md:hidden space-y-6" : "space-y-6"}>
+      {/* ========================================================================= */}
       {/* COMPACT TOOLBAR: SEARCH, VIEW TOGGLE & ICON-ONLY FILTERS (ANALYTICS STYLE) */}
       {/* ========================================================================= */}
       <div className="space-y-2.5 bg-card p-2.5 sm:p-4 rounded-xl border border-border shadow-xs">
@@ -1158,7 +1194,7 @@ export default function NotesPage() {
               >
                 <div className="flex items-start gap-3.5 min-w-0 flex-1 pr-4">
                   {/* Blue document icon matching screenshot */}
-                  <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-500 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                  <div className="w-9 h-9 rounded-xl bg-secondary/80 dark:bg-zinc-800/80 border border-border text-foreground flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
                     <FileText size={17} strokeWidth={2.2} />
                   </div>
 
@@ -1320,41 +1356,7 @@ export default function NotesPage() {
           })}
         </div>
       )}
-
-      {/* ========================================================================= */}
-      {/* STUDY NOTEBOOK EDITOR (PAGES SIDEBAR + TOOLBAR + LINED PAPER CANVAS)      */}
-      {/* ========================================================================= */}
-      <StudyNotebookModal
-        isOpen={isNoteModalOpen}
-        onClose={handleRequestCloseNoteModal}
-        editingNoteId={editingNoteId}
-        formTitle={formTitle}
-        setFormTitle={setFormTitle}
-        formContent={formContent}
-        setFormContent={setFormContent}
-        formContentHtml={formContentHtml}
-        setFormContentHtml={setFormContentHtml}
-        formSentiment={formSentiment}
-        setFormSentiment={setFormSentiment}
-        formDate={formDate}
-        setFormDate={setFormDate}
-        formTagInput={formTagInput}
-        setFormTagInput={setFormTagInput}
-        formFolderId={formFolderId}
-        setFormFolderId={setFormFolderId}
-        modalFolderMode={modalFolderMode}
-        setModalFolderMode={setModalFolderMode}
-        modalNewFolderName={modalNewFolderName}
-        setModalNewFolderName={setModalNewFolderName}
-        folders={folders}
-        folderNotes={personalNotes.filter(
-          (n) => !formFolderId || (n.folderId || folders[0]?.id || "new_folder") === formFolderId
-        )}
-        onSelectPage={(n) => handleOpenEditNote(n as UserPersonalNote)}
-        onNewPage={handleOpenAddNote}
-        onSave={handleSaveNote}
-        isSubmitting={isSubmittingNote}
-      />
+      </div>
 
       {/* ========================================================================= */}
       {/* CREATE / RENAME FOLDER SHEET / MODAL                                      */}

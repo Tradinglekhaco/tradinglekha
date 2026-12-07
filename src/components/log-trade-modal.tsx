@@ -600,10 +600,10 @@ export function LogTradeModal({
         setTradeMode("NORMAL");
       }
 
-      if (selected.currency && (selected.currency === "USD" || selected.currency === "INR")) {
-        if (selected.currency !== tradeCurrency) {
-          handleCurrencyToggle(selected.currency, accId);
-        }
+      const bd = getCurrencyBreakdown(undefined, accId);
+      const nextAccCurr: "USD" | "INR" = bd.counts.INR > bd.counts.USD ? "INR" : "USD";
+      if (nextAccCurr !== tradeCurrency) {
+        handleCurrencyToggle(nextAccCurr, accId);
       }
     }
   };
