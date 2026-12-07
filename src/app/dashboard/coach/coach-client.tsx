@@ -137,8 +137,9 @@ export function CoachFutureClient({
         <div className="w-full max-w-lg rounded-xl border border-border bg-card p-7 sm:p-9 shadow-2xl text-center flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
           {/* Solid Premium Badge */}
           <div className="flex items-center gap-2 mb-4">
-            <span className="bg-foreground text-background font-mono font-bold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded">
-              COMING SOON
+            <span className="inline-flex items-center gap-1.5 bg-foreground text-background font-mono font-bold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded">
+              <Lock size={11} />
+              <span>{isPro ? "COMING SOON" : "LOCKED • PRO / PREMIUM"}</span>
             </span>
           </div>
 
@@ -185,8 +186,17 @@ export function CoachFutureClient({
             </div>
           </div>
 
-          {/* Solid Waitlist / Notify Box */}
-          {isNotified ? (
+          {/* Solid Waitlist / Notify Box (Pro/Premium) or Upgrade CTA (Essential) */}
+          {!isPro ? (
+            <Link
+              href="/dashboard/settings?tab=subscription"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-foreground text-background hover:opacity-90 font-semibold text-xs shadow-xs transition-all"
+            >
+              <Lock size={14} />
+              <span>Upgrade to Pro / Premium to Unlock Coach</span>
+              <ArrowRight size={13} />
+            </Link>
+          ) : isNotified ? (
             <div className="w-full p-3.5 rounded-lg bg-secondary border border-border text-foreground text-xs font-medium inline-flex items-center justify-center gap-2">
               <ShieldCheck size={16} className="text-emerald-500" />
               You're on the early access list. We will notify you at launch.
@@ -212,10 +222,10 @@ export function CoachFutureClient({
           )}
 
           <div className="mt-4 flex items-center justify-between w-full text-[11px] text-muted-foreground pt-3 border-t border-border">
-            <span>Exclusive for Pro members</span>
+            <span>Exclusive for Pro &amp; Premium members</span>
             {!isPro && (
-              <Link href="/pricing" className="text-foreground font-semibold hover:underline">
-                Upgrade to Pro →
+              <Link href="/dashboard/settings?tab=subscription" className="text-foreground font-semibold hover:underline">
+                Upgrade Now →
               </Link>
             )}
           </div>

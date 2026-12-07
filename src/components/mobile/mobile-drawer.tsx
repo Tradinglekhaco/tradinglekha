@@ -332,6 +332,7 @@ export function MobileDrawer({
           icon: <GraduationCap size={18} />,
           label: "Coach",
           active: pathname === "/dashboard/coach",
+          showLock: true,
           badge: "SOON",
         },
       ],
