@@ -32,8 +32,11 @@ const DEFAULT_SOCIALS: SiteSocialItem[] = [
   },
 ];
 
+let socialsTableEnsured = false;
+
 async function ensureSocialsTable() {
-  await prisma.$executeRawUnsafe(`
+  if (socialsTableEnsured) return;
+  await prisma.$executeRaw`
     CREATE TABLE IF NOT EXISTS "site_socials" (
       "id" TEXT PRIMARY KEY,
       "platform" TEXT NOT NULL,
@@ -43,12 +46,12 @@ async function ensureSocialsTable() {
       "display_order" INTEGER NOT NULL DEFAULT 0,
       "created_at" TIMESTAMP NOT NULL DEFAULT NOW()
     );
-  `);
+  `;
+  socialsTableEnsured = true;
 }
 
 export async function GET(req: NextRequest) {
   try {
-    await ensureSocialsTable();
     const { searchParams } = new URL(req.url);
     const includeAll = searchParams.get("all") === "true";
 
@@ -59,13 +62,27 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const rows = includeAll
-      ? await prisma.$queryRawUnsafe<SiteSocialItem[]>(
-          `SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder" FROM "site_socials" ORDER BY display_order ASC, created_at ASC`
-        )
-      : await prisma.$queryRawUnsafe<SiteSocialItem[]>(
-          `SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder" FROM "site_socials" WHERE is_active = true AND url <> '' ORDER BY display_order ASC, created_at ASC`
-        );
+    const runSelect = () =>
+      includeAll
+        ? prisma.$queryRaw<SiteSocialItem[]>`
+            SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
+            FROM "site_socials"
+            ORDER BY display_order ASC, created_at ASC
+          `
+        : prisma.$queryRaw<SiteSocialItem[]>`
+            SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
+            FROM "site_socials"
+            WHERE is_active = true AND url <> ''
+            ORDER BY display_order ASC, created_at ASC
+          `;
+
+    let rows: SiteSocialItem[];
+    try {
+      rows = await runSelect();
+    } catch {
+      await ensureSocialsTable();
+      rows = await runSelect();
+    }
 
     if (rows.length === 0 && !includeAll) {
       return NextResponse.json(DEFAULT_SOCIALS, {
@@ -104,15 +121,10 @@ export async function POST(req: NextRequest) {
 
     const id = `soc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "site_socials" ("id", "platform", "label", "url", "is_active", "display_order") VALUES ($1, $2, $3, $4, $5, $6)`,
-      id,
-      platform,
-      label,
-      url,
-      isActive,
-      displayOrder
-    );
+    await prisma.$executeRaw`
+      INSERT INTO "site_socials" ("id", "platform", "label", "url", "is_active", "display_order")
+      VALUES (${id}, ${platform}, ${label}, ${url}, ${isActive}, ${displayOrder})
+    `;
 
     return NextResponse.json({ id, platform, label, url, isActive, displayOrder });
   } catch (err: any) {
@@ -133,11 +145,9 @@ export async function PATCH(req: NextRequest) {
     if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
     if (typeof body.isActive === "boolean") {
-      await prisma.$executeRawUnsafe(
-        `UPDATE "site_socials" SET "is_active" = $1 WHERE "id" = $2`,
-        body.isActive,
-        id
-      );
+      await prisma.$executeRaw`
+        UPDATE "site_socials" SET "is_active" = ${body.isActive} WHERE "id" = ${id}
+      `;
     }
 
     return NextResponse.json({ ok: true });
@@ -158,7 +168,7 @@ export async function DELETE(req: NextRequest) {
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
-    await prisma.$executeRawUnsafe(`DELETE FROM "site_socials" WHERE "id" = $1`, id);
+    await prisma.$executeRaw`DELETE FROM "site_socials" WHERE "id" = ${id}`;
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error("Failed to delete social link:", err);

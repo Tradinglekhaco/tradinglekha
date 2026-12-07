@@ -4,8 +4,11 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+let collageTableEnsured = false;
+
 async function ensureCollageTable() {
-  await prisma.$executeRawUnsafe(`
+  if (collageTableEnsured) return;
+  await prisma.$executeRaw`
     CREATE TABLE IF NOT EXISTS "collage_cards" (
       "id" TEXT PRIMARY KEY,
       "image_url" TEXT NOT NULL,
@@ -17,12 +20,12 @@ async function ensureCollageTable() {
       "is_active" BOOLEAN NOT NULL DEFAULT true,
       "created_at" TIMESTAMP NOT NULL DEFAULT NOW()
     );
-  `);
+  `;
+  collageTableEnsured = true;
 }
 
 export async function GET(req: NextRequest) {
   try {
-    await ensureCollageTable();
     const { searchParams } = new URL(req.url);
     const includeAll = searchParams.get("all") === "true";
 
@@ -33,13 +36,27 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const rows = includeAll
-      ? await prisma.$queryRawUnsafe<any[]>(
-          `SELECT id, image_url AS "imageUrl", dark_image_url AS "darkImageUrl", alt, note, rotate, display_order AS "displayOrder", is_active AS "isActive", created_at AS "createdAt" FROM "collage_cards" ORDER BY display_order ASC, created_at DESC`
-        )
-      : await prisma.$queryRawUnsafe<any[]>(
-          `SELECT id, image_url AS "imageUrl", dark_image_url AS "darkImageUrl", alt, note, rotate, display_order AS "displayOrder", is_active AS "isActive", created_at AS "createdAt" FROM "collage_cards" WHERE is_active = true ORDER BY display_order ASC, created_at DESC`
-        );
+    const runSelect = () =>
+      includeAll
+        ? prisma.$queryRaw<any[]>`
+            SELECT id, image_url AS "imageUrl", dark_image_url AS "darkImageUrl", alt, note, rotate, display_order AS "displayOrder", is_active AS "isActive", created_at AS "createdAt"
+            FROM "collage_cards"
+            ORDER BY display_order ASC, created_at DESC
+          `
+        : prisma.$queryRaw<any[]>`
+            SELECT id, image_url AS "imageUrl", dark_image_url AS "darkImageUrl", alt, note, rotate, display_order AS "displayOrder", is_active AS "isActive", created_at AS "createdAt"
+            FROM "collage_cards"
+            WHERE is_active = true
+            ORDER BY display_order ASC, created_at DESC
+          `;
+
+    let rows: any[];
+    try {
+      rows = await runSelect();
+    } catch {
+      await ensureCollageTable();
+      rows = await runSelect();
+    }
 
     return NextResponse.json(rows, {
       headers: !includeAll
@@ -73,17 +90,10 @@ export async function POST(req: NextRequest) {
 
     const id = `col_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO "collage_cards" ("id", "image_url", "dark_image_url", "alt", "note", "rotate", "display_order", "is_active") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      id,
-      imageUrl,
-      darkImageUrl,
-      alt,
-      note,
-      rotate,
-      displayOrder,
-      isActive
-    );
+    await prisma.$executeRaw`
+      INSERT INTO "collage_cards" ("id", "image_url", "dark_image_url", "alt", "note", "rotate", "display_order", "is_active")
+      VALUES (${id}, ${imageUrl}, ${darkImageUrl}, ${alt}, ${note}, ${rotate}, ${displayOrder}, ${isActive})
+    `;
 
     return NextResponse.json({
       id,
@@ -117,11 +127,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (typeof body.isActive === "boolean") {
-      await prisma.$executeRawUnsafe(
-        `UPDATE "collage_cards" SET "is_active" = $1 WHERE "id" = $2`,
-        body.isActive,
-        id
-      );
+      await prisma.$executeRaw`
+        UPDATE "collage_cards" SET "is_active" = ${body.isActive} WHERE "id" = ${id}
+      `;
     }
 
     return NextResponse.json({ ok: true });
@@ -146,7 +154,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
 
-    await prisma.$executeRawUnsafe(`DELETE FROM "collage_cards" WHERE "id" = $1`, id);
+    await prisma.$executeRaw`DELETE FROM "collage_cards" WHERE "id" = ${id}`;
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error("Failed to delete collage card:", err);
