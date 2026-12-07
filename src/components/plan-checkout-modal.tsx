@@ -7,7 +7,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Crown,
   Lock,
   ArrowRight,
 } from "lucide-react";
@@ -25,90 +27,107 @@ export interface PlanCheckoutModalProps {
 
 interface AppliedPromoState {
   code: string;
-  discountType: "PERCENT" | "FIXED";
-  discountValue: number;
+  discountType: "percent" | "amount";
   discountPercent: number;
+  discountAmountInr: number;
 }
 
-const FULL_PLAN_FEATURES: Record<"basic" | "pro" | "premium", string[]> = {
-  basic: [
-    "Trading Dashboard — P&L, Win Rate & Key Metrics",
-    "Trade Log — Manual Entry & CSV Import",
-    "Trading Calendar — Daily Planning & Review",
-    "Performance Analytics — Know Your Numbers",
-    "Trading Playbook — Build Your Strategy",
-    "1 Trading Profile",
-    "Journal Trades Across All Markets",
-    "Manual Trade Entry",
-    "CSV Trade Import",
-    "Total P&L & Win Rate Tracking",
-    "Payoff Ratio & Profit Factor",
-    "Best & Worst Trade Analysis",
-    "Cumulative P&L Curve",
-    "Daily Trading Plan",
-    "End-of-Day Trading Review",
-    "Trading Playbook — 1 Setup",
-    "Study Notes — 2 Folders",
-    "1 Screenshot per Trade",
-    "10 Personal Screenshots per Month",
-    "Personal Screenshot Gallery",
-    "Leaderboard & Achievements",
-    "Shareable Trade Cards",
-    "Multi-Currency Support — USD & INR",
-    "Full Data Export",
-    "Desktop & Mobile Access",
-    "Email Support",
-  ],
-  pro: [
-    "Everything in Essential",
-    "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
-    "Discipline Board — Track Your Trading Discipline",
-    "Psychology Tracker & Cognitive Radar",
-    "Risk Calculator & Position Sizing",
-    "Trading Playbook — Strategy Report Cards",
-    "2 Trading Profiles",
-    "Switch Between Trading Profiles",
-    "Detailed Performance Analysis",
-    "Time-Based Trading Analytics",
-    "Trading Habit Analysis",
-    "Personal Trading Insights",
-    "Risk Analytics",
-    "Execution Quality Dial",
-    "Trading Discipline Tracking",
-    "Trading Psychology Analysis",
-    "Trading Playbook — 10 Setups",
-    "Strategy Performance Report Cards",
-    "Risk per Trade Calculation",
-    "Position Size Calculation",
-    "Study Notes — 10 Folders",
-    "2 Screenshots per Trade",
-    "50 Personal Screenshots per Month",
-    "2-Year Trade History Access",
-    "Email Support",
-    "Broker Auto-Sync (Coming Soon)",
-  ],
-  premium: [
-    "Everything in Pro",
-    "Trade Replay — Revisit Your Trading Decisions",
-    "Trading Coach — Learn From Your Trades",
-    "Lifetime Trade History Access",
-    "Unlimited Trading Playbook Setups",
-    "Unlimited Study Notes & Folders",
-    "3 Trading Profiles",
-    "Multi-Profile Management",
-    "Full Advanced Analytics",
-    "Complete Discipline Board Access",
-    "Complete Psychology Tracker Access",
-    "Unlimited Strategy Setups",
-    "Strategy Performance Report Cards",
-    "Unlimited Study Folders",
-    "3 Screenshots per Trade",
-    "100 Personal Screenshots per Month",
-    "Expanded Personal Screenshot Gallery",
-    "Premium Feature Updates",
-    "Email Support",
-    "Priority Support",
-  ],
+interface PlanFeatureGroups {
+  highlighted: string[];
+  more: string[];
+}
+
+const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
+  basic: {
+    highlighted: [
+      "Trading Dashboard — P&L, Win Rate & Key Metrics",
+      "Trade Log — Manual Entry & CSV Import",
+      "Trading Calendar — Daily Planning & Review",
+      "Performance Analytics — Know Your Numbers",
+      "Trading Playbook — Build Your Strategy",
+    ],
+    more: [
+      "1 Trading Profile",
+      "Journal Trades Across All Markets",
+      "Manual Trade Entry",
+      "CSV Trade Import",
+      "Total P&L & Win Rate Tracking",
+      "Payoff Ratio & Profit Factor",
+      "Best & Worst Trade Analysis",
+      "Cumulative P&L Curve",
+      "Daily Trading Plan",
+      "End-of-Day Trading Review",
+      "Trading Playbook — 1 Setup",
+      "Study Notes — 2 Folders",
+      "1 Screenshot per Trade",
+      "10 Personal Screenshots per Month",
+      "Personal Screenshot Gallery",
+      "Leaderboard & Achievements",
+      "Shareable Trade Cards",
+      "Multi-Currency Support — USD & INR",
+      "Full Data Export",
+      "Desktop & Mobile Access",
+      "Email Support",
+    ],
+  },
+  pro: {
+    highlighted: [
+      "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
+      "Discipline Board — Track Your Trading Discipline",
+      "Psychology Tracker & Cognitive Radar",
+      "Risk Calculator & Position Sizing",
+      "Trading Playbook — Strategy Report Cards",
+    ],
+    more: [
+      "Everything in Essential",
+      "2 Trading Profiles",
+      "Switch Between Trading Profiles",
+      "Detailed Performance Analysis",
+      "Time-Based Trading Analytics",
+      "Trading Habit Analysis",
+      "Personal Trading Insights",
+      "Risk Analytics",
+      "Execution Quality Dial",
+      "Trading Discipline Tracking",
+      "Trading Psychology Analysis",
+      "Trading Playbook — 10 Setups",
+      "Strategy Performance Report Cards",
+      "Risk per Trade Calculation",
+      "Position Size Calculation",
+      "Study Notes — 10 Folders",
+      "2 Screenshots per Trade",
+      "50 Personal Screenshots per Month",
+      "2-Year Trade History Access",
+      "Email Support",
+      "Broker Auto-Sync (Coming Soon)",
+    ],
+  },
+  premium: {
+    highlighted: [
+      "Trade Replay — Revisit Your Trading Decisions",
+      "Trading Coach — Learn From Your Trades",
+      "Lifetime Trade History Access",
+      "Unlimited Trading Playbook Setups",
+      "Unlimited Study Notes & Folders",
+    ],
+    more: [
+      "Everything in Pro",
+      "3 Trading Profiles",
+      "Multi-Profile Management",
+      "Full Advanced Analytics",
+      "Complete Discipline Board Access",
+      "Complete Psychology Tracker Access",
+      "Unlimited Strategy Setups",
+      "Strategy Performance Report Cards",
+      "Unlimited Study Folders",
+      "3 Screenshots per Trade",
+      "100 Personal Screenshots per Month",
+      "Expanded Personal Screenshot Gallery",
+      "Premium Feature Updates",
+      "Email Support",
+      "Priority Support",
+    ],
+  },
 };
 
 export function PlanCheckoutModal({
@@ -226,18 +245,18 @@ export function PlanCheckoutModal({
 
   const discountInr =
     appliedPromo && basePriceInr > 0
-      ? appliedPromo.discountType === "FIXED"
-        ? Math.min(basePriceInr - 1, appliedPromo.discountValue)
-        : Math.round((basePriceInr * appliedPromo.discountValue) / 100)
+      ? appliedPromo.discountType === "amount"
+        ? Math.min(basePriceInr - 1, appliedPromo.discountAmountInr)
+        : Math.round((basePriceInr * appliedPromo.discountPercent) / 100)
       : 0;
 
   const finalInr = Math.max(basePriceInr > 0 ? 1 : 0, basePriceInr - discountInr);
 
   const discountUsd =
     appliedPromo && basePriceUsd > 0
-      ? appliedPromo.discountType === "FIXED"
+      ? appliedPromo.discountType === "amount"
         ? Number(((discountInr / basePriceInr) * basePriceUsd).toFixed(2))
-        : Number(((basePriceUsd * appliedPromo.discountValue) / 100).toFixed(2))
+        : Number(((basePriceUsd * appliedPromo.discountPercent) / 100).toFixed(2))
       : 0;
 
   const finalUsd = Math.max(basePriceUsd > 0 ? 0.5 : 0, Number((basePriceUsd - discountUsd).toFixed(2)));
@@ -278,13 +297,11 @@ export function PlanCheckoutModal({
         setAppliedPromo(null);
         setPromoError(data.error || "Invalid promo code.");
       } else {
-        const discountType = data.discountType === "FIXED" ? "FIXED" : "PERCENT";
-        const discountValue = Number(data.discountValue ?? data.discountPercent ?? 0);
         setAppliedPromo({
           code: data.code,
-          discountType,
-          discountValue,
-          discountPercent: Number(data.discountPercent ?? discountValue),
+          discountType: data.discountType === "amount" ? "amount" : "percent",
+          discountPercent: Number(data.discountPercent || 0),
+          discountAmountInr: Number(data.discountAmountInr || 0),
         });
         setPromoError("");
       }
@@ -295,9 +312,8 @@ export function PlanCheckoutModal({
     }
   };
 
-  const currentFeatures = FULL_PLAN_FEATURES[selectedPlan] || FULL_PLAN_FEATURES.pro;
-  const baseFeatures = currentFeatures.slice(0, 4);
-  const extraFeatures = currentFeatures.slice(4);
+  const { highlighted: baseFeatures, more: extraFeatures } =
+    PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.pro;
 
   const planTitle =
     selectedPlan === "premium"
@@ -310,10 +326,27 @@ export function PlanCheckoutModal({
 
   const planTitleColorClass =
     selectedPlan === "pro"
-      ? "text-[#1E56F0] dark:text-blue-400"
+      ? "text-[#1E56F0] dark:text-blue-400 font-bold"
       : selectedPlan === "premium"
-      ? "text-amber-500 dark:text-amber-400"
-      : "text-zinc-900 dark:text-white";
+      ? "text-amber-400 font-bold"
+      : "text-zinc-500 dark:text-zinc-400 font-bold";
+
+  const planBadgeClass =
+    selectedPlan === "pro"
+      ? "bg-[#1E56F0] text-white font-bold"
+      : selectedPlan === "premium"
+      ? "bg-amber-400/20 text-amber-500 dark:text-amber-300 border border-amber-400/40 font-extrabold"
+      : "bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-bold";
+
+  const planBadgeLabel =
+    selectedPlan === "pro" ? "Pro" : selectedPlan === "premium" ? "Premium" : "Essential";
+
+  const highlightedTickClass =
+    selectedPlan === "basic"
+      ? "text-emerald-500"
+      : selectedPlan === "premium"
+      ? "text-amber-400"
+      : "text-[#1E56F0] dark:text-blue-400";
 
   const planSubline =
     selectedPlan === "basic"
@@ -345,9 +378,9 @@ export function PlanCheckoutModal({
   };
 
   const promoLabel = appliedPromo
-    ? appliedPromo.discountType === "FIXED"
-      ? `₹${appliedPromo.discountValue.toLocaleString("en-IN")} off`
-      : `${appliedPromo.discountValue}% off`
+    ? appliedPromo.discountType === "amount"
+      ? `₹${appliedPromo.discountAmountInr.toLocaleString("en-IN")} off`
+      : `${appliedPromo.discountPercent}% off`
     : "";
 
   const modalContent = (
@@ -360,16 +393,16 @@ export function PlanCheckoutModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.12 }}
+        transition={{ duration: 0.1 }}
         onClick={onClose}
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
 
       {/* Mobile Bottom Sheet / Desktop Centered 2-Column Modal */}
       <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.99 }}
+        initial={{ opacity: 0, y: 16, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 20, scale: 0.99 }}
+        exit={{ opacity: 0, y: 16, scale: 0.99 }}
         transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
         className="relative w-full max-w-3xl max-h-[75dvh] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-t-3xl sm:rounded-2xl border-t sm:border border-zinc-200 dark:border-white/10 shadow-2xl z-10 font-sans"
       >
@@ -391,25 +424,36 @@ export function PlanCheckoutModal({
           {/* LEFT COLUMN: Plan Selection & Summary */}
           <div className="md:col-span-7 p-4 sm:p-7 flex flex-col justify-between border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/10">
             <div className="space-y-5">
-              {/* Header with Enlarged Flush-Left Logo & In-Place Rolling Text */}
+              {/* Header with Enlarged Flush-Left Logo & Plan Title/Badge */}
               <div>
                 <div className="overflow-hidden mb-2">
                   <Logo className="h-11 sm:h-12 w-auto -my-2.5 -ml-5 object-left" />
                 </div>
-                <h2 className={`text-2xl font-semibold tracking-tight overflow-hidden ${planTitleColorClass}`}>
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                      key={planTitle}
-                      initial={{ y: "100%", opacity: 0 }}
-                      animate={{ y: "0%", opacity: 1 }}
-                      exit={{ y: "-100%", opacity: 0 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block"
-                    >
-                      {planTitle}
-                    </motion.span>
-                  </AnimatePresence>
-                </h2>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className={`text-2xl tracking-tight overflow-hidden inline-flex items-center gap-2 ${planTitleColorClass}`}>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={planTitle}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-flex items-center gap-2"
+                      >
+                        {selectedPlan === "premium" && (
+                          <Crown className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
+                        )}
+                        <span>{planTitle}</span>
+                      </motion.span>
+                    </AnimatePresence>
+                  </h2>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] ${planBadgeClass}`}>
+                    {selectedPlan === "premium" && (
+                      <Crown className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
+                    )}
+                    <span>{planBadgeLabel}</span>
+                  </span>
+                </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 overflow-hidden">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
@@ -417,7 +461,7 @@ export function PlanCheckoutModal({
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                       className="inline-block"
                     >
                       {planSubline}
@@ -449,7 +493,7 @@ export function PlanCheckoutModal({
                     selectedPlan === "basic"
                       ? "bg-zinc-500 dark:bg-zinc-600"
                       : selectedPlan === "premium"
-                      ? "bg-amber-500 dark:bg-amber-500"
+                      ? "bg-amber-400"
                       : "bg-[#1E56F0]";
                   return (
                     <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
@@ -471,15 +515,22 @@ export function PlanCheckoutModal({
                               setBillingCycle(item.cycle);
                               setIsFeaturesExpanded(false);
                             }}
-                            className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
+                            className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center flex items-center justify-center gap-1 ${
                               isActive
                                 ? item.plan === "premium"
-                                  ? "text-zinc-950 font-semibold"
-                                  : "text-white font-semibold"
+                                  ? "text-zinc-950 font-bold"
+                                  : "text-white font-bold"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                             }`}
                           >
-                            {item.label}
+                            {item.plan === "premium" && (
+                              <Crown
+                                className={`w-3 h-3 shrink-0 ${
+                                  isActive ? "text-zinc-950 fill-zinc-950/30" : "text-amber-400 fill-amber-400"
+                                }`}
+                              />
+                            )}
+                            <span>{item.label}</span>
                           </button>
                         );
                       })}
@@ -521,11 +572,18 @@ export function PlanCheckoutModal({
                 </div>
               </div>
 
-              {/* Feature List with Smooth Animated Dropdown */}
+              {/* Highlighted Features (Colored Circular Checkmarks) + Gray Expandable Features */}
               <div className="space-y-2.5 pt-1">
                 {baseFeatures.map((feat, idx) => (
-                  <div key={idx} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
-                    <Check size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5" strokeWidth={2} />
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2.5 text-xs text-zinc-900 dark:text-zinc-100 font-medium leading-snug"
+                  >
+                    <CheckCircle2
+                      size={15}
+                      className={`${highlightedTickClass} shrink-0 mt-0.5`}
+                      strokeWidth={2.2}
+                    />
                     <span>{feat}</span>
                   </div>
                 ))}
@@ -536,12 +594,19 @@ export function PlanCheckoutModal({
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: "auto" }}
                       exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-2.5 overflow-hidden"
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="space-y-2 overflow-hidden pt-1"
                     >
                       {extraFeatures.map((feat, idx) => (
-                        <div key={idx} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
-                          <Check size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5" strokeWidth={2} />
+                        <div
+                          key={idx}
+                          className="flex items-start gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 leading-snug"
+                        >
+                          <Check
+                            size={13}
+                            className="text-zinc-400 dark:text-zinc-500 shrink-0 mt-0.5"
+                            strokeWidth={2}
+                          />
                           <span>{feat}</span>
                         </div>
                       ))}
@@ -553,9 +618,11 @@ export function PlanCheckoutModal({
                   <button
                     type="button"
                     onClick={() => setIsFeaturesExpanded((v) => !v)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white pt-1 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white pt-1 cursor-pointer transition-colors"
                   >
-                    <span>{isFeaturesExpanded ? "Show less" : `View ${extraFeatures.length} more included`}</span>
+                    <span>
+                      {isFeaturesExpanded ? "Show less" : `+ ${extraFeatures.length} more included`}
+                    </span>
                     <ChevronDown
                       size={12}
                       className={`transition-transform duration-200 ${isFeaturesExpanded ? "rotate-180" : ""}`}
@@ -576,7 +643,7 @@ export function PlanCheckoutModal({
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                       className="inline-block"
                     >
                       {finalPriceDisplay}
@@ -608,7 +675,12 @@ export function PlanCheckoutModal({
               <div className="space-y-2.5 py-3 border-y border-zinc-200 dark:border-white/10 text-xs">
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
                   <span>Plan</span>
-                  <span className={`font-semibold ${planTitleColorClass}`}>{planTitle}</span>
+                  <span className={`inline-flex items-center gap-1 ${planTitleColorClass}`}>
+                    {selectedPlan === "premium" && (
+                      <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                    )}
+                    <span>{planTitle}</span>
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
                   <span>Billing</span>
