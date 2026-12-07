@@ -10,6 +10,7 @@ import {
   BarChart3,
   Calendar as CalendarIcon,
   BookOpen,
+  TrendingUp,
   Image as ImageIcon,
   FileText,
   PlayCircle,
@@ -275,7 +276,7 @@ export function MobileDrawer({
         },
         {
           href: "/dashboard/journal",
-          icon: <BookOpen size={18} />,
+          icon: <TrendingUp size={18} />,
           label: "Trade Logs",
           active: pathname === "/dashboard/journal",
         },
