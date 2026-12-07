@@ -421,28 +421,43 @@ export function PricingSection({
 
                 <AnimatePresence initial={false}>
                   {isExpanded && featureGroup.more.length > 0 && (
-                    <motion.ul
+                    <motion.div
                       initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-2 mb-2.5 text-[11.5px] overflow-hidden"
+                      animate={{
+                        opacity: 1,
+                        height: "auto",
+                        transition: {
+                          height: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+                          opacity: { duration: 0.24, delay: 0.05, ease: "easeOut" },
+                        },
+                      }}
+                      exit={{
+                        opacity: 0,
+                        height: 0,
+                        transition: {
+                          opacity: { duration: 0.18, ease: "easeOut" },
+                          height: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+                        },
+                      }}
+                      className="overflow-hidden will-change-[height,opacity]"
                     >
-                      {featureGroup.more.map((label, idx) => (
-                        <li key={`more-${idx}`} className="flex items-start gap-2.5 leading-snug">
-                          <Check
-                            size={13}
-                            strokeWidth={2}
-                            className={`shrink-0 mt-0.5 ${
-                              isBasic ? "text-muted-foreground/70" : "text-white/55"
-                            }`}
-                          />
-                          <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
-                            {label}
-                          </span>
-                        </li>
-                      ))}
-                    </motion.ul>
+                      <ul className="space-y-2 pb-2.5 text-[11.5px]">
+                        {featureGroup.more.map((label, idx) => (
+                          <li key={`more-${idx}`} className="flex items-start gap-2.5 leading-snug">
+                            <Check
+                              size={13}
+                              strokeWidth={2}
+                              className={`shrink-0 mt-0.5 ${
+                                isBasic ? "text-muted-foreground/70" : "text-white/55"
+                              }`}
+                            />
+                            <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
+                              {label}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </motion.div>
                   )}
                 </AnimatePresence>
 
