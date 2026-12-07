@@ -138,25 +138,86 @@ export function filterTradesByAccount(trades: any[], activeAccountId: string): a
 }
 
 let isSyncing = false;
+let hasAttemptedEmptyCacheSync = false;
+let lastAuthFailureAt = 0;
+let lastFailedSyncAt = 0;
 const PROFILES_SYNC_TTL_MS = 2 * 60 * 1000;
+const PROFILES_UNAUTH_COOLDOWN_MS = 60 * 1000;
 const PROFILES_SYNC_TS_KEY = 'tradinglekha_profiles_synced_at';
 
+function readStoredProfiles(): { profiles: UserProfileAccount[]; fromCache: boolean } {
+  if (typeof window === 'undefined') {
+    return { profiles: DEFAULT_USER_PROFILES, fromCache: true };
+  }
+
+  let tierLimit = 1;
+  const storedTier = localStorage.getItem('tradinglekha_tier');
+  if (storedTier === 'premium' || (typeof document !== 'undefined' && document.cookie.includes('mock_tier=premium'))) {
+    tierLimit = 3;
+  } else if (storedTier === 'pro' || (typeof document !== 'undefined' && (document.cookie.includes('mock_pro=true') || document.cookie.includes('mock_tier=pro')))) {
+    tierLimit = 2;
+  }
+
+  try {
+    const raw = localStorage.getItem('tradinglekha_user_profiles');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length >= 1) {
+        const allowedCount = Math.min(parsed.length, tierLimit);
+        const profiles = DEFAULT_USER_PROFILES.slice(0, allowedCount).map((def, idx) => {
+          const match = parsed[idx] || parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id);
+          return {
+            ...def,
+            name: match?.name || def.name,
+            shortName: match?.shortName || match?.name || def.shortName,
+            currency: match?.currency || def.currency,
+            canRename: match?.canRename ?? true,
+            daysRemaining: match?.daysRemaining ?? 0,
+            lastRenamedAt: match?.lastRenamedAt ?? null,
+            nextAllowedDate: match?.nextAllowedDate ?? null,
+          };
+        });
+        return { profiles, fromCache: true };
+      }
+    }
+  } catch {
+    // fallback
+  }
+
+  return { profiles: DEFAULT_USER_PROFILES.slice(0, tierLimit), fromCache: false };
+}
+
 export async function syncUserProfilesFromApi(force = false): Promise<UserProfileAccount[]> {
-  if (typeof window === 'undefined' || isSyncing) return getUserProfiles();
+  if (typeof window === 'undefined' || isSyncing) return readStoredProfiles().profiles;
   if (!force) {
+    if (lastAuthFailureAt && Date.now() - lastAuthFailureAt < PROFILES_UNAUTH_COOLDOWN_MS) {
+      return readStoredProfiles().profiles;
+    }
+    if (lastFailedSyncAt && Date.now() - lastFailedSyncAt < 15_000) {
+      return readStoredProfiles().profiles;
+    }
     try {
       const lastSynced = Number(localStorage.getItem(PROFILES_SYNC_TS_KEY) || '0');
       if (lastSynced && Date.now() - lastSynced < PROFILES_SYNC_TTL_MS && localStorage.getItem('tradinglekha_user_profiles')) {
-        return getUserProfiles();
+        return readStoredProfiles().profiles;
       }
     } catch {}
   }
   isSyncing = true;
   try {
     const res = await fetch('/api/accounts', { cache: 'no-store' });
-    if (!res.ok) return getUserProfiles();
+    if (res.status === 401 || res.status === 403) {
+      lastAuthFailureAt = Date.now();
+      return readStoredProfiles().profiles;
+    }
+    if (!res.ok) {
+      lastFailedSyncAt = Date.now();
+      return readStoredProfiles().profiles;
+    }
     const data = await res.json();
     if (data.success && Array.isArray(data.accounts)) {
+      lastAuthFailureAt = 0;
+      lastFailedSyncAt = 0;
       const allowedCount = data.tierLimit || data.accounts.length;
       const current = DEFAULT_USER_PROFILES.slice(0, allowedCount);
       const updated = current.map((def, idx) => {
@@ -180,57 +241,23 @@ export async function syncUserProfilesFromApi(force = false): Promise<UserProfil
       return updated;
     }
   } catch (err) {
+    lastFailedSyncAt = Date.now();
     console.error('Failed to sync accounts from API:', err);
   } finally {
     isSyncing = false;
   }
-  return getUserProfiles();
+  return readStoredProfiles().profiles;
 }
 
 export function getUserProfiles(): UserProfileAccount[] {
-  if (typeof window === 'undefined') return DEFAULT_USER_PROFILES;
-
-  let tierLimit = 1;
-  const storedTier = localStorage.getItem('tradinglekha_tier');
-  if (storedTier === 'premium' || (typeof document !== 'undefined' && document.cookie.includes('mock_tier=premium'))) {
-    tierLimit = 3;
-  } else if (storedTier === 'pro' || (typeof document !== 'undefined' && (document.cookie.includes('mock_pro=true') || document.cookie.includes('mock_tier=pro')))) {
-    tierLimit = 2;
-  }
-
-  try {
-    const raw = localStorage.getItem('tradinglekha_user_profiles');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length >= 1) {
-        const allowedCount = Math.min(parsed.length, tierLimit);
-        return DEFAULT_USER_PROFILES.slice(0, allowedCount).map((def, idx) => {
-          const match = parsed[idx] || parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id);
-          return {
-            ...def,
-            name: match?.name || def.name,
-            shortName: match?.shortName || match?.name || def.shortName,
-            currency: match?.currency || def.currency,
-            canRename: match?.canRename ?? true,
-            daysRemaining: match?.daysRemaining ?? 0,
-            lastRenamedAt: match?.lastRenamedAt ?? null,
-            nextAllowedDate: match?.nextAllowedDate ?? null,
-          };
-        });
-      }
-    }
-  } catch {
-    // fallback
-  }
-
-  // Trigger background self-healing fetch from DB if local cache was empty
-  if (typeof window !== 'undefined') {
+  const { profiles, fromCache } = readStoredProfiles();
+  if (!fromCache && typeof window !== 'undefined' && !hasAttemptedEmptyCacheSync) {
+    hasAttemptedEmptyCacheSync = true;
     setTimeout(() => {
       syncUserProfilesFromApi();
     }, 10);
   }
-
-  return DEFAULT_USER_PROFILES.slice(0, tierLimit);
+  return profiles;
 }
 
 export async function renameAccount(
