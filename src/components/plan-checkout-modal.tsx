@@ -523,17 +523,17 @@ export function PlanCheckoutModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.22 }}
+        transition={{ duration: 0.12 }}
         onClick={paymentState === "checking" ? undefined : onClose}
         className="fixed inset-0 bg-black/60 backdrop-blur-sm"
       />
 
       {/* Unified Checkout Modal / Bottom Sheet */}
       <motion.div
-        initial={{ opacity: 0, y: 28, scale: 0.98 }}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 24, scale: 0.98 }}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        exit={{ opacity: 0, y: 10, scale: 0.99 }}
+        transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
         className="relative z-10 w-full sm:max-w-[460px] max-h-[92dvh] overflow-y-auto bg-white dark:bg-[#111215] border border-zinc-200/80 dark:border-white/10 rounded-t-[26px] sm:rounded-[26px] shadow-2xl text-zinc-900 dark:text-zinc-100"
       >
         {/* Top Mobile Drag Pill */}
@@ -652,7 +652,7 @@ export function PlanCheckoutModal({
                       selectedPlan === "premium"
                         ? "bg-amber-400/20 text-amber-600 dark:text-amber-300 border border-amber-400/30"
                         : selectedPlan === "pro"
-                        ? "bg-amber-400 text-zinc-950"
+                        ? "bg-blue-600 text-white"
                         : "bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200"
                     }`}
                   >
@@ -688,7 +688,7 @@ export function PlanCheckoutModal({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                     className="space-y-2 overflow-hidden pt-0.5"
                   >
                     {extraFeatures.map((feat) => (
