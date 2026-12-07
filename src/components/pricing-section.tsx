@@ -151,11 +151,17 @@ export function PricingSection({
 
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [checkoutModalPlan, setCheckoutModalPlan] = useState<"basic" | "pro" | "premium">("pro");
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+
+  const toggleCardFeatures = (planKey: string) => {
+    setExpandedCards((prev) => ({ ...prev, [planKey]: !prev[planKey] }));
+  };
 
   const isPlanPurchaseBlocked = (planKey: "basic" | "pro" | "premium") => {
     if (planKey === "premium") return true;
     if (!loggedIn) return false;
     if (resolvedTier === "premium") return true;
+    if (resolvedTier === "basic" && planKey === "basic") return true;
     if (resolvedTier === "pro") {
       if (planKey === "basic") return true;
       if (planKey === "pro") {
@@ -364,11 +370,11 @@ export function PricingSection({
           </div>
 
           <ul
-            className={`space-y-2.5 pt-4 border-t mb-6 text-xs ${
+            className={`space-y-2.5 pt-4 border-t mb-3 text-xs ${
               isBasic ? "border-border/60" : "border-white/20"
             }`}
           >
-            {plan.features.map((feature: { label: string; included: boolean; tooltip?: string }, idx: number) => (
+            {(expandedCards[plan.planKey] ? plan.features : plan.features.slice(0, 5)).map((feature: { label: string; included: boolean; tooltip?: string }, idx: number) => (
               <li
                 key={idx}
                 title={feature.tooltip}
@@ -403,6 +409,26 @@ export function PricingSection({
               </li>
             ))}
           </ul>
+          {plan.features.length > 5 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleCardFeatures(plan.planKey);
+              }}
+              className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                isBasic
+                  ? "border-border bg-secondary/60 text-foreground hover:bg-secondary"
+                  : "border-white/25 bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              <span>
+                {expandedCards[plan.planKey]
+                  ? "Show less"
+                  : `+ ${plan.features.length - 5} more`}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="space-y-3 pt-2">
@@ -451,7 +477,7 @@ export function PricingSection({
                     ? "Included in Pro Yearly"
                     : "You can do the payment after your plan expires";
               } else if (isCurrent) {
-                btnText = `Upgrade to ${plan.name}`;
+                btnText = "Current Plan";
               } else if (isIncluded) {
                 btnText = "Included in Your Plan";
               } else {

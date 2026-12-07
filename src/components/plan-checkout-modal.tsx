@@ -267,22 +267,90 @@ export function PlanCheckoutModal({
     }
   };
 
-  const activeConfig =
-    selectedPlan === "basic"
-      ? dynamicPricing.basic
-      : selectedPlan === "premium"
-      ? dynamicPricing.premium
-      : billingCycle === "yearly"
-      ? dynamicPricing.proYearly
-      : dynamicPricing.proMonthly;
+  const FULL_PLAN_FEATURES: Record<"basic" | "pro" | "premium", string[]> = {
+    basic: [
+      "Trading Dashboard — P&L, Win Rate & Key Metrics",
+      "Trade Log — Manual Entry & CSV Import",
+      "Trading Calendar — Daily Planning & Review",
+      "Performance Analytics — Know Your Numbers",
+      "Trading Playbook — Build Your Strategy",
+      "1 Trading Profile",
+      "Journal Trades Across All Markets",
+      "Manual Trade Entry",
+      "CSV Trade Import",
+      "Total P&L & Win Rate Tracking",
+      "Payoff Ratio & Profit Factor",
+      "Best & Worst Trade Analysis",
+      "Cumulative P&L Curve",
+      "Daily Trading Plan",
+      "End-of-Day Trading Review",
+      "Trading Playbook — 1 Setup",
+      "Study Notes — 2 Folders",
+      "1 Screenshot per Trade",
+      "10 Personal Screenshots per Month",
+      "Personal Screenshot Gallery",
+      "Leaderboard & Achievements",
+      "Shareable Trade Cards",
+      "Multi-Currency Support — USD & INR",
+      "Full Data Export",
+      "Desktop & Mobile Access",
+      "Email Support",
+    ],
+    pro: [
+      "Everything in Essential",
+      "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
+      "Discipline Board — Track Your Trading Discipline",
+      "Psychology Tracker & Cognitive Radar",
+      "Risk Calculator & Position Sizing",
+      "Trading Playbook — Strategy Report Cards",
+      "2 Trading Profiles",
+      "Switch Between Trading Profiles",
+      "Detailed Performance Analysis",
+      "Time-Based Trading Analytics",
+      "Trading Habit Analysis",
+      "Personal Trading Insights",
+      "Risk Analytics",
+      "Execution Quality Dial",
+      "Trading Discipline Tracking",
+      "Trading Psychology Analysis",
+      "Trading Playbook — 10 Setups",
+      "Strategy Performance Report Cards",
+      "Risk per Trade Calculation",
+      "Position Size Calculation",
+      "Study Notes — 10 Folders",
+      "2 Screenshots per Trade",
+      "50 Personal Screenshots per Month",
+      "2-Year Trade History Access",
+      "Email Support",
+      "Broker Auto-Sync (Coming Soon)",
+    ],
+    premium: [
+      "Everything in Pro",
+      "Trade Replay — Revisit Your Trading Decisions",
+      "Trading Coach — Learn From Your Trades",
+      "Lifetime Trade History Access",
+      "Unlimited Trading Playbook Setups",
+      "Unlimited Study Notes & Folders",
+      "3 Trading Profiles",
+      "Multi-Profile Management",
+      "Full Advanced Analytics",
+      "Complete Discipline Board Access",
+      "Complete Psychology Tracker Access",
+      "Unlimited Strategy Setups",
+      "Strategy Performance Report Cards",
+      "Unlimited Study Folders",
+      "3 Screenshots per Trade",
+      "100 Personal Screenshots per Month",
+      "Expanded Personal Screenshot Gallery",
+      "Premium Feature Updates",
+      "Email Support",
+      "Priority Support",
+    ],
+  };
 
-  const currentFeatures =
-    Array.isArray(activeConfig?.features) && activeConfig.features.length > 0
-      ? activeConfig.features
-      : DEFAULT_PRICING_CONFIG.proMonthly.features;
-
-  const baseFeatures = currentFeatures.slice(0, 4);
-  const extraFeatures = currentFeatures.slice(4);
+  const currentFeatures = FULL_PLAN_FEATURES[selectedPlan] || FULL_PLAN_FEATURES.pro;
+  const baseFeatures = currentFeatures.slice(0, 5);
+  const extraFeatures = currentFeatures.slice(5);
 
   const planHeading =
     selectedPlan === "premium"
