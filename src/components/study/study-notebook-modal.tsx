@@ -275,17 +275,17 @@ export function StudyNotebookModal({
                       <button
                         type="button"
                         onClick={() => setShowMobilePages((p) => !p)}
-                        className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer"
+                        className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-foreground text-background text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0 focus:outline-none"
                       >
-                        <FileText size={13} />
+                        <FileText size={12} className="shrink-0" />
                         <span>Pages ({folderNotes.length})</span>
                         <ChevronDown
-                          size={12}
-                          className={`transition-transform ${showMobilePages ? "rotate-180" : ""}`}
+                          size={11}
+                          className={`shrink-0 transition-transform ${showMobilePages ? "rotate-180" : ""}`}
                         />
                       </button>
 
-                      <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-foreground text-background text-xs font-bold">
+                      <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-foreground text-background text-xs font-bold shrink-0">
                         <span className="font-serif">T</span>
                         <span>Write</span>
                       </span>
@@ -293,46 +293,46 @@ export function StudyNotebookModal({
                       <button
                         type="button"
                         onClick={() => setShowMetaBar((p) => !p)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-[11px] font-semibold text-foreground cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-[11px] font-semibold text-foreground cursor-pointer transition-colors whitespace-nowrap min-w-0 focus:outline-none"
                       >
-                        <Folder size={12} className="text-primary" />
-                        <span className="truncate max-w-[90px] sm:max-w-[140px]">
+                        <Folder size={12} className="text-primary shrink-0" />
+                        <span className="truncate max-w-[68px] sm:max-w-[140px]">
                           {modalFolderMode === "new" && modalNewFolderName.trim()
                             ? modalNewFolderName.trim()
                             : currentFolderName}
                         </span>
                         <ChevronDown
                           size={11}
-                          className={`transition-transform ${showMetaBar ? "rotate-180" : ""}`}
+                          className={`shrink-0 transition-transform ${showMetaBar ? "rotate-180" : ""}`}
                         />
                       </button>
                     </div>
 
                     {/* Save & Close */}
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={onNewPage}
-                        className="md:hidden w-8 h-8 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground cursor-pointer"
+                        className="md:hidden w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground cursor-pointer shrink-0"
                         title="New note"
                       >
-                        <Plus size={14} />
+                        <Plus size={13} />
                       </button>
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-xs"
+                        className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background text-[11px] sm:text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
                       >
-                        <Check size={13} strokeWidth={2.5} />
+                        <Check size={12} strokeWidth={2.5} />
                         <span>{isSubmitting ? "Saving..." : editingNoteId ? "Save" : "Create"}</span>
                       </button>
                       <button
                         type="button"
                         onClick={onClose}
                         aria-label="Close notebook"
-                        className="w-8 h-8 rounded-xl bg-secondary/70 hover:bg-secondary border border-border flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-secondary/70 hover:bg-secondary border border-border flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer transition-colors shrink-0"
                       >
-                        <X size={15} />
+                        <X size={14} />
                       </button>
                     </div>
                   </div>
@@ -367,13 +367,13 @@ export function StudyNotebookModal({
                   )}
 
                   {/* Rich Text Formatting Toolbar */}
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60 overflow-x-auto no-scrollbar">
-                    <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border/60 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("formatBlock", "H1")}
-                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-bold text-foreground cursor-pointer"
+                        className="px-1.5 sm:px-2 py-1 rounded-lg hover:bg-secondary text-[11px] sm:text-xs font-bold text-foreground cursor-pointer"
                         title="Heading 1"
                       >
                         H1
@@ -382,7 +382,7 @@ export function StudyNotebookModal({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("formatBlock", "H2")}
-                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-bold text-foreground cursor-pointer"
+                        className="px-1.5 sm:px-2 py-1 rounded-lg hover:bg-secondary text-[11px] sm:text-xs font-bold text-foreground cursor-pointer"
                         title="Heading 2"
                       >
                         H2
@@ -391,87 +391,87 @@ export function StudyNotebookModal({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("formatBlock", "P")}
-                        className="px-2 py-1 rounded-lg hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="px-1.5 sm:px-2 py-1 rounded-lg hover:bg-secondary text-[11px] sm:text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Body text"
                       >
                         Aa
                       </button>
-                      <span className="w-px h-4 bg-border mx-1" />
+                      <span className="w-px h-4 bg-border mx-0.5 sm:mx-1" />
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("bold")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Bold"
                       >
-                        <Bold size={14} />
+                        <Bold size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("italic")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Italic"
                       >
-                        <Italic size={14} />
+                        <Italic size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("underline")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Underline"
                       >
-                        <Underline size={14} />
+                        <Underline size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("strikeThrough")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Strikethrough"
                       >
-                        <Strikethrough size={14} />
+                        <Strikethrough size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
-                      <span className="w-px h-4 bg-border mx-1" />
+                      <span className="w-px h-4 bg-border mx-0.5 sm:mx-1" />
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("insertUnorderedList")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Bullet list"
                       >
-                        <List size={14} />
+                        <List size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("insertOrderedList")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-foreground cursor-pointer"
                         title="Numbered list"
                       >
-                        <ListOrdered size={14} />
+                        <ListOrdered size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("undo")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Undo"
                       >
-                        <Undo2 size={14} />
+                        <Undo2 size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => execFormat("redo")}
-                        className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="p-1 sm:p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Redo"
                       >
-                        <Redo2 size={14} />
+                        <Redo2 size={13} className="sm:w-[14px] sm:h-[14px]" />
                       </button>
                     </div>
                   </div>
@@ -561,16 +561,16 @@ export function StudyNotebookModal({
                 </div>
 
                 {/* Lined Paper Writing Canvas */}
-                <div className="flex-1 min-h-0 rounded-2xl border border-border/80 bg-[#FAF9F5] dark:bg-zinc-900/95 shadow-xs overflow-y-auto custom-scrollbar px-5 sm:px-10 py-6 sm:py-8">
+                <div className="flex-1 min-h-0 rounded-2xl border border-border/80 bg-[#FAF9F5] dark:bg-zinc-900/95 shadow-xs overflow-y-auto custom-scrollbar px-5 sm:px-10 py-6 sm:py-8 flex flex-col">
                   <input
                     type="text"
                     value={formTitle}
                     onChange={(e) => setFormTitle(e.target.value)}
                     placeholder="Untitled"
-                    className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none mb-3"
+                    className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none mb-3 shrink-0"
                   />
 
-                  <div className="relative min-h-[380px]">
+                  <div className="relative flex-1 min-h-[380px]">
                     {!formContent && (
                       <div className="pointer-events-none absolute top-0 left-0 text-sm sm:text-base text-muted-foreground/45 leading-[32px]">
                         Start writing...
@@ -581,7 +581,7 @@ export function StudyNotebookModal({
                       contentEditable
                       suppressContentEditableWarning
                       onInput={handleEditorInput}
-                      className="min-h-[380px] w-full outline-none text-sm sm:text-base text-foreground leading-[32px] [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:leading-[32px] [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-[32px] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                      className="h-full min-h-[380px] w-full outline-none text-sm sm:text-base text-foreground leading-[32px] [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:leading-[32px] [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-[32px] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
                       style={{
                         backgroundImage:
                           "repeating-linear-gradient(to bottom, transparent, transparent 31px, rgba(120, 120, 120, 0.14) 31px, rgba(120, 120, 120, 0.14) 32px)",
