@@ -263,19 +263,37 @@ export function PricingSection({
 
     const cardBlocked = isPlanPurchaseBlocked(plan.planKey);
     return (
-      <div
-        key={plan.planKey}
-        onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
-        className={`${sizeClass} rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
-          plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
-        } ${
-          isBasic
-            ? "bg-card text-foreground border border-border shadow-sm hover:shadow-md"
-            : isProCard
-            ? "bg-gradient-to-b from-blue-600 via-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-800 text-white border border-blue-400/40 shadow-xl hover:shadow-2xl"
-            : "bg-gradient-to-b from-[#10245a] via-[#0b1c48] to-[#071333] text-white border border-blue-400/30 shadow-2xl"
-        }`}
-      >
+        <div className={`${sizeClass} relative pt-3 flex`}>
+          {isProCard && (
+            <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={proBilling}
+                  initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.95 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-blue-600/25"
+                >
+                  <span>★</span>
+                  <span>{proBilling === "monthly" ? "Most Affordable" : "Most Popular"}</span>
+                </motion.span>
+              </AnimatePresence>
+            </div>
+          )}
+          <div
+            key={plan.planKey}
+            onClick={() => !cardBlocked && !plan.isComingSoon && handleOpenPlanModal(plan.planKey)}
+            className={`w-full rounded-[24px] p-5 md:p-7 flex flex-col justify-between transition-shadow duration-300 relative select-none ${
+              plan.isComingSoon || cardBlocked ? "cursor-default opacity-95" : "cursor-pointer"
+            } ${
+              isBasic
+                ? "bg-card text-foreground border border-border shadow-sm hover:shadow-md"
+                : isProCard
+                ? "bg-card text-foreground border-2 border-blue-500 shadow-[0_12px_36px_-12px_rgba(37,99,235,0.22)] hover:shadow-[0_16px_42px_-12px_rgba(37,99,235,0.3)]"
+                : "bg-gradient-to-b from-[#10245a] via-[#0b1c48] to-[#071333] text-white border border-blue-400/30 shadow-2xl"
+            }`}
+          >
         <div>
           <div className="flex items-center justify-between mb-2 overflow-hidden">
             <AnimatePresence mode="wait" initial={false}>
@@ -285,7 +303,9 @@ export function PricingSection({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="text-xl font-extrabold tracking-tight inline-flex items-center gap-1.5"
+                className={`text-xl font-extrabold tracking-tight inline-flex items-center gap-1.5 ${
+                  isProCard ? "text-blue-600 dark:text-blue-400" : ""
+                }`}
               >
                 {plan.planKey === "premium" && (
                   <Crown className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
@@ -295,7 +315,11 @@ export function PricingSection({
             </AnimatePresence>
             <span
               className={`text-[10px] font-bold px-3 py-1 rounded-full ${
-                isUserCurrentPlan ? "bg-emerald-500 text-white" : plan.badgeStyle
+                isUserCurrentPlan
+                  ? "bg-emerald-500 text-white"
+                  : isProCard
+                  ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25"
+                  : plan.badgeStyle
               }`}
             >
               {isUserCurrentPlan ? "✓ Current Plan" : plan.badge}
@@ -311,7 +335,7 @@ export function PricingSection({
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 className={`text-xs leading-relaxed ${
-                  isBasic ? "text-muted-foreground" : "text-white/80"
+                  isBasic || isProCard ? "text-muted-foreground" : "text-white/80"
                 }`}
               >
                 {plan.desc}
@@ -347,7 +371,7 @@ export function PricingSection({
                       exit={{ y: "-100%", opacity: 0 }}
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                       className={`inline-block text-xs font-medium ${
-                        isBasic ? "text-muted-foreground" : "opacity-90"
+                        isBasic || isProCard ? "text-muted-foreground" : "opacity-90"
                       }`}
                     >
                       {plan.period}
@@ -365,7 +389,7 @@ export function PricingSection({
                   exit={{ y: "-100%", opacity: 0 }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className={`text-xs font-medium ${
-                    isBasic ? "text-muted-foreground" : "opacity-90"
+                    isBasic || isProCard ? "text-muted-foreground" : "opacity-90"
                   }`}
                 >
                   {plan.billingNote}
@@ -382,14 +406,14 @@ export function PricingSection({
             const highlightedTickClass = isBasic
               ? "text-emerald-500"
               : isProCard
-              ? "text-white"
+              ? "text-blue-500"
               : "text-amber-400";
 
             return (
               <>
                 <ul
                   className={`space-y-2 pt-3.5 border-t mb-2.5 text-[11.5px] ${
-                    isBasic ? "border-border/60" : "border-white/20"
+                    isBasic || isProCard ? "border-border/60" : "border-white/20"
                   }`}
                 >
                   {featureGroup.inheritedFrom && (
@@ -397,9 +421,9 @@ export function PricingSection({
                       <Check
                         size={14}
                         strokeWidth={2.4}
-                        className={`shrink-0 mt-0.5 ${isBasic ? "text-foreground" : "text-white/90"}`}
+                        className={`shrink-0 mt-0.5 ${isBasic || isProCard ? "text-foreground" : "text-white/90"}`}
                       />
-                      <span className={isBasic ? "text-foreground font-semibold" : "text-white font-semibold"}>
+                      <span className={isBasic || isProCard ? "text-foreground font-semibold" : "text-white font-semibold"}>
                         {featureGroup.inheritedFrom}
                       </span>
                     </li>
@@ -412,7 +436,7 @@ export function PricingSection({
                         strokeWidth={2.2}
                         className={`${highlightedTickClass} shrink-0 mt-0.5`}
                       />
-                      <span className={isBasic ? "text-foreground/95 font-medium" : "text-white font-medium"}>
+                      <span className={isBasic || isProCard ? "text-foreground/95 font-medium" : "text-white font-medium"}>
                         {label}
                       </span>
                     </li>
@@ -448,10 +472,10 @@ export function PricingSection({
                               size={13}
                               strokeWidth={2}
                               className={`shrink-0 mt-0.5 ${
-                                isBasic ? "text-muted-foreground/70" : "text-white/55"
+                                isBasic || isProCard ? "text-muted-foreground/70" : "text-white/55"
                               }`}
                             />
-                            <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
+                            <span className={isBasic || isProCard ? "text-muted-foreground" : "text-white/70"}>
                               {label}
                             </span>
                           </li>
@@ -473,7 +497,7 @@ export function PricingSection({
                       }
                     }}
                     className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      isBasic
+                      isBasic || isProCard
                         ? "border-border bg-secondary/60 text-foreground hover:bg-secondary"
                         : "border-white/25 bg-white/10 text-white hover:bg-white/20"
                     }`}
@@ -500,9 +524,9 @@ export function PricingSection({
               </span>
             </div>
           ) : isProCard ? (
-            <div className="rounded-2xl p-2.5 bg-white/10 border border-white/15 flex items-center justify-between gap-2 text-xs font-semibold text-white">
+            <div className="rounded-2xl p-2.5 bg-blue-500/5 border border-blue-500/20 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
               <span>2 Profiles · 2 years</span>
-              <span className="px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/20 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[10px] font-bold">
                 Advanced Analytics
               </span>
             </div>
@@ -606,6 +630,8 @@ export function PricingSection({
                 className={`w-full py-3.5 text-center rounded-xl font-black text-xs transition-all shadow-md cursor-pointer active:scale-[0.98] ${
                   isBasic
                     ? "bg-foreground text-background hover:bg-foreground/90"
+                    : isProCard
+                    ? "bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white shadow-blue-500/20"
                     : "bg-white text-zinc-950 hover:bg-zinc-100"
                 }`}
               >
@@ -613,6 +639,7 @@ export function PricingSection({
               </button>
             );
           })()}
+        </div>
         </div>
       </div>
     );
@@ -643,9 +670,9 @@ export function PricingSection({
           </>
         )}
 
-        {/* Currency Switcher (Centered) + Monthly/Yearly Switcher Directly Below */}
-        <div className="flex flex-col items-center justify-center gap-2.5 mb-2">
-          <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs">
+        {/* Currency Switcher (Centered, Raised Light Pill) + Monthly/Yearly Toggle Switch Directly Below */}
+        <div className="flex flex-col items-center justify-center gap-3.5 mb-2">
+          <div className="inline-flex items-center p-1 rounded-full bg-secondary/90 dark:bg-zinc-900/90 border border-border/80 shadow-inner">
             {(["USD", "INR"] as const).map((curr) => {
               const isActive = pricingCurrency === curr;
               return (
@@ -653,14 +680,14 @@ export function PricingSection({
                   key={curr}
                   type="button"
                   onClick={() => handleCurrencySwitch(curr)}
-                  className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                    isActive ? "text-background" : "text-muted-foreground hover:text-foreground"
+                  className={`relative px-4 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="pricing-currency-pill"
-                      className="absolute inset-0 bg-foreground rounded-full shadow-xs"
+                      className="absolute inset-0 bg-white dark:bg-zinc-800 rounded-full shadow-sm border border-black/5 dark:border-white/10"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
@@ -672,31 +699,54 @@ export function PricingSection({
             })}
           </div>
 
-          <div className="inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border shadow-xs">
-            {(["monthly", "yearly"] as const).map((cycle) => {
-              const active = proBilling === cycle;
-              return (
-                <button
-                  key={cycle}
-                  type="button"
-                  onClick={() => handleBillingSwitch(cycle)}
-                  className={`relative px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                    active ? "text-background" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="top-billing-pill"
-                      className="absolute inset-0 bg-foreground rounded-full shadow-xs"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">
-                    {cycle === "monthly" ? "Monthly" : "Yearly (Save 30%)"}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="inline-flex items-center justify-center gap-3 select-none">
+            <button
+              type="button"
+              onClick={() => handleBillingSwitch("monthly")}
+              className={`text-xs sm:text-sm transition-colors cursor-pointer ${
+                proBilling === "monthly"
+                  ? "font-bold text-foreground"
+                  : "font-medium text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Monthly
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={proBilling === "yearly"}
+              aria-label="Toggle Monthly or Yearly billing"
+              onClick={() => handleBillingSwitch(proBilling === "monthly" ? "yearly" : "monthly")}
+              className="relative w-12 h-7 rounded-full bg-gradient-to-r from-blue-600 to-blue-500 p-1 shadow-inner cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+            >
+              <motion.span
+                layout
+                transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                className={`block w-5 h-5 rounded-full bg-white shadow-md ${
+                  proBilling === "yearly" ? "ml-auto" : "mr-auto"
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleBillingSwitch("yearly")}
+              className="inline-flex items-center gap-2 cursor-pointer"
+            >
+              <span
+                className={`text-xs sm:text-sm transition-colors ${
+                  proBilling === "yearly"
+                    ? "font-bold text-foreground"
+                    : "font-medium text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Yearly
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-blue-600 to-blue-500 text-white text-[11px] font-bold shadow-xs">
+                Save 30%
+              </span>
+            </button>
           </div>
         </div>
 
@@ -714,20 +764,20 @@ export function PricingSection({
         )}
       </div>
 
-      {/* Contained Pricing Box: Mobile horizontal slider + Desktop 2-card layout */}
+      {/* Pricing Cards: Mobile vertical stack + Desktop 2-card carousel */}
       <motion.div
         initial={false}
         animate={{ maxWidth: 880 }}
         transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full mx-auto p-3 sm:p-5 md:p-6 rounded-[28px] bg-secondary/40 dark:bg-zinc-900/40 border border-border/80 shadow-inner overflow-hidden"
+        className="w-full mx-auto"
       >
         {/* Mobile: Stacked vertically one by one (Monthly: Essential -> Pro; Yearly: Pro -> Premium) */}
-        <div className="md:hidden flex flex-col gap-4">
+        <div className="md:hidden flex flex-col gap-5">
           {visiblePlans.map((plan) => renderPlanCard(plan, "w-full", false))}
         </div>
 
         {/* Desktop & Tablet: Equal-width 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
-        <div className="hidden md:block w-full overflow-hidden">
+        <div className="hidden md:block w-full overflow-x-clip">
           <motion.div
             initial={false}
             animate={{ x: proBilling === "yearly" ? "calc(-50% - 10px)" : "0%" }}
