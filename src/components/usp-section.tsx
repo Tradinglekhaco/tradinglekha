@@ -44,6 +44,160 @@ const USP_CARDS: UspCardItem[] = [
   },
 ];
 
+function ExecutionRadarUspCard() {
+  const axes = [
+    { label: "Win %", angle: -90, value: 0.72 },
+    { label: "Profit Factor", angle: -30, value: 0.94 },
+    { label: "Avg Win/Loss", angle: 30, value: 0.68 },
+    { label: "Recovery", angle: 90, value: 0.92 },
+    { label: "DD Control", angle: 150, value: 0.88 },
+    { label: "Consistency", angle: 210, value: 0.91 },
+  ];
+
+  const cx = 130;
+  const cy = 96;
+  const maxR = 62;
+
+  const pt = (angleDeg: number, r: number) => {
+    const rad = (angleDeg * Math.PI) / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  };
+
+  const ringPath = (scale: number) =>
+    axes
+      .map((a, i) => {
+        const { x, y } = pt(a.angle, maxR * scale);
+        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ") + " Z";
+
+  const dataPath =
+    axes
+      .map((a, i) => {
+        const { x, y } = pt(a.angle, maxR * a.value);
+        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ") + " Z";
+
+  return (
+    <div className="relative w-full min-w-0 overflow-hidden rounded-lg border border-border/80 bg-gradient-to-b from-secondary/50 via-card to-secondary/40 dark:from-zinc-900/70 dark:via-[#0c0c0f] dark:to-zinc-900/60 px-4 sm:px-6 py-6 sm:py-7 text-center shadow-xs flex flex-col justify-center h-full">
+      {/* Subtle ambient top glow */}
+      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-96 rounded-full bg-emerald-500/8 dark:bg-emerald-400/10 blur-3xl" />
+
+      <div className="relative z-10 w-full min-w-0 mx-auto space-y-3.5">
+        {/* Eyebrow + Bold Centered Heading */}
+        <div className="space-y-1.5">
+          <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600 dark:text-emerald-400">
+            Edge Telemetry · 6-Axis Score
+          </p>
+          <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-[1.15] text-foreground">
+            6-Axis Execution Radar
+          </h3>
+        </div>
+
+        {/* Composite Score Pill */}
+        <div className="inline-flex items-center gap-2 rounded-full bg-background/95 dark:bg-zinc-900/90 border border-border/80 px-3.5 py-1 shadow-2xs">
+          <span className="text-xs sm:text-sm font-extrabold font-mono text-foreground">
+            87/100
+          </span>
+          <span className="h-3 w-px bg-border" />
+          <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+            Elite Execution
+          </span>
+        </div>
+
+        {/* Crisp Animated SVG Hexagonal Radar */}
+        <div className="w-full max-w-[290px] mx-auto">
+          <svg viewBox="0 0 260 192" className="w-full h-auto overflow-visible select-none">
+            {[0.33, 0.66, 1].map((scale) => (
+              <path
+                key={scale}
+                d={ringPath(scale)}
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity={0.12}
+                strokeWidth="1"
+              />
+            ))}
+            {axes.map((a) => {
+              const outer = pt(a.angle, maxR);
+              return (
+                <line
+                  key={`spoke-${a.label}`}
+                  x1={cx}
+                  y1={cy}
+                  x2={outer.x}
+                  y2={outer.y}
+                  stroke="currentColor"
+                  strokeOpacity={0.1}
+                  strokeWidth="1"
+                />
+              );
+            })}
+
+            <motion.path
+              d={dataPath}
+              fill="rgba(16, 185, 129, 0.16)"
+              stroke="#10b981"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+              initial={{ scale: 0.92, opacity: 0.85 }}
+              animate={{ scale: [0.97, 1.01, 0.97], opacity: [0.92, 1, 0.92] }}
+              transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
+              style={{ transformOrigin: `${cx}px ${cy}px` }}
+            />
+
+            {axes.map((a) => {
+              const node = pt(a.angle, maxR * a.value);
+              const lbl = pt(a.angle, maxR + 18);
+              return (
+                <g key={`node-${a.label}`}>
+                  <circle cx={node.x} cy={node.y} r="3.2" fill="#10b981" />
+                  <text
+                    x={lbl.x}
+                    y={lbl.y}
+                    textAnchor={lbl.x < cx - 10 ? "end" : lbl.x > cx + 10 ? "start" : "middle"}
+                    dominantBaseline="middle"
+                    className="fill-muted-foreground text-[9px] font-semibold"
+                  >
+                    {a.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* 4-Stat Micro Telemetry Row */}
+        <div className="grid grid-cols-4 gap-1.5 max-w-md mx-auto">
+          {[
+            { k: "MAX DD", v: "-$51.14", c: "text-rose-500" },
+            { k: "AVG WIN", v: "+$13.60", c: "text-emerald-500" },
+            { k: "AVG LOSS", v: "-$8.24", c: "text-rose-500" },
+            { k: "WIN/LOSS", v: "1.65x", c: "text-foreground" },
+          ].map((stat) => (
+            <div
+              key={stat.k}
+              className="rounded-xl bg-background/95 dark:bg-zinc-900/90 border border-border/80 px-1.5 py-1.5 shadow-2xs"
+            >
+              <span className="block text-[8px] font-mono uppercase text-muted-foreground tracking-wider">
+                {stat.k}
+              </span>
+              <span className={`block text-[10px] sm:text-[11px] font-mono font-bold mt-0.5 ${stat.c}`}>
+                {stat.v}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-[11px] sm:text-xs text-muted-foreground font-medium">
+          Your edge, quantified in real time
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function UspSection() {
   return (
     <section
@@ -188,6 +342,24 @@ export function UspSection() {
           {/* Bottom 2-Column Bento USP Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             {USP_CARDS.map((card, idx) => {
+              if (card.id === "execution-radar") {
+                return (
+                  <motion.div
+                    key={card.id}
+                    initial={{ opacity: 0, y: 22 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{
+                      duration: 0.5,
+                      delay: idx * 0.06,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="flex min-w-0 w-full overflow-hidden"
+                  >
+                    <ExecutionRadarUspCard />
+                  </motion.div>
+                );
+              }
               if (card.isBrokerSync) {
                 return (
                   <motion.div
