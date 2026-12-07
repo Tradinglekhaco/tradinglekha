@@ -1661,9 +1661,6 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                     Playbook
                   </h1>
                 </HeadingTooltip>
-                <span className="text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none shrink-0">
-                  ADV
-                </span>
                 <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5 truncate" suppressHydrationWarning>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <span className="truncate" suppressHydrationWarning>

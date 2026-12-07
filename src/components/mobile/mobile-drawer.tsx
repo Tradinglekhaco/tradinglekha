@@ -265,7 +265,6 @@ export function MobileDrawer({
           icon: <BarChart3 size={18} />,
           label: "Analytics",
           active: pathname === "/dashboard/analytics",
-          isPro: true,
         },
         {
           href: "/dashboard/calendar",
@@ -319,7 +318,6 @@ export function MobileDrawer({
           icon: <Target size={18} />,
           label: "Discipline Tracker",
           active: pathname === "/dashboard/discipline-board",
-          isPro: true,
           showLock: true,
         },
         {
@@ -327,8 +325,6 @@ export function MobileDrawer({
           icon: <Trophy size={18} />,
           label: "Leaderboard",
           active: pathname === "/dashboard/leaderboard",
-          showLock: true,
-          activeBadgeIcon: "crown" as const,
         },
         {
           href: "/dashboard/coach",

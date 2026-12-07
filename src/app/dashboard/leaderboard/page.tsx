@@ -463,11 +463,7 @@ export default function LeaderboardPage() {
 
   const currSym = currency === "USD" ? "$" : "₹";
 
-  const entries: LeaderboardItem[] = useMemo(() => {
-    const raw: LeaderboardItem[] = data?.entries || [];
-    const rawVerified = raw.filter((e) => e.isVerified || e.verificationBadge === "VERIFIED");
-    return rawVerified.length >= 5 ? raw : DEMO_VERIFIED_ENTRIES;
-  }, [data?.entries]);
+  const entries: LeaderboardItem[] = useMemo(() => data?.entries || [], [data?.entries]);
   const currentUserEntry = data?.currentUser;
 
   // Public leaderboard strictly lists verified users (isVerified === true or verificationBadge === 'VERIFIED')
@@ -587,7 +583,7 @@ export default function LeaderboardPage() {
 
       {/* Subtle Leaderboard Verification Note */}
       <p className="text-[11px] text-muted-foreground/80">
-        Note: Only users verified through broker sync (currently paused) can be listed on the public leaderboard.
+        Note: Only users verified through broker sync (coming soon) can be listed on the public leaderboard.
       </p>
 
       {/* Header */}
@@ -598,9 +594,6 @@ export default function LeaderboardPage() {
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Leaderboard
             </h1>
-            <span className="text-[11px] font-bold tracking-wider font-mono uppercase text-violet-600 dark:text-violet-400 select-none">
-              ADV
-            </span>
             <MobileDropdown
               iconOnly
               hasActiveFilter={period !== "allTime"}
@@ -647,11 +640,11 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
-      {/* TOP SECTION: STEPPED PODIUM SHOWCASE */}
+      {/* TOP SECTION: 2-COLUMN LAYOUT (Podium Left + Sponsored Block Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
-        {/* Stepped Podium Showcase (Full Width) */}
-        <div className="lg:col-span-12 max-w-4xl mx-auto w-full flex flex-col justify-end pt-2 pb-2">
+        {/* Left Column: Stepped Podium Showcase (8 cols) */}
+        <div className="lg:col-span-8 flex flex-col justify-end pt-2 pb-2">
           {loading ? (
             /* ACCURATE STEPPED PODIUM SKELETON */
             <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
@@ -875,6 +868,61 @@ export default function LeaderboardPage() {
               No verified broker trades logged for this period yet.
             </div>
           )}
+        </div>
+
+        {/* Right Column: Sponsored Block (4 cols) */}
+        <div className="lg:col-span-4">
+          <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
+                  <Sparkles size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-foreground">Sponsored Block</h3>
+                  <p className="text-[11px] text-muted-foreground">Verified Trader Rewards &amp; Challenges</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                Sponsored
+              </span>
+            </div>
+
+            {/* Blurred prize content with "Looking for a Sponsor" / "Coming Soon" overlay */}
+            <div className="relative rounded-xl overflow-hidden border border-border/50 dark:border-[#1e1e24] bg-secondary/15 p-4 min-h-[310px] flex items-center justify-center">
+              {/* Underlying Blurred Prize Silhouette */}
+              <div className="w-full space-y-3 filter blur-[7px] opacity-25 select-none pointer-events-none font-mono text-xs">
+                {PRIZE_POOL.map((prize, idx) => (
+                  <div key={prize.rank} className="flex items-center justify-between">
+                    <span className={idx < 3 ? "font-bold text-foreground" : "text-muted-foreground"}>
+                      {prize.rank} Place
+                    </span>
+                    <span className={idx < 3 ? "text-emerald-500 font-bold" : "text-foreground"}>
+                      {currency === "USD" ? `$${prize.amountUsd}` : `₹${prize.amountInr.toLocaleString("en-IN")}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Overlay Badge */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 bg-background/40 dark:bg-[#0c0c0e]/50 backdrop-blur-[2px]">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center mb-3 shadow-lg shadow-amber-500/10">
+                  <Crown size={22} className="stroke-[2.2]" />
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
+                  Looking for a Sponsor
+                </span>
+                <p className="text-xs text-muted-foreground font-medium max-w-[210px] leading-relaxed">
+                  Partner with TradingLekha to sponsor verified top performers &amp; monthly challenges.
+                </p>
+                <div className="mt-4 flex items-center gap-2">
+                  <span className="text-[10px] font-mono font-bold text-foreground/80 px-2.5 py-1 rounded-lg bg-card border border-border/70 shadow-2xs">
+                    Coming Soon
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
       </div>

@@ -362,7 +362,6 @@ function DashboardClientLayoutInner({
           icon: <BarChart3 size={16} />,
           label: "Analytics",
           active: activeRoute === "/dashboard/analytics",
-          isProFeature: true,
         },
         {
           href: "/dashboard/calendar",
@@ -416,7 +415,6 @@ function DashboardClientLayoutInner({
           icon: <Target size={16} />,
           label: "Discipline Tracker",
           active: activeRoute === "/dashboard/discipline-board",
-          isProFeature: true,
           showLock: true,
         },
         {
@@ -424,8 +422,6 @@ function DashboardClientLayoutInner({
           icon: <Trophy size={16} />,
           label: "Leaderboard",
           active: activeRoute === "/dashboard/leaderboard",
-          showLock: true,
-          activeBadgeIcon: "crown" as const,
         },
         {
           href: "/dashboard/coach",
@@ -892,8 +888,10 @@ function DashboardClientLayoutInner({
             onClose={() => setIsLogTradeModalOpen(false)}
           />
 
-          {/* Daily & Post-Trade Mood Check-In Slider */}
-          <MoodCheckinModal userId={user?.id} />
+          {/* Daily & Post-Trade Mood Check-In Slider (Pro & Premium only) */}
+          {(user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium") && (
+            <MoodCheckinModal userId={user?.id} />
+          )}
         </div>
       </div>
 
