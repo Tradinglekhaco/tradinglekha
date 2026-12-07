@@ -601,7 +601,7 @@ export function StudyNotebookModal({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
-        className="w-full rounded-3xl border border-border bg-secondary/95 dark:bg-zinc-950 shadow-sm h-[calc(100vh-14.5rem)] min-h-[560px] flex flex-col overflow-hidden"
+        className="w-full rounded-3xl border border-border bg-secondary/95 dark:bg-zinc-950 shadow-sm h-[calc(100vh-8rem)] min-h-[480px] flex flex-col overflow-hidden"
       >
         {notebookFormContent}
       </motion.div>
