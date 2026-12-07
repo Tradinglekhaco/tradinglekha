@@ -267,18 +267,32 @@ export function CollageShowcase({ isLoggedIn = false }: { isLoggedIn?: boolean }
             <path d="M18 13 L10 13 L13 21" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
 
-          <MagneticButton>
-            <Link
-              href={isLoggedIn ? "/dashboard" : "/auth/signup"}
-              onClick={() => {
-                if (isLoggedIn) markLandingDashboardEntry();
-              }}
-              className="group relative inline-flex items-center gap-2.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white px-8 py-3.5 sm:py-4 text-[15px] font-bold tracking-tight shadow-[0_8px_30px_rgb(16,185,129,0.3)] transition-all"
-            >
-              <span>Open Dashboard</span>
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-            </Link>
-          </MagneticButton>
+          {/* Desktop Center CTA Button */}
+          <div className="hidden sm:block">
+            <MagneticButton>
+              <Link
+                href={isLoggedIn ? "/dashboard" : "/auth/signup"}
+                onClick={() => {
+                  if (isLoggedIn) markLandingDashboardEntry();
+                }}
+                className="group relative inline-flex items-center gap-2.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white px-8 py-3.5 sm:py-4 text-[15px] font-bold tracking-tight shadow-[0_8px_30px_rgb(16,185,129,0.3)] transition-all"
+              >
+                <span>Open Dashboard</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              </Link>
+            </MagneticButton>
+          </div>
+
+          {/* Mobile Center Editorial Badge (replaces Open Dashboard button on mobile) */}
+          <div className="sm:hidden flex flex-col items-center gap-2 text-center px-4">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-mono font-bold uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>All-in-One Trading Workspace</span>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-[260px] leading-relaxed">
+              Analytics, Playbook, Discipline &amp; Trade Logs — unified in one clean journal.
+            </p>
+          </div>
         </div>
 
         {/* Bottom Row: 3 Large Adaptive Tilted Cards */}
