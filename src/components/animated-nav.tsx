@@ -13,7 +13,7 @@ export interface NavLinkItem {
 
 const DEFAULT_LINKS: NavLinkItem[] = [
   { label: "Features", href: "/#features" },
-  { label: "Community", href: "/#community" },
+  { label: "Persona", href: "/#persona" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
   { label: "About", href: "/about" },

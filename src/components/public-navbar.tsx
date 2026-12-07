@@ -13,7 +13,7 @@ import { PublicNavAuth } from "@/components/public-nav-auth";
 
 const PUBLIC_NAV_LINKS = [
   { label: "Features", href: "/#features" },
-  { label: "Community", href: "/#community" },
+  { label: "Persona", href: "/#persona" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
   { label: "About", href: "/about" },

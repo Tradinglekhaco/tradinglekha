@@ -12,6 +12,7 @@ import {
   Crown,
   Lock,
   ArrowRight,
+  Loader2,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
@@ -38,7 +39,7 @@ interface PlanFeatureGroups {
   more: string[];
 }
 
-const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
+export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
   basic: {
     highlighted: [
       "Trading Dashboard — P&L, Win Rate & Key Metrics",
@@ -197,13 +198,14 @@ export function PlanCheckoutModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    router.prefetch("/pricing/checkout");
     fetch("/api/pricing")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.config) setDynamicPricing(data.config);
       })
       .catch(() => {});
-  }, [isOpen]);
+  }, [isOpen, router]);
 
   if (!isOpen) return null;
 
@@ -362,20 +364,18 @@ export function PlanCheckoutModal({
       : `${displayCurrencyPrice(dynamicPricing.proMonthly.inrAmount, dynamicPricing.proMonthly.usdAmount)}/month · Cancel anytime`;
 
   const handleProceedToCheckout = () => {
-    if (isPremiumBlocked || purchaseBlockReason) return;
+    if (isPremiumBlocked || purchaseBlockReason || isSubmitting) return;
     setIsSubmitting(true);
     const targetPlan = selectedPlan === "basic" ? "basic" : "pro";
     const targetCycle = billingCycle === "yearly" ? "yearly" : "monthly";
 
     if (targetPlan === "basic") {
       router.push("/auth/signup");
-      onClose();
       return;
     }
 
     const promoQuery = appliedPromo ? `&promo=${encodeURIComponent(appliedPromo.code)}` : "";
     router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&currency=${currency}${promoQuery}`);
-    onClose();
   };
 
   const promoLabel = appliedPromo
@@ -787,18 +787,27 @@ export function PlanCheckoutModal({
                 disabled={isSubmitting || isPremiumBlocked || Boolean(purchaseBlockReason)}
                 className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>
-                  {isPremiumBlocked
-                    ? "Coming Soon"
-                    : currentTier === "basic" && selectedPlan === "basic"
-                    ? "Current Plan"
-                    : purchaseBlockReason
-                    ? "Plan Active"
-                    : selectedPlan === "basic"
-                    ? "Start Free Account"
-                    : "Continue to Razorpay"}
-                </span>
-                {!isPremiumBlocked && !purchaseBlockReason && <ArrowRight size={15} />}
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Opening checkout...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {isPremiumBlocked
+                        ? "Coming Soon"
+                        : currentTier === "basic" && selectedPlan === "basic"
+                        ? "Current Plan"
+                        : purchaseBlockReason
+                        ? "Plan Active"
+                        : selectedPlan === "basic"
+                        ? "Start Free Account"
+                        : "Continue to Razorpay"}
+                    </span>
+                    {!isPremiumBlocked && !purchaseBlockReason && <ArrowRight size={15} />}
+                  </>
+                )}
               </button>
 
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">

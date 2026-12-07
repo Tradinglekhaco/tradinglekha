@@ -26,6 +26,7 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { toast } from "sonner";
 import { LegalDrawer } from "@/components/legal-drawer";
+import { DEFAULT_PRICING_CONFIG } from "@/lib/pricing-defaults";
 
 interface CheckoutClientProps {
   user?: any;
@@ -45,6 +46,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
 
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
+  const [displayCurrency, setDisplayCurrency] = useState<"INR" | "USD">("INR");
 
   useEffect(() => {
     setIsMounted(true);
@@ -57,6 +59,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
     const initialPlan = searchParams.get("plan")?.toLowerCase();
     const initialCycle = searchParams.get("cycle")?.toLowerCase();
+    const initialCurr = searchParams.get("currency")?.toUpperCase();
+    setDisplayCurrency(initialCurr === "USD" ? "USD" : "INR");
     if (initialPlan === "premium" || initialPlan === "yearly") {
       setSelectedPlan("premium");
       setBillingCycle("yearly");
@@ -167,14 +171,37 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
   const isPremiumBlocked = selectedPlan === "premium";
   const basePrice =
-    isPremiumBlocked ? 0 : billingCycle === "yearly" ? 2499 : 299;
+    isPremiumBlocked
+      ? 0
+      : billingCycle === "yearly"
+      ? DEFAULT_PRICING_CONFIG.proYearly.inrAmount
+      : DEFAULT_PRICING_CONFIG.proMonthly.inrAmount;
+  const basePriceUsd =
+    isPremiumBlocked
+      ? 0
+      : billingCycle === "yearly"
+      ? DEFAULT_PRICING_CONFIG.proYearly.usdAmount
+      : DEFAULT_PRICING_CONFIG.proMonthly.usdAmount;
   const discountInr =
     appliedPromo && basePrice > 0
       ? appliedPromo.discountType === "amount"
         ? Math.min(basePrice, Math.max(0, Math.round(appliedPromo.discountAmountInr || 0)))
         : Math.round((basePrice * appliedPromo.discountPercent) / 100)
       : 0;
+  const discountUsd =
+    appliedPromo && basePriceUsd > 0 && basePrice > 0
+      ? appliedPromo.discountType === "amount"
+        ? Number(((discountInr / basePrice) * basePriceUsd).toFixed(2))
+        : Number(((basePriceUsd * appliedPromo.discountPercent) / 100).toFixed(2))
+      : 0;
   const price = isPremiumBlocked ? 0 : Math.max(1, basePrice - discountInr);
+  const priceUsd = isPremiumBlocked
+    ? 0
+    : Math.max(0.5, Number((basePriceUsd - discountUsd).toFixed(2)));
+  const fmtAmount = (inrVal: number, usdVal: number) =>
+    displayCurrency === "USD"
+      ? `$${usdVal.toFixed(2)}`
+      : `₹${inrVal.toLocaleString("en-IN")}`;
   const billingCycleText =
     isPremiumBlocked
       ? "Coming Soon"
@@ -578,7 +605,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3.5">
             <h2 className="text-sm font-semibold text-foreground">Order Summary</h2>
-            <span className="text-[11px] font-mono text-muted-foreground">INR</span>
+            <span className="text-[11px] font-mono text-muted-foreground">{displayCurrency}</span>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -599,7 +626,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
             </div>
             <div className="text-right shrink-0">
               <div className="font-semibold text-2xl font-mono text-foreground">
-                ₹{price.toLocaleString("en-IN")}
+                {fmtAmount(price, priceUsd)}
               </div>
               <div className="text-[10px] text-muted-foreground">Taxes inclusive</div>
             </div>
@@ -609,11 +636,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           <div className="space-y-2 pt-3.5 border-t border-border/60 text-xs">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span>
-              <span className="font-mono font-medium text-foreground">₹{basePrice.toLocaleString("en-IN")}</span>
+              <span className="font-mono font-medium text-foreground">{fmtAmount(basePrice, basePriceUsd)}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
               <span>Processing Fee</span>
-              <span className="font-mono font-medium text-foreground">₹0</span>
+              <span className="font-mono font-medium text-foreground">{displayCurrency === "USD" ? "$0.00" : "₹0"}</span>
             </div>
             {appliedPromo && discountInr > 0 && (
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
@@ -624,7 +651,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                     : `${appliedPromo.discountPercent}% off`}
                   )
                 </span>
-                <span className="font-mono">-₹{discountInr.toLocaleString("en-IN")}</span>
+                <span className="font-mono">-{fmtAmount(discountInr, discountUsd)}</span>
               </div>
             )}
           </div>
@@ -682,7 +709,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
           <div className="pt-3 border-t border-border/60 flex justify-between items-baseline font-semibold text-sm text-foreground">
             <span>Total Due Today</span>
-            <span className="font-mono text-xl">₹{price.toLocaleString("en-IN")}</span>
+            <span className="font-mono text-xl">{fmtAmount(price, priceUsd)}</span>
           </div>
         </div>
 
@@ -760,7 +787,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
             ) : (
               <>
                 <ShieldCheck size={16} />
-                <span>Pay ₹{price.toLocaleString("en-IN")} Securely via Razorpay</span>
+                <span>Pay {fmtAmount(price, priceUsd)} Securely via Razorpay</span>
               </>
             )}
           </button>

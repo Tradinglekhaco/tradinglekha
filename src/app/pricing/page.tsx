@@ -1,6 +1,5 @@
 import { PricingSection } from "@/components/pricing-section";
 import { FaqSection } from "@/components/faq-section";
-import { FinalCta } from "@/components/final-cta";
 import { ShapeWaves } from "@/components/shape-waves";
 import Link from "next/link";
 import { PublicNavbar } from "@/components/public-navbar";
@@ -24,7 +23,6 @@ export default function PricingPage() {
         <PricingDemos />
         <PricingComparison />
         <FaqSection />
-        <FinalCta />
       </main>
 
       <ShapeWaves />

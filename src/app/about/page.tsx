@@ -1,4 +1,3 @@
-import { FinalCta } from "@/components/final-cta";
 import { ShapeWaves } from "@/components/shape-waves";
 import { CheckCircle2 } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
@@ -26,14 +25,15 @@ export default function AboutPage() {
 
       <main className="pt-28 sm:pt-32 pb-16 flex flex-col items-center flex-1">
         {/* Simple Editorial Story Layout */}
-        <article className="w-full max-w-3xl mx-auto px-6 py-8 md:py-14 space-y-12">
+        <article className="w-full max-w-3xl mx-auto px-6 py-8 md:py-14 space-y-10">
           {/* Title & Opening */}
-          <header className="space-y-6">
-            <h1 className="text-4xl sm:text-5xl md:text-6xl leading-[1.08] font-black tracking-tighter text-foreground">
-              Why TradingLekha started?
+          <header className="space-y-5">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl leading-[1.12] font-semibold tracking-tight text-foreground">
+              Why TradingLekha{" "}
+              <span className="text-emerald-600 dark:text-emerald-400">started?</span>
             </h1>
 
-            <div className="space-y-4 text-base sm:text-lg text-muted-foreground leading-relaxed">
+            <div className="space-y-4 text-base sm:text-lg text-muted-foreground leading-relaxed font-normal">
               <p>
                 Every trader knows the cycle. You take a trade. You lose. You try to recover that loss.
                 You take another trade, risk a little more, and end up losing even more. And the cycle continues.
@@ -43,19 +43,20 @@ export default function AboutPage() {
                 perspective forever. Trading is a never-ending game, but the cycle of undisciplined trading
                 doesn&rsquo;t have to be.
               </p>
-              <p className="text-foreground font-medium">
+              <p className="text-foreground/90">
                 The real challenge isn&rsquo;t always the market, the strategy, or the indicators. Sometimes,
-                it&rsquo;s our own habits, emotions, and decisions. And breaking that cycle begins with discipline.
+                it&rsquo;s our own habits, emotions, and decisions. And breaking that cycle begins with{" "}
+                <span className="text-emerald-600 dark:text-emerald-400">discipline</span>.
               </p>
             </div>
           </header>
 
           {/* Why Trading Lekha Was Born */}
-          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          <section className="rounded-2xl border border-border/70 bg-card/70 p-6 sm:p-8 space-y-4">
+            <h2 className="text-xl sm:text-2xl font-medium tracking-tight text-foreground">
               Why Trading Lekha Was Born
             </h2>
-            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
               <p>
                 The founder realized that one of the most powerful tools for building trading discipline is a
                 trading journal. A journal helps you understand your behaviour, identify your mistakes, track
@@ -65,7 +66,7 @@ export default function AboutPage() {
                 But there was another problem. Many existing trading journals were expensive, complicated, and
                 difficult to use. Something that should be accessible to every trader had become a premium expense.
               </p>
-              <p className="text-foreground font-medium">
+              <p className="text-foreground/90">
                 So, instead of searching for the perfect trading journal, he decided to build one. And that&rsquo;s
                 how Trading Lekha was born. Not just to solve his own problem, but to solve a problem faced by
                 traders around the world.
@@ -74,23 +75,23 @@ export default function AboutPage() {
           </section>
 
           {/* Our Mission */}
-          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-5">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          <section className="rounded-2xl border border-border/70 bg-card/70 p-6 sm:p-8 space-y-5">
+            <h2 className="text-xl sm:text-2xl font-medium tracking-tight text-foreground">
               Our Mission
             </h2>
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
               We believe every trader deserves access to the tools they need to improve, regardless of their
               experience, account size, or financial situation. That&rsquo;s why Trading Lekha offers a free-to-use
               trading journal designed to make journaling simple, accessible, and meaningful.
             </p>
 
             <div className="space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 A place where you can:
               </p>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {missionPoints.map((point) => (
-                  <li key={point} className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+                  <li key={point} className="flex items-center gap-2.5 text-sm font-normal text-foreground/90">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>{point}</span>
                   </li>
@@ -98,18 +99,18 @@ export default function AboutPage() {
               </ul>
             </div>
 
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-2 border-t border-border/60">
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed pt-2 border-t border-border/60 font-normal">
               We don&rsquo;t promise overnight profitability. We give you the tools to understand yourself,
               improve your decisions, and work towards becoming a more consistent trader.
             </p>
           </section>
 
           {/* Our Philosophy */}
-          <section className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          <section className="rounded-2xl border border-border/70 bg-card/70 p-6 sm:p-8 space-y-4">
+            <h2 className="text-xl sm:text-2xl font-medium tracking-tight text-foreground">
               Our Philosophy
             </h2>
-            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <div className="space-y-4 text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
               <p>
                 Trading is not just about making money. It&rsquo;s about becoming someone who can manage risk,
                 control emotions, and make disciplined decisions consistently.
@@ -118,14 +119,12 @@ export default function AboutPage() {
                 You cannot control the market, but you can control how you respond to it. Trading Lekha exists
                 to help you do exactly that.
               </p>
-              <p className="text-base sm:text-lg font-bold text-foreground pt-2">
+              <p className="text-base sm:text-lg font-medium text-emerald-600 dark:text-emerald-400 pt-2">
                 Break the cycle. Build discipline. Become a better trader. This is Trading Lekha.
               </p>
             </div>
           </section>
         </article>
-
-        <FinalCta />
       </main>
 
       <ShapeWaves />

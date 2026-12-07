@@ -311,10 +311,12 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
   };
 
   // Verify the Brevo-delivered code against the server-side OTP challenge.
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent, codeOverride?: string) => {
     e.preventDefault();
+    if (isLoading) return;
     const normalizedEmail = (resolvedOtpEmail || email).trim().toLowerCase();
-    if (!otpCode.trim()) {
+    const effectiveOtp = (codeOverride ?? otpCode).trim();
+    if (effectiveOtp.length < 6) {
       setError('Please enter the 6-digit OTP code sent to your email.');
       return;
     }
@@ -330,11 +332,11 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             username: username.trim().toLowerCase(),
             password,
             fullName: fullName.trim(),
-            emailOtp: otpCode.trim(),
+            emailOtp: effectiveOtp,
           } : {
             email: normalizedEmail,
             purpose: 'login',
-            code: otpCode.trim(),
+            code: effectiveOtp,
             rememberMe,
           }),
         });
@@ -1020,7 +1022,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
                   }}
                   onComplete={(code) => {
                     if (!isLoading && code.length === 6) {
-                      handleVerifyOtp({ preventDefault: () => {} } as any);
+                      handleVerifyOtp({ preventDefault: () => {} } as any, code);
                     }
                   }}
                   hasError={Boolean(error)}

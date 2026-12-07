@@ -5,7 +5,7 @@ import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
-import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
+import { PlanCheckoutModal, PLAN_FEATURES } from "@/components/plan-checkout-modal";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
@@ -369,66 +369,86 @@ export function PricingSection({
             </div>
           </div>
 
-          <ul
-            className={`space-y-2.5 pt-4 border-t mb-3 text-xs ${
-              isBasic ? "border-border/60" : "border-white/20"
-            }`}
-          >
-            {(expandedCards[plan.planKey] ? plan.features : plan.features.slice(0, 5)).map((feature: { label: string; included: boolean; tooltip?: string }, idx: number) => (
-              <li
-                key={idx}
-                title={feature.tooltip}
-                className={`flex items-start gap-2.5 leading-snug ${feature.tooltip ? "cursor-help" : ""}`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                    feature.included
-                      ? isBasic
-                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                        : "bg-emerald-400/20 text-emerald-300"
-                      : isBasic
-                      ? "bg-secondary text-muted-foreground/50"
-                      : "bg-white/10 text-white/35"
+          {(() => {
+            const featureGroup = PLAN_FEATURES[plan.planKey];
+            const isExpanded = Boolean(expandedCards[plan.planKey]);
+            const highlightedTickClass = isBasic
+              ? "text-emerald-500"
+              : isProCard
+              ? "text-white"
+              : "text-amber-400";
+
+            return (
+              <>
+                <ul
+                  className={`space-y-2.5 pt-4 border-t mb-3 text-xs ${
+                    isBasic ? "border-border/60" : "border-white/20"
                   }`}
                 >
-                  {feature.included ? <Check size={10} strokeWidth={3} /> : <X size={10} strokeWidth={2.5} />}
-                </div>
-                <span
-                  className={
-                    feature.included
-                      ? isBasic
-                        ? "text-foreground/90 font-medium"
-                        : "text-white/95 font-medium"
-                      : isBasic
-                      ? "text-muted-foreground/60 line-through decoration-muted-foreground/30"
-                      : "text-white/40 line-through decoration-white/25"
-                  }
-                >
-                  {feature.label}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {plan.features.length > 5 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleCardFeatures(plan.planKey);
-              }}
-              className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                isBasic
-                  ? "border-border bg-secondary/60 text-foreground hover:bg-secondary"
-                  : "border-white/25 bg-white/10 text-white hover:bg-white/20"
-              }`}
-            >
-              <span>
-                {expandedCards[plan.planKey]
-                  ? "Show less"
-                  : `+ ${plan.features.length - 5} more`}
-              </span>
-            </button>
-          )}
+                  {featureGroup.inheritedFrom && (
+                    <li className="flex items-start gap-2.5 leading-snug">
+                      <Check
+                        size={14}
+                        strokeWidth={2.4}
+                        className={`shrink-0 mt-0.5 ${isBasic ? "text-foreground" : "text-white/90"}`}
+                      />
+                      <span className={isBasic ? "text-foreground font-semibold" : "text-white font-semibold"}>
+                        {featureGroup.inheritedFrom}
+                      </span>
+                    </li>
+                  )}
+
+                  {featureGroup.highlighted.map((label, idx) => (
+                    <li key={`hl-${idx}`} className="flex items-start gap-2.5 leading-snug">
+                      <CheckCircle2
+                        size={15}
+                        strokeWidth={2.2}
+                        className={`${highlightedTickClass} shrink-0 mt-0.5`}
+                      />
+                      <span className={isBasic ? "text-foreground/95 font-medium" : "text-white font-medium"}>
+                        {label}
+                      </span>
+                    </li>
+                  ))}
+
+                  {isExpanded &&
+                    featureGroup.more.map((label, idx) => (
+                      <li key={`more-${idx}`} className="flex items-start gap-2.5 leading-snug">
+                        <Check
+                          size={13}
+                          strokeWidth={2}
+                          className={`shrink-0 mt-0.5 ${
+                            isBasic ? "text-muted-foreground/70" : "text-white/55"
+                          }`}
+                        />
+                        <span className={isBasic ? "text-muted-foreground" : "text-white/70"}>
+                          {label}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+
+                {featureGroup.more.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleCardFeatures(plan.planKey);
+                    }}
+                    className={`mb-5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      isBasic
+                        ? "border-border bg-secondary/60 text-foreground hover:bg-secondary"
+                        : "border-white/25 bg-white/10 text-white hover:bg-white/20"
+                    }`}
+                  >
+                    <span>
+                      {isExpanded ? "Show less" : `+ ${featureGroup.more.length} more`}
+                    </span>
+                  </button>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <div className="space-y-3 pt-2">

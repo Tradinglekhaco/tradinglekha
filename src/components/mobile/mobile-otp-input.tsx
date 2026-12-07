@@ -2,7 +2,6 @@
 
 import React, { useRef, useState, useEffect, KeyboardEvent, ClipboardEvent } from "react";
 import { motion, type Variants } from "framer-motion";
-import { Check } from "lucide-react";
 import { playSound } from "@/lib/sound";
 
 interface MobileOtpInputProps {
@@ -142,19 +141,10 @@ export function MobileOtpInput({
                   : isSuccess
                   ? "border-emerald-500 bg-emerald-500/10 text-emerald-500"
                   : isFilled
-                  ? "border-foreground bg-card text-foreground shadow-xs"
-                  : "border-border text-foreground focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20"
+                  ? "border-white/90 bg-card text-foreground shadow-xs focus:border-white focus:ring-2 focus:ring-white/25"
+                  : "border-border text-foreground focus:border-white focus:bg-card focus:ring-2 focus:ring-white/25"
               }`}
             />
-            {isSuccess && index === 5 && (
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                className="absolute inset-0 flex items-center justify-center bg-emerald-500/20 rounded-xl pointer-events-none"
-              >
-                <Check size={18} className="text-emerald-500 stroke-[3]" />
-              </motion.div>
-            )}
           </div>
         );
       })}

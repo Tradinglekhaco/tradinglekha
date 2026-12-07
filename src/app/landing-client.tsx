@@ -49,19 +49,41 @@ export function LandingClient({ user }: { user: any }) {
     }
 
     if (typeof window !== "undefined") {
+      const scrollToTarget = (targetId: string) => {
+        if (!targetId) return;
+        let attempts = 0;
+        const tryScroll = () => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
+          }
+          if (attempts < 8) {
+            attempts += 1;
+            setTimeout(tryScroll, 120);
+          }
+        };
+        setTimeout(tryScroll, 140);
+      };
+
       try {
-        const targetId = sessionStorage.getItem("tradinglekha_scroll_target");
-        if (targetId) {
+        const storedTarget = sessionStorage.getItem("tradinglekha_scroll_target");
+        const hashTarget = window.location.hash.replace(/^#/, "");
+        const targetId = storedTarget || hashTarget;
+        if (storedTarget) {
           sessionStorage.removeItem("tradinglekha_scroll_target");
-          setTimeout(() => {
-            const el = document.getElementById(targetId);
-            if (el) {
-              el.scrollIntoView({ behavior: "smooth", block: "start" });
-              window.history.replaceState(null, "", `/#${targetId}`);
-            }
-          }, 160);
+        }
+        if (targetId) {
+          scrollToTarget(targetId);
         }
       } catch {}
+
+      const onHashChange = () => {
+        const nextId = window.location.hash.replace(/^#/, "");
+        if (nextId) scrollToTarget(nextId);
+      };
+      window.addEventListener("hashchange", onHashChange);
+      return () => window.removeEventListener("hashchange", onHashChange);
     }
   }, [user]);
 
@@ -70,7 +92,7 @@ export function LandingClient({ user }: { user: any }) {
       <div className="min-h-screen bg-[#FDFCF8] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0">
           <Aurora
-            colorStops={["#059669", "#0d9488", "#2563eb"]}
+            colorStops={["#18181b", "#71717a", "#ffffff"]}
             amplitude={1.1}
             blend={0.85}
             height={0.26}
@@ -137,9 +159,11 @@ export function LandingClient({ user }: { user: any }) {
               <PricingSection user={user} />
             </LazyViewportSection>
 
-            <LazyViewportSection minHeight="540px" className="w-full">
-              <PersonaShowcaseSection />
-            </LazyViewportSection>
+            <div id="persona" className="w-full scroll-mt-28">
+              <LazyViewportSection minHeight="540px" className="w-full">
+                <PersonaShowcaseSection />
+              </LazyViewportSection>
+            </div>
 
             <LazyViewportSection minHeight="400px" className="w-full">
               <FaqSection />

@@ -54,6 +54,8 @@ export async function POST(req: Request) {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const seed = fullName ? fullName.replace(/\s+/g, '') : email.split('@')[0];
+    const avatarUrl = `https://api.dicebear.com/7.x/notionists/svg?seed=${seed}&backgroundColor=transparent`;
 
     const user = await prisma.user.create({
       data: {
@@ -61,16 +63,11 @@ export async function POST(req: Request) {
         username: username || null,
         passwordHash: hashedPassword,
         fullName: fullName || null,
+        avatarUrl,
       },
     });
 
-    // Generate Avatar from Dicebear if not provided
-    const seed = fullName ? fullName.replace(/\s+/g, '') : user.id.substring(0, 8);
-    const avatarUrl = `https://api.dicebear.com/7.x/notionists/svg?seed=${seed}&backgroundColor=transparent`;
-    
-    await prisma.user.update({ where: { id: user.id }, data: { avatarUrl } });
-
-    await addNewUserToBrevoWelcomeList(user).catch((error: unknown) => {
+    void addNewUserToBrevoWelcomeList(user).catch((error: unknown) => {
       console.error("Could not add newly registered user to Brevo:", user.id, error);
     });
 

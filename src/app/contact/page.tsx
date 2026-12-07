@@ -3,6 +3,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo } from "@/components/logo";
 import { PublicNavAuth } from "@/components/public-nav-auth";
 import { ShapeWaves } from "@/components/shape-waves";
+import { FinalCta } from "@/components/final-cta";
 import { AnimatedNavLinks } from "@/components/animated-nav";
 import { Mail, Clock, MessageSquare, ShieldCheck } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
@@ -91,6 +92,8 @@ export default function ContactPage() {
             </div>
           </div>
         </section>
+
+        <FinalCta />
       </main>
 
       <ShapeWaves />
