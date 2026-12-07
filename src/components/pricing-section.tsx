@@ -726,11 +726,11 @@ export function PricingSection({
           {visiblePlans.map((plan) => renderPlanCard(plan, "w-full", false))}
         </div>
 
-        {/* Desktop & Tablet: Wide 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
-        <div className="hidden md:block w-[820px] max-w-full mx-auto overflow-hidden">
+        {/* Desktop & Tablet: Equal-width 2-slot carousel track — Monthly [Essential, Pro] <-> Yearly [Pro, Premium] */}
+        <div className="hidden md:block w-full overflow-hidden">
           <motion.div
             initial={false}
-            animate={{ x: proBilling === "yearly" ? -420 : 0 }}
+            animate={{ x: proBilling === "yearly" ? "calc(-50% - 10px)" : "0%" }}
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
             className="flex flex-row gap-5 items-stretch"
           >
@@ -740,9 +740,9 @@ export function PricingSection({
               return (
                 <motion.div
                   key={plan.planKey}
-                  animate={{ opacity: isVisibleInCycle ? 1 : 0.2, scale: isVisibleInCycle ? 1 : 0.97 }}
-                  transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="w-[400px] shrink-0 flex"
+                  animate={{ opacity: isVisibleInCycle ? 1 : 0 }}
+                  transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  className="w-[calc((100%-20px)/2)] shrink-0 flex"
                 >
                   {renderPlanCard(plan, "w-full", true)}
                 </motion.div>

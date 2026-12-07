@@ -129,9 +129,9 @@ function renderCell(val: CellVal) {
   }
   if (typeof val === "object" && "badge" in val) {
     return (
-      <span className="inline-flex items-center justify-center gap-1 rounded-full bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
-        <Clock className="w-2.5 h-2.5 shrink-0" />
-        {val.badge}
+      <span className="inline-flex items-center justify-center gap-1 rounded-full bg-blue-500/10 border border-blue-500/20 px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] leading-tight font-semibold text-blue-600 dark:text-blue-400 text-center max-w-full">
+        <Clock className="hidden sm:inline-block w-2.5 h-2.5 shrink-0" />
+        <span className="sm:whitespace-nowrap">{val.badge}</span>
       </span>
     );
   }

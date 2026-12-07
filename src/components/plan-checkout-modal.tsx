@@ -127,6 +127,7 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
       "Premium Feature Updates",
       "Email Support",
       "Priority Support",
+      "Broker Auto-Sync (Coming Soon)",
     ],
   },
 };
