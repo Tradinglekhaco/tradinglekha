@@ -92,17 +92,17 @@ export function LandingClient({ user }: { user: any }) {
       <div className="min-h-screen bg-[#FDFCF8] selection:bg-emerald-500/30 font-sans text-foreground overflow-clip relative">
         <div className="fixed inset-0 pointer-events-none z-0">
           <Aurora
-            colorStops={["#18181b", "#71717a", "#ffffff"]}
-            amplitude={1.1}
-            blend={0.85}
-            height={0.26}
-            speed={1}
-            glow={0.4}
-            scale={1}
-            brightness={1}
-            layers={1}
+            colorStops={["#1d4ed8", "#06b6d4", "#e0f2fe"]}
+            amplitude={1.35}
+            blend={0.72}
+            height={0.34}
+            speed={1.05}
+            glow={0.65}
+            scale={1.05}
+            brightness={1.18}
+            layers={2}
             direction="top"
-            opacity={0.78}
+            opacity={0.92}
             mouseInteraction
             intro
             lightMode={isLightMode}
@@ -110,6 +110,7 @@ export function LandingClient({ user }: { user: any }) {
             dpr={undefined}
             style={{ width: "100%", height: "100%" }}
           />
+          <div className="absolute inset-0 bg-white/15 backdrop-blur-[2px]" />
         </div>
 
         <PublicNavbar isLoggedIn={isLoggedIn} />
