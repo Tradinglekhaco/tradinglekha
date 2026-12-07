@@ -33,6 +33,7 @@ interface AppliedPromoState {
 }
 
 interface PlanFeatureGroups {
+  inheritedFrom?: string;
   highlighted: string[];
   more: string[];
 }
@@ -71,6 +72,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
     ],
   },
   pro: {
+    inheritedFrom: "Everything in Essential",
     highlighted: [
       "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
       "Discipline Board — Track Your Trading Discipline",
@@ -79,7 +81,6 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
       "Trading Playbook — Strategy Report Cards",
     ],
     more: [
-      "Everything in Essential",
       "2 Trading Profiles",
       "Switch Between Trading Profiles",
       "Detailed Performance Analysis",
@@ -103,6 +104,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
     ],
   },
   premium: {
+    inheritedFrom: "Everything in Pro",
     highlighted: [
       "Trade Replay — Revisit Your Trading Decisions",
       "Trading Coach — Learn From Your Trades",
@@ -111,7 +113,6 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroups> = {
       "Unlimited Study Notes & Folders",
     ],
     more: [
-      "Everything in Pro",
       "3 Trading Profiles",
       "Multi-Profile Management",
       "Full Advanced Analytics",
@@ -312,7 +313,7 @@ export function PlanCheckoutModal({
     }
   };
 
-  const { highlighted: baseFeatures, more: extraFeatures } =
+  const { inheritedFrom, highlighted: baseFeatures, more: extraFeatures } =
     PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.pro;
 
   const planTitle =
@@ -574,6 +575,17 @@ export function PlanCheckoutModal({
 
               {/* Highlighted Features (Colored Circular Checkmarks) + Gray Expandable Features */}
               <div className="space-y-2.5 pt-1">
+                {inheritedFrom && (
+                  <div className="flex items-start gap-2.5 text-xs text-zinc-900 dark:text-zinc-100 font-semibold leading-snug">
+                    <Check
+                      size={14}
+                      className="text-zinc-700 dark:text-zinc-200 shrink-0 mt-0.5"
+                      strokeWidth={2.4}
+                    />
+                    <span>{inheritedFrom}</span>
+                  </div>
+                )}
+
                 {baseFeatures.map((feat, idx) => (
                   <div
                     key={idx}
