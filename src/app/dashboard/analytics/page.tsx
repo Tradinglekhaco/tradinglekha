@@ -943,12 +943,22 @@ export default function AnalyticsPage() {
   const convertedTrades = useMemo(() => {
     return filteredTrades.map((t) => {
       const origPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const origFees = Number(t.fees ?? (t as any).brokerage ?? 0);
+      const rawGross =
+        (t as any).grossPnl != null && !Number.isNaN(Number((t as any).grossPnl))
+          ? Number((t as any).grossPnl)
+          : (t as any).tradeMetadata?.grossPnl != null && !Number.isNaN(Number((t as any).tradeMetadata.grossPnl))
+          ? Number((t as any).tradeMetadata.grossPnl)
+          : origPnl + origFees;
       const origCurr = detectTradeCurrency(t);
-      const convPnl = convertPnl(origPnl, origCurr, currency, getTradeFxRate(t, rate));
+      const fx = getTradeFxRate(t, rate);
+      const convPnl = convertPnl(origPnl, origCurr, currency, fx);
+      const convGrossPnl = convertPnl(rawGross, origCurr, currency, fx);
 
       return {
         ...t,
         netPnl: convPnl,
+        grossPnl: convGrossPnl,
         origPnl,
         origCurr,
       };

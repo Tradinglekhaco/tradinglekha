@@ -56,6 +56,7 @@ export function TabOverview({
     let grossProfit = 0;
     let grossLoss = 0;
     let netPnl = 0;
+    let grossPnl = 0;
     let winCount = 0;
     let lossCount = 0;
     let bestTrade: number | null = null;
@@ -67,7 +68,11 @@ export function TabOverview({
 
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const tradeGross = Number(
+        t.grossPnl ?? pnl + Number(t.fees ?? t.brokerage ?? 0)
+      );
       netPnl += pnl;
+      grossPnl += tradeGross;
 
       if (pnl > 0) {
         winCount++;
@@ -106,6 +111,7 @@ export function TabOverview({
 
     return {
       netPnl,
+      grossPnl,
       grossProfit,
       grossLoss,
       totalTrades,
@@ -293,11 +299,16 @@ export function TabOverview({
     <div className="space-y-6">
       {/* 1. Top Summary Strip (6 Uniformly Aligned Cards) */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-        {/* Total P&L */}
+        {/* Total P&L (Net + Gross) */}
         <div className="p-4 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-            Total P&L
-          </span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block truncate">
+              Net P&amp;L
+            </span>
+            <span className="text-[10px] font-mono text-muted-foreground shrink-0">
+              <AnimatedCounter value={stats.totalTrades} />t
+            </span>
+          </div>
           <div
             className={`text-base sm:text-xl font-bold tracking-tight font-mono truncate my-1 ${
               stats.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
@@ -314,9 +325,18 @@ export function TabOverview({
               />
             )}
           </div>
-          <span className="text-[10px] text-muted-foreground truncate">
-            <AnimatedCounter value={stats.totalTrades} /> trades analyzed
-          </span>
+          <div className="flex items-center justify-between gap-1.5 text-[10px] truncate">
+            <span className="text-muted-foreground font-medium uppercase tracking-wider shrink-0">
+              Gross
+            </span>
+            <span
+              className={`font-mono font-semibold truncate ${
+                stats.grossPnl >= 0 ? "text-emerald-500/90" : "text-rose-500/90"
+              }`}
+            >
+              {hidePnl ? "••••••" : formatMoney(stats.grossPnl)}
+            </span>
+          </div>
         </div>
 
         {/* Win Rate (Aligned Header with Mini Circular Ring) */}
