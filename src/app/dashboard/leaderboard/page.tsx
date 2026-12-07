@@ -579,7 +579,7 @@ export default function LeaderboardPage() {
   }, []);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-28 relative font-sans transition-all">
+    <div className="space-y-8 animate-in fade-in duration-300 pb-6 relative font-sans transition-all">
 
       {/* Subtle Leaderboard Verification Note */}
       <p className="text-[11px] text-muted-foreground/80">
@@ -1096,112 +1096,152 @@ export default function LeaderboardPage() {
 
       </div>
 
-      {/* STICKY BOTTOM USER RANK BAR (Only shown for Pro & Premium users) */}
-      {currentUserEntry && ["PRO", "PREMIUM"].includes(String(currentUserEntry.tier || "").toUpperCase()) && (
-        <div 
-          onClick={() => setSelectedTrader(currentUserEntry)}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] sm:bottom-4 left-3 right-3 sm:left-4 sm:right-4 md:left-64 md:right-8 z-40 cursor-pointer"
-        >
-          <div className="max-w-4xl mx-auto rounded-2xl border-2 border-primary/50 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3 sm:p-4 shadow-xl hover:border-primary transition-all active:scale-[0.99]">
-            {/* Mobile View: Crisp, Aligned Avatar + YOU + Stats (no name, no plan badge) */}
-            <div className="sm:hidden flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                    {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
+      {/* STICKY BOTTOM USER STANDING BAR (Shown for all logged-in users: unverified & verified) */}
+      {currentUserEntry && (() => {
+        const isUserVerified = Boolean(currentUserEntry.isVerified || currentUserEntry.verificationBadge === "VERIFIED");
+        const hasNumericRank = typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0;
+        const pfDisplay = currentUserEntry.profitFactor != null ? currentUserEntry.profitFactor : "—";
+
+        return (
+          <div
+            onClick={() => setSelectedTrader(currentUserEntry)}
+            className="sticky bottom-3 sm:bottom-4 z-40 mt-6 cursor-pointer"
+          >
+            <div className="rounded-2xl border border-primary/40 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3.5 sm:p-4 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.28)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65)] hover:border-primary/80 transition-all active:scale-[0.995] ring-1 ring-primary/10">
+              {/* Mobile View */}
+              <div className="sm:hidden flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                      {hasNumericRank ? `#${currentUserEntry.rank}` : "—"}
+                    </div>
+                    <PlanAvatarRing plan={currentUserEntry.tier} shape="rounded-xl">
+                      <div
+                        className="w-9 h-9 rounded-xl border border-border overflow-hidden shrink-0"
+                        style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
+                          alt={currentUserEntry.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </PlanAvatarRing>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-foreground truncate">
+                          {currentUserEntry.name}
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase shrink-0 font-mono">
+                          YOU
+                        </span>
+                        <PlanBadge plan={currentUserEntry.tier} size="xs" />
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        {isUserVerified ? (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-500 dark:text-emerald-400">
+                            <span>Verified</span>
+                            <Check size={10} className="stroke-[2.5]" />
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span>Unverified Progress</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div
-                    className="w-7 h-7 rounded-lg border border-border overflow-hidden shrink-0"
-                    style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
-                      alt="Your avatar"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-primary/15 text-primary uppercase shrink-0 font-mono">
-                    YOU
-                  </span>
-                  {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") ? (
-                    <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 font-mono uppercase shrink-0">
-                      Unverified
+
+                  <div className="text-right shrink-0">
+                    <span className="text-[9px] font-mono text-muted-foreground block uppercase tracking-wider leading-none mb-1">
+                      Net PNL
                     </span>
-                  ) : null}
+                    <span className={`text-xs font-bold font-mono leading-none tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
+                      {formatProfit(currentUserEntry)}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <span className="text-[9px] font-mono text-muted-foreground block uppercase leading-none mb-0.5">Net P&L</span>
-                  <span className={`text-xs font-bold font-mono leading-none tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
-                    {formatProfit(currentUserEntry)}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 text-[10px] font-mono text-muted-foreground">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <span>WR: <strong className="text-foreground">{currentUserEntry.winRate}%</strong></span>
+                    <span>•</span>
+                    <span>PF: <strong className="text-foreground">{pfDisplay}</strong></span>
+                    <span>•</span>
+                    <span>{currentUserEntry.totalTrades}t</span>
+                    <span>•</span>
+                    <span className={`font-bold ${getReturnPercentColor(currentUserEntry.returnPercent)}`}>
+                      {formatReturnPercent(currentUserEntry.returnPercent)}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-primary font-sans font-semibold shrink-0">
+                    View →
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/40 text-[10px] font-mono text-muted-foreground">
-                <div className="flex items-center gap-1.5 truncate">
-                  <span>WR: <strong className="text-foreground">{currentUserEntry.winRate}%</strong></span>
-                  <span>•</span>
-                  <span className={`font-semibold px-1 py-0.2 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
-                    {formatReturnPercent(currentUserEntry.returnPercent)}
-                  </span>
-                  <span>•</span>
-                  <span>{currentUserEntry.totalTrades}t</span>
-                </div>
-                <span className="text-[10px] text-primary font-sans font-semibold shrink-0">
-                  View →
-                </span>
-              </div>
-            </div>
-
-            {/* Desktop View: Avatar + Rank + Stats (no plan badge) */}
-            <div className="hidden sm:flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0">
-                  {typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0 ? `#${currentUserEntry.rank}` : "—"}
-                </div>
-                <div
-                  className="w-8 h-8 rounded-lg border border-border overflow-hidden shrink-0"
-                  style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
-                    alt={currentUserEntry.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-foreground truncate">
-                      {currentUserEntry.name} (YOU)
-                    </span>
-                    {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") && (
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                        Unverified
+              {/* Desktop View */}
+              <div className="hidden sm:flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                    {hasNumericRank ? `#${currentUserEntry.rank}` : "—"}
+                  </div>
+                  <PlanAvatarRing plan={currentUserEntry.tier} shape="rounded-xl">
+                    <div
+                      className="w-11 h-11 rounded-xl bg-secondary/60 dark:bg-[#1c1c21] overflow-hidden shrink-0 flex items-center justify-center p-0.5"
+                      style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
+                        alt={currentUserEntry.name}
+                        className="w-full h-full object-cover rounded-lg"
+                      />
+                    </div>
+                  </PlanAvatarRing>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-foreground truncate max-w-[200px]">
+                        {currentUserEntry.name}
                       </span>
-                    )}
-                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${getReturnPercentBadgeClass(currentUserEntry.returnPercent)}`}>
-                      {formatReturnPercent(currentUserEntry.returnPercent)} Return
+                      <PlanBadge plan={currentUserEntry.tier} size="xs" />
+                      {isUserVerified ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
+                          <span>Verified</span>
+                          <Check size={12} className="stroke-[2.5]" />
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          Unverified
+                        </span>
+                      )}
+                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase font-mono">
+                        YOU
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground font-mono truncate">
+                      Win Rate: <strong className="text-foreground font-medium">{currentUserEntry.winRate}%</strong> • PF: <strong className="text-foreground font-medium">{pfDisplay}</strong> • {currentUserEntry.totalTrades} {isUserVerified ? "Verified" : "Unverified"} Trades • Return: <span className={`font-bold ${getReturnPercentColor(currentUserEntry.returnPercent)}`}>{formatReturnPercent(currentUserEntry.returnPercent)}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
+                      NET PNL
+                    </span>
+                    <span className={`text-sm sm:text-base font-bold font-mono tracking-tight tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
+                      {formatProfit(currentUserEntry)}
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground font-mono truncate">
-                    Win Rate: {currentUserEntry.winRate}% • {currentUserEntry.totalTrades} Trades {(!currentUserEntry.isVerified && currentUserEntry.verificationBadge !== "VERIFIED") ? "• Unverified (visible to you only)" : "• Verified"} • Tap to view profile
-                  </p>
                 </div>
-              </div>
-
-              <div className="text-right shrink-0">
-                <span className="text-[9px] font-mono text-muted-foreground block uppercase">Your Net P&L</span>
-                <span className={`text-sm font-bold font-mono ${getItemProfitColor(currentUserEntry)}`}>
-                  {formatProfit(currentUserEntry)}
-                </span>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TRADER PROFILE POPUP MODAL (Portaled to document.body so it always centers in viewport) */}
       {typeof document !== "undefined" &&
