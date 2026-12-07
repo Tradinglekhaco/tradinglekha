@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -30,6 +30,8 @@ export function PublicNavbar({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [parallaxHidden, setParallaxHidden] = useState(false);
+  const [scrollHidden, setScrollHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
 
   useEffect(() => {
     setMounted(true);
@@ -38,7 +40,26 @@ export function PublicNavbar({
       setParallaxHidden(Boolean(detail?.active));
     };
     window.addEventListener("tradinglekha:parallax-active", onParallax);
-    return () => window.removeEventListener("tradinglekha:parallax-active", onParallax);
+
+    lastScrollYRef.current = window.scrollY || 0;
+    const onScroll = () => {
+      const currentY = window.scrollY || 0;
+      const prevY = lastScrollYRef.current;
+      if (window.innerWidth >= 768) {
+        setScrollHidden(false);
+      } else if (currentY < 24 || currentY < prevY - 6) {
+        setScrollHidden(false);
+      } else if (currentY > 56 && currentY > prevY + 8) {
+        setScrollHidden(true);
+      }
+      lastScrollYRef.current = currentY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener("tradinglekha:parallax-active", onParallax);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -92,6 +113,8 @@ export function PublicNavbar({
         className={`fixed top-2 sm:top-3 md:top-6 left-0 right-0 md:left-1/2 md:right-auto md:-translate-x-1/2 w-full md:w-[94%] md:max-w-[1200px] z-50 md:rounded-full md:border md:border-black/5 md:dark:border-white/10 bg-transparent md:bg-white/85 md:dark:bg-zinc-950/85 md:backdrop-blur-xl shadow-none md:shadow-[0_8px_30px_rgb(0,0,0,0.06)] md:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2.5 md:py-3 transition-all duration-300 ${
           parallaxHidden
             ? "opacity-0 -translate-y-6 pointer-events-none"
+            : scrollHidden && !mobileOpen
+            ? "opacity-0 -translate-y-full pointer-events-none md:opacity-100 md:translate-y-0 md:pointer-events-auto"
             : "opacity-100 translate-y-0"
         }`}
       >

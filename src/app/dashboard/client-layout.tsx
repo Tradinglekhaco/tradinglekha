@@ -96,6 +96,24 @@ function DashboardClientLayoutInner({
   const [navDirection, setNavDirection] = useState<1 | -1>(1);
   const prevNavIndexRef = useRef<number>(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileNavHidden, setMobileNavHidden] = useState(false);
+  const lastMainScrollTopRef = useRef(0);
+
+  useEffect(() => {
+    setMobileNavHidden(false);
+    lastMainScrollTopRef.current = 0;
+  }, [pathname]);
+
+  const handleMainScroll = useCallback((e: React.UIEvent<HTMLElement>) => {
+    const st = e.currentTarget.scrollTop;
+    const prev = lastMainScrollTopRef.current;
+    if (st < 20 || st < prev - 6) {
+      setMobileNavHidden(false);
+    } else if (st > 48 && st > prev + 8) {
+      setMobileNavHidden(true);
+    }
+    lastMainScrollTopRef.current = st;
+  }, []);
   const [isLogTradeModalOpen, setIsLogTradeModalOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
@@ -599,6 +617,7 @@ function DashboardClientLayoutInner({
             totalUnreadCount={totalUnreadCount}
             onMarkAllRead={handleMarkAllNotificationsRead}
             onOpenFeedback={openFeedback}
+            hiddenOnScroll={mobileNavHidden}
           />
 
           {/* Desktop Topbar */}
@@ -850,6 +869,7 @@ function DashboardClientLayoutInner({
 
           {/* Scrollable Page Content with Smooth Directional Vertical Slide */}
           <main
+            onScroll={handleMainScroll}
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 p-4 md:p-8 relative z-10 custom-scrollbar"
             data-lenis-prevent="true"
           >

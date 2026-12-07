@@ -25,6 +25,7 @@ interface MobileTopBarProps {
   totalUnreadCount?: number;
   onMarkAllRead?: () => void;
   onOpenFeedback?: (type: FeedbackType) => void;
+  hiddenOnScroll?: boolean;
 }
 
 export function MobileTopBar({
@@ -36,6 +37,7 @@ export function MobileTopBar({
   totalUnreadCount,
   onMarkAllRead,
   onOpenFeedback,
+  hiddenOnScroll = false,
 }: MobileTopBarProps) {
   const { notifications, unreadCount, markAllAsRead, clearAll } = useNotifications();
   const [isAccountSheetOpen, setIsAccountSheetOpen] = useState(false);
@@ -50,8 +52,17 @@ export function MobileTopBar({
   const effectiveUnreadCount = totalUnreadCount ?? unreadCount;
   const handleMarkRead = onMarkAllRead ?? markAllAsRead;
 
+  const isHidden =
+    hiddenOnScroll && !isDrawerOpen && !isAccountSheetOpen && !isNotifSheetOpen;
+
   return (
-    <header className="sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-colors duration-200">
+    <header
+      className={`sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl transition-all duration-300 ease-out ${
+        isHidden
+          ? "max-h-0 -translate-y-full opacity-0 border-b-0 pointer-events-none overflow-hidden pt-0"
+          : "max-h-24 translate-y-0 opacity-100 pt-[env(safe-area-inset-top,0px)]"
+      }`}
+    >
       <div className="h-14 px-3 flex items-center justify-between gap-2">
         {/* Left: Hamburger Button + Logo (Consistent YouTube-style across all pages) */}
         <div className="flex items-center gap-2 min-w-0">
