@@ -1411,7 +1411,6 @@ export default function NotesPage() {
               onChange={(e) => setFolderNameInput(e.target.value)}
               className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground transition-colors"
               required
-              autoFocus
             />
           </div>
         </form>

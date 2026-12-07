@@ -742,7 +742,6 @@ export function DailyPlanSheet({
                             onChange={(e) => setDraftPlanText(e.target.value)}
                             placeholder="Write your pre-market bias, key levels, max risk, and execution triggers for today..."
                             rows={4}
-                            autoFocus
                             className="w-full px-3.5 py-3 rounded-2xl bg-secondary/50 dark:bg-white/[0.03] border border-primary/40 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/25 resize-none"
                           />
                           <div className="flex justify-end">

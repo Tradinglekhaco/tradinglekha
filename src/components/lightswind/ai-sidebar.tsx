@@ -451,7 +451,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                             if (e.key === "Escape") setEditingChatId(null);
                           }}
                           className="h-7 text-xs px-2 py-0"
-                          autoFocus
                         />
                         <button
                           type="button"

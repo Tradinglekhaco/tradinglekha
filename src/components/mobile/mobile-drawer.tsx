@@ -493,7 +493,6 @@ export function MobileDrawer({
                             <div className="flex items-center gap-1.5">
                               <input
                                 type="text"
-                                autoFocus
                                 value={renameValue}
                                 onChange={(e) => setRenameValue(e.target.value)}
                                 onKeyDown={(e) => {

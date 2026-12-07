@@ -5200,7 +5200,6 @@ export function LogTradeModal({
                                 onChange={(e) => setSetupSearchQuery(e.target.value)}
                                 placeholder="Search setups or type custom name..."
                                 className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none font-medium"
-                                autoFocus
                               />
                               {setupSearchQuery && (
                                 <button
