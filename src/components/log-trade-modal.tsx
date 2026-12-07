@@ -41,6 +41,7 @@ import { invalidateClientCache, getStoredTrades, setStoredTrades } from "@/lib/c
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
+import { getTradeScreenshots } from "@/lib/screenshots/trade-screenshots";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 import {
   MARKET_TYPE_OPTIONS,
@@ -809,7 +810,7 @@ export function LogTradeModal({
       : ""
   );
   const [tradeType, setTradeType] = useState<string>(
-    existingTrade?.tradeMetadata?.tradeType || existingTrade?.tradeType || "AUTO"
+    existingTrade?.tradeMetadata?.tradeType || existingTrade?.tradeType || "Day"
   );
 
   // Binary Options Fields
@@ -828,13 +829,17 @@ export function LogTradeModal({
 
   // Trade Screenshot & Lightbox View State
   const [screenshotUrl, setScreenshotUrl] = useState<string>(
-    existingTrade?.screenshotUrl || ""
+    existingTrade ? (getTradeScreenshots(existingTrade)[0] || "") : ""
+  );
+  const [extraScreenshotUrl, setExtraScreenshotUrl] = useState<string>(
+    existingTrade ? (getTradeScreenshots(existingTrade)[1] || "") : ""
   );
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
   const attachFileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachSlotRef = useRef<0 | 1>(0);
   const targetCsvIndexRef = useRef<number | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1192,14 +1197,16 @@ export function LogTradeModal({
         setOthersPnlMode(existingTrade.tradeMetadata?.othersPnlMode === "linear" ? "linear" : "manual");
         setManualGrossPnl(existingTrade.tradeMetadata?.manualGrossPnl !== undefined && existingTrade.tradeMetadata?.manualGrossPnl !== null ? String(existingTrade.tradeMetadata.manualGrossPnl) : "");
         setManualNetPnl(existingTrade.tradeMetadata?.manualNetPnl !== undefined && existingTrade.tradeMetadata?.manualNetPnl !== null ? String(existingTrade.tradeMetadata.manualNetPnl) : "");
-        setTradeType(existingTrade.tradeMetadata?.tradeType || existingTrade.tradeType || "AUTO");
+        setTradeType(existingTrade.tradeMetadata?.tradeType || existingTrade.tradeType || "Day");
 
         // Binary fields
         setOptionType(getInitialOptionType(existingTrade));
         setStakeAmount(getInitialStake(existingTrade));
         setPayoutPercent(getInitialPayoutPercent(existingTrade));
         setBinaryResult(getInitialBinaryResult(existingTrade));
-        setScreenshotUrl(existingTrade.screenshotUrl || "");
+        const existingShots = getTradeScreenshots(existingTrade);
+        setScreenshotUrl(existingShots[0] || "");
+        setExtraScreenshotUrl(existingShots[1] || "");
       } else {
         const userProfs = getUserProfiles();
         setAvailableProfiles(userProfs);
@@ -1310,6 +1317,8 @@ export function LogTradeModal({
 
     const targetCsvIdx = targetCsvIndexRef.current !== null ? targetCsvIndexRef.current : (csvTrades.length > 0 && ingestionTab === "CSV" ? selectedCsvIndex : null);
     targetCsvIndexRef.current = null;
+    const targetSlot = attachSlotRef.current;
+    attachSlotRef.current = 0;
 
     setIsProcessing(true);
     setProcessStep(targetCsvIdx !== null && targetCsvIdx >= 0 ? `Attaching screenshot to Trade #${targetCsvIdx + 1}...` : "Attaching screenshot...");
@@ -1342,6 +1351,11 @@ export function LogTradeModal({
         }
         toast.success(`Screenshot attached to Trade #${targetCsvIdx + 1}!`, {
           description: "Chart image saved directly with this trade.",
+        });
+      } else if (targetSlot === 1) {
+        setExtraScreenshotUrl(finalUrl);
+        toast.success("2nd screenshot attached!", {
+          description: "Both charts will be grouped under this trade.",
         });
       } else {
         setScreenshotUrl(finalUrl);
@@ -2750,6 +2764,12 @@ export function LogTradeModal({
       ? safeParseDateToIso(exitTime, existingTrade?.exitTime || parsedOpenedAt)
       : (existingTrade?.exitTime || null);
 
+    const maxShots = userTier === "pro" || userTier === "premium" ? 2 : 1;
+    const allShots = [screenshotUrl, extraScreenshotUrl]
+      .map((u) => (u || "").trim())
+      .filter(Boolean)
+      .slice(0, maxShots);
+
     const tradePayload: any = {
       ...(existingTrade?.tradeMetadata || {}),
       symbol: symbol.toUpperCase(),
@@ -2758,7 +2778,7 @@ export function LogTradeModal({
       entryTime: parsedEntryTime,
       exitTime: parsedExitTime,
       currency: tradeCurrency,
-      screenshotUrl: screenshotUrl && screenshotUrl.trim().length > 0 ? screenshotUrl.trim() : null,
+      screenshotUrl: allShots[0] || null,
       status: "CLOSED",
       timeframe,
       setup: setup.trim() || null,
@@ -2842,7 +2862,8 @@ export function LogTradeModal({
         marketType,
         grossPnl: effectiveGrossPnl,
         plannedReward: tradePayload.plannedReward,
-        ...(tradeType && tradeType !== "AUTO" ? { tradeType } : {}),
+        ...(allShots.length > 0 ? { screenshotUrls: allShots } : {}),
+        ...(tradeType ? { tradeType } : {}),
         ...(marketType === "Others" ? { othersPnlMode } : {}),
         ...(manualGrossPnl.trim() !== "" ? { manualGrossPnl: parseFloat(manualGrossPnl) } : {}),
         ...(manualNetPnl.trim() !== "" ? { manualNetPnl: parseFloat(manualNetPnl) } : {}),
@@ -4220,11 +4241,12 @@ export function LogTradeModal({
                         <Activity size={13} className="text-primary" /> Execution Details
                       </h4>
                       <div className="flex items-center gap-2">
-                        {/* Attach Screenshot Trigger for Manual Trades */}
+                        {/* Attach Screenshot Triggers (1 for Essential, up to 2 for Pro/Premium) */}
                         <button
                           type="button"
                           onClick={() => {
                             targetCsvIndexRef.current = null;
+                            attachSlotRef.current = 0;
                             attachFileInputRef.current?.click();
                           }}
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
@@ -4235,8 +4257,33 @@ export function LogTradeModal({
                           title="Attach execution or chart screenshot (No AI analysis)"
                         >
                           <Camera size={12} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
-                          <span>{screenshotUrl ? "Chart Attached" : "+ Chart"}</span>
+                          <span>
+                            {screenshotUrl
+                              ? extraScreenshotUrl && (userTier === "pro" || userTier === "premium")
+                                ? "2 Charts ✓"
+                                : "Chart 1 ✓"
+                              : "+ Chart"}
+                          </span>
                         </button>
+                        {(userTier === "pro" || userTier === "premium") && screenshotUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              targetCsvIndexRef.current = null;
+                              attachSlotRef.current = 1;
+                              attachFileInputRef.current?.click();
+                            }}
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+                              extraScreenshotUrl
+                                ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                                : "bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border"
+                            }`}
+                            title="Attach a 2nd chart screenshot for this trade (Pro)"
+                          >
+                            <Camera size={12} className={extraScreenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
+                            <span>{extraScreenshotUrl ? "Replace #2" : "+ 2nd Chart"}</span>
+                          </button>
+                        )}
                         <span className="text-[11px] text-muted-foreground font-mono hidden sm:inline">
                           {symbol || "UNTITLED"} • {side}
                         </span>
@@ -4403,7 +4450,6 @@ export function LogTradeModal({
                           onChange={(e) => setTradeType(e.target.value)}
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-semibold cursor-pointer h-[38px]"
                         >
-                          <option value="AUTO" className="bg-card text-foreground">Auto (By Hold Time)</option>
                           <option value="Scalp" className="bg-card text-foreground">Scalp</option>
                           <option value="Day" className="bg-card text-foreground">Day / Intraday</option>
                           <option value="Swing" className="bg-card text-foreground">Swing</option>

@@ -29,8 +29,10 @@ import {
   Trash2,
   Folder,
   Filter,
-  Lock
+  Lock,
+  Layers
 } from 'lucide-react';
+import { getTradeScreenshots } from '@/lib/screenshots/trade-screenshots';
 import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
 import { SiteConfirmModal } from '@/components/ui/site-confirm-modal';
@@ -94,34 +96,38 @@ async function syncStudyScreenshotsToDb(accountId: string, screenshots: StudyScr
 function mapScreenshots(rawList: any[]) {
   if (!Array.isArray(rawList)) return [];
   return rawList
-    .filter((t: any) => t.screenshotUrl && String(t.screenshotUrl).trim().length > 0)
-    .map((t: any) => ({
-      ...t,
-      id: t.id,
-      symbol: t.symbol,
-      side: t.side,
-      assetClass: t.assetClass || "Equity",
-      currency: t.currency || (t.symbol?.endsWith(".NS") ? "INR" : "USD"),
-      entryPrice: Number(t.entryPrice) || 0,
-      exitPrice: Number(t.exitPrice) || 0,
-      size: Number(t.size) || 1,
-      realizedPnl: Number(t.realizedPnl ?? t.pnl ?? 0),
-      fees: Number(t.fees) || 0,
-      stopLoss: Number(t.stopLoss) || 0,
-      target: Number(t.target) || 0,
-      riskReward: Number(t.riskReward) || 0,
-      openedAt: t.openedAt || t.entryTime || new Date().toISOString(),
-      closedAt: t.closedAt || t.exitTime,
-      holdMinutes: t.holdMinutes || 45,
-      timeframe: t.timeframe || "5m",
-      setup: (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || t.setupLegacy || "Discretionary Setup",
-      emotion: t.emotion || "Focused",
-      followedPlan: t.followedPlan ?? true,
-      entryReason: t.entryReason || "Execution recorded from chart screenshot.",
-      exitReason: t.exitReason || "Trade closed per strategy rules.",
-      lessonLearned: t.lessonLearned || "Maintain disciplined risk on every setup.",
-      screenshotUrl: t.screenshotUrl,
-    }));
+    .filter((t: any) => getTradeScreenshots(t).length > 0)
+    .map((t: any) => {
+      const shots = getTradeScreenshots(t);
+      return {
+        ...t,
+        id: t.id,
+        symbol: t.symbol,
+        side: t.side,
+        assetClass: t.assetClass || "Equity",
+        currency: t.currency || (t.symbol?.endsWith(".NS") ? "INR" : "USD"),
+        entryPrice: Number(t.entryPrice) || 0,
+        exitPrice: Number(t.exitPrice) || 0,
+        size: Number(t.size) || 1,
+        realizedPnl: Number(t.realizedPnl ?? t.pnl ?? 0),
+        fees: Number(t.fees) || 0,
+        stopLoss: Number(t.stopLoss) || 0,
+        target: Number(t.target) || 0,
+        riskReward: Number(t.riskReward) || 0,
+        openedAt: t.openedAt || t.entryTime || new Date().toISOString(),
+        closedAt: t.closedAt || t.exitTime,
+        holdMinutes: t.holdMinutes || 45,
+        timeframe: t.timeframe || "5m",
+        setup: (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || t.setupLegacy || "Discretionary Setup",
+        emotion: t.emotion || "Focused",
+        followedPlan: t.followedPlan ?? true,
+        entryReason: t.entryReason || "Execution recorded from chart screenshot.",
+        exitReason: t.exitReason || "Trade closed per strategy rules.",
+        lessonLearned: t.lessonLearned || "Maintain disciplined risk on every setup.",
+        screenshotUrl: shots[0],
+        screenshotUrls: shots,
+      };
+    });
 }
 
 const ScreenshotCard = React.memo(function ScreenshotCard({
@@ -225,9 +231,17 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
           className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
           loading="lazy"
         />
+        {Array.isArray(t.screenshotUrls) && t.screenshotUrls.length > 1 && (
+          <div className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-950/80 backdrop-blur-xs text-white text-[10px] font-bold border border-white/15 shadow-sm">
+            <Layers size={10} className="text-emerald-400" />
+            <span>{t.screenshotUrls.length} Charts</span>
+          </div>
+        )}
         <div className="absolute inset-0 bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-card/95 text-foreground shadow-sm border border-border">
-            Inspect Chart
+            {Array.isArray(t.screenshotUrls) && t.screenshotUrls.length > 1
+              ? `Inspect ${t.screenshotUrls.length} Charts`
+              : "Inspect Chart"}
           </span>
         </div>
       </div>
@@ -253,6 +267,11 @@ export default function ScreenshotsPage() {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [trades, setTrades] = useState<any[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [activeShotIndex, setActiveShotIndex] = useState<number>(0);
+
+  useEffect(() => {
+    setActiveShotIndex(0);
+  }, [selectedIndex]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [quickDateRange, setQuickDateRange] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
@@ -1169,9 +1188,12 @@ export default function ScreenshotsPage() {
 
                   <div className="flex items-center gap-2">
                     {/* The Prominent 'Open Original Screenshot' Button Requested by the User */}
-                    {selectedTrade.screenshotUrl && (
+                    {(() => {
+                      const shots = getTradeScreenshots(selectedTrade);
+                      const activeUrl = shots[activeShotIndex] || selectedTrade.screenshotUrl;
+                      return activeUrl ? (
                       <a
-                        href={selectedTrade.screenshotUrl}
+                        href={activeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
@@ -1180,7 +1202,8 @@ export default function ScreenshotsPage() {
                         <span>Open Original Screenshot</span>
                         <ExternalLink size={13} />
                       </a>
-                    )}
+                      ) : null;
+                    })()}
 
                     <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border">
                       <button
@@ -1217,12 +1240,17 @@ export default function ScreenshotsPage() {
 
               {/* Modal Body */}
               <div className="flex-1 overflow-y-auto space-y-4 p-5">
-                {/* Screenshot Lightbox with Zoom Controls */}
+                {/* Screenshot Lightbox with Zoom & Multi-Chart Switcher */}
+                {(() => {
+                  const shots = getTradeScreenshots(selectedTrade);
+                  const safeIdx = activeShotIndex < shots.length ? activeShotIndex : 0;
+                  const activeUrl = shots[safeIdx] || selectedTrade.screenshotUrl;
+                  return (
                 <div className="space-y-2">
                   <div className="relative aspect-video w-full bg-zinc-950 rounded-xl overflow-hidden border border-border flex items-center justify-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={selectedTrade.screenshotUrl}
+                      src={activeUrl}
                       alt={selectedTrade.title || selectedTrade.symbol || "Screenshot"}
                       style={{
                         transform: `scale(${zoomLevel})`,
@@ -1230,6 +1258,13 @@ export default function ScreenshotsPage() {
                       }}
                       className="max-w-full max-h-[460px] object-contain select-none"
                     />
+
+                    {shots.length > 1 && (
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-xs font-mono text-white">
+                        <Layers size={12} className="text-emerald-400" />
+                        <span>Chart {safeIdx + 1} of {shots.length}</span>
+                      </div>
+                    )}
 
                     {/* Minimal Zoom Controls */}
                     <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-xs text-zinc-300">
@@ -1259,7 +1294,36 @@ export default function ScreenshotsPage() {
                       </button>
                     </div>
                   </div>
+
+                  {shots.length > 1 && (
+                    <div className="flex items-center gap-2 pt-1">
+                      {shots.map((url, idx) => (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            setActiveShotIndex(idx);
+                            setZoomLevel(1);
+                          }}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                            safeIdx === idx
+                              ? "bg-foreground text-background border-foreground shadow-xs"
+                              : "bg-secondary/60 text-muted-foreground border-border hover:text-foreground"
+                          }`}
+                        >
+                          <img
+                            src={url}
+                            alt={`Chart ${idx + 1}`}
+                            className="w-7 h-5 rounded object-cover border border-border/50"
+                          />
+                          <span>Chart {idx + 1}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+                  );
+                })()}
 
                 {selectedTrade.itemType === "study" ? (
                   /* Personal Study Screenshot Details */

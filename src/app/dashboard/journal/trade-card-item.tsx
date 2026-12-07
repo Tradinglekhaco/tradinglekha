@@ -2,6 +2,7 @@
 
 import React, { memo } from "react";
 import { getTradeFxRate, getLockedTradePnl } from "@/lib/exchange-rate";
+import { getTradeScreenshots } from "@/lib/screenshots/trade-screenshots";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   TrendingUp,
@@ -300,7 +301,9 @@ export const TradeCardItem = memo(function TradeCardItem({
           </span>
 
           {/* Screenshot Pill with Image icons on both sides */}
-          {trade.screenshotUrl && (
+          {getTradeScreenshots(trade).length > 0 && (() => {
+            const shotCount = getTradeScreenshots(trade).length;
+            return (
             <button
               type="button"
               onClick={(e) => {
@@ -312,10 +315,11 @@ export const TradeCardItem = memo(function TradeCardItem({
               title="View trade terminal screenshot"
             >
               <ImageIcon size={14} className="shrink-0" />
-              <span>Screenshot</span>
+              <span>{shotCount > 1 ? `${shotCount} Screenshots` : "Screenshot"}</span>
               <ImageIcon size={14} className="shrink-0" />
             </button>
-          )}
+            );
+          })()}
 
           {/* Verification / Anomalies Pill */}
           {isFlagged ? (
@@ -545,7 +549,9 @@ export const TradeCardItem = memo(function TradeCardItem({
             })()}
 
             {/* Trade Screenshot Indicator Pill */}
-            {trade.screenshotUrl && (
+            {getTradeScreenshots(trade).length > 0 && (() => {
+              const shotCount = getTradeScreenshots(trade).length;
+              return (
               <button
                 type="button"
                 onClick={(e) => {
@@ -556,9 +562,10 @@ export const TradeCardItem = memo(function TradeCardItem({
                 title="View trade terminal screenshot"
               >
                 <ImageIcon size={11} className="group-hover:scale-110 transition-transform" />
-                <span>Screenshot</span>
+                <span>{shotCount > 1 ? `${shotCount} Screenshots` : "Screenshot"}</span>
               </button>
-            )}
+              );
+            })()}
           </div>
           <p
             className={`text-sm text-muted-foreground leading-relaxed ${
