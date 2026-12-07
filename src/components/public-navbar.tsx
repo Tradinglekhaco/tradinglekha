@@ -142,7 +142,7 @@ export function PublicNavbar({
           className="flex-shrink-0 transition-opacity hover:opacity-90 flex items-center overflow-hidden"
           title="Tradinglekha Home"
         >
-          <Logo className="h-11 sm:h-12 md:h-14 w-auto -my-3.5 -ml-3 object-left object-contain" />
+          <Logo className="h-14 sm:h-14 md:h-14 w-auto -my-3.5 -ml-3 object-left object-contain" />
         </Link>
 
         <AnimatedNavLinks links={PUBLIC_NAV_LINKS} />

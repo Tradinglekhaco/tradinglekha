@@ -407,7 +407,7 @@ export function MobileDrawer({
                 </button>
 
                 <Link href="/dashboard" onClick={onClose} className="flex items-center cursor-pointer shrink-0 overflow-hidden py-0.5" title="Tradinglekha Dashboard">
-                  <Logo className="h-11 sm:h-12 w-auto object-contain -my-2 -ml-1" />
+                  <Logo className="h-14 sm:h-16 w-auto object-contain -my-2.5 -ml-1" />
                 </Link>
               </div>
             </div>
