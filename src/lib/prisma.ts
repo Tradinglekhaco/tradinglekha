@@ -1,33 +1,37 @@
-import { cache } from "react";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-const getRequestScopedPrisma = cache(() => {
+const globalForPrisma = globalThis as unknown as {
+  __tradinglekhaPrisma?: PrismaClient;
+};
+
+function createPrismaClient(): PrismaClient {
+  if (process.env.NODE_ENV === "development") {
+    return new PrismaClient({
+      log: ["warn", "error"],
+    });
+  }
+
   const connectionString = process.env.DATABASE_URL ?? "";
   const pool = new Pool({
     connectionString,
     max: 3,
     maxUses: 1,
+    idleTimeoutMillis: 100,
   });
   const adapter = new PrismaPg(pool);
   return new PrismaClient({
     adapter,
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    log: ["error"],
   });
-});
+}
 
-let devPrismaInstance: PrismaClient | null = null;
 function getRealPrisma(): PrismaClient {
-  if (process.env.NODE_ENV === "development") {
-    if (!devPrismaInstance) {
-      devPrismaInstance = new PrismaClient({
-        log: ["warn", "error"],
-      });
-    }
-    return devPrismaInstance;
+  if (!globalForPrisma.__tradinglekhaPrisma) {
+    globalForPrisma.__tradinglekhaPrisma = createPrismaClient();
   }
-  return getRequestScopedPrisma();
+  return globalForPrisma.__tradinglekhaPrisma;
 }
 
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {

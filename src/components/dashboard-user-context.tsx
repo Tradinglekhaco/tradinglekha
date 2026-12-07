@@ -54,6 +54,17 @@ async function fetchProfileDeduped(force = false): Promise<any | null> {
 
   inFlightProfilePromise = fetch("/api/user/profile", { method: "GET" })
     .then(async (res) => {
+      if (res.status === 401) {
+        try {
+          localStorage.removeItem("tradinglekha_user");
+          localStorage.removeItem("tradinglekha_tier");
+          localStorage.removeItem("tradinglekha_user_profiles");
+        } catch {}
+        if (typeof window !== "undefined" && window.location.pathname.startsWith("/dashboard")) {
+          window.location.replace("/auth/login");
+        }
+        return null;
+      }
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
       const user = data?.user ?? null;
