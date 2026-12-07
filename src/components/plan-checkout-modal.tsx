@@ -1,21 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import Script from "next/script";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   Check,
   ChevronDown,
   Lock,
-  Loader2,
-  CheckCircle2,
-  XCircle,
-  Tag,
+  ArrowRight,
 } from "lucide-react";
-import { toast } from "sonner";
+import { Logo } from "@/components/logo";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
 export interface PlanCheckoutModalProps {
@@ -26,6 +22,94 @@ export interface PlanCheckoutModalProps {
   initialCurrency?: "INR" | "USD";
   user?: any;
 }
+
+interface AppliedPromoState {
+  code: string;
+  discountType: "PERCENT" | "FIXED";
+  discountValue: number;
+  discountPercent: number;
+}
+
+const FULL_PLAN_FEATURES: Record<"basic" | "pro" | "premium", string[]> = {
+  basic: [
+    "Trading Dashboard — P&L, Win Rate & Key Metrics",
+    "Trade Log — Manual Entry & CSV Import",
+    "Trading Calendar — Daily Planning & Review",
+    "Performance Analytics — Know Your Numbers",
+    "Trading Playbook — Build Your Strategy",
+    "1 Trading Profile",
+    "Journal Trades Across All Markets",
+    "Manual Trade Entry",
+    "CSV Trade Import",
+    "Total P&L & Win Rate Tracking",
+    "Payoff Ratio & Profit Factor",
+    "Best & Worst Trade Analysis",
+    "Cumulative P&L Curve",
+    "Daily Trading Plan",
+    "End-of-Day Trading Review",
+    "Trading Playbook — 1 Setup",
+    "Study Notes — 2 Folders",
+    "1 Screenshot per Trade",
+    "10 Personal Screenshots per Month",
+    "Personal Screenshot Gallery",
+    "Leaderboard & Achievements",
+    "Shareable Trade Cards",
+    "Multi-Currency Support — USD & INR",
+    "Full Data Export",
+    "Desktop & Mobile Access",
+    "Email Support",
+  ],
+  pro: [
+    "Everything in Essential",
+    "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
+    "Discipline Board — Track Your Trading Discipline",
+    "Psychology Tracker & Cognitive Radar",
+    "Risk Calculator & Position Sizing",
+    "Trading Playbook — Strategy Report Cards",
+    "2 Trading Profiles",
+    "Switch Between Trading Profiles",
+    "Detailed Performance Analysis",
+    "Time-Based Trading Analytics",
+    "Trading Habit Analysis",
+    "Personal Trading Insights",
+    "Risk Analytics",
+    "Execution Quality Dial",
+    "Trading Discipline Tracking",
+    "Trading Psychology Analysis",
+    "Trading Playbook — 10 Setups",
+    "Strategy Performance Report Cards",
+    "Risk per Trade Calculation",
+    "Position Size Calculation",
+    "Study Notes — 10 Folders",
+    "2 Screenshots per Trade",
+    "50 Personal Screenshots per Month",
+    "2-Year Trade History Access",
+    "Email Support",
+    "Broker Auto-Sync (Coming Soon)",
+  ],
+  premium: [
+    "Everything in Pro",
+    "Trade Replay — Revisit Your Trading Decisions",
+    "Trading Coach — Learn From Your Trades",
+    "Lifetime Trade History Access",
+    "Unlimited Trading Playbook Setups",
+    "Unlimited Study Notes & Folders",
+    "3 Trading Profiles",
+    "Multi-Profile Management",
+    "Full Advanced Analytics",
+    "Complete Discipline Board Access",
+    "Complete Psychology Tracker Access",
+    "Unlimited Strategy Setups",
+    "Strategy Performance Report Cards",
+    "Unlimited Study Folders",
+    "3 Screenshots per Trade",
+    "100 Personal Screenshots per Month",
+    "Expanded Personal Screenshot Gallery",
+    "Premium Feature Updates",
+    "Email Support",
+    "Priority Support",
+  ],
+};
 
 export function PlanCheckoutModal({
   isOpen,
@@ -39,36 +123,15 @@ export function PlanCheckoutModal({
 
   const [selectedPlan, setSelectedPlan] = useState<"pro" | "premium" | "basic">("pro");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [currency, setCurrency] = useState<"INR" | "USD">(initialCurrency);
+  const [currency, setCurrency] = useState<"INR" | "USD">("INR");
   const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
   const [usdRate, setUsdRate] = useState<number>(95);
   const [isFeaturesExpanded, setIsFeaturesExpanded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Promo state
   const [promoInput, setPromoInput] = useState("");
-  const [showPromoInput, setShowPromoInput] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<{
-    code: string;
-    discountType?: "percent" | "amount";
-    discountPercent: number;
-    discountAmountInr?: number;
-  } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromoState | null>(null);
   const [promoError, setPromoError] = useState("");
   const [validatingPromo, setValidatingPromo] = useState(false);
-
-  // Payment flow state (no separate /pricing/checkout page)
-  const [paymentState, setPaymentState] = useState<"checkout" | "checking" | "success" | "failed">("checkout");
-  const [paymentReceipt, setPaymentReceipt] = useState<{
-    plan: string;
-    paymentId: string;
-    orderId: string;
-  } | null>(null);
-  const [paymentFailureInfo, setPaymentFailureInfo] = useState<{
-    orderId: string;
-    reason: string;
-  } | null>(null);
-  const paymentHandledRef = useRef(false);
 
   useEffect(() => {
     if (initialPlan === "premium") {
@@ -83,9 +146,6 @@ export function PlanCheckoutModal({
     }
     setCurrency(initialCurrency === "USD" ? "USD" : "INR");
     setIsFeaturesExpanded(false);
-    setPaymentState("checkout");
-    setPaymentReceipt(null);
-    setPaymentFailureInfo(null);
     setIsSubmitting(false);
   }, [initialPlan, initialCycle, initialCurrency, isOpen]);
 
@@ -101,114 +161,104 @@ export function PlanCheckoutModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
     let active = true;
-    fetch("/api/pricing")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.config) {
-          setDynamicPricing(data.config);
+    fetch("https://open.er-api.com/v6/latest/USD")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && typeof d?.rates?.INR === "number") {
+          setUsdRate(Number(d.rates.INR.toFixed(2)));
         }
       })
       .catch(() => {});
-
-    fetch("/api/exchange-rate")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && typeof data?.rate === "number" && data.rate > 0) {
-          setUsdRate(Number(data.rate.toFixed(2)));
-        }
-      })
-      .catch(() => {});
-
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch("/api/pricing")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.config) setDynamicPricing(data.config);
+      })
+      .catch(() => {});
   }, [isOpen]);
 
-  const resolvedUserTier = String(
-    user?.tier || (user?.isPremium ? "premium" : user?.isPro ? "pro" : "basic")
-  )
-    .toLowerCase()
-    .trim();
-
-  const currentUserCycle: "monthly" | "yearly" | null = (() => {
-    if (!user?.subscriptionPeriodStart || !user?.subscriptionPeriodEnd) return null;
-    const diffDays = Math.round(
-      (new Date(user.subscriptionPeriodEnd).getTime() - new Date(user.subscriptionPeriodStart).getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
-    return diffDays > 180 ? "yearly" : "monthly";
-  })();
+  if (!isOpen) return null;
 
   const isPremiumBlocked = selectedPlan === "premium";
+  const currentTier = String(
+    user?.tier || (user?.isPremium ? "premium" : user?.isPro ? "pro" : user ? "basic" : "")
+  ).toLowerCase();
+  const currentCycle = String(
+    user?.subscription?.billingCycle || user?.billingCycle || "monthly"
+  ).toLowerCase();
 
-  const purchaseBlockReason = (() => {
-    if (!user?.id) return null;
-    if (resolvedUserTier === "premium") {
-      return "You already have an active Premium plan.";
+  let purchaseBlockReason: string | null = null;
+  if (currentTier === "premium") {
+    purchaseBlockReason = "You are already on the Premium plan.";
+  } else if (currentTier === "pro" && selectedPlan === "pro") {
+    if (currentCycle === "yearly" && billingCycle === "monthly") {
+      purchaseBlockReason = "Pro Yearly users cannot switch to Pro Monthly.";
+    } else if (currentCycle === billingCycle) {
+      purchaseBlockReason = "You can do the payment after your plan expires.";
     }
-    if (resolvedUserTier === "pro") {
-      if (selectedPlan === "basic") return "You already have an active Pro plan.";
-      if (selectedPlan === "pro") {
-        if (currentUserCycle === "yearly") return "You already have an active Pro Yearly plan.";
-        if (currentUserCycle === billingCycle) return "You already have an active Pro Monthly plan.";
-      }
-    }
-    return null;
-  })();
+  } else if (currentTier === "pro" && selectedPlan === "basic") {
+    purchaseBlockReason = "Included in your active Pro plan.";
+  } else if (currentTier === "basic" && selectedPlan === "basic") {
+    purchaseBlockReason = "You are currently on the Essential plan.";
+  }
 
   const basePriceInr =
-    selectedPlan === "basic"
-      ? 0
-      : isPremiumBlocked
+    selectedPlan === "basic" || isPremiumBlocked
       ? 0
       : billingCycle === "yearly"
-      ? dynamicPricing.proYearly.inrAmount || 2499
-      : dynamicPricing.proMonthly.inrAmount || 299;
+      ? dynamicPricing.proYearly.inrAmount
+      : dynamicPricing.proMonthly.inrAmount;
 
   const basePriceUsd =
-    selectedPlan === "basic"
-      ? 0
-      : isPremiumBlocked
+    selectedPlan === "basic" || isPremiumBlocked
       ? 0
       : billingCycle === "yearly"
-      ? dynamicPricing.proYearly.usdAmount || 26.99
-      : dynamicPricing.proMonthly.usdAmount || 3.49;
+      ? dynamicPricing.proYearly.usdAmount
+      : dynamicPricing.proMonthly.usdAmount;
 
   const discountInr =
     appliedPromo && basePriceInr > 0
-      ? appliedPromo.discountType === "amount"
-        ? Math.min(basePriceInr, Math.max(0, Math.round(appliedPromo.discountAmountInr || 0)))
-        : Math.round((basePriceInr * appliedPromo.discountPercent) / 100)
+      ? appliedPromo.discountType === "FIXED"
+        ? Math.min(basePriceInr - 1, appliedPromo.discountValue)
+        : Math.round((basePriceInr * appliedPromo.discountValue) / 100)
       : 0;
 
   const finalInr = Math.max(basePriceInr > 0 ? 1 : 0, basePriceInr - discountInr);
 
   const discountUsd =
     appliedPromo && basePriceUsd > 0
-      ? appliedPromo.discountType === "amount"
-        ? Number(Math.min(basePriceUsd, (appliedPromo.discountAmountInr || 0) / (usdRate || 95)).toFixed(2))
-        : Number(((basePriceUsd * appliedPromo.discountPercent) / 100).toFixed(2))
+      ? appliedPromo.discountType === "FIXED"
+        ? Number(((discountInr / basePriceInr) * basePriceUsd).toFixed(2))
+        : Number(((basePriceUsd * appliedPromo.discountValue) / 100).toFixed(2))
       : 0;
 
   const finalUsd = Math.max(basePriceUsd > 0 ? 0.5 : 0, Number((basePriceUsd - discountUsd).toFixed(2)));
 
-  const formatMoney = (inrVal: number, usdVal?: number) => {
-    if (currency === "USD") {
-      const val = usdVal !== undefined ? usdVal : inrVal / (usdRate || 95);
-      return `$${val.toFixed(2)}`;
-    }
-    return `₹${inrVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const displayCurrencyPrice = (inrVal: number, usdOverride?: number) => {
+    if (currency === "INR") return `₹${inrVal.toLocaleString("en-IN")}`;
+    const usdVal = usdOverride !== undefined ? usdOverride : inrVal / (usdRate || 95);
+    return `$${usdVal.toFixed(2)}`;
   };
 
   const finalPriceDisplay = isPremiumBlocked
     ? "Coming Soon"
     : selectedPlan === "basic"
-    ? formatMoney(0, 0)
-    : formatMoney(finalInr, finalUsd);
+    ? currency === "INR"
+      ? "₹0.00"
+      : "$0.00"
+    : currency === "INR"
+    ? `₹${finalInr.toLocaleString("en-IN")}.00`
+    : `$${finalUsd.toFixed(2)}`;
 
-  const handleApplyPromo = async (overrideCycle?: "monthly" | "yearly") => {
+  const handleApplyPromo = async () => {
     const clean = promoInput.trim().toUpperCase();
     if (!clean) return;
     setValidatingPromo(true);
@@ -219,8 +269,8 @@ export function PlanCheckoutModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: clean,
-          plan: selectedPlan,
-          cycle: overrideCycle || billingCycle,
+          plan: selectedPlan === "basic" ? "basic" : selectedPlan,
+          cycle: billingCycle,
         }),
       });
       const data = await res.json();
@@ -228,13 +278,14 @@ export function PlanCheckoutModal({
         setAppliedPromo(null);
         setPromoError(data.error || "Invalid promo code.");
       } else {
+        const discountType = data.discountType === "FIXED" ? "FIXED" : "PERCENT";
+        const discountValue = Number(data.discountValue ?? data.discountPercent ?? 0);
         setAppliedPromo({
           code: data.code,
-          discountType: data.discountType || "percent",
-          discountPercent: data.discountPercent || 0,
-          discountAmountInr: data.discountAmountInr || 0,
+          discountType,
+          discountValue,
+          discountPercent: Number(data.discountPercent ?? discountValue),
         });
-        setShowPromoInput(false);
         setPromoError("");
       }
     } catch {
@@ -244,672 +295,349 @@ export function PlanCheckoutModal({
     }
   };
 
-  const handleCycleChange = (nextCycle: "monthly" | "yearly") => {
-    setBillingCycle(nextCycle);
-    if (appliedPromo) {
-      fetch("/api/promo/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: appliedPromo.code,
-          plan: selectedPlan,
-          cycle: nextCycle,
-        }),
-      })
-        .then((r) => r.json())
-        .then((d) => {
-          if (!d?.valid) {
-            setAppliedPromo(null);
-            setPromoError(d?.error || "Promo code is not valid for this billing cycle.");
-          }
-        })
-        .catch(() => {});
-    }
-  };
-
-  const FULL_PLAN_FEATURES: Record<"basic" | "pro" | "premium", string[]> = {
-    basic: [
-      "Trading Dashboard — P&L, Win Rate & Key Metrics",
-      "Trade Log — Manual Entry & CSV Import",
-      "Trading Calendar — Daily Planning & Review",
-      "Performance Analytics — Know Your Numbers",
-      "Trading Playbook — Build Your Strategy",
-      "1 Trading Profile",
-      "Journal Trades Across All Markets",
-      "Manual Trade Entry",
-      "CSV Trade Import",
-      "Total P&L & Win Rate Tracking",
-      "Payoff Ratio & Profit Factor",
-      "Best & Worst Trade Analysis",
-      "Cumulative P&L Curve",
-      "Daily Trading Plan",
-      "End-of-Day Trading Review",
-      "Trading Playbook — 1 Setup",
-      "Study Notes — 2 Folders",
-      "1 Screenshot per Trade",
-      "10 Personal Screenshots per Month",
-      "Personal Screenshot Gallery",
-      "Leaderboard & Achievements",
-      "Shareable Trade Cards",
-      "Multi-Currency Support — USD & INR",
-      "Full Data Export",
-      "Desktop & Mobile Access",
-      "Email Support",
-    ],
-    pro: [
-      "Everything in Essential",
-      "Advanced Analytics — Performance, Time, Habits, Insights & Risk",
-      "Discipline Board — Track Your Trading Discipline",
-      "Psychology Tracker & Cognitive Radar",
-      "Risk Calculator & Position Sizing",
-      "Trading Playbook — Strategy Report Cards",
-      "2 Trading Profiles",
-      "Switch Between Trading Profiles",
-      "Detailed Performance Analysis",
-      "Time-Based Trading Analytics",
-      "Trading Habit Analysis",
-      "Personal Trading Insights",
-      "Risk Analytics",
-      "Execution Quality Dial",
-      "Trading Discipline Tracking",
-      "Trading Psychology Analysis",
-      "Trading Playbook — 10 Setups",
-      "Strategy Performance Report Cards",
-      "Risk per Trade Calculation",
-      "Position Size Calculation",
-      "Study Notes — 10 Folders",
-      "2 Screenshots per Trade",
-      "50 Personal Screenshots per Month",
-      "2-Year Trade History Access",
-      "Email Support",
-      "Broker Auto-Sync (Coming Soon)",
-    ],
-    premium: [
-      "Everything in Pro",
-      "Trade Replay — Revisit Your Trading Decisions",
-      "Trading Coach — Learn From Your Trades",
-      "Lifetime Trade History Access",
-      "Unlimited Trading Playbook Setups",
-      "Unlimited Study Notes & Folders",
-      "3 Trading Profiles",
-      "Multi-Profile Management",
-      "Full Advanced Analytics",
-      "Complete Discipline Board Access",
-      "Complete Psychology Tracker Access",
-      "Unlimited Strategy Setups",
-      "Strategy Performance Report Cards",
-      "Unlimited Study Folders",
-      "3 Screenshots per Trade",
-      "100 Personal Screenshots per Month",
-      "Expanded Personal Screenshot Gallery",
-      "Premium Feature Updates",
-      "Email Support",
-      "Priority Support",
-    ],
-  };
-
   const currentFeatures = FULL_PLAN_FEATURES[selectedPlan] || FULL_PLAN_FEATURES.pro;
-  const baseFeatures = currentFeatures.slice(0, 5);
-  const extraFeatures = currentFeatures.slice(5);
+  const baseFeatures = currentFeatures.slice(0, 4);
+  const extraFeatures = currentFeatures.slice(4);
 
-  const planHeading =
+  const planTitle =
     selectedPlan === "premium"
       ? "Premium"
       : selectedPlan === "basic"
       ? "Essential"
-      : "Pro";
+      : billingCycle === "yearly"
+      ? "Pro Yearly"
+      : "Pro Monthly";
 
-  const planBadgeText =
-    selectedPlan === "premium"
+  const planTitleColorClass =
+    selectedPlan === "pro"
+      ? "text-[#1E56F0] dark:text-blue-400"
+      : selectedPlan === "premium"
+      ? "text-amber-500 dark:text-amber-400"
+      : "text-zinc-900 dark:text-white";
+
+  const planSubline =
+    selectedPlan === "basic"
+      ? "Free forever · No card needed"
+      : selectedPlan === "premium"
       ? "Coming Soon"
-      : selectedPlan === "basic"
-      ? "Free"
-      : "Pro";
+      : billingCycle === "yearly"
+      ? `${displayCurrencyPrice(dynamicPricing.proYearly.inrAmount, dynamicPricing.proYearly.usdAmount)}/year (${displayCurrencyPrice(
+          Math.round(dynamicPricing.proYearly.inrAmount / 12),
+          Number((dynamicPricing.proYearly.usdAmount / 12).toFixed(2))
+        )}/mo) · Save 30%`
+      : `${displayCurrencyPrice(dynamicPricing.proMonthly.inrAmount, dynamicPricing.proMonthly.usdAmount)}/month · Cancel anytime`;
 
-  const handleStartFree = () => {
-    onClose();
-    if (user?.id) {
-      router.push("/dashboard");
-    } else {
-      router.push("/auth/signup");
-    }
-  };
-
-  const handlePayNow = async () => {
+  const handleProceedToCheckout = () => {
     if (isPremiumBlocked || purchaseBlockReason) return;
-    if (selectedPlan === "basic") {
-      handleStartFree();
+    setIsSubmitting(true);
+    const targetPlan = selectedPlan === "basic" ? "basic" : "pro";
+    const targetCycle = billingCycle === "yearly" ? "yearly" : "monthly";
+
+    if (targetPlan === "basic") {
+      router.push("/auth/signup");
+      onClose();
       return;
     }
 
-    setIsSubmitting(true);
-    paymentHandledRef.current = false;
-
-    try {
-      const orderRes = await fetch("/api/payments/razorpay/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan: "pro",
-          cycle: billingCycle,
-          promoCode: appliedPromo?.code || undefined,
-        }),
-      });
-
-      if (orderRes.status === 401) {
-        toast.info("Please log in to complete your upgrade.");
-        setIsSubmitting(false);
-        onClose();
-        const nextUrl = typeof window !== "undefined" ? window.location.pathname : "/pricing";
-        router.push(`/auth/login?next=${encodeURIComponent(nextUrl)}`);
-        return;
-      }
-
-      const orderData = await orderRes.json().catch(() => null);
-      if (!orderRes.ok || !orderData?.orderId) {
-        throw new Error(orderData?.error || "Could not initialize payment order.");
-      }
-
-      const { orderId, amount, currency: orderCurrency, razorpayKeyId, isConfigured } = orderData;
-
-      if (
-        typeof window !== "undefined" &&
-        (window as any).Razorpay &&
-        isConfigured &&
-        !String(razorpayKeyId || "").includes("placeholder")
-      ) {
-        const options = {
-          key: razorpayKeyId,
-          amount,
-          currency: orderCurrency || "INR",
-          name: "Tradinglekha",
-          description: `Upgrade to Tradinglekha Pro (${billingCycle})`,
-          image: "/icon.png",
-          order_id: orderId,
-          redirect: false,
-          prefill: {
-            name: orderData.user?.name || user?.fullName || "",
-            email: orderData.user?.email || user?.email || "",
-            contact: orderData.user?.phone || user?.phoneNumber || "",
-          },
-          theme: { color: "#10B981" },
-          handler: async function (response: any) {
-            paymentHandledRef.current = true;
-            try {
-              const verifyRes = await fetch("/api/payments/razorpay/verify-signature", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                  plan: "pro",
-                  promoCode: appliedPromo?.code || undefined,
-                  discountInr,
-                }),
-              });
-              const verifyData = await verifyRes.json().catch(() => null);
-              if (!verifyRes.ok || !verifyData?.success) {
-                throw new Error(verifyData?.error || "Payment verification failed.");
-              }
-
-              localStorage.setItem("tradinglekha_tier", "pro");
-              window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: "pro" } }));
-              window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
-
-              toast.success("Welcome to Tradinglekha PRO!");
-              setIsSubmitting(false);
-              setPaymentReceipt({
-                plan: "pro",
-                paymentId: response.razorpay_payment_id,
-                orderId: response.razorpay_order_id,
-              });
-              setPaymentState("success");
-            } catch (vErr: any) {
-              setIsSubmitting(false);
-              setPaymentFailureInfo({
-                orderId: response.razorpay_order_id || orderId,
-                reason: vErr?.message || "Payment verification failed.",
-              });
-              setPaymentState("failed");
-            }
-          },
-          modal: {
-            backdropclose: false,
-            escape: true,
-            confirm_close: true,
-            ondismiss: async function () {
-              if (paymentHandledRef.current) return;
-              setIsSubmitting(false);
-              setPaymentState("checking");
-              try {
-                const statusRes = await fetch("/api/payments/razorpay/order-status", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    orderId,
-                    plan: "pro",
-                    promoCode: appliedPromo?.code || undefined,
-                    discountInr,
-                  }),
-                });
-                const statusData = await statusRes.json().catch(() => null);
-                if (statusRes.ok && statusData?.status === "captured") {
-                  localStorage.setItem("tradinglekha_tier", "pro");
-                  window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: "pro" } }));
-                  window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
-                  toast.success("Welcome to Tradinglekha PRO!");
-                  setPaymentReceipt({
-                    plan: "pro",
-                    paymentId: statusData.paymentId,
-                    orderId,
-                  });
-                  setPaymentState("success");
-                  return;
-                }
-                setPaymentFailureInfo({
-                  orderId,
-                  reason: statusData?.reason || "Payment was not completed before closing checkout.",
-                });
-                setPaymentState("failed");
-              } catch {
-                setPaymentFailureInfo({
-                  orderId,
-                  reason: "Could not confirm payment completion.",
-                });
-                setPaymentState("failed");
-              }
-            },
-          },
-        };
-
-        const rzp = new (window as any).Razorpay(options);
-        rzp.on("payment.failed", function (resp: any) {
-          paymentHandledRef.current = true;
-          const reason = resp.error?.description || "Payment failed. Please try another method.";
-          toast.error(reason);
-          setIsSubmitting(false);
-          setPaymentFailureInfo({ orderId, reason });
-          setPaymentState("failed");
-        });
-        rzp.open();
-      } else {
-        // Sandbox fallback when Razorpay keys are not configured
-        const mockPaymentId = `pay_sandbox_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const mockSignature = `sig_sandbox_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-        const verifyRes = await fetch("/api/payments/razorpay/verify-signature", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            razorpay_order_id: orderId,
-            razorpay_payment_id: mockPaymentId,
-            razorpay_signature: mockSignature,
-            plan: "pro",
-            promoCode: appliedPromo?.code || undefined,
-            discountInr,
-          }),
-        });
-        const verifyData = await verifyRes.json().catch(() => null);
-        if (!verifyRes.ok || !verifyData?.success) {
-          throw new Error(verifyData?.error || "Sandbox verification failed.");
-        }
-        localStorage.setItem("tradinglekha_tier", "pro");
-        window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: "pro" } }));
-        window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
-        toast.success("Welcome to Tradinglekha PRO!");
-        setIsSubmitting(false);
-        setPaymentReceipt({
-          plan: "pro",
-          paymentId: mockPaymentId,
-          orderId,
-        });
-        setPaymentState("success");
-      }
-    } catch (err: any) {
-      toast.error(err?.message || "Payment initialization failed.");
-      setIsSubmitting(false);
-    }
+    const promoQuery = appliedPromo ? `&promo=${encodeURIComponent(appliedPromo.code)}` : "";
+    router.push(`/pricing/checkout?plan=${targetPlan}&cycle=${targetCycle}&currency=${currency}${promoQuery}`);
+    onClose();
   };
 
-  if (!isOpen) return null;
-
-  const promoBadgeLabel = appliedPromo
-    ? appliedPromo.discountType === "amount"
-      ? `₹${Number(appliedPromo.discountAmountInr || 0).toLocaleString("en-IN")} OFF`
-      : `${appliedPromo.discountPercent}% OFF`
+  const promoLabel = appliedPromo
+    ? appliedPromo.discountType === "FIXED"
+      ? `₹${appliedPromo.discountValue.toLocaleString("en-IN")} off`
+      : `${appliedPromo.discountValue}% off`
     : "";
 
   const modalContent = (
     <div
       data-lenis-prevent="true"
-      className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-contain"
+      className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-hidden overscroll-contain"
     >
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
-
-      {/* Backdrop */}
+      {/* Subtle backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.12 }}
-        onClick={paymentState === "checking" ? undefined : onClose}
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
 
-      {/* Unified Checkout Modal / Bottom Sheet */}
+      {/* Mobile Bottom Sheet / Desktop Centered 2-Column Modal */}
       <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        initial={{ opacity: 0, y: 20, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 10, scale: 0.99 }}
-        transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full sm:max-w-[460px] max-h-[92dvh] overflow-y-auto bg-white dark:bg-[#111215] border border-zinc-200/80 dark:border-white/10 rounded-t-[26px] sm:rounded-[26px] shadow-2xl text-zinc-900 dark:text-zinc-100"
+        exit={{ opacity: 0, y: 20, scale: 0.99 }}
+        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+        className="relative w-full max-w-3xl max-h-[75dvh] sm:max-h-[88dvh] overflow-y-auto bg-white dark:bg-[#0B0B0D] text-zinc-900 dark:text-zinc-100 rounded-t-3xl sm:rounded-2xl border-t sm:border border-zinc-200 dark:border-white/10 shadow-2xl z-10 font-sans"
       >
-        {/* Top Mobile Drag Pill */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
-          <span className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        {/* Mobile Sticky Handle + Always-Accessible Close Bar */}
+        <div className="sticky top-0 z-30 flex items-center justify-between px-4 pt-2.5 pb-1.5 bg-white/95 dark:bg-[#0B0B0D]/95 backdrop-blur-sm sm:bg-transparent sm:dark:bg-transparent sm:p-0 sm:static">
+          <div className="w-8 sm:hidden" />
+          <div className="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 sm:hidden" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:absolute sm:top-3.5 sm:right-3.5 z-30 w-8 h-8 rounded-full sm:rounded-lg bg-zinc-100 dark:bg-white/10 sm:bg-transparent hover:bg-zinc-200 dark:hover:bg-white/15 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Close checkout popup"
+          >
+            <X size={16} />
+          </button>
         </div>
 
-        {/* Checking Payment State */}
-        {paymentState === "checking" && (
-          <div className="p-8 text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center">
-              <Loader2 className="w-7 h-7 animate-spin" />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-lg font-bold">Checking if payment succeeded...</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Verifying transaction status with Razorpay. Please wait a moment.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Payment Success State */}
-        {paymentState === "success" && paymentReceipt && (
-          <div className="p-6 sm:p-7 text-center space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold">Payment Verified &amp; Activated</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Your <span className="font-bold text-foreground uppercase">{paymentReceipt.plan}</span> plan is now active.
-              </p>
-            </div>
-            <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/5 p-3 text-left text-xs font-mono space-y-1.5">
-              <div className="flex justify-between gap-2">
-                <span className="text-zinc-500">Payment ID</span>
-                <span className="font-semibold truncate">{paymentReceipt.paymentId}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-zinc-500">Order ID</span>
-                <span className="font-semibold truncate">{paymentReceipt.orderId}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                router.push("/dashboard");
-              }}
-              className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors cursor-pointer"
-            >
-              Go to Dashboard
-            </button>
-          </div>
-        )}
-
-        {/* Payment Failed State */}
-        {paymentState === "failed" && (
-          <div className="p-6 sm:p-7 text-center space-y-5">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center">
-              <XCircle className="w-8 h-8" />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-xl font-bold">Payment Failed</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                {paymentFailureInfo?.reason || "Your payment could not be completed."}
-              </p>
-            </div>
-            {paymentFailureInfo?.orderId && (
-              <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/5 p-3 text-left text-xs font-mono">
-                <div className="flex justify-between gap-2">
-                  <span className="text-zinc-500">Order ID</span>
-                  <span className="font-semibold truncate">{paymentFailureInfo.orderId}</span>
-                </div>
-              </div>
-            )}
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push("/pricing");
-                }}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                Go Back to Pricing
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentState("checkout");
-                  setPaymentFailureInfo(null);
-                }}
-                className="py-2.5 px-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-white/5 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Main Liquid-Style Checkout View */}
-        {paymentState === "checkout" && (
-          <div className="p-5 sm:p-6 space-y-5">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-12">
+          {/* LEFT COLUMN: Plan Selection & Summary */}
+          <div className="md:col-span-7 p-4 sm:p-7 flex flex-col justify-between border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/10">
+            <div className="space-y-5">
+              {/* Header with Enlarged Flush-Left Logo & In-Place Rolling Text */}
               <div>
-                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-zinc-400 dark:text-zinc-500">
-                  TRADINGLEKHA CHECKOUT
-                </p>
-                <div className="flex items-center gap-2.5 mt-1">
-                  <h2 className="text-2xl font-bold tracking-tight">{planHeading}</h2>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                      selectedPlan === "premium"
-                        ? "bg-amber-400/20 text-amber-600 dark:text-amber-300 border border-amber-400/30"
-                        : selectedPlan === "pro"
-                        ? "bg-blue-600 text-white"
-                        : "bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200"
-                    }`}
-                  >
-                    {planBadgeText}
-                  </span>
+                <div className="overflow-hidden mb-2">
+                  <Logo className="h-11 sm:h-12 w-auto -my-2.5 -ml-5 object-left" />
                 </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close checkout"
-                className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-white/10 hover:bg-zinc-200 dark:hover:bg-white/15 flex items-center justify-center text-zinc-600 dark:text-zinc-300 transition-colors cursor-pointer shrink-0"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Plan Features with "+ X more" / "Show less" */}
-            <div className="space-y-2">
-              <ul className="space-y-2">
-                {baseFeatures.map((feat) => (
-                  <li key={feat} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300">
-                    <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" />
-                    <span>{feat}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <AnimatePresence initial={false}>
-                {isFeaturesExpanded && extraFeatures.length > 0 && (
-                  <motion.ul
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                    className="space-y-2 overflow-hidden pt-0.5"
-                  >
-                    {extraFeatures.map((feat) => (
-                      <li key={feat} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300">
-                        <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </motion.ul>
-                )}
-              </AnimatePresence>
-
-              {extraFeatures.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsFeaturesExpanded((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-300 dark:border-white/20 bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer mt-1"
-                >
-                  <span>
-                    {isFeaturesExpanded ? "Show less" : `+ ${extraFeatures.length} more`}
-                  </span>
-                  <ChevronDown
-                    size={13}
-                    className={`transition-transform duration-200 ${isFeaturesExpanded ? "rotate-180" : ""}`}
-                  />
-                </button>
-              )}
-            </div>
-
-            {/* Billing Cycle & Currency Toggle */}
-            {selectedPlan === "pro" && (
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="inline-flex items-center p-1 rounded-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => handleCycleChange("monthly")}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      billingCycle === "monthly"
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs"
-                        : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    Monthly
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCycleChange("yearly")}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      billingCycle === "yearly"
-                        ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs"
-                        : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    <span>Annual</span>
-                    <span className="text-[10px] font-bold text-emerald-500">-30%</span>
-                  </button>
-                </div>
-
-                <div className="inline-flex items-center p-1 rounded-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-bold">
-                  {(["INR", "USD"] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setCurrency(c)}
-                      className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
-                        currency === c
-                          ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                      }`}
+                <h2 className={`text-2xl font-semibold tracking-tight overflow-hidden ${planTitleColorClass}`}>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={planTitle}
+                      initial={{ y: "100%", opacity: 0 }}
+                      animate={{ y: "0%", opacity: 1 }}
+                      exit={{ y: "-100%", opacity: 0 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block"
                     >
-                      {c === "INR" ? "₹" : "$"}
-                    </button>
-                  ))}
+                      {planTitle}
+                    </motion.span>
+                  </AnimatePresence>
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 overflow-hidden">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={planSubline}
+                      initial={{ y: "100%", opacity: 0 }}
+                      animate={{ y: "0%", opacity: 1 }}
+                      exit={{ y: "-100%", opacity: 0 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block"
+                    >
+                      {planSubline}
+                    </motion.span>
+                  </AnimatePresence>
+                </p>
+              </div>
+
+              {/* Single-Line Dynamic Plan Slider + Currency Slider */}
+              <div className="space-y-2.5">
+                {(() => {
+                  const planTabs = [
+                    { id: "essential", label: "Essential", plan: "basic" as const, cycle: "monthly" as const },
+                    { id: "pro-m", label: "Pro Monthly", plan: "pro" as const, cycle: "monthly" as const },
+                    { id: "pro-y", label: "Pro Yearly", plan: "pro" as const, cycle: "yearly" as const },
+                    { id: "premium", label: "Premium", plan: "premium" as const, cycle: "yearly" as const },
+                  ];
+                  const activeIdx = Math.max(
+                    0,
+                    planTabs.findIndex((item) =>
+                      item.plan === "basic"
+                        ? selectedPlan === "basic"
+                        : item.plan === "premium"
+                        ? selectedPlan === "premium"
+                        : selectedPlan === "pro" && billingCycle === item.cycle
+                    )
+                  );
+                  const sliderColorClass =
+                    selectedPlan === "basic"
+                      ? "bg-zinc-500 dark:bg-zinc-600"
+                      : selectedPlan === "premium"
+                      ? "bg-amber-500 dark:bg-amber-500"
+                      : "bg-[#1E56F0]";
+                  return (
+                    <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
+                      <motion.div
+                        initial={false}
+                        animate={{ x: `${activeIdx * 100}%` }}
+                        transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                        style={{ width: "calc((100% - 8px) / 4)" }}
+                        className={`absolute top-1 bottom-1 left-1 rounded-lg pointer-events-none transition-colors duration-150 ${sliderColorClass}`}
+                      />
+                      {planTabs.map((item, idx) => {
+                        const isActive = idx === activeIdx;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPlan(item.plan);
+                              setBillingCycle(item.cycle);
+                              setIsFeaturesExpanded(false);
+                            }}
+                            className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
+                              isActive
+                                ? item.plan === "premium"
+                                  ? "text-zinc-950 font-semibold"
+                                  : "text-white font-semibold"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                {/* Currency Slider (INR ₹ <-> USD $) */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                    Currency
+                  </span>
+                  <div className="inline-grid grid-cols-2 items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative">
+                    <motion.div
+                      initial={false}
+                      animate={{ x: currency === "INR" ? "0%" : "100%" }}
+                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                      style={{ width: "calc(50% - 2px)" }}
+                      className="absolute top-0.5 bottom-0.5 left-0.5 rounded-md bg-zinc-900 dark:bg-white pointer-events-none"
+                    />
+                    {(["INR", "USD"] as const).map((curr) => {
+                      const active = currency === curr;
+                      return (
+                        <button
+                          key={curr}
+                          type="button"
+                          onClick={() => setCurrency(curr)}
+                          className={`relative z-10 px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? "text-white dark:text-zinc-950"
+                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                          }`}
+                        >
+                          {curr === "INR" ? "INR ₹" : "USD $"}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            )}
 
-            {/* Line-item Breakdown */}
-            {selectedPlan !== "basic" && !isPremiumBlocked && (
-              <div className="space-y-1.5 py-3 border-y border-zinc-200 dark:border-white/10 text-xs">
+              {/* Feature List with Smooth Animated Dropdown */}
+              <div className="space-y-2.5 pt-1">
+                {baseFeatures.map((feat, idx) => (
+                  <div key={idx} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                    <Check size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5" strokeWidth={2} />
+                    <span>{feat}</span>
+                  </div>
+                ))}
+
+                <AnimatePresence initial={false}>
+                  {isFeaturesExpanded && extraFeatures.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                      className="space-y-2.5 overflow-hidden"
+                    >
+                      {extraFeatures.map((feat, idx) => (
+                        <div key={idx} className="flex items-start gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                          <Check size={13} className="text-zinc-500 dark:text-zinc-400 shrink-0 mt-0.5" strokeWidth={2} />
+                          <span>{feat}</span>
+                        </div>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {extraFeatures.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsFeaturesExpanded((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white pt-1 cursor-pointer transition-colors"
+                  >
+                    <span>{isFeaturesExpanded ? "Show less" : `View ${extraFeatures.length} more included`}</span>
+                    <ChevronDown
+                      size={12}
+                      className={`transition-transform duration-200 ${isFeaturesExpanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Due Today with In-Place Rolling Price */}
+            <div className="pt-5 mt-6 border-t border-zinc-200 dark:border-white/10 space-y-1">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">Due today</span>
+                <span className="text-2xl font-semibold text-zinc-900 dark:text-white font-mono tracking-tight overflow-hidden inline-flex">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={finalPriceDisplay}
+                      initial={{ y: "100%", opacity: 0 }}
+                      animate={{ y: "0%", opacity: 1 }}
+                      exit={{ y: "-100%", opacity: 0 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block"
+                    >
+                      {finalPriceDisplay}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                {selectedPlan === "basic"
+                  ? "No payment required."
+                  : isPremiumBlocked
+                  ? "Premium tier is launching soon."
+                  : "Taxes included · Cancel anytime in Settings."}
+              </p>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Order Summary & Checkout CTA */}
+          <div className="md:col-span-5 p-4 sm:p-7 flex flex-col justify-between bg-zinc-50 dark:bg-[#101014]">
+            <div className="space-y-5">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">Order Details</h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                  Instant activation upon confirmation.
+                </p>
+              </div>
+
+              {/* Clean Order Breakdown */}
+              <div className="space-y-2.5 py-3 border-y border-zinc-200 dark:border-white/10 text-xs">
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
-                  <span>
-                    {planHeading} · {billingCycle === "yearly" ? "Annual" : "Monthly"}
-                  </span>
-                  <span className="font-mono font-semibold text-zinc-900 dark:text-white">
-                    {formatMoney(basePriceInr, basePriceUsd)}
+                  <span>Plan</span>
+                  <span className={`font-semibold ${planTitleColorClass}`}>{planTitle}</span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                  <span>Billing</span>
+                  <span className="font-mono text-zinc-800 dark:text-zinc-300">
+                    {selectedPlan === "basic"
+                      ? "Free"
+                      : selectedPlan === "premium" || billingCycle === "yearly"
+                      ? "Annual"
+                      : "Monthly"}
                   </span>
                 </div>
-                {appliedPromo && discountInr > 0 && (
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                  <span>Payment</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">UPI, Cards, NetBanking</span>
+                </div>
+                {appliedPromo && discountInr > 0 && !isPremiumBlocked && (
                   <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                    <span>
-                      {appliedPromo.code} ·{" "}
-                      {appliedPromo.discountType === "amount"
-                        ? `₹${Number(appliedPromo.discountAmountInr || 0).toLocaleString("en-IN")}`
-                        : `${appliedPromo.discountPercent}%`}
-                    </span>
-                    <span className="font-mono">-{formatMoney(discountInr, discountUsd)}</span>
+                    <span>Promo ({appliedPromo.code} · {promoLabel})</span>
+                    <span className="font-mono">-{displayCurrencyPrice(discountInr, discountUsd)}</span>
                   </div>
                 )}
               </div>
-            )}
 
-            {/* Promo Code Section */}
-            {selectedPlan !== "basic" && !isPremiumBlocked && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setShowPromoInput((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-200 hover:opacity-80 cursor-pointer"
-                  >
-                    <Tag size={13} />
-                    <span>Have a code?</span>
-                  </button>
-                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                    Discount, sale, affiliate or gift
-                  </span>
-                </div>
-
-                {appliedPromo ? (
-                  <div className="rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 p-4 text-white shadow-lg flex items-end justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-bold tracking-wider uppercase opacity-90">
-                        {appliedPromo.code}
-                      </p>
-                      <p className="text-2xl font-extrabold tracking-tight mt-0.5">
-                        {promoBadgeLabel}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowPromoInput(true)}
-                        className="text-[11px] font-semibold underline underline-offset-2 opacity-90 hover:opacity-100 cursor-pointer"
-                      >
-                        Use another code
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAppliedPromo(null);
-                          setPromoInput("");
-                          setPromoError("");
-                        }}
-                        className="px-3 py-1.5 rounded-full bg-white text-zinc-950 text-[11px] font-bold hover:bg-zinc-100 transition-colors cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {(showPromoInput || !appliedPromo) && (
+              {/* Promo Code Input */}
+              {selectedPlan !== "basic" && !isPremiumBlocked && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300 block">
+                    Promo Code
+                  </label>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
@@ -921,80 +649,81 @@ export function PlanCheckoutModal({
                           handleApplyPromo();
                         }
                       }}
-                      placeholder="Enter promo code"
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-xs font-mono uppercase text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400"
+                      placeholder="Enter code"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-white/10 text-xs font-mono uppercase text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400"
                     />
-                    <button
-                      type="button"
-                      onClick={() => handleApplyPromo()}
-                      disabled={validatingPromo || !promoInput.trim()}
-                      className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-bold cursor-pointer disabled:opacity-50"
-                    >
-                      {validatingPromo ? "..." : "Apply"}
-                    </button>
+                    {appliedPromo ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedPromo(null);
+                          setPromoInput("");
+                          setPromoError("");
+                        }}
+                        className="px-3 py-2 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleApplyPromo}
+                        disabled={validatingPromo || !promoInput.trim()}
+                        className="px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {validatingPromo ? "..." : "Apply"}
+                      </button>
+                    )}
                   </div>
-                )}
-
-                {promoError && <p className="text-[11px] text-rose-500 font-medium">{promoError}</p>}
-              </div>
-            )}
-
-            {/* Due Today Summary */}
-            <div className="flex items-end justify-between pt-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Due today</span>
-              <div className="text-right">
-                <div className="text-2xl font-extrabold font-mono tracking-tight">
-                  {finalPriceDisplay}
+                  {promoError && <p className="text-[11px] text-rose-500">{promoError}</p>}
+                  {appliedPromo && (
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      {appliedPromo.code} applied ({promoLabel})
+                    </p>
+                  )}
                 </div>
-                {selectedPlan === "pro" && (
-                  <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                    Then {formatMoney(basePriceInr, basePriceUsd)}/{billingCycle === "yearly" ? "year" : "month"}
-                  </div>
-                )}
-              </div>
+              )}
+
+              {purchaseBlockReason && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {purchaseBlockReason}
+                </div>
+              )}
+
+              <p className="text-[11px] text-zinc-500 leading-relaxed">
+                By continuing, you agree to TradingLekha&apos;s terms. Subscriptions can be cancelled anytime from Settings.
+              </p>
             </div>
 
-            {purchaseBlockReason && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-medium text-amber-700 dark:text-amber-300">
-                {purchaseBlockReason}
-              </div>
-            )}
-
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 leading-relaxed">
-              Cancel any time in Settings &gt; Billing. Refunds within 7 days of starting a paid plan.
-            </p>
-
-            {/* Direct Pay CTA */}
-            <div className="space-y-2.5 pt-1">
+            {/* Bottom CTA */}
+            <div className="pt-5 space-y-3">
               <button
                 type="button"
-                onClick={handlePayNow}
+                onClick={handleProceedToCheckout}
                 disabled={isSubmitting || isPremiumBlocked || Boolean(purchaseBlockReason)}
-                className="w-full py-3.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
+                className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    <span>Connecting to Razorpay...</span>
-                  </>
-                ) : isPremiumBlocked ? (
-                  <span>Coming Soon</span>
-                ) : purchaseBlockReason ? (
-                  <span>Plan Active</span>
-                ) : selectedPlan === "basic" ? (
-                  <span>Start Free Account</span>
-                ) : (
-                  <span>Pay {finalPriceDisplay}</span>
-                )}
+                <span>
+                  {isPremiumBlocked
+                    ? "Coming Soon"
+                    : currentTier === "basic" && selectedPlan === "basic"
+                    ? "Current Plan"
+                    : purchaseBlockReason
+                    ? "Plan Active"
+                    : selectedPlan === "basic"
+                    ? "Start Free Account"
+                    : "Continue to Razorpay"}
+                </span>
+                {!isPremiumBlocked && !purchaseBlockReason && <ArrowRight size={15} />}
               </button>
 
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
                 <Lock size={11} />
-                <span>Payments by Razorpay · 256-bit SSL encrypted</span>
+                <span>256-bit SSL encrypted · Razorpay</span>
               </div>
             </div>
           </div>
-        )}
+        </div>
       </motion.div>
     </div>
   );
