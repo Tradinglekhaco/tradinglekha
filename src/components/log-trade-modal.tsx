@@ -4241,8 +4241,13 @@ export function LogTradeModal({
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                       {/* Row 1: Market Type, Asset / Symbol */}
                       <div className="sm:col-span-1 lg:col-span-1">
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Market Type *
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
+                          <span>Market Type *</span>
+                          <span className="text-[9px] text-primary font-mono">
+                            {marketType === "Others" && othersPnlMode === "manual"
+                              ? "Manual P&L"
+                              : `${multiplier}x`}
+                          </span>
                         </label>
                         <select
                           value={marketType}
@@ -4440,30 +4445,6 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
-                          <span>Multiplier / Lot Size</span>
-                          {isFixedMultiplierMarket && (
-                            <span className="text-[9px] text-primary font-semibold lowercase">Fixed ({marketType})</span>
-                          )}
-                        </label>
-                        <input
-                          value={multiplier}
-                          onChange={(e) => {
-                            if (!isFixedMultiplierMarket) setMultiplier(e.target.value);
-                          }}
-                          readOnly={isFixedMultiplierMarket}
-                          type="number"
-                          step="any"
-                          placeholder="1"
-                          className={`w-full px-3 py-2 border border-border rounded-xl text-base sm:text-sm outline-none text-foreground font-mono ${
-                            isFixedMultiplierMarket
-                              ? "bg-secondary/60 text-muted-foreground cursor-not-allowed"
-                              : "bg-secondary/30 focus:border-primary"
-                          }`}
-                        />
-                      </div>
-
                       {/* Others / Custom P&L Mode Selector */}
                       {marketType === "Others" && (
                         <div className="sm:col-span-2 lg:col-span-4 p-3 rounded-xl border border-border bg-secondary/25 space-y-2.5">
@@ -4499,10 +4480,24 @@ export function LogTradeModal({
                               Calculate Using Contract Size (Linear)
                             </button>
                           </div>
-                          {othersPnlMode === "manual" && (
+                          {othersPnlMode === "manual" ? (
                             <p className="text-[11px] text-muted-foreground">
                               Enter the exact net profit or loss shown by your broker in the Net P&amp;L field below.
                             </p>
+                          ) : (
+                            <div className="pt-1 max-w-xs">
+                              <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                                Contract Size / Multiplier
+                              </label>
+                              <input
+                                value={multiplier}
+                                onChange={(e) => setMultiplier(e.target.value)}
+                                type="number"
+                                step="any"
+                                placeholder="1"
+                                className="w-full px-3 py-1.5 bg-secondary/40 border border-border rounded-lg text-sm outline-none focus:border-primary text-foreground font-mono"
+                              />
+                            </div>
                           )}
                         </div>
                       )}
