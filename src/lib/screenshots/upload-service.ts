@@ -50,7 +50,7 @@ export function getCloudinaryConfig(): {
  */
 export async function uploadTradeScreenshot(
   imageBase64OrDataUri: string,
-  options: { folder?: string; tags?: string[] } = {}
+  options: { folder?: string; tags?: string[]; preserveOriginalQuality?: boolean } = {}
 ): Promise<ScreenshotUploadResult> {
   const { isConfigured, cloudName, apiKey, apiSecret } = getCloudinaryConfig();
 
@@ -95,11 +95,13 @@ export async function uploadTradeScreenshot(
 
     const data = await uploadResponse.json();
     const rawUrl: string = data.secure_url || data.url;
-    const optimizedUrl = rawUrl.includes("/upload/") && !rawUrl.includes("/upload/f_auto")
-      ? rawUrl.replace("/upload/", "/upload/f_auto,q_auto/")
-      : rawUrl;
+    const finalUrl = options.preserveOriginalQuality
+      ? rawUrl
+      : rawUrl.includes("/upload/") && !rawUrl.includes("/upload/f_auto")
+        ? rawUrl.replace("/upload/", "/upload/f_auto,q_auto/")
+        : rawUrl;
     return {
-      url: optimizedUrl,
+      url: finalUrl,
       publicId: data.public_id,
       provider: "cloudinary",
       format: data.format,

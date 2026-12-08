@@ -70,10 +70,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: BookOpen,
     url: "tradinglekha.com/dashboard/journal",
     imageBase: "/screenshots/showcase/journal",
-    desktopLightSrc: "/screenshots/showcase/journal-showcase.jpg",
-    desktopDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
-    mobileLightSrc: "/screenshots/showcase/journal-showcase.jpg",
-    mobileDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
+    desktopLightSrc: "/screenshots/showcase/log.png",
+    desktopDarkSrc: "/screenshots/showcase/log.png",
+    mobileLightSrc: "/screenshots/showcase/log.png",
+    mobileDarkSrc: "/screenshots/showcase/log.png",
     headline: "Every trade matters. Make it count.",
     description:
       "Log, organize, and review your trades across multiple markets. Capture every detail, attach screenshots, and turn your trading experience into valuable lessons.",
@@ -89,10 +89,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: LineChart,
     url: "tradinglekha.com/dashboard/analytics",
     imageBase: "/screenshots/showcase/analytics",
-    desktopLightSrc: "/screenshots/showcase/analytics-showcase.jpg",
-    desktopDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
-    mobileLightSrc: "/screenshots/showcase/analytics-showcase.jpg",
-    mobileDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
+    desktopLightSrc: "/screenshots/showcase/analytics.png",
+    desktopDarkSrc: "/screenshots/showcase/analytics.png",
+    mobileLightSrc: "/screenshots/showcase/analytics.png",
+    mobileDarkSrc: "/screenshots/showcase/analytics.png",
     headline: "Go beyond numbers. Understand your performance.",
     description:
       "Analyse your trading performance, habits, risk, and timing with advanced analytics. Understand your strengths, identify weaknesses, and make data-driven trading decisions.",
@@ -127,10 +127,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: GraduationCap,
     url: "tradinglekha.com/dashboard/notes",
     imageBase: "/screenshots/showcase/study",
-    desktopLightSrc: "/screenshots/showcase/study-showcase.jpg",
-    desktopDarkSrc: "/screenshots/showcase/study-showcase.jpg",
-    mobileLightSrc: "/screenshots/showcase/study-showcase.jpg",
-    mobileDarkSrc: "/screenshots/showcase/study-showcase.jpg",
+    desktopLightSrc: "/screenshots/showcase/study.png",
+    desktopDarkSrc: "/screenshots/showcase/study.png",
+    mobileLightSrc: "/screenshots/showcase/study.png",
+    mobileDarkSrc: "/screenshots/showcase/study.png",
     headline: "Learn from the market. Grow with every lesson.",
     description:
       "Capture your market observations, trading ideas, and valuable lessons. Organize everything in your personal trading notebook and revisit your learning anytime.",
@@ -146,10 +146,10 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     icon: Layers,
     url: "tradinglekha.com/dashboard/playbook",
     imageBase: "/screenshots/showcase/playbook",
-    desktopLightSrc: "/screenshots/showcase/playbook-showcase.jpg",
-    desktopDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
-    mobileLightSrc: "/screenshots/showcase/playbook-showcase.jpg",
-    mobileDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
+    desktopLightSrc: "/screenshots/showcase/playbook.png",
+    desktopDarkSrc: "/screenshots/showcase/playbook.png",
+    mobileLightSrc: "/screenshots/showcase/playbook.png",
+    mobileDarkSrc: "/screenshots/showcase/playbook.png",
     headline: "Build your strategies. Trade with confidence.",
     description:
       "Create your own trading setups, define your entry and exit rules, and track what works for you. Turn your trading strategies into a structured and repeatable process.",
@@ -349,6 +349,7 @@ export function InteractiveSessionShowcase() {
                     alt={`${activeItem.label} showcase screenshot`}
                     fill
                     priority
+                    unoptimized
                     sizes="(max-width: 768px) 100vw, 960px"
                     className="object-contain object-top block"
                   />
@@ -460,6 +461,7 @@ export function InteractiveSessionShowcase() {
               src={zoomedSrc}
               alt={`${activeItem.label} full resolution capture`}
               fill
+              unoptimized
               className="object-contain"
             />
           </div>

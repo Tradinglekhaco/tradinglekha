@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
     const result = await uploadTradeScreenshot(imageBase64OrUri, {
       folder: "tradinglekha/collage",
       tags: ["admin_collage", "landing_showcase"],
+      preserveOriginalQuality: true,
     });
 
     return NextResponse.json(result);

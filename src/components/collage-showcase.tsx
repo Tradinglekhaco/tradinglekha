@@ -69,7 +69,10 @@ function normalizeCollageUrl(url: unknown): string {
   if (typeof url !== "string") return "";
   const trimmed = url.trim();
   if (!trimmed) return "";
-  return trimmed.replace(
+  const uncompressed = trimmed.includes("res.cloudinary.com/")
+    ? trimmed.replace("/upload/f_auto,q_auto/", "/upload/")
+    : trimmed;
+  return uncompressed.replace(
     /\/screenshots\/collage\/card-(1|3|5|6|8)\.png(\?.*)?$/i,
     "/screenshots/collage/card-$1.jpg$2"
   );
