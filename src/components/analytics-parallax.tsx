@@ -49,18 +49,19 @@ const STAGES: PlatformStage[] = [
   },
   {
     id: "trade-logs",
-    label: "Trade Logs",
-    title: "Trade Logs.",
-    accent: "Zero Guesswork.",
+    label: "Trade Review",
+    title: "Every Trade.",
+    accent: "A Lesson Learned.",
     description:
-      "Capture every entry, exit, R-multiple, emotion tag, and screenshot automatically so post-session reviews take minutes instead of hours.",
+      "Review your past trades, revisit your screenshots, understand your decisions, and turn your mistakes into opportunities to improve.",
     image: "/screenshots/light/Trade_Logs.png",
     darkImage: "/screenshots/dark/Trade_Logs.png",
-    alt: "TradingLekha Trade Logs view",
+    alt: "TradingLekha Trade Review view",
     highlights: [
-      "Full execution & R-multiple breakdown",
-      "Mistake & emotion tagging",
-      "Instant filter by symbol, setup, or outcome",
+      "Review trade entries & exits",
+      "Revisit trade screenshots & personal notes",
+      "Identify mistakes & emotional decisions",
+      "Compare planned risk with actual results",
     ],
   },
   {
