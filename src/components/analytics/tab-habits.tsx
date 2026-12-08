@@ -25,6 +25,9 @@ import {
   ShieldCheck,
   Activity,
   Award,
+  Trash2,
+  ListChecks,
+  Lock,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -49,6 +52,7 @@ interface TabHabitsProps {
   currencySymbol: string;
   hidePnl: boolean;
   formatMoney: (val: number) => string;
+  isPro?: boolean;
 }
 
 export function TabHabits({
@@ -56,12 +60,149 @@ export function TabHabits({
   currencySymbol,
   hidePnl,
   formatMoney,
+  isPro = true,
 }: TabHabitsProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
 
   // Automated Behavioral Audit Scope
   const [auditScope, setAuditScope] = useState<"last10" | "last20" | "last30" | "all">("last10");
   const [showAllMistakes, setShowAllMistakes] = useState(false);
+
+  // Pre-Trade Discipline Checklist state (Pro & Premium)
+  const [checklistRules, setChecklistRules] = useState<Array<{ id: string; text: string }>>([]);
+  const [newChecklistRule, setNewChecklistRule] = useState("");
+  const [isSavingRule, setIsSavingRule] = useState(false);
+  const [tickedRuleIds, setTickedRuleIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isPro) return;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const storageKey = `tradinglekha_analytics_pretrade_ticks_${todayKey}`;
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setTickedRuleIds(parsed);
+      }
+    } catch {}
+
+    const loadRules = () => {
+      fetch("/api/user/rules")
+        .then((r) => (r.ok ? r.json() : []))
+        .then((data) => {
+          if (Array.isArray(data)) setChecklistRules(data);
+        })
+        .catch(() => {});
+    };
+    loadRules();
+    window.addEventListener("rulesUpdated", loadRules);
+    return () => window.removeEventListener("rulesUpdated", loadRules);
+  }, [isPro]);
+
+  const toggleChecklistTick = (ruleId: string) => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const storageKey = `tradinglekha_analytics_pretrade_ticks_${todayKey}`;
+    setTickedRuleIds((prev) => {
+      const next = prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId];
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleAddChecklistRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newChecklistRule.trim();
+    if (!trimmed || isSavingRule) return;
+    setIsSavingRule(true);
+    try {
+      const res = await fetch("/api/user/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setChecklistRules((prev) => [...prev, created]);
+        setNewChecklistRule("");
+        window.dispatchEvent(new Event("rulesUpdated"));
+      }
+    } finally {
+      setIsSavingRule(false);
+    }
+  };
+
+  const handleDeleteChecklistRule = async (ruleId: string) => {
+    setChecklistRules((prev) => prev.filter((r) => r.id !== ruleId));
+    setTickedRuleIds((prev) => prev.filter((id) => id !== ruleId));
+    try {
+      await fetch(`/api/user/rules/${ruleId}`, { method: "DELETE" });
+      window.dispatchEvent(new Event("rulesUpdated"));
+    } catch {}
+  };
+
+  const checklistStats = useMemo(() => {
+    const total = trades.length;
+    if (total === 0) {
+      return {
+        total: 0,
+        compliantCount: 0,
+        brokenCount: 0,
+        complianceRate: 0,
+        compliantWinRate: 0,
+        brokenWinRate: 0,
+        compliantPnl: 0,
+        brokenPnl: 0,
+        brokenRuleCounts: [] as Array<{ id: string; text: string; count: number }>,
+      };
+    }
+    const compliant = trades.filter(
+      (t) =>
+        t.followedPlan !== false &&
+        t.psychology?.followedPlan !== false &&
+        (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0)
+    );
+    const broken = trades.filter(
+      (t) =>
+        t.followedPlan === false ||
+        t.psychology?.followedPlan === false ||
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+    );
+    const cWins = compliant.filter((t) => (t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+    const bWins = broken.filter((t) => (t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+    const compliantPnl = compliant.reduce((s, t) => s + (t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0), 0);
+    const brokenPnl = broken.reduce((s, t) => s + (t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0), 0);
+
+    const ruleCountMap: Record<string, number> = {};
+    for (const t of trades) {
+      if (Array.isArray(t.brokenRuleIds)) {
+        for (const rid of t.brokenRuleIds) {
+          ruleCountMap[rid] = (ruleCountMap[rid] || 0) + 1;
+        }
+      }
+    }
+    const brokenRuleCounts = Object.entries(ruleCountMap)
+      .map(([id, count]) => ({
+        id,
+        text: checklistRules.find((r) => r.id === id)?.text || "Custom Rule",
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4);
+
+    return {
+      total,
+      compliantCount: compliant.length,
+      brokenCount: broken.length,
+      complianceRate: Math.round((compliant.length / total) * 100),
+      compliantWinRate: compliant.length > 0 ? Math.round((cWins / compliant.length) * 100) : 0,
+      brokenWinRate: broken.length > 0 ? Math.round((bWins / broken.length) * 100) : 0,
+      compliantPnl,
+      brokenPnl,
+      brokenRuleCounts,
+    };
+  }, [trades, checklistRules]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -1438,6 +1579,184 @@ export function TabHabits({
           </div>
         );
       })()}
+      </LazyViewportSection>
+
+      {/* ========================================================================= */}
+      {/* STANDALONE PRE-TRADE DISCIPLINE CHECKLIST CARD (Pro & Premium Only)       */}
+      {/* ========================================================================= */}
+      <LazyViewportSection minHeight="320px">
+        {!isPro ? (
+          <div className="rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-3 shadow-xs">
+            <div className="w-11 h-11 rounded-2xl bg-secondary border border-border flex items-center justify-center">
+              <Lock className="w-5 h-5 text-sky-500" />
+            </div>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+              Pro &amp; Premium Feature
+            </span>
+            <h3 className="text-lg font-bold text-foreground">Pre-Trade Discipline Checklist</h3>
+            <p className="text-xs sm:text-sm text-muted-foreground max-w-md">
+              Create your own pre-trade checklist, tick items before entering trades, and measure compliance vs. win rate. Upgrade to Pro to unlock.
+            </p>
+            <a
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold hover:bg-sky-600 transition-colors"
+            >
+              <Sparkles size={13} />
+              <span>Upgrade to Pro</span>
+            </a>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-4">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+                  <ListChecks size={18} className="text-emerald-500" />
+                  <span>Pre-Trade Discipline Checklist</span>
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Build your pre-trade checklist, tick items before executing, and track checklist adherence across logged trades.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  {checklistStats.complianceRate}% Compliance
+                </span>
+                {checklistRules.length > 0 && (
+                  <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-secondary text-foreground border border-border">
+                    {tickedRuleIds.filter((id) => checklistRules.some((r) => r.id === id)).length}/{checklistRules.length} Ready
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Left 5 Cols: Trade Compliance Metrics */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold block">
+                      Followed Checklist
+                    </span>
+                    <div className="text-xl font-black font-mono text-foreground">
+                      {checklistStats.compliantWinRate}% <span className="text-xs font-normal text-muted-foreground">WR</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-muted-foreground">
+                      {checklistStats.compliantCount} trades ·{" "}
+                      <span className={checklistStats.compliantPnl >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                        {displayMoney(checklistStats.compliantPnl)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/20 space-y-1">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400 font-bold block">
+                      Broke / Skipped
+                    </span>
+                    <div className="text-xl font-black font-mono text-foreground">
+                      {checklistStats.brokenWinRate}% <span className="text-xs font-normal text-muted-foreground">WR</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-muted-foreground">
+                      {checklistStats.brokenCount} trades ·{" "}
+                      <span className={checklistStats.brokenPnl >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                        {displayMoney(checklistStats.brokenPnl)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {checklistStats.brokenRuleCounts.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-secondary/30 border border-border/70 space-y-2">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-bold block">
+                      Most Violated Rules
+                    </span>
+                    <div className="space-y-1.5">
+                      {checklistStats.brokenRuleCounts.map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-foreground truncate">{item.text}</span>
+                          <span className="font-mono font-bold text-rose-500 shrink-0">{item.count}x</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Right 7 Cols: Create & Tick Pre-Trade Checklist */}
+              <div className="lg:col-span-7 space-y-3">
+                <form onSubmit={handleAddChecklistRule} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newChecklistRule}
+                    onChange={(e) => setNewChecklistRule(e.target.value)}
+                    placeholder="Create a checklist item (e.g. Confirm HTF bias & hard stop-loss)..."
+                    className="flex-1 h-10 px-3.5 rounded-xl border border-border bg-background text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSavingRule || !newChecklistRule.trim()}
+                    className="h-10 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1.5"
+                  >
+                    <Plus size={14} />
+                    <span>Add</span>
+                  </button>
+                </form>
+
+                {checklistRules.length === 0 ? (
+                  <div className="p-5 rounded-xl border border-dashed border-border bg-secondary/20 text-center text-xs text-muted-foreground">
+                    No pre-trade checklist items yet. Add your first rule above—it will also appear automatically in the Log Trade modal.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                    {checklistRules.map((rule) => {
+                      const isTicked = tickedRuleIds.includes(rule.id);
+                      return (
+                        <div
+                          key={rule.id}
+                          className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border transition-all ${
+                            isTicked
+                              ? "bg-emerald-500/10 border-emerald-500/30"
+                              : "bg-secondary/30 border-border hover:bg-secondary/50"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleChecklistTick(rule.id)}
+                            className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <span
+                              className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                                isTicked
+                                  ? "bg-emerald-500 border-emerald-500 text-white"
+                                  : "border-muted-foreground/50 bg-background"
+                              }`}
+                            >
+                              {isTicked && <Check size={11} strokeWidth={3} />}
+                            </span>
+                            <span
+                              className={`text-xs sm:text-sm font-medium truncate ${
+                                isTicked ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"
+                              }`}
+                            >
+                              {rule.text}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteChecklistRule(rule.id)}
+                            title="Delete rule"
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </LazyViewportSection>
     </div>
   );

@@ -61,6 +61,19 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const accountId = String(body.accountId || "profile_1");
 
+    if (Array.isArray(body.notes)) {
+      for (const note of body.notes) {
+        const content = typeof note?.content === "string" ? note.content : "";
+        const wordCount = content.trim() ? content.trim().split(/\s+/).filter(Boolean).length : 0;
+        if (wordCount > 5000) {
+          return NextResponse.json(
+            { error: "Personal notes are limited to 5,000 words." },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const existing = await prisma.dailyJournal.findUnique({
       where: {
         userId_date: {

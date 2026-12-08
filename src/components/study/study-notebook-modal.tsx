@@ -562,13 +562,31 @@ export function StudyNotebookModal({
 
                 {/* Lined Paper Writing Canvas */}
                 <div className="flex-1 min-h-0 rounded-2xl border border-border/80 bg-[#FAF9F5] dark:bg-zinc-900/95 shadow-xs overflow-y-auto custom-scrollbar px-5 sm:px-10 py-6 sm:py-8 flex flex-col">
-                  <input
-                    type="text"
-                    value={formTitle}
-                    onChange={(e) => setFormTitle(e.target.value)}
-                    placeholder="Untitled"
-                    className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none mb-3 shrink-0"
-                  />
+                  <div className="flex items-center justify-between gap-3 mb-3 shrink-0">
+                    <input
+                      type="text"
+                      value={formTitle}
+                      onChange={(e) => setFormTitle(e.target.value)}
+                      placeholder="Untitled"
+                      className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none"
+                    />
+                    {(() => {
+                      const wc = formContent.trim() ? formContent.trim().split(/\s+/).filter(Boolean).length : 0;
+                      return (
+                        <span
+                          className={`text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-md border ${
+                            wc > 5000
+                              ? "bg-rose-500/10 text-rose-500 border-rose-500/30"
+                              : wc >= 4500
+                              ? "bg-amber-500/10 text-amber-500 border-amber-500/30"
+                              : "bg-secondary/60 text-muted-foreground border-border"
+                          }`}
+                        >
+                          {wc.toLocaleString()} / 5,000 words
+                        </span>
+                      );
+                    })()}
+                  </div>
 
                   <div className="relative flex-1 min-h-[380px]">
                     {!formContent && (

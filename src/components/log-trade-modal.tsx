@@ -269,6 +269,8 @@ export function LogTradeModal({
   const [setupSearchQuery, setSetupSearchQuery] = useState("");
   const setupDropdownRef = useRef<HTMLDivElement>(null);
   const [availableRules, setAvailableRules] = useState<any[]>([]);
+  const [newRuleText, setNewRuleText] = useState("");
+  const [isAddingRule, setIsAddingRule] = useState(false);
   const [brokenRuleIds, setBrokenRuleIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -812,7 +814,7 @@ export function LogTradeModal({
       : ""
   );
   const [tradeType, setTradeType] = useState<string>(
-    existingTrade?.tradeMetadata?.tradeType || existingTrade?.tradeType || "Day"
+    existingTrade?.tradeMetadata?.tradeType || existingTrade?.tradeType || "Scalp"
   );
 
   // Binary Options Fields
@@ -1199,7 +1201,7 @@ export function LogTradeModal({
         setOthersPnlMode(existingTrade.tradeMetadata?.othersPnlMode === "linear" ? "linear" : "manual");
         setManualGrossPnl(existingTrade.tradeMetadata?.manualGrossPnl !== undefined && existingTrade.tradeMetadata?.manualGrossPnl !== null ? String(existingTrade.tradeMetadata.manualGrossPnl) : "");
         setManualNetPnl(existingTrade.tradeMetadata?.manualNetPnl !== undefined && existingTrade.tradeMetadata?.manualNetPnl !== null ? String(existingTrade.tradeMetadata.manualNetPnl) : "");
-        setTradeType(existingTrade.tradeMetadata?.tradeType || existingTrade.tradeType || "Day");
+        setTradeType(existingTrade.tradeMetadata?.tradeType || existingTrade.tradeType || "Scalp");
 
         // Binary fields
         setOptionType(getInitialOptionType(existingTrade));
@@ -2765,7 +2767,7 @@ export function LogTradeModal({
       ? safeParseDateToIso(exitTime, existingTrade?.exitTime || parsedOpenedAt)
       : (existingTrade?.exitTime || null);
 
-    const maxShots = userTier === "pro" || userTier === "premium" ? 2 : 1;
+    const maxShots = userTier === "premium" ? 2 : 1;
     const allShots = [screenshotUrl, extraScreenshotUrl]
       .map((u) => (u || "").trim())
       .filter(Boolean)
@@ -4242,7 +4244,7 @@ export function LogTradeModal({
                         <Activity size={13} className="text-primary" /> Execution Details
                       </h4>
                       <div className="flex items-center gap-2">
-                        {/* Attach Screenshot Triggers (1 for Essential, up to 2 for Pro/Premium) */}
+                        {/* Attach Screenshot Triggers (1 for Essential/Pro, up to 2 for Premium) */}
                         <button
                           type="button"
                           onClick={() => {
@@ -4260,13 +4262,13 @@ export function LogTradeModal({
                           <Camera size={12} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
                           <span>
                             {screenshotUrl
-                              ? extraScreenshotUrl && (userTier === "pro" || userTier === "premium")
+                              ? extraScreenshotUrl && userTier === "premium"
                                 ? "2 Charts ✓"
                                 : "Chart 1 ✓"
                               : "+ Chart"}
                           </span>
                         </button>
-                        {(userTier === "pro" || userTier === "premium") && screenshotUrl && (
+                        {userTier === "premium" && screenshotUrl && (
                           <button
                             type="button"
                             onClick={() => {
@@ -4279,7 +4281,7 @@ export function LogTradeModal({
                                 ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
                                 : "bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border"
                             }`}
-                            title="Attach a 2nd chart screenshot for this trade (Pro)"
+                            title="Attach a 2nd chart screenshot for this trade (Premium)"
                           >
                             <Camera size={12} className={extraScreenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
                             <span>{extraScreenshotUrl ? "Replace #2" : "+ 2nd Chart"}</span>
@@ -5293,41 +5295,26 @@ export function LogTradeModal({
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                     {/* Left Column: Pre-Trade Discipline Checklist (Gated for Pro/Premium) */}
                     {checkMonthlyScanQuota().tier === "basic" ? (
-                      <div className="bg-secondary/20 border border-border/60 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+                      <div className="bg-secondary/20 border border-border/60 rounded-2xl p-4 flex flex-col items-start justify-between space-y-3">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                            <Lock size={13} className="text-muted-foreground" />
+                            <Lock size={13} className="text-sky-500" />
                             <span>Pre-Trade Discipline Checklist</span>
-                            <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">Pro</span>
+                            <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                              Pro
+                            </span>
                           </div>
                           <p className="text-[11px] text-muted-foreground leading-relaxed">
-                            Pre-trade checklist auditing is an Advanced Analytics feature reserved for Pro &amp; Premium plans.
+                            Create custom pre-trade rules, tick them before execution, and track compliance in Analytics.
                           </p>
                         </div>
-                        <div className="flex gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setFollowedPlan(true)}
-                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                              followedPlan
-                                ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
-                                : "bg-card text-muted-foreground border-border hover:bg-secondary"
-                            }`}
-                          >
-                            Followed Plan 100%
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFollowedPlan(false)}
-                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                              !followedPlan
-                                ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
-                                : "bg-card text-muted-foreground border-border hover:bg-secondary"
-                            }`}
-                          >
-                            Broke Plan / Mistake
-                          </button>
-                        </div>
+                        <a
+                          href="/pricing"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500 text-sky-600 dark:text-sky-400 hover:text-white border border-sky-500/25 text-xs font-bold transition-all"
+                        >
+                          <Sparkles size={13} />
+                          <span>Upgrade to Pro to Unlock</span>
+                        </a>
                       </div>
                     ) : (
                     <div className="bg-secondary/30 border border-border/80 rounded-2xl p-4 space-y-3 flex flex-col justify-between">
@@ -5340,7 +5327,7 @@ export function LogTradeModal({
                             </label>
                             <p className="text-[11px] text-muted-foreground">
                               {availableRules.length === 0
-                                ? "Confirm whether you adhered strictly to your trading rules."
+                                ? "Add checklist rules below or confirm plan adherence."
                                 : `${availableRules.length - brokenRuleIds.length} of ${availableRules.length} rules adhered to.`}
                             </p>
                           </div>
@@ -5356,6 +5343,67 @@ export function LogTradeModal({
                               {brokenRuleIds.length === 0 ? "100% Adherence" : `${brokenRuleIds.length} Violated`}
                             </span>
                           )}
+                        </div>
+
+                        {/* Quick Inline Rule Creator */}
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={newRuleText}
+                            onChange={(e) => setNewRuleText(e.target.value)}
+                            onKeyDown={async (e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                const trimmed = newRuleText.trim();
+                                if (!trimmed || isAddingRule) return;
+                                setIsAddingRule(true);
+                                try {
+                                  const res = await fetch("/api/user/rules", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ text: trimmed }),
+                                  });
+                                  if (res.ok) {
+                                    const created = await res.json();
+                                    setAvailableRules((prev) => [...prev, created]);
+                                    setNewRuleText("");
+                                    window.dispatchEvent(new Event("rulesUpdated"));
+                                  }
+                                } finally {
+                                  setIsAddingRule(false);
+                                }
+                              }
+                            }}
+                            placeholder="Add checklist rule (e.g. Wait for 15m close)..."
+                            className="flex-1 h-8 px-2.5 rounded-lg border border-border bg-card text-[11px] text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary"
+                          />
+                          <button
+                            type="button"
+                            disabled={isAddingRule || !newRuleText.trim()}
+                            onClick={async () => {
+                              const trimmed = newRuleText.trim();
+                              if (!trimmed || isAddingRule) return;
+                              setIsAddingRule(true);
+                              try {
+                                const res = await fetch("/api/user/rules", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ text: trimmed }),
+                                });
+                                if (res.ok) {
+                                  const created = await res.json();
+                                  setAvailableRules((prev) => [...prev, created]);
+                                  setNewRuleText("");
+                                  window.dispatchEvent(new Event("rulesUpdated"));
+                                }
+                              } finally {
+                                setIsAddingRule(false);
+                              }
+                            }}
+                            className="h-8 px-2.5 rounded-lg bg-foreground text-background text-[11px] font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0"
+                          >
+                            + Add
+                          </button>
                         </div>
 
                         {availableRules.length === 0 ? (
@@ -5619,15 +5667,35 @@ export function LogTradeModal({
                           Chart context, market catalyst, or general execution notes.
                         </p>
                       </div>
-                      {notes.trim().length > 0 && (
-                        <span className="text-[10px] font-mono font-semibold text-primary">
-                          {notes.trim().length} chars
-                        </span>
-                      )}
+                      {(() => {
+                        const wc = notes.trim() ? notes.trim().split(/\s+/).filter(Boolean).length : 0;
+                        return (
+                          <span
+                            className={`text-[10px] font-mono font-semibold ${
+                              wc >= 3000
+                                ? "text-rose-500"
+                                : wc >= 2700
+                                ? "text-amber-500"
+                                : "text-primary"
+                            }`}
+                          >
+                            {wc.toLocaleString()} / 3,000 words
+                          </span>
+                        );
+                      })()}
                     </div>
                     <textarea
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        const words = next.trim() ? next.trim().split(/\s+/).filter(Boolean) : [];
+                        if (words.length > 3000) {
+                          setNotes(words.slice(0, 3000).join(" "));
+                          toast.error("Trade notes are limited to 3,000 words.");
+                          return;
+                        }
+                        setNotes(next);
+                      }}
                       placeholder="Write any additional notes about this trade setup, market structure, or post-trade takeaway..."
                       rows={3}
                       className="w-full px-3.5 py-2.5 bg-card border border-border rounded-xl text-xs text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 resize-y transition-all"

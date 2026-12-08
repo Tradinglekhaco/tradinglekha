@@ -8,12 +8,14 @@ import { useState } from "react";
 
 export function ProFeatureLock({ 
   isPro = false, 
+  requiredTier = "pro",
   title = "Pro Feature", 
   featureName, 
   description,
   children 
 }: { 
   isPro?: boolean;
+  requiredTier?: "pro" | "premium";
   title?: string;
   featureName?: string;
   description?: string;
@@ -28,7 +30,7 @@ export function ProFeatureLock({
 
   return (
     <>
-      {/* Locked feature gate — never renders underlying Pro/Premium content for Basic users */}
+      {/* Locked feature gate — never renders underlying Pro/Premium content for non-eligible users */}
       <div
         onClick={() => setIsOpen(true)}
         className="relative group cursor-pointer overflow-hidden rounded-2xl border border-border bg-card flex flex-col items-center justify-center text-center p-8 sm:p-12 min-h-[340px] hover:border-sky-500/50 transition-colors"
@@ -37,7 +39,7 @@ export function ProFeatureLock({
           <Lock className="w-5 h-5 text-muted-foreground group-hover:text-sky-500 transition-colors" />
         </div>
         <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 mb-2">
-          Pro &amp; Premium Feature
+          {requiredTier === "premium" ? "Premium Feature" : "Pro & Premium Feature"}
         </span>
         <h4 className="text-xl font-bold text-foreground">{displayTitle}</h4>
         {description && (

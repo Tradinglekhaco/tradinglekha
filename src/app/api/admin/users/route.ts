@@ -18,11 +18,18 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search")?.trim() || "";
     const tier = searchParams.get("tier")?.trim().toLowerCase() || "all";
     const status = searchParams.get("status")?.trim().toLowerCase() || "all";
+    const role = searchParams.get("role")?.trim().toLowerCase() || "all";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10) || 20));
     const skip = (page - 1) * limit;
 
     const where: any = {};
+
+    if (role === "admin") {
+      where.role = "admin";
+    } else if (role === "trader" || role === "user") {
+      where.role = { not: "admin" };
+    }
 
     if (search) {
       where.OR = [
@@ -66,8 +73,10 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const [total, dbUsers] = await Promise.all([
+    const [total, totalAllUsers, totalAdmins, dbUsers] = await Promise.all([
       prisma.user.count({ where }),
+      prisma.user.count(),
+      prisma.user.count({ where: { role: "admin" } }),
       prisma.user.findMany({
         where,
         select: {
@@ -84,8 +93,23 @@ export async function GET(req: NextRequest) {
           subscriptions: {
             where: { status: "active" },
             orderBy: { createdAt: "desc" },
-            select: { planType: true },
+            select: { planType: true, currentPeriodEnd: true, createdAt: true },
             take: 1,
+          },
+          trades: {
+            select: {
+              followedPlan: true,
+              stopLoss: true,
+              riskAmount: true,
+              realizedPnl: true,
+              emotion: true,
+              entryReason: true,
+              exitReason: true,
+              lessonLearned: true,
+              setupId: true,
+              setupLegacy: true,
+              size: true,
+            },
           },
           _count: {
             select: { trades: true },
@@ -107,17 +131,68 @@ export async function GET(req: NextRequest) {
           ? "pro"
           : "basic";
 
+      let billingCycle: "monthly" | "yearly" | null = null;
+      if (userTier === "premium") {
+        billingCycle = "yearly";
+      } else if (userTier === "pro" && activeSub) {
+        if (rawPlan === "yearly") {
+          billingCycle = "yearly";
+        } else if (
+          activeSub.currentPeriodEnd &&
+          activeSub.createdAt &&
+          activeSub.currentPeriodEnd.getTime() - activeSub.createdAt.getTime() >
+            60 * 24 * 60 * 60 * 1000
+        ) {
+          billingCycle = "yearly";
+        } else {
+          billingCycle = "monthly";
+        }
+      }
+
+      const userTrades = Array.isArray((u as any).trades) ? (u as any).trades : [];
+      let computedDisciplineScore = 0;
+      if (userTrades.length > 0) {
+        const n = userTrades.length;
+        const planOk = userTrades.filter((t: any) => t.followedPlan !== false).length;
+        const slOk = userTrades.filter((t: any) => t.stopLoss != null && Number(t.stopLoss) > 0).length;
+        const riskOk = userTrades.filter((t: any) => t.riskAmount != null && Number(t.riskAmount) > 0).length;
+        const cleanEmo = userTrades.filter((t: any) => {
+          const emo = String(t.emotion || "").toUpperCase();
+          return !["FOMO", "REVENGE", "GREED", "FEAR", "TILT", "ANXIOUS"].includes(emo);
+        }).length;
+        let journalSum = 0;
+        for (const t of userTrades) {
+          let s = 0;
+          if (t.entryReason && String(t.entryReason).trim().length > 5) s += 35;
+          if ((t.exitReason && String(t.exitReason).trim().length > 5) || (t.lessonLearned && String(t.lessonLearned).trim().length > 5)) s += 35;
+          if (t.setupId || t.setupLegacy) s += 15;
+          if (t.emotion) s += 15;
+          journalSum += s;
+        }
+        const strategyPts = Math.round((planOk / n) * 25);
+        const riskPts = Math.round(((riskOk > 0 ? riskOk : planOk) / n) * 25);
+        const slPts = Math.round((slOk / n) * 15);
+        const overtradePts = 15;
+        const psychPts = Math.round((cleanEmo / n) * 10);
+        const journalPts = Math.round((journalSum / (n * 100)) * 10);
+        computedDisciplineScore = Math.max(
+          0,
+          Math.min(100, strategyPts + riskPts + slPts + overtradePts + psychPts + journalPts)
+        );
+      }
+
       return {
         id: u.id,
         name: u.fullName || u.email.split("@")[0] || "Trader",
         email: u.email,
         role: u.role || "trader",
         tier: userTier,
+        billingCycle,
         isVerifiedTrader: Boolean(u.isVerifiedTrader),
         isBanned: Boolean(u.isBanned),
         banReason: u.banReason || null,
-        totalTrades: (u as any)._count?.trades ?? (Array.isArray((u as any).trades) ? (u as any).trades.length : 0),
-        disciplineScore: u.disciplineScore ?? 50,
+        totalTrades: (u as any)._count?.trades ?? userTrades.length,
+        disciplineScore: computedDisciplineScore,
         currency: u.defaultCurrency || "USD",
         createdAt: u.createdAt instanceof Date ? u.createdAt.toISOString() : (u.createdAt ? new Date(u.createdAt).toISOString() : new Date().toISOString()),
       };
@@ -126,6 +201,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       users: formattedUsers,
+      summary: {
+        totalUsers: totalAllUsers,
+        totalAdmins,
+        totalTraders: Math.max(0, totalAllUsers - totalAdmins),
+      },
       pagination: {
         total,
         page,

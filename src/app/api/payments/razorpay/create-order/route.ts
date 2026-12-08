@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createRazorpayOrder, getRazorpayKeys } from "@/lib/razorpay";
 import { computePromoDiscountInr, validatePromoCode } from "@/lib/promo-codes";
+import { DEFAULT_PRICING_CONFIG } from "@/lib/pricing-defaults";
 
 export async function POST(req: Request) {
   try {
@@ -76,9 +77,17 @@ export async function POST(req: Request) {
     }
 
     // Server-enforced pricing (tamper-proof):
-    // Pro Monthly = INR 299, Pro Yearly = INR 2,499
+    // Pro Monthly = INR 299 / USD 3.49, Pro Yearly = INR 2,499 / USD 26.99
     const tier = "pro";
-    const baseAmountInr = billingCycle === "yearly" ? 2499 : 299;
+    const requestedCurrency = String(body.currency || "INR").toUpperCase() === "USD" ? "USD" : "INR";
+    const baseAmountInr =
+      billingCycle === "yearly"
+        ? DEFAULT_PRICING_CONFIG.proYearly.inrAmount
+        : DEFAULT_PRICING_CONFIG.proMonthly.inrAmount;
+    const baseAmountUsd =
+      billingCycle === "yearly"
+        ? DEFAULT_PRICING_CONFIG.proYearly.usdAmount
+        : DEFAULT_PRICING_CONFIG.proMonthly.usdAmount;
 
     let appliedPromoCode: string | null = null;
     let discountPercent = 0;
@@ -98,20 +107,30 @@ export async function POST(req: Request) {
     }
 
     const amountInInr = Math.max(1, baseAmountInr - discountInr);
-    const amountInPaise = amountInInr * 100;
+    const discountUsd =
+      discountInr > 0 && baseAmountInr > 0
+        ? Number(((discountInr / baseAmountInr) * baseAmountUsd).toFixed(2))
+        : 0;
+    const amountInUsd = Math.max(0.5, Number((baseAmountUsd - discountUsd).toFixed(2)));
+
+    const orderCurrency = requestedCurrency;
+    const orderAmountMajor = orderCurrency === "USD" ? amountInUsd : amountInInr;
+    const orderAmountMinor =
+      orderCurrency === "USD" ? Math.round(amountInUsd * 100) : amountInInr * 100;
 
     const receipt = `rcpt_${tier}_${user.id.substring(0, 8)}_${Date.now()}`;
 
     // Create Razorpay order via REST API / SDK with fallback
     const order = await createRazorpayOrder({
-      amount: amountInPaise,
-      currency: "INR",
+      amount: orderAmountMinor,
+      currency: orderCurrency,
       receipt,
       notes: {
         userId: user.id,
         userEmail: user.email || "",
         plan: tier,
         billingCycle,
+        currency: orderCurrency,
         promoCode: appliedPromoCode || "",
         discountPercent: String(discountPercent),
         discountInr: String(discountInr),
@@ -123,8 +142,8 @@ export async function POST(req: Request) {
       data: {
         userId: user.id,
         orderId: order.id,
-        amount: amountInInr,
-        currency: "INR",
+        amount: orderAmountMajor,
+        currency: orderCurrency,
         plan: tier,
         billingCycle,
         status: "created",
@@ -136,8 +155,8 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       orderId: order.id,
-      amount: amountInPaise,
-      currency: "INR",
+      amount: orderAmountMinor,
+      currency: orderCurrency,
       plan: tier,
       billingCycle,
       razorpayKeyId: keyId,

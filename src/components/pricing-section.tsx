@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
 import { PlanCheckoutModal, PLAN_FEATURES } from "@/components/plan-checkout-modal";
+import { PlanBadge } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
@@ -252,7 +253,10 @@ export function PricingSection({
     sizeClass: string,
     isDesktopMode: boolean = false
   ) => {
-    const isUserCurrentPlan = loggedIn && resolvedTier === plan.planKey;
+    const isUserCurrentPlan =
+      loggedIn &&
+      resolvedTier === plan.planKey &&
+      (plan.planKey !== "pro" || currentBillingCycle === proBilling);
     const isIncludedInPlan =
       loggedIn &&
       ((resolvedTier === "premium" && (plan.planKey === "basic" || plan.planKey === "pro")) ||
@@ -540,7 +544,7 @@ export function PricingSection({
 
           {(() => {
             let btnText = plan.ctaText;
-            const isCurrent = loggedIn && resolvedTier === plan.planKey;
+            const isCurrent = isUserCurrentPlan;
             const isIncluded = loggedIn && isIncludedInPlan;
             const isProSameOrDowngrade =
               loggedIn &&
@@ -555,7 +559,7 @@ export function PricingSection({
                 btnText =
                   currentBillingCycle === "yearly" && proBilling === "monthly"
                     ? "Included in Pro Yearly"
-                    : "You can do the payment after your plan expires";
+                    : "Current Plan";
               } else if (isCurrent) {
                 btnText = "Current Plan";
               } else if (isIncluded) {
@@ -594,15 +598,27 @@ export function PricingSection({
             }
 
             if (isProSameOrDowngrade) {
+              const isExactProPlan = currentBillingCycle === proBilling;
               return (
-                <button
-                  type="button"
-                  disabled
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full py-3.5 px-3 text-center rounded-xl font-bold text-xs bg-secondary text-muted-foreground border border-border cursor-not-allowed leading-snug"
-                >
-                  {btnText}
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full py-3.5 px-3 text-center rounded-xl font-bold text-xs cursor-not-allowed leading-snug ${
+                      isExactProPlan
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                        : "bg-secondary text-muted-foreground border border-border"
+                    }`}
+                  >
+                    {btnText}
+                  </button>
+                  {isExactProPlan && (
+                    <p className="text-[11px] text-center text-muted-foreground leading-snug">
+                      You can do the payment after your plan expires.
+                    </p>
+                  )}
+                </div>
               );
             }
 
@@ -753,11 +769,17 @@ export function PricingSection({
           </div>
         </div>
 
-        {/* User plan status indicator — clean text only, no pill */}
+        {/* User plan status indicator using real PlanBadge */}
         {loggedIn && (
           <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
-            <span>
-              Active Plan: <strong className="text-emerald-500 uppercase font-bold">{resolvedTier === "basic" ? "Essential" : resolvedTier}</strong>
+            <span className="inline-flex items-center gap-1.5">
+              <span>Active Plan:</span>
+              <PlanBadge plan={resolvedTier} size="xs" />
+              {resolvedTier === "pro" && (
+                <span className="text-[11px] font-mono text-muted-foreground capitalize">
+                  ({currentBillingCycle})
+                </span>
+              )}
             </span>
             <span className="text-border">·</span>
             <Link href="/dashboard" className="text-foreground font-semibold underline underline-offset-4 hover:text-emerald-500 transition-colors">

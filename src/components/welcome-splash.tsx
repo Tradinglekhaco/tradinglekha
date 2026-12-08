@@ -122,7 +122,15 @@ export function WelcomeSplash({
     };
   }, [isOpen]);
 
-  const greetingLine = variant === "new" ? "Welcome," : "Welcome back,";
+  const cleanName = (name || "").trim();
+  const greetingLine =
+    variant === "new"
+      ? cleanName
+        ? "Welcome,"
+        : "Welcome"
+      : cleanName
+      ? "Welcome back,"
+      : "Welcome back";
 
   return (
     <AnimatePresence>
@@ -197,19 +205,21 @@ export function WelcomeSplash({
               {greetingLine}
             </motion.p>
 
-            <motion.h1
-              initial={{ opacity: 0, filter: "blur(18px)", scale: 0.95, y: 6 }}
-              animate={{ opacity: 1, filter: "blur(0px)", scale: 1, y: 0 }}
-              transition={{
-                duration: 0.95,
-                delay: 0.26,
-                ease: [0.16, 1, 0.3, 1],
-              }}
-              className="mt-2 text-4xl sm:text-[50px] font-bold tracking-[-0.03em] text-white leading-[1.08]"
-              style={{ textShadow: "0 0 36px rgba(255, 255, 255, 0.08)" }}
-            >
-              {name}
-            </motion.h1>
+            {cleanName && (
+              <motion.h1
+                initial={{ opacity: 0, filter: "blur(18px)", scale: 0.95, y: 6 }}
+                animate={{ opacity: 1, filter: "blur(0px)", scale: 1, y: 0 }}
+                transition={{
+                  duration: 0.95,
+                  delay: 0.26,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="mt-2 text-4xl sm:text-[50px] font-bold tracking-[-0.03em] text-white leading-[1.08]"
+                style={{ textShadow: "0 0 36px rgba(255, 255, 255, 0.08)" }}
+              >
+                {cleanName}
+              </motion.h1>
+            )}
           </div>
         </motion.div>
       )}

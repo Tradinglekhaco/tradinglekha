@@ -45,8 +45,17 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
   const [legalDrawerOpen, setLegalDrawerOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<"terms" | "refund">("terms");
 
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [displayCurrency, setDisplayCurrency] = useState<"INR" | "USD">("INR");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(() => {
+    const p = searchParams.get("plan")?.toLowerCase();
+    const c = searchParams.get("cycle")?.toLowerCase();
+    if (p === "premium" || p === "yearly" || p === "pro_yearly" || c === "yearly") return "yearly";
+    return "monthly";
+  });
+  const [displayCurrency, setDisplayCurrency] = useState<"INR" | "USD">(() => {
+    const curr = searchParams.get("currency")?.toUpperCase();
+    if (curr === "USD" || curr === "INR") return curr;
+    return "USD";
+  });
 
   useEffect(() => {
     setIsMounted(true);
@@ -60,13 +69,22 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     const initialPlan = searchParams.get("plan")?.toLowerCase();
     const initialCycle = searchParams.get("cycle")?.toLowerCase();
     const initialCurr = searchParams.get("currency")?.toUpperCase();
-    setDisplayCurrency(initialCurr === "USD" ? "USD" : "INR");
+    if (initialCurr === "USD" || initialCurr === "INR") {
+      setDisplayCurrency(initialCurr);
+    } else {
+      try {
+        const saved = localStorage.getItem("tradinglekha_pricing_currency")?.toUpperCase();
+        setDisplayCurrency(saved === "INR" ? "INR" : "USD");
+      } catch {
+        setDisplayCurrency("USD");
+      }
+    }
     if (initialPlan === "premium" || initialPlan === "yearly") {
       setSelectedPlan("premium");
       setBillingCycle("yearly");
     } else {
       setSelectedPlan("pro");
-      setBillingCycle(initialCycle === "yearly" ? "yearly" : "monthly");
+      setBillingCycle(initialPlan === "pro_yearly" || initialCycle === "yearly" ? "yearly" : "monthly");
     }
 
     const initialCoupon = searchParams.get("coupon")?.toUpperCase();
@@ -240,6 +258,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         body: JSON.stringify({
           plan: selectedPlan,
           billingCycle: billingCycle,
+          currency: displayCurrency,
           promoCode: appliedPromo?.code || undefined,
         }),
       });

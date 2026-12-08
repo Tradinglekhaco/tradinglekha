@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { playSound } from "@/lib/sound";
 import { formatCompactCurrencyBySystem, formatCompactNumber } from "@/lib/utils";
+import { MARKET_TYPE_OPTIONS, MarketTypeOption } from "@/lib/trade-math";
 
 interface RiskCalculatorInlineProps {
   currency?: "INR" | "USD";
@@ -35,59 +36,21 @@ export function RiskCalculatorInline({
   const [entryPriceStr, setEntryPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2450" : "185");
   const [stopLossPriceStr, setStopLossPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2420" : "180");
   const [targetPriceStr, setTargetPriceStr] = useState<string>(effectiveCurrency === "INR" ? "2525" : "197.5");
-  const [marketType, setMarketType] = useState<
-    "stocks" | "forex" | "crypto" | "futures" | "options" | "cfds"
-  >("stocks");
+  const [marketType, setMarketType] = useState<MarketTypeOption>("Stocks");
   const [lotMultiplier, setLotMultiplier] = useState<number>(1);
+  const [customLotsStr, setCustomLotsStr] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
 
-  const marketTypeOptions = [
-    {
-      id: "stocks" as const,
-      label: "Stocks",
-      defaultLot: 1,
-      hint: "1 unit = 1 share.",
-    },
-    {
-      id: "forex" as const,
-      label: "Forex",
-      defaultLot: 1000,
-      hint: "1,000 = micro lot · 100,000 = standard lot.",
-    },
-    {
-      id: "crypto" as const,
-      label: "Crypto",
-      defaultLot: 1,
-      hint: "1 unit = 1 coin or contract.",
-    },
-    {
-      id: "futures" as const,
-      label: "Futures",
-      defaultLot: activeCurrency === "INR" ? 25 : 1,
-      hint:
-        activeCurrency === "INR"
-          ? "1 lot = 25 units (editable per contract)."
-          : "1 contract = 1 unit (editable per symbol).",
-    },
-    {
-      id: "options" as const,
-      label: "Options",
-      defaultLot: activeCurrency === "INR" ? 75 : 100,
-      hint:
-        activeCurrency === "INR"
-          ? "1 lot = 75 units (editable per index)."
-          : "1 contract = 100 shares.",
-    },
-    {
-      id: "cfds" as const,
-      label: "CFDs",
-      defaultLot: 1,
-      hint: "1 unit = 1 CFD contract.",
-    },
-  ];
-
   const activeMarketOption =
-    marketTypeOptions.find((m) => m.id === marketType) || marketTypeOptions[0];
+    MARKET_TYPE_OPTIONS.find((m) => m.value === marketType) || MARKET_TYPE_OPTIONS[0];
+
+  const handleMarketTypeChange = (nextMarket: MarketTypeOption) => {
+    playSound("click");
+    setMarketType(nextMarket);
+    const opt = MARKET_TYPE_OPTIONS.find((m) => m.value === nextMarket);
+    setLotMultiplier(opt?.defaultMultiplier ?? 1);
+    setCustomLotsStr("");
+  };
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -116,14 +79,40 @@ export function RiskCalculatorInline({
   const slPercent = entryPrice > 0 ? (slDistance / entryPrice) * 100 : 0;
   const targetPercent = entryPrice > 0 ? (targetDistance / entryPrice) * 100 : 0;
 
-  const rawQty = slDistance > 0 ? Math.floor(riskAmount / slDistance) : 0;
-  const lots = lotMultiplier > 1 ? Math.floor(rawQty / lotMultiplier) : rawQty;
-  const effectiveQty = lotMultiplier > 1 ? lots * lotMultiplier : rawQty;
+  const safeMultiplier = Math.max(0.01, lotMultiplier || 1);
+  const supportsFractionalLots =
+    marketType === "Forex" ||
+    marketType === "Gold" ||
+    marketType === "Silver" ||
+    marketType === "Crypto" ||
+    marketType === "Commodities";
+
+  const rawUnits = slDistance > 0 ? riskAmount / slDistance : 0;
+  const autoLots =
+    safeMultiplier > 1
+      ? supportsFractionalLots
+        ? Number((rawUnits / safeMultiplier).toFixed(2))
+        : Math.floor(rawUnits / safeMultiplier)
+      : supportsFractionalLots
+      ? Number(rawUnits.toFixed(2))
+      : Math.floor(rawUnits);
+
+  const hasCustomLots = customLotsStr.trim() !== "" && !isNaN(parseFloat(customLotsStr));
+  const activeLots = hasCustomLots ? Math.max(0, parseFloat(customLotsStr) || 0) : autoLots;
+  const effectiveQty =
+    safeMultiplier > 1
+      ? Number((activeLots * safeMultiplier).toFixed(2))
+      : supportsFractionalLots
+      ? activeLots
+      : Math.floor(activeLots);
 
   const actualRisk = effectiveQty * slDistance;
   const potentialReward = effectiveQty * targetDistance;
   const rrNumeric = slDistance > 0 ? targetDistance / slDistance : 0;
   const riskRewardRatio = rrNumeric.toFixed(2);
+  const potentialReturnPct = accountCapital > 0 ? (potentialReward / accountCapital) * 100 : 0;
+  const actualRiskPct = accountCapital > 0 ? (actualRisk / accountCapital) * 100 : 0;
+  const sliderProgressPct = Math.min(100, Math.max(0, ((riskPercent - 0.25) / (5.0 - 0.25)) * 100));
 
   const handleCopy = () => {
     playSound("click");
@@ -274,16 +263,35 @@ export function RiskCalculatorInline({
               </div>
             </div>
 
-            {/* Slider */}
-            <input
-              type="range"
-              min="0.25"
-              max="5.0"
-              step="0.25"
-              value={riskPercent}
-              onChange={(e) => setRiskPercent(Number(e.target.value))}
-              className="w-full h-1.5 bg-muted rounded-lg appearance-none cursor-pointer accent-emerald-500"
-            />
+            {/* Custom Cross-Browser Pill Slider (Mobile & Desktop) */}
+            <div className="relative h-7 flex items-center select-none touch-none">
+              <div className="w-full h-2.5 rounded-full bg-secondary border border-border/60 overflow-hidden relative">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-75 ${
+                    isHighRisk
+                      ? "bg-gradient-to-r from-amber-500 to-rose-500"
+                      : "bg-gradient-to-r from-emerald-500/80 to-emerald-500"
+                  }`}
+                  style={{ width: `${sliderProgressPct}%` }}
+                />
+              </div>
+              <div
+                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.28)] border-2 transition-transform duration-100 ${
+                  isHighRisk ? "border-rose-500" : "border-emerald-500"
+                }`}
+                style={{ left: `${sliderProgressPct}%` }}
+              />
+              <input
+                type="range"
+                min="0.25"
+                max="5.0"
+                step="0.25"
+                value={riskPercent}
+                onChange={(e) => setRiskPercent(Number(e.target.value))}
+                aria-label="Max Risk Per Trade Percentage"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+              />
+            </div>
 
             {/* Quick Presets */}
             <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground pt-1">
@@ -396,62 +404,101 @@ export function RiskCalculatorInline({
             </div>
           </div>
 
-          {/* Asset-Based Market Type & Lot / Contract Size Selector */}
+          {/* Asset-Based Market Type, Multiplier & Lots Engine */}
           <div className="p-4 rounded-2xl bg-card border border-border space-y-4 shadow-2xs">
-            <div className="space-y-2.5">
-              <span className="text-xs font-semibold text-foreground block">
-                Market Type
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {marketTypeOptions.map((item) => {
-                  const active = marketType === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        playSound("click");
-                        setMarketType(item.id);
-                        setLotMultiplier(item.defaultLot);
-                      }}
-                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer select-none text-center ${
-                        active
-                          ? "bg-foreground text-background border-foreground shadow-xs font-bold"
-                          : "bg-secondary/60 hover:bg-secondary text-foreground border-border"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="border-t border-border/70 pt-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs sm:text-sm font-bold text-foreground block">
-                    Lot / Contract Size
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Market Type
+                  </label>
+                  <span className="text-[10px] font-mono font-bold text-primary">
+                    {safeMultiplier.toLocaleString()}x
                   </span>
-                  <span className="text-[11px] text-muted-foreground block">
-                    Units per lot or contract
+                </div>
+                <select
+                  value={marketType}
+                  onChange={(e) => handleMarketTypeChange(e.target.value as MarketTypeOption)}
+                  aria-label="Market Type"
+                  className="w-full h-10 px-3 rounded-xl border border-border bg-secondary/40 text-xs sm:text-sm font-semibold text-foreground outline-none focus:border-primary cursor-pointer"
+                >
+                  {MARKET_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-card text-foreground">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-muted-foreground">
+                  {activeMarketOption.hint}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Contract / Lot Multiplier
+                  </label>
+                  <span className="text-[10px] font-mono text-muted-foreground">
+                    Auto-applied
                   </span>
                 </div>
                 <input
                   type="number"
-                  min={1}
+                  min={0.01}
+                  step="any"
                   value={lotMultiplier}
                   onChange={(e) => {
-                    const v = Math.max(1, parseInt(e.target.value || "1", 10) || 1);
+                    const v = Math.max(0.01, parseFloat(e.target.value || "1") || 1);
                     setLotMultiplier(v);
                   }}
-                  aria-label="Lot or contract size"
-                  className="w-24 h-9 px-3 rounded-full border border-border bg-secondary/40 font-mono text-xs sm:text-sm font-bold text-foreground text-center focus:outline-hidden focus:border-primary"
+                  aria-label="Contract or lot multiplier"
+                  className="w-full h-10 px-3 rounded-xl border border-border bg-secondary/40 font-mono text-xs sm:text-sm font-bold text-foreground focus:outline-hidden focus:border-primary"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  1 lot = {safeMultiplier.toLocaleString()} units
+                </p>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                {activeMarketOption.hint}
-              </p>
+            </div>
+
+            <div className="border-t border-border/70 pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs sm:text-sm font-bold text-foreground block">
+                  Lots / Quantity Override
+                </span>
+                <span className="text-[11px] text-muted-foreground block">
+                  {hasCustomLots
+                    ? `Simulating ${activeLots} ${activeLots === 1 ? "lot" : "lots"} (${effectiveQty.toLocaleString()} units)`
+                    : `Auto-sized from ${riskPercent.toFixed(1)}% max risk`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={String(autoLots)}
+                  value={customLotsStr}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                      setCustomLotsStr(val);
+                    }
+                  }}
+                  aria-label="Custom lots or quantity"
+                  className="w-28 h-9 px-3 rounded-xl border border-border bg-secondary/40 font-mono text-xs sm:text-sm font-bold text-foreground text-center focus:outline-hidden focus:border-primary"
+                />
+                {hasCustomLots && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setCustomLotsStr("");
+                    }}
+                    className="px-2.5 h-9 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-[11px] font-semibold text-foreground cursor-pointer"
+                  >
+                    Auto
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -490,9 +537,9 @@ export function RiskCalculatorInline({
               <span className="text-sm font-bold text-muted-foreground">units</span>
             </div>
 
-            {lotMultiplier > 1 && (
+            {safeMultiplier > 1 && (
               <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold block">
-                = {lots} {lots === 1 ? "Lot" : "Lots"} ({lotMultiplier} per lot)
+                = {activeLots} {activeLots === 1 ? "Lot" : "Lots"} ({safeMultiplier.toLocaleString()} per lot)
               </span>
             )}
 
@@ -541,11 +588,18 @@ export function RiskCalculatorInline({
               </span>
             </div>
 
-            <div className="flex items-center justify-between py-1.5">
+            <div className="flex items-center justify-between py-1.5 border-b border-border">
               <span className="text-muted-foreground">Risk per Share / Point:</span>
               <span className="font-mono font-semibold text-foreground">
                 {currSym}
                 {slDistance.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between py-1.5">
+              <span className="text-muted-foreground">Potential Account Return:</span>
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                +{potentialReturnPct.toFixed(2)}% ({actualRiskPct.toFixed(2)}% risk)
               </span>
             </div>
           </div>

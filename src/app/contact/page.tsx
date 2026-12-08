@@ -8,7 +8,6 @@ import { AnimatedNavLinks } from "@/components/animated-nav";
 import { Mail, Clock, MessageSquare, ShieldCheck } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
-import { ContactFormClient } from "./contact-form-client";
 
 export const metadata: Metadata = {
   title: "Contact Support | Tradinglekha",
@@ -31,64 +30,56 @@ export default function ContactPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left 5 Cols: Contact Information */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-4">
-                <div className="flex items-center gap-3">
-                  <span className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    <Mail size={20} />
-                  </span>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">Direct Email</h3>
-                    <p className="text-xs text-muted-foreground">General support &amp; inquiries</p>
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <Mail size={20} />
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm text-foreground">Direct Email</h3>
+                  <p className="text-xs text-muted-foreground">General support &amp; inquiries</p>
                 </div>
-                <a 
-                  href="mailto:support@tradinglekha.com" 
-                  className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 hover:underline block pt-1"
-                >
-                  support@tradinglekha.com
-                </a>
               </div>
-
-              <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-4">
-                <div className="flex items-center gap-3">
-                  <span className="p-2.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-                    <ShieldCheck size={20} />
-                  </span>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">Privacy &amp; Compliance</h3>
-                    <p className="text-xs text-muted-foreground">Data requests &amp; account deletion</p>
-                  </div>
-                </div>
-                <a 
-                  href="mailto:privacy@tradinglekha.com" 
-                  className="text-sm font-semibold text-sky-600 dark:text-sky-400 hover:underline block pt-1"
-                >
-                  privacy@tradinglekha.com
-                </a>
-              </div>
-
-              <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-3">
-                <div className="flex items-center gap-3">
-                  <span className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                    <Clock size={20} />
-                  </span>
-                  <div>
-                    <h3 className="font-bold text-sm text-foreground">Turnaround Time</h3>
-                    <p className="text-xs text-muted-foreground">Monday through Saturday</p>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed pt-1">
-                  We strive to respond to all inquiries within <strong>24 business hours</strong>. Priority tickets from Pro &amp; Premium accounts are escalated first.
-                </p>
-              </div>
+              <a 
+                href="mailto:support@tradinglekha.com" 
+                className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 hover:underline block pt-1"
+              >
+                support@tradinglekha.com
+              </a>
             </div>
 
-            {/* Right 7 Cols: Interactive Contact Form */}
-            <div className="lg:col-span-7">
-              <ContactFormClient />
+            <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                  <ShieldCheck size={20} />
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm text-foreground">Privacy &amp; Compliance</h3>
+                  <p className="text-xs text-muted-foreground">Data requests &amp; account deletion</p>
+                </div>
+              </div>
+              <a 
+                href="mailto:privacy@tradinglekha.com" 
+                className="text-sm font-semibold text-sky-600 dark:text-sky-400 hover:underline block pt-1"
+              >
+                privacy@tradinglekha.com
+              </a>
+            </div>
+
+            <div className="p-6 rounded-3xl border border-border bg-card shadow-xs space-y-3">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  <Clock size={20} />
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm text-foreground">Turnaround Time</h3>
+                  <p className="text-xs text-muted-foreground">Monday through Saturday</p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed pt-1">
+                We strive to respond to all inquiries within <strong>24 business hours</strong>. Priority tickets from Pro &amp; Premium accounts are escalated first.
+              </p>
             </div>
           </div>
         </section>

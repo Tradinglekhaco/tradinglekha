@@ -21,6 +21,7 @@ import {
   PenLine,
 } from "lucide-react";
 import { DailyPlanSheet } from "@/components/daily-plan-sheet";
+import { useDashboardUser } from "@/components/dashboard-user-context";
 import {
   getCreativeDailyPrompt,
   getDailyPlan,
@@ -159,8 +160,18 @@ export default function Home() {
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string>("profile_1");
+  const { user: contextUser } = useDashboardUser();
+  const contextFirstName = useMemo(() => {
+    const raw =
+      contextUser?.fullName ||
+      contextUser?.username ||
+      contextUser?.email?.split("@")[0] ||
+      "";
+    return raw.trim().split(/\s+/)[0] || "";
+  }, [contextUser?.fullName, contextUser?.username, contextUser?.email]);
   const [greeting, setGreeting] = useState<string>("Welcome");
-  const [userName, setUserName] = useState<string>("Trader");
+  const [userName, setUserName] = useState<string>("");
+  const displayFirstName = userName || contextFirstName;
   const [isPlanSheetOpen, setIsPlanSheetOpen] = useState(false);
   const [isPlanLogTradeOpen, setIsPlanLogTradeOpen] = useState(false);
   const [hasTodayPlan, setHasTodayPlan] = useState(false);
@@ -813,7 +824,7 @@ export default function Home() {
           {/* Left: Greeting & Today's Date (Mobile only) */}
           <div className="shrink-0 md:hidden">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2" suppressHydrationWarning>
-              <span>{greeting}, {userName}</span>
+              <span>{displayFirstName ? `${greeting}, ${displayFirstName}` : greeting}</span>
               <span className="text-xl">👋</span>
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground mt-0.5" suppressHydrationWarning>

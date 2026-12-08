@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
-  ArrowRight,
   CheckCircle2,
   TrendingUp,
   Clock,
@@ -11,9 +10,12 @@ import {
   ShieldAlert,
   Flame,
   Award,
-  ChevronDown,
-  ChevronUp,
+  Sparkles,
+  ArrowUpDown,
+  AlertTriangle,
+  Plus,
 } from "lucide-react";
+import { toast } from "sonner";
 
 interface TabInsightsProps {
   trades: any[];
@@ -23,14 +25,28 @@ interface TabInsightsProps {
   timeframeLabel?: string;
 }
 
+type InsightCategory = "edge" | "leak" | "timing" | "sizing";
+
+interface InsightComparison {
+  leftLabel: string;
+  leftValue: string;
+  leftPct: number;
+  rightLabel: string;
+  rightValue: string;
+  rightPct: number;
+}
+
 interface InsightItem {
   id: string;
   title: string;
+  category: InsightCategory;
+  status: "edge" | "leak" | "neutral";
   headline: string;
   evidence: string;
   recommendation: string;
   gapText: string;
   sampleCount: number;
+  comparison?: InsightComparison;
 }
 
 export function TabInsights({
@@ -41,75 +57,85 @@ export function TabInsights({
   timeframeLabel = "All Time",
 }: TabInsightsProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
+  const [activeFilter, setActiveFilter] = useState<"all" | InsightCategory>("all");
+  const [savedRuleIds, setSavedRuleIds] = useState<Record<string, boolean>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   const insightsList: InsightItem[] = useMemo(() => {
     if (!trades || trades.length === 0) {
       return [
         {
           id: "hold_times",
-          title: "Hold times",
-          headline: "Insufficient trade data to detect hold duration patterns",
-          evidence: "Log at least 5 completed trades with entry and exit timestamps to unlock duration edge analysis.",
-          recommendation: "Record accurate entry and exit times in your trade log.",
-          gapText: "No data",
+          title: "Hold Duration Edge",
+          category: "timing",
+          status: "neutral",
+          headline: "Log 5+ trades with timestamps to unlock hold duration edge",
+          evidence: "We compare quick scalps (<15m) against longer holds (≥15m) to show where your expectancy concentrates.",
+          recommendation: "Record entry and exit times in your trade log.",
+          gapText: "Awaiting trade timestamps",
           sampleCount: 0,
         },
         {
           id: "emotions",
-          title: "Discipline",
-          headline: "Plan adherence tracking requires logged trade records",
-          evidence: "Toggle 'Followed Plan' or tag emotions on your entries to analyze emotional leakage.",
-          recommendation: "Always mark whether the trade execution aligned with your written rules.",
-          gapText: "No data",
+          title: "Plan Discipline Edge",
+          category: "leak",
+          status: "neutral",
+          headline: "Track Followed Plan vs. Broke Plan win rates",
+          evidence: "Use the Pre-Trade Discipline Checklist when logging trades to quantify how much rule breaks cost you.",
+          recommendation: "Mark checklist adherence on every trade entry.",
+          gapText: "Awaiting checklist data",
           sampleCount: 0,
         },
         {
           id: "time_of_day",
-          title: "Time of day",
-          headline: "Session performance will activate with IST trade timestamps",
-          evidence: "Trade entries between 9:15 AM and 3:30 PM IST will be split into market open, midday, and closing sessions.",
-          recommendation: "Execute during primary market liquidity windows.",
-          gapText: "No data",
+          title: "Session Window Edge",
+          category: "timing",
+          status: "neutral",
+          headline: "Discover your most profitable market session",
+          evidence: "Trades are grouped into Morning Open, Midday, and Closing sessions to isolate peak liquidity edge.",
+          recommendation: "Execute during your highest-expectancy session.",
+          gapText: "Awaiting session timestamps",
           sampleCount: 0,
         },
         {
           id: "best_setup",
-          title: "Best setup",
-          headline: "Setup alpha comparison requires logged strategy tags",
-          evidence: "Assign playbooks or strategy tags to your trades to identify your highest expectancy edge.",
-          recommendation: "Group your trades by strategy or setup in your journal.",
-          gapText: "No data",
+          title: "Playbook Alpha",
+          category: "edge",
+          status: "neutral",
+          headline: "Identify your #1 highest-expectancy setup",
+          evidence: "Tag your trades with a strategy or setup name to rank setups by net P&L and win rate.",
+          recommendation: "Tag every trade with its setup in the Trade Log.",
+          gapText: "Awaiting setup tags",
           sampleCount: 0,
         },
         {
-          id: "win_streaks",
-          title: "Win streaks",
-          headline: "Streak sizing analysis activates with sequential trades",
-          evidence: "We measure whether position sizing expands or contracts following consecutive wins.",
-          recommendation: "Maintain fixed unit risk regardless of previous trade outcome.",
-          gapText: "No data",
+          id: "directional_bias",
+          title: "Long vs. Short Bias",
+          category: "edge",
+          status: "neutral",
+          headline: "See whether Longs or Shorts drive your returns",
+          evidence: "Compare win rate and net P&L across Long and Short executions.",
+          recommendation: "Lean into your stronger directional side.",
+          gapText: "Awaiting trade history",
           sampleCount: 0,
         },
         {
-          id: "grade_discipline",
-          title: "Grade discipline",
-          headline: "Setup grade performance requires trade quality tagging",
-          evidence: "Rate your execution quality (A+, A, B, C, F) to identify where edge concentrates.",
-          recommendation: "Focus capital exclusively on high-conviction A+ setups.",
-          gapText: "No data",
+          id: "post_loss_revenge",
+          title: "Post-Loss Tilt Check",
+          category: "leak",
+          status: "neutral",
+          headline: "Detect revenge trading immediately after losses",
+          evidence: "Measures win rate and sizing on trades taken right after a losing trade.",
+          recommendation: "Take a 15-minute cooldown after any stop-loss.",
+          gapText: "Awaiting sequential trades",
           sampleCount: 0,
         },
       ];
     }
 
     // 1. Hold times calculation (< 15m vs >= 15m)
-    let shortWins = 0;
-    let shortTotal = 0;
-    let shortPnl = 0;
-    let longWins = 0;
-    let longTotal = 0;
-    let longPnl = 0;
-
+    let shortWins = 0, shortTotal = 0, shortPnl = 0;
+    let longWins = 0, longTotal = 0, longPnl = 0;
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       let holdMins = Number(t.holdMinutes ?? 0);
@@ -120,17 +146,12 @@ export function TabInsights({
       }
       if (holdMins > 0) {
         if (holdMins < 15) {
-          shortTotal++;
-          shortPnl += pnl;
-          if (pnl > 0) shortWins++;
+          shortTotal++; shortPnl += pnl; if (pnl > 0) shortWins++;
         } else {
-          longTotal++;
-          longPnl += pnl;
-          if (pnl > 0) longWins++;
+          longTotal++; longPnl += pnl; if (pnl > 0) longWins++;
         }
       }
     });
-
     const shortWr = shortTotal > 0 ? Math.round((shortWins / shortTotal) * 100) : 0;
     const longWr = longTotal > 0 ? Math.round((longWins / longTotal) * 100) : 0;
     const holdGap = Math.abs(longWr - shortWr);
@@ -138,252 +159,289 @@ export function TabInsights({
 
     const holdInsight: InsightItem = {
       id: "hold_times",
-      title: "Hold times",
+      title: "Hold Duration Edge",
+      category: "timing",
+      status: shortTotal + longTotal > 0 ? "edge" : "neutral",
       headline:
         shortTotal + longTotal > 0
-          ? `You win ${shortWr}% of quick trades (<15m) vs ${longWr}% of longer holds (≥15m)`
-          : `Trades held longer show distinct expectancy vs quick scalps`,
+          ? `${holdFavorsLong ? "Longer holds (≥15m)" : "Quick scalps (<15m)"} lead by ${holdGap}pp win rate`
+          : "Record entry & exit times to measure hold duration edge",
       evidence:
         shortTotal + longTotal > 0
-          ? `Short trades (<15m): ${shortWr}% WR across ${shortTotal} trades (${displayMoney(shortPnl)}). Longer holds: ${longWr}% WR across ${longTotal} trades (${displayMoney(longPnl)}).`
-          : `Record duration on your trades to calculate holding edge.`,
+          ? `<15m scalps: ${shortWr}% WR (${shortTotal} trades, ${displayMoney(shortPnl)}). ≥15m holds: ${longWr}% WR (${longTotal} trades, ${displayMoney(longPnl)}).`
+          : "No duration timestamps found on current trades.",
       recommendation: holdFavorsLong
-        ? "You realize stronger expectancy when giving trades room to develop. Avoid cutting winners prematurely."
-        : "Quick scalps show tighter risk control in your current playbook. Lock in gains methodically.",
-      gapText: `${holdGap}pp win rate gap · ${holdFavorsLong ? "longer holds win more" : "scalps perform better"}`,
+        ? "Give winning trades room to hit targets instead of cutting early."
+        : "Keep scalps tight and lock gains methodically on quick momentum.",
+      gapText: `${holdGap}pp win rate gap`,
       sampleCount: shortTotal + longTotal || trades.length,
+      comparison: shortTotal + longTotal > 0 ? {
+        leftLabel: `Scalps <15m (${shortTotal})`,
+        leftValue: `${shortWr}% WR`,
+        leftPct: shortWr,
+        rightLabel: `Holds ≥15m (${longTotal})`,
+        rightValue: `${longWr}% WR`,
+        rightPct: longWr,
+      } : undefined,
     };
 
-    // 2. Emotions & Discipline (Followed Plan)
-    let planWins = 0;
-    let planTotal = 0;
-    let planPnl = 0;
-    let noPlanWins = 0;
-    let noPlanTotal = 0;
-    let noPlanPnl = 0;
-
+    // 2. Plan Discipline (Followed Plan vs Broke Plan)
+    let planWins = 0, planTotal = 0, planPnl = 0;
+    let brokeWins = 0, brokeTotal = 0, brokePnl = 0;
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const isPlan = t.followedPlan === true || t.followedPlan === 1 || t.followedPlan === "true";
-      const hasPlanField = t.followedPlan !== null && t.followedPlan !== undefined;
-
-      if (hasPlanField) {
-        if (isPlan) {
-          planTotal++;
-          planPnl += pnl;
-          if (pnl > 0) planWins++;
-        } else {
-          noPlanTotal++;
-          noPlanPnl += pnl;
-          if (pnl > 0) noPlanWins++;
-        }
+      const isBroke =
+        t.followedPlan === false ||
+        t.psychology?.followedPlan === false ||
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0);
+      if (isBroke) {
+        brokeTotal++; brokePnl += pnl; if (pnl > 0) brokeWins++;
       } else {
-        // Fallback to emotion field if followedPlan is missing
-        const emotion = String(t.emotion || "").toLowerCase();
-        if (emotion === "disciplined" || emotion === "patient" || emotion === "calm") {
-          planTotal++;
-          planPnl += pnl;
-          if (pnl > 0) planWins++;
-        } else if (emotion === "fomo" || emotion === "revenge" || emotion === "impatient" || emotion === "fear") {
-          noPlanTotal++;
-          noPlanPnl += pnl;
-          if (pnl > 0) noPlanWins++;
-        }
+        planTotal++; planPnl += pnl; if (pnl > 0) planWins++;
       }
     });
-
     const planWr = planTotal > 0 ? Math.round((planWins / planTotal) * 100) : 0;
-    const noPlanWr = noPlanTotal > 0 ? Math.round((noPlanWins / noPlanTotal) * 100) : 0;
-    const planGap = Math.abs(planWr - noPlanWr);
+    const brokeWr = brokeTotal > 0 ? Math.round((brokeWins / brokeTotal) * 100) : 0;
 
     const emotionInsight: InsightItem = {
       id: "emotions",
-      title: "Discipline",
+      title: "Plan Discipline Edge",
+      category: "leak",
+      status: brokeTotal > 0 && brokePnl < 0 ? "leak" : "edge",
       headline:
-        planTotal + noPlanTotal > 0
-          ? `Planned executions yield ${planWr}% win rate vs ${noPlanWr}% on impulsive trades`
-          : `Following your written plan protects capital from emotional mistakes`,
-      evidence:
-        planTotal + noPlanTotal > 0
-          ? `Planned trades: ${planWr}% WR across ${planTotal} trades (${displayMoney(planPnl)}). Off-plan/impulsive: ${noPlanWr}% WR across ${noPlanTotal} trades (${displayMoney(noPlanPnl)}).`
-          : `Mark 'Followed Plan' on your entries to quantify your discipline edge.`,
+        brokeTotal > 0
+          ? `Following your plan wins ${planWr}% vs ${brokeWr}% when breaking rules`
+          : `100% plan adherence across ${planTotal} logged trades (${planWr}% WR)`,
+      evidence: `Followed plan: ${displayMoney(planPnl)} (${planTotal} trades). Rule breaks: ${displayMoney(brokePnl)} (${brokeTotal} trades).`,
       recommendation:
-        planPnl >= noPlanPnl
-          ? "Unplanned trades are your largest source of leakage. Refuse entries that lack clear setup criteria."
-          : "Maintain written pre-market checklist before clicking execute.",
-      gapText: `${planGap}pp discipline spread · ${displayMoney(planPnl - noPlanPnl)} net impact`,
-      sampleCount: planTotal + noPlanTotal || trades.length,
+        brokeTotal > 0
+          ? "Never enter a trade unless all Pre-Trade Discipline Checklist items are ticked."
+          : "Maintain your pre-trade checklist discipline before every execution.",
+      gapText: brokeTotal > 0 ? `${Math.abs(planWr - brokeWr)}pp discipline edge` : "Zero rule breaks",
+      sampleCount: trades.length,
+      comparison: {
+        leftLabel: `Followed Plan (${planTotal})`,
+        leftValue: `${planWr}% WR`,
+        leftPct: planWr,
+        rightLabel: `Broke Plan (${brokeTotal})`,
+        rightValue: `${brokeWr}% WR`,
+        rightPct: brokeWr,
+      },
     };
 
-    // 3. Time of Day (IST Market Hours)
-    const sessionBuckets: Record<string, { name: string; pnl: number; count: number; wins: number }> = {
-      open: { name: "Morning Open (9:15 - 11:00)", pnl: 0, count: 0, wins: 0 },
-      mid: { name: "Mid-Day (11:00 - 13:30)", pnl: 0, count: 0, wins: 0 },
-      close: { name: "Closing Bell (13:30 - 15:30)", pnl: 0, count: 0, wins: 0 },
-      other: { name: "Extended / Other", pnl: 0, count: 0, wins: 0 },
+    // 3. Time of Day
+    const sessions = {
+      morning: { label: "Morning", pnl: 0, count: 0, wins: 0 },
+      midday: { label: "Midday", pnl: 0, count: 0, wins: 0 },
+      closing: { label: "Closing", pnl: 0, count: 0, wins: 0 },
     };
-
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const dateStr = t.entryTime || t.openedAt || t.createdAt;
-      if (!dateStr) return;
-      const d = new Date(dateStr);
-      // Convert to IST (UTC+5:30)
-      const utc = d.getTime() + d.getTimezoneOffset() * 60000;
-      const istDate = new Date(utc + 5.5 * 3600000);
-      const h = istDate.getHours();
-      const m = istDate.getMinutes();
-      const timeNum = h * 60 + m;
-
-      let key = "other";
-      if (timeNum >= 555 && timeNum < 660) key = "open"; // 9:15 - 11:00
-      else if (timeNum >= 660 && timeNum < 810) key = "mid"; // 11:00 - 13:30
-      else if (timeNum >= 810 && timeNum <= 930) key = "close"; // 13:30 - 15:30
-
-      sessionBuckets[key].pnl += pnl;
-      sessionBuckets[key].count++;
-      if (pnl > 0) sessionBuckets[key].wins++;
+      const dt = new Date(t.entryTime || t.openedAt || t.createdAt);
+      const istTime = new Date(dt.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+      const totalMins = istTime.getHours() * 60 + istTime.getMinutes();
+      if (totalMins < 11 * 60 + 30) {
+        sessions.morning.pnl += pnl; sessions.morning.count++; if (pnl > 0) sessions.morning.wins++;
+      } else if (totalMins < 14 * 60) {
+        sessions.midday.pnl += pnl; sessions.midday.count++; if (pnl > 0) sessions.midday.wins++;
+      } else {
+        sessions.closing.pnl += pnl; sessions.closing.count++; if (pnl > 0) sessions.closing.wins++;
+      }
     });
-
-    const activeSessions = Object.values(sessionBuckets).filter((s) => s.count > 0);
-    activeSessions.sort((a, b) => b.pnl - a.pnl);
-
-    const bestSession = activeSessions[0] || { name: "Morning Open", pnl: 0, count: 0, wins: 0 };
-    const worstSession =
-      activeSessions.length > 1 ? activeSessions[activeSessions.length - 1] : bestSession;
-    const bestWr = bestSession.count > 0 ? Math.round((bestSession.wins / bestSession.count) * 100) : 0;
-    const worstWr = worstSession.count > 0 ? Math.round((worstSession.wins / worstSession.count) * 100) : 0;
+    const sessionArr = Object.values(sessions).filter((s) => s.count > 0);
+    const bestSession = sessionArr.length > 0 ? [...sessionArr].sort((a, b) => b.pnl - a.pnl)[0] : sessions.morning;
+    const worstSession = sessionArr.length > 1 ? [...sessionArr].sort((a, b) => a.pnl - b.pnl)[0] : null;
+    const bestSessWr = bestSession.count > 0 ? Math.round((bestSession.wins / bestSession.count) * 100) : 0;
+    const worstSessWr = worstSession && worstSession.count > 0 ? Math.round((worstSession.wins / worstSession.count) * 100) : 0;
 
     const timeInsight: InsightItem = {
       id: "time_of_day",
-      title: "Time of day",
-      headline:
-        activeSessions.length > 0
-          ? `${bestSession.name} produces ${displayMoney(bestSession.pnl)} net gains`
-          : `Trading edge varies significantly by Indian market session`,
-      evidence:
-        activeSessions.length > 0
-          ? `Best window: ${bestSession.name} (${displayMoney(bestSession.pnl)}, ${bestWr}% WR, ${bestSession.count} trades). Lowest: ${worstSession.name} (${displayMoney(worstSession.pnl)}, ${worstWr}% WR, ${worstSession.count} trades).`
-          : `IST trading timestamps will automatically break down session expectancy.`,
+      title: "Session Window Edge",
+      category: "timing",
+      status: worstSession && worstSession.pnl < 0 ? "leak" : "edge",
+      headline: `${bestSession.label} is your strongest session (${displayMoney(bestSession.pnl)})`,
+      evidence: worstSession
+        ? `${bestSession.label}: ${bestSessWr}% WR (${bestSession.count}t). ${worstSession.label}: ${worstSessWr}% WR (${worstSession.count}t, ${displayMoney(worstSession.pnl)}).`
+        : `${bestSession.label} session generated ${displayMoney(bestSession.pnl)} across ${bestSession.count} trades.`,
       recommendation:
-        worstSession.pnl < 0
-          ? `Consider halting trading during ${worstSession.name} to preserve capital generated during ${bestSession.name}.`
-          : `Focus your execution size during high-expectancy windows like ${bestSession.name}.`,
-      gapText: `${displayMoney(bestSession.pnl - worstSession.pnl)} session edge spread`,
-      sampleCount: activeSessions.reduce((acc, s) => acc + s.count, 0) || trades.length,
+        worstSession && worstSession.pnl < 0
+          ? `Avoid overtrading during the ${worstSession.label} session where expectancy drops.`
+          : `Prioritize your A+ setups during the ${bestSession.label} window.`,
+      gapText: worstSession ? `${displayMoney(bestSession.pnl - worstSession.pnl)} session spread` : `${bestSessWr}% WR`,
+      sampleCount: trades.length,
+      comparison: worstSession ? {
+        leftLabel: `${bestSession.label} (${bestSession.count})`,
+        leftValue: `${bestSessWr}% WR`,
+        leftPct: bestSessWr,
+        rightLabel: `${worstSession.label} (${worstSession.count})`,
+        rightValue: `${worstSessWr}% WR`,
+        rightPct: worstSessWr,
+      } : undefined,
     };
 
-    // 4. Best Setup / Strategy Alpha
-    const setupMap: Record<string, { pnl: number; count: number; wins: number }> = {};
+    // 4. Best Setup
+    const setupMap = new Map<string, { pnl: number; count: number; wins: number }>();
     trades.forEach((t) => {
+      const setupName = (t.setup || "Untagged").trim();
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const name =
-        t.strategy?.name ||
-        t.strategyId ||
-        t.setupId ||
-        t.setupLegacy ||
-        t.symbol ||
-        "Discretionary";
-      if (!setupMap[name]) setupMap[name] = { pnl: 0, count: 0, wins: 0 };
-      setupMap[name].pnl += pnl;
-      setupMap[name].count++;
-      if (pnl > 0) setupMap[name].wins++;
+      const cur = setupMap.get(setupName) || { pnl: 0, count: 0, wins: 0 };
+      cur.pnl += pnl; cur.count++; if (pnl > 0) cur.wins++;
+      setupMap.set(setupName, cur);
     });
-
-    const setupList = Object.entries(setupMap).map(([name, stat]) => ({
-      name,
-      ...stat,
-      wr: Math.round((stat.wins / stat.count) * 100),
-    }));
-    setupList.sort((a, b) => b.pnl - a.pnl);
-
-    const topSetup = setupList[0] || { name: "Main Setup", pnl: 0, count: 0, wins: 0, wr: 0 };
-    const bottomSetup =
-      setupList.length > 1 ? setupList[setupList.length - 1] : topSetup;
+    const sortedSetups = Array.from(setupMap.entries())
+      .map(([name, d]) => ({ name, ...d, wr: d.count > 0 ? Math.round((d.wins / d.count) * 100) : 0 }))
+      .sort((a, b) => b.pnl - a.pnl);
+    const topSetup = sortedSetups[0] || { name: "Untagged", pnl: 0, count: 0, wr: 0 };
+    const bottomSetup = sortedSetups.length > 1 ? sortedSetups[sortedSetups.length - 1] : null;
 
     const setupInsight: InsightItem = {
       id: "best_setup",
-      title: "Best setup",
-      headline:
-        setupList.length > 0
-          ? `${topSetup.name} leads with ${displayMoney(topSetup.pnl)} (${topSetup.wr}% WR)`
-          : `Setup classification isolates your highest-expectancy playbook`,
-      evidence:
-        setupList.length > 0
-          ? `Top performer: ${topSetup.name} generated ${displayMoney(topSetup.pnl)} over ${topSetup.count} trades. Lowest: ${bottomSetup.name} generated ${displayMoney(bottomSetup.pnl)} (${bottomSetup.wr}% WR, ${bottomSetup.count} trades).`
-          : `Tag setups in your trade logs to rank their profitability.`,
-      recommendation:
-        topSetup.pnl > bottomSetup.pnl
-          ? `Allocate primary risk units to ${topSetup.name} and review or pause ${bottomSetup.name}.`
-          : `Maintain rigorous trade journals to filter out negative-expectancy patterns.`,
-      gapText: `${displayMoney(topSetup.pnl - bottomSetup.pnl)} setup spread`,
-      sampleCount: setupList.reduce((acc, s) => acc + s.count, 0) || trades.length,
+      title: "Playbook Alpha",
+      category: "edge",
+      status: topSetup.pnl >= 0 ? "edge" : "leak",
+      headline: `"${topSetup.name}" leads your playbook at ${displayMoney(topSetup.pnl)}`,
+      evidence: `${topSetup.name}: ${topSetup.wr}% WR across ${topSetup.count} trades.${
+        bottomSetup ? ` Lowest: "${bottomSetup.name}" (${displayMoney(bottomSetup.pnl)}, ${bottomSetup.wr}% WR).` : ""
+      }`,
+      recommendation: `Allocate primary risk to "${topSetup.name}" setups${bottomSetup && bottomSetup.pnl < 0 ? ` and cut "${bottomSetup.name}"` : ""}.`,
+      gapText: `${topSetup.wr}% WR on top setup`,
+      sampleCount: trades.length,
+      comparison: bottomSetup ? {
+        leftLabel: `${topSetup.name} (${topSetup.count})`,
+        leftValue: `${topSetup.wr}% WR`,
+        leftPct: topSetup.wr,
+        rightLabel: `${bottomSetup.name} (${bottomSetup.count})`,
+        rightValue: `${bottomSetup.wr}% WR`,
+        rightPct: bottomSetup.wr,
+      } : undefined,
     };
 
-    // 5. Win Streaks & Sizing Drift
-    const sortedTrades = [...trades].sort((a, b) => {
-      const dA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
-      const dB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
-      return dA - dB;
+    // 5. Directional Bias (Long vs Short)
+    let longDirWins = 0, longDirTotal = 0, longDirPnl = 0;
+    let shortDirWins = 0, shortDirTotal = 0, shortDirPnl = 0;
+    trades.forEach((t) => {
+      const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const side = String(t.side || "LONG").toUpperCase();
+      if (side === "SHORT" || side === "SELL") {
+        shortDirTotal++; shortDirPnl += pnl; if (pnl > 0) shortDirWins++;
+      } else {
+        longDirTotal++; longDirPnl += pnl; if (pnl > 0) longDirWins++;
+      }
     });
+    const longDirWr = longDirTotal > 0 ? Math.round((longDirWins / longDirTotal) * 100) : 0;
+    const shortDirWr = shortDirTotal > 0 ? Math.round((shortDirWins / shortDirTotal) * 100) : 0;
+    const favorsLongDir = longDirPnl >= shortDirPnl;
 
-    let baselineSizes: number[] = [];
-    let streakSizes: number[] = [];
-    let consecutiveWins = 0;
+    const directionalInsight: InsightItem = {
+      id: "directional_bias",
+      title: "Long vs. Short Bias",
+      category: "edge",
+      status: longDirPnl < 0 || shortDirPnl < 0 ? "leak" : "edge",
+      headline: `${favorsLongDir ? "Long" : "Short"} trades outperform (${displayMoney(favorsLongDir ? longDirPnl : shortDirPnl)})`,
+      evidence: `Longs: ${longDirWr}% WR (${longDirTotal}t, ${displayMoney(longDirPnl)}). Shorts: ${shortDirWr}% WR (${shortDirTotal}t, ${displayMoney(shortDirPnl)}).`,
+      recommendation: `Trade selectively on ${favorsLongDir ? "Short" : "Long"} setups until directional edge stabilizes.`,
+      gapText: `${Math.abs(longDirWr - shortDirWr)}pp side gap`,
+      sampleCount: trades.length,
+      comparison: {
+        leftLabel: `Long (${longDirTotal})`,
+        leftValue: `${longDirWr}% WR`,
+        leftPct: longDirWr,
+        rightLabel: `Short (${shortDirTotal})`,
+        rightValue: `${shortDirWr}% WR`,
+        rightPct: shortDirWr,
+      },
+    };
+
+    // 6. Win Streaks & Sizing Drift
+    const sortedTrades = [...trades].sort(
+      (a, b) => new Date(a.openedAt || a.createdAt).getTime() - new Date(b.openedAt || b.createdAt).getTime()
+    );
+    let winStreak = 0;
+    const streakSizes: number[] = [];
+    const baselineSizes: number[] = [];
+    let afterLossWins = 0, afterLossTotal = 0, afterLossPnl = 0;
+    let prevWasLoss = false;
 
     sortedTrades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const size = Number(t.size ?? t.quantity ?? t.multiplier ?? 1);
-      if (consecutiveWins >= 2) {
-        streakSizes.push(size);
-      } else {
-        baselineSizes.push(size);
+      const sz = Number(t.size ?? 1);
+      if (winStreak >= 2) streakSizes.push(sz);
+      else baselineSizes.push(sz);
+
+      if (prevWasLoss) {
+        afterLossTotal++;
+        afterLossPnl += pnl;
+        if (pnl > 0) afterLossWins++;
       }
 
-      if (pnl > 0) {
-        consecutiveWins++;
-      } else {
-        consecutiveWins = 0;
-      }
+      if (pnl > 0) { winStreak++; prevWasLoss = false; }
+      else if (pnl < 0) { winStreak = 0; prevWasLoss = true; }
+      else { prevWasLoss = false; }
     });
 
-    const avgBaseline =
-      baselineSizes.length > 0
-        ? baselineSizes.reduce((a, b) => a + b, 0) / baselineSizes.length
-        : 1;
-    const avgStreak =
-      streakSizes.length > 0
-        ? streakSizes.reduce((a, b) => a + b, 0) / streakSizes.length
-        : avgBaseline;
-    const sizeDiffPct =
-      avgBaseline > 0 ? Math.round(((avgStreak - avgBaseline) / avgBaseline) * 100) : 0;
+    const avgBaseline = baselineSizes.length > 0 ? baselineSizes.reduce((a, b) => a + b, 0) / baselineSizes.length : 1;
+    const avgStreak = streakSizes.length > 0 ? streakSizes.reduce((a, b) => a + b, 0) / streakSizes.length : avgBaseline;
+    const sizeDiffPct = avgBaseline > 0 ? Math.round(((avgStreak - avgBaseline) / avgBaseline) * 100) : 0;
 
     const streakInsight: InsightItem = {
       id: "win_streaks",
-      title: "Win streaks",
+      title: "Win-Streak Sizing",
+      category: "sizing",
+      status: sizeDiffPct > 25 ? "leak" : "edge",
       headline:
         streakSizes.length > 0
-          ? `Position sizing ${sizeDiffPct >= 0 ? "expands" : "contracts"} by ${Math.abs(sizeDiffPct)}% following win streaks`
-          : `Position sizing consistency protects against drawdown after streaks`,
-      evidence:
-        streakSizes.length > 0
-          ? `Average size after 2+ wins: ${avgStreak.toFixed(1)} contracts. Baseline trade size: ${avgBaseline.toFixed(1)} contracts across ${sortedTrades.length} trades.`
-          : `Fixed lot size discipline is maintained across your current sequence of trades.`,
+          ? `Position size ${sizeDiffPct >= 0 ? "expands" : "contracts"} ${Math.abs(sizeDiffPct)}% after 2+ wins`
+          : "Position sizing remains steady across winning streaks",
+      evidence: `After 2+ wins: ${avgStreak.toFixed(1)} avg size vs ${avgBaseline.toFixed(1)} baseline.`,
       recommendation:
-        sizeDiffPct > 20
-          ? "Guard against euphoric over-sizing after a winning run. Lock fixed risk per trade."
-          : "Consistent position sizing prevents one large loss from wiping out multiple wins.",
-      gapText: `${Math.abs(sizeDiffPct)}% sizing drift detected`,
+        sizeDiffPct > 25
+          ? "Guard against overconfidence sizing after win streaks; keep fixed risk %."
+          : "Consistent sizing protects your equity curve from sudden givebacks.",
+      gapText: `${Math.abs(sizeDiffPct)}% sizing drift`,
       sampleCount: sortedTrades.length,
     };
 
-    // 6. Grade Discipline / High Conviction
+    // 7. Post-Loss Tilt Check
+    const overallWins = trades.filter((t) => Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0) > 0).length;
+    const overallWr = Math.round((overallWins / trades.length) * 100);
+    const afterLossWr = afterLossTotal > 0 ? Math.round((afterLossWins / afterLossTotal) * 100) : overallWr;
+    const tiltGap = overallWr - afterLossWr;
+
+    const postLossInsight: InsightItem = {
+      id: "post_loss_revenge",
+      title: "Post-Loss Tilt Check",
+      category: "leak",
+      status: tiltGap > 10 && afterLossPnl < 0 ? "leak" : "edge",
+      headline:
+        afterLossTotal > 0
+          ? `Win rate is ${afterLossWr}% right after a loss vs ${overallWr}% overall`
+          : "No post-loss sequence detected yet",
+      evidence:
+        afterLossTotal > 0
+          ? `${afterLossTotal} trades taken immediately after a loss netted ${displayMoney(afterLossPnl)} (${afterLossWr}% WR).`
+          : "Log sequential trades to track post-loss execution quality.",
+      recommendation:
+        tiltGap > 10
+          ? "Enforce a 15-minute reset timer after any losing trade before re-entering."
+          : "You maintain strong emotional composure following red trades.",
+      gapText: `${Math.abs(tiltGap)}pp post-loss delta`,
+      sampleCount: afterLossTotal || trades.length,
+      comparison: afterLossTotal > 0 ? {
+        leftLabel: `Overall (${trades.length})`,
+        leftValue: `${overallWr}% WR`,
+        leftPct: overallWr,
+        rightLabel: `After Loss (${afterLossTotal})`,
+        rightValue: `${afterLossWr}% WR`,
+        rightPct: afterLossWr,
+      } : undefined,
+    };
+
+    // 8. Grade Discipline
     const gradeMap: Record<string, { pnl: number; count: number; wins: number }> = {
       A: { pnl: 0, count: 0, wins: 0 },
       B: { pnl: 0, count: 0, wins: 0 },
       C: { pnl: 0, count: 0, wins: 0 },
     };
-
     trades.forEach((t) => {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
       const rr = Number(t.rMultiple ?? t.riskReward ?? t.plannedRr ?? 0);
@@ -399,219 +457,254 @@ export function TabInsights({
         else if (hasPlan) grade = "B";
         else grade = "C";
       }
-
-      gradeMap[grade].pnl += pnl;
-      gradeMap[grade].count++;
-      if (pnl > 0) gradeMap[grade].wins++;
+      gradeMap[grade].pnl += pnl; gradeMap[grade].count++; if (pnl > 0) gradeMap[grade].wins++;
     });
-
     const aWr = gradeMap.A.count > 0 ? Math.round((gradeMap.A.wins / gradeMap.A.count) * 100) : 0;
     const cWr = gradeMap.C.count > 0 ? Math.round((gradeMap.C.wins / gradeMap.C.count) * 100) : 0;
 
     const gradeInsight: InsightItem = {
       id: "grade_discipline",
-      title: "Grade discipline",
-      headline:
-        gradeMap.A.count > 0
-          ? `Grade A/high-conviction setups produce ${displayMoney(gradeMap.A.pnl)} (${aWr}% WR)`
-          : `Higher conviction setups consistently yield stronger risk-adjusted returns`,
-      evidence: `Grade A setups: ${displayMoney(gradeMap.A.pnl)} across ${gradeMap.A.count} trades (${aWr}% WR). Lower conviction: ${displayMoney(gradeMap.C.pnl)} across ${gradeMap.C.count} trades (${cWr}% WR).`,
-      recommendation:
-        gradeMap.A.pnl > gradeMap.C.pnl
-          ? "Refuse lower conviction Grade B/C setups entirely to protect capital."
-          : "Ensure every entry has clear structural confirmation before execution.",
-      gapText: `${displayMoney(gradeMap.A.pnl - gradeMap.C.pnl)} quality advantage`,
+      title: "Setup Grade Quality",
+      category: "edge",
+      status: gradeMap.A.pnl >= gradeMap.C.pnl ? "edge" : "leak",
+      headline: `Grade A setups yield ${displayMoney(gradeMap.A.pnl)} (${aWr}% WR)`,
+      evidence: `Grade A: ${gradeMap.A.count}t (${aWr}% WR, ${displayMoney(gradeMap.A.pnl)}). Grade C: ${gradeMap.C.count}t (${cWr}% WR, ${displayMoney(gradeMap.C.pnl)}).`,
+      recommendation: "Filter out Grade C impulse trades and focus exclusively on A/A+ setups.",
+      gapText: `${displayMoney(gradeMap.A.pnl - gradeMap.C.pnl)} quality edge`,
       sampleCount: trades.length,
+      comparison: {
+        leftLabel: `Grade A (${gradeMap.A.count})`,
+        leftValue: `${aWr}% WR`,
+        leftPct: aWr,
+        rightLabel: `Grade C (${gradeMap.C.count})`,
+        rightValue: `${cWr}% WR`,
+        rightPct: cWr,
+      },
     };
 
     return [
-      holdInsight,
       emotionInsight,
-      timeInsight,
       setupInsight,
-      streakInsight,
+      timeInsight,
+      holdInsight,
+      directionalInsight,
+      postLossInsight,
       gradeInsight,
+      streakInsight,
     ];
   }, [trades, hidePnl, formatMoney]);
 
-  const [selectedId, setSelectedId] = useState<string>("hold_times");
-  const [expandedMobileId, setExpandedMobileId] = useState<string | null>(null);
-  const selectedInsight = insightsList.find((i) => i.id === selectedId) || insightsList[0];
-  const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
-  const applied = !!appliedIds[selectedInsight.id];
+  const filteredInsights = useMemo(() => {
+    if (activeFilter === "all") return insightsList;
+    return insightsList.filter((i) => i.category === activeFilter);
+  }, [insightsList, activeFilter]);
+
+  const handleSaveAsRule = async (item: InsightItem) => {
+    if (savedRuleIds[item.id] || savingId === item.id) return;
+    setSavingId(item.id);
+    try {
+      const res = await fetch("/api/user/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: item.recommendation }),
+      });
+      if (res.ok) {
+        setSavedRuleIds((prev) => ({ ...prev, [item.id]: true }));
+        window.dispatchEvent(new Event("rulesUpdated"));
+        toast.success("Added to your Pre-Trade Discipline Checklist!");
+      } else {
+        toast.error("Unable to save rule. Please try again.");
+      }
+    } catch {
+      toast.error("Network error while saving rule.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const getCategoryIcon = (id: string) => {
+    switch (id) {
+      case "emotions": return <Brain size={15} />;
+      case "best_setup": return <Award size={15} />;
+      case "time_of_day": return <Clock size={15} />;
+      case "hold_times": return <TrendingUp size={15} />;
+      case "directional_bias": return <ArrowUpDown size={15} />;
+      case "post_loss_revenge": return <ShieldAlert size={15} />;
+      case "win_streaks": return <Flame size={15} />;
+      default: return <Sparkles size={15} />;
+    }
+  };
+
+  const edgeCount = insightsList.filter((i) => i.status === "edge").length;
+  const leakCount = insightsList.filter((i) => i.status === "leak").length;
 
   return (
-    <div className="space-y-4">
-      {/* Mobile Inline Accordion Insights (< lg): Title + Timeframe + Short Real Summary + "See Insight" */}
-      <div className="lg:hidden space-y-3">
-        {insightsList.map((item) => {
-          const isOpen = expandedMobileId === item.id;
-          const isApplied = !!appliedIds[item.id];
-          return (
-            <div
-              key={item.id}
-              className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs transition-colors"
-            >
-              <div className="p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-foreground truncate">{item.title}</span>
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground shrink-0">
-                    {timeframeLabel}
-                  </span>
-                </div>
+    <div className="space-y-5">
+      {/* Top Snapshot Header & Filter Pills */}
+      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+              Trading Edge &amp; Behavioral Insights
+            </h3>
+            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
+              {timeframeLabel} · {trades.length} trades
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {edgeCount} strengths identified · {leakCount} {leakCount === 1 ? "leak" : "leaks"} detected. Save any recommendation directly to your Pre-Trade Checklist.
+          </p>
+        </div>
 
-                <p className="text-xs text-muted-foreground leading-snug">
-                  {item.gapText}
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => setExpandedMobileId(isOpen ? null : item.id)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/70 hover:bg-secondary text-xs font-semibold text-foreground border border-border/70 transition-colors cursor-pointer"
-                >
-                  <span>{isOpen ? "Hide Insight" : "See Insight"}</span>
-                  {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                </button>
-              </div>
-
-              <AnimatePresence initial={false}>
-                {isOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="overflow-hidden border-t border-border/60 bg-secondary/20"
-                  >
-                    <div className="p-4 space-y-3">
-                      <h4 className="text-sm font-bold text-foreground leading-snug">
-                        {item.headline}
-                      </h4>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {item.evidence}
-                      </p>
-                      <div className="p-3 rounded-xl bg-card border border-border/70 text-xs text-foreground flex items-start gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                        <span>{item.recommendation}</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <span className="text-[11px] font-mono text-muted-foreground">
-                          {item.sampleCount} trades
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAppliedIds((prev) => ({ ...prev, [item.id]: true }))
-                          }
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            isApplied
-                              ? "bg-emerald-500 text-white"
-                              : "bg-foreground text-background hover:opacity-90"
-                          }`}
-                        >
-                          {isApplied ? (
-                            <>
-                              <CheckCircle2 size={13} /> Applied
-                            </>
-                          ) : (
-                            <>
-                              Apply <ArrowRight size={12} />
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Desktop Master-Detail Layout (lg+) */}
-      <div className="hidden lg:grid lg:grid-cols-12 gap-6">
-        {/* Left Category Cards Grid */}
-        <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
-          {insightsList.map((item) => {
-            const isSelected = selectedId === item.id;
+        {/* Category Filters */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "edge", label: "Edges" },
+              { id: "leak", label: "Leaks" },
+              { id: "timing", label: "Timing" },
+              { id: "sizing", label: "Sizing" },
+            ] as const
+          ).map((tab) => {
+            const active = activeFilter === tab.id;
             return (
               <button
-                key={item.id}
-                onClick={() => setSelectedId(item.id)}
-                className={`p-5 rounded-2xl border text-left transition-all relative flex flex-col justify-between h-32 cursor-pointer ${
-                  isSelected
-                    ? "bg-foreground text-background border-foreground shadow-md font-bold scale-[1.02]"
-                    : "bg-card text-foreground hover:bg-secondary/40 border-border/80 shadow-xs"
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  active
+                    ? "bg-foreground text-background border-foreground shadow-xs"
+                    : "bg-secondary/60 text-muted-foreground border-border hover:text-foreground"
                 }`}
               >
-                <div className="space-y-1">
-                  <span className="text-base sm:text-lg font-bold tracking-tight block">
-                    {item.title}
-                  </span>
-                  <span className={`text-[11px] block truncate ${isSelected ? "text-background/80" : "text-muted-foreground"}`}>
-                    {item.gapText}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-xs opacity-80 pt-2 border-t border-current/10">
-                  <span>See insight</span>
-                  <ArrowRight size={13} />
-                </div>
+                {tab.label}
               </button>
             );
           })}
         </div>
+      </div>
 
-        {/* Right Insight Detail Card */}
-        <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-xs flex flex-col justify-between min-h-[380px]">
-          <div className="space-y-4">
-            <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground block">
-              {timeframeLabel} • {selectedInsight.title}
-            </span>
+      {/* Modern 2-Column Insights Card Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {filteredInsights.map((item, idx) => {
+          const isSaved = !!savedRuleIds[item.id];
+          const isSaving = savingId === item.id;
+          const statusStyle =
+            item.status === "edge"
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
+              : item.status === "leak"
+              ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
+              : "bg-secondary text-muted-foreground border-border";
 
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground leading-snug">
-              {selectedInsight.headline}
-            </h3>
-
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              {selectedInsight.evidence}
-            </p>
-
-            {/* Recommendation pill */}
-            <div className="p-3.5 rounded-2xl bg-secondary/60 border border-border/60 text-xs text-foreground flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-foreground shrink-0" />
-              <span>{selectedInsight.recommendation}</span>
-            </div>
-          </div>
-
-          <div className="pt-6 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <span className="text-xs font-mono text-muted-foreground">
-              {selectedInsight.gapText} • {selectedInsight.sampleCount} trades
-            </span>
-
-            <button
-              onClick={() =>
-                setAppliedIds((prev) => ({ ...prev, [selectedInsight.id]: true }))
-              }
-              className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer ${
-                applied
-                  ? "bg-emerald-500 text-white"
-                  : "bg-foreground text-background hover:opacity-90 active:scale-95"
-              }`}
+          return (
+            <motion.div
+              key={item.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, delay: idx * 0.03 }}
+              className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between gap-4 hover:border-border/90 transition-colors"
             >
-              {applied ? (
-                <>
-                  <CheckCircle2 size={14} /> Rule Applied to Playbook
-                </>
-              ) : (
-                <>
-                  Apply this insight <ArrowRight size={13} />
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+              <div className="space-y-3.5">
+                {/* Card Header */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`p-1.5 rounded-lg border shrink-0 ${statusStyle}`}>
+                      {getCategoryIcon(item.id)}
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground truncate">
+                      {item.title}
+                    </span>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusStyle}`}>
+                    {item.status === "edge" ? "EDGE" : item.status === "leak" ? "LEAK" : "INFO"} · {item.gapText}
+                  </span>
+                </div>
+
+                {/* Headline & Evidence */}
+                <div className="space-y-1.5">
+                  <h4 className="text-sm sm:text-base font-bold text-foreground leading-snug">
+                    {item.headline}
+                  </h4>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {item.evidence}
+                  </p>
+                </div>
+
+                {/* Visual Comparison Bars */}
+                {item.comparison && (
+                  <div className="p-3 rounded-xl bg-secondary/35 border border-border/60 space-y-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-mono">
+                        <span className="text-foreground font-semibold truncate">{item.comparison.leftLabel}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">{item.comparison.leftValue}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(4, item.comparison.leftPct))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-mono">
+                        <span className="text-muted-foreground truncate">{item.comparison.rightLabel}</span>
+                        <span className="text-foreground font-semibold">{item.comparison.rightValue}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/50"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(4, item.comparison.rightPct))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Actionable Recommendation + Save to Checklist */}
+              <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2 text-xs text-foreground/90 min-w-0">
+                  {item.status === "leak" ? (
+                    <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                  ) : (
+                    <Sparkles size={14} className="text-emerald-500 shrink-0 mt-0.5" />
+                  )}
+                  <span className="leading-snug">{item.recommendation}</span>
+                </div>
+
+                {trades.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isSaved || isSaving}
+                    onClick={() => handleSaveAsRule(item)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
+                      isSaved
+                        ? "bg-emerald-500 text-white"
+                        : "bg-secondary hover:bg-foreground hover:text-background text-foreground border border-border"
+                    }`}
+                  >
+                    {isSaved ? (
+                      <>
+                        <CheckCircle2 size={13} />
+                        <span>Added to Checklist</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={13} />
+                        <span>{isSaving ? "Saving..." : "Save as Rule"}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          );
+        })}
       </div>
     </div>
   );

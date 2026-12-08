@@ -12,10 +12,17 @@ export default async function CheckoutPage({
   const params = await searchParams;
   const user = await getUser();
   const plan = params?.plan || "pro";
+  const cycle = params?.cycle;
   const currency = params?.currency || "USD";
+  const promo = params?.promo;
 
   if (!user) {
-    redirect(`/auth/login?next=${encodeURIComponent(`/pricing/checkout?plan=${plan}&currency=${currency}`)}`);
+    const query = new URLSearchParams();
+    query.set("plan", plan);
+    if (cycle) query.set("cycle", cycle);
+    query.set("currency", currency);
+    if (promo) query.set("promo", promo);
+    redirect(`/auth/login?next=${encodeURIComponent(`/pricing/checkout?${query.toString()}`)}`);
   }
 
   return (

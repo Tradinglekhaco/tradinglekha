@@ -9,15 +9,13 @@ export default function CoachPage() {
   if (isUserLoading && !user) return null;
 
   const hasAccess = Boolean(
-    user?.isPro ||
-      user?.isPremium ||
-      user?.tier === "pro" ||
-      user?.tier === "premium"
+    user?.isPremium || user?.tier === "premium"
   );
 
   return (
     <ProFeatureLock
       isPro={hasAccess}
+      requiredTier="premium"
       title="Coach Platform"
       featureName="Coach Platform"
       description="A dedicated workspace for trading educators and mentors to review student journals, annotate execution mistakes, and teach structured playbooks."

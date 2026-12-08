@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { 
   Search, 
   Download, 
@@ -22,6 +23,7 @@ interface AdminUser {
   email: string;
   role: string;
   tier: "basic" | "pro" | "premium" | "Free" | "Pro" | "Premium";
+  billingCycle?: "monthly" | "yearly" | null;
   isVerifiedTrader: boolean;
   isBanned: boolean;
   banReason?: string | null;
@@ -38,8 +40,23 @@ export default function AdminUsersPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [tierFilter, setTierFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "trader">("all");
+  const [page, setPage] = useState<number>(1);
+  const [limit, setLimit] = useState<number>(20);
+  const [pagination, setPagination] = useState<{ total: number; page: number; limit: number; totalPages: number }>({
+    total: 0,
+    page: 1,
+    limit: 20,
+    totalPages: 1,
+  });
+  const [summary, setSummary] = useState<{ totalUsers: number; totalAdmins: number; totalTraders: number }>({
+    totalUsers: 0,
+    totalAdmins: 0,
+    totalTraders: 0,
+  });
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
 
   const fetchUsers = useCallback(async () => {
@@ -49,6 +66,9 @@ export default function AdminUsersPage() {
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
       if (tierFilter !== "ALL") params.set("tier", tierFilter.toLowerCase());
       if (statusFilter !== "ALL") params.set("status", statusFilter.toLowerCase());
+      if (roleFilter !== "all") params.set("role", roleFilter);
+      params.set("page", String(page));
+      params.set("limit", String(limit));
       
       const res = await fetch(`/api/admin/users?${params.toString()}`);
       if (!res.ok) {
@@ -57,13 +77,15 @@ export default function AdminUsersPage() {
       const data = await res.json();
       if (data.success && Array.isArray(data.users)) {
         setUsers(data.users);
+        if (data.summary) setSummary(data.summary);
+        if (data.pagination) setPagination(data.pagination);
       }
     } catch (err: any) {
       toast.error(err.message || "Error loading user directory");
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, tierFilter, statusFilter]);
+  }, [searchQuery, tierFilter, statusFilter, roleFilter, page, limit]);
 
   useEffect(() => {
     fetchUsers();
@@ -71,9 +93,16 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     if (!openMenuUserId) return;
-    const close = () => setOpenMenuUserId(null);
+    const close = () => {
+      setOpenMenuUserId(null);
+      setMenuPos(null);
+    };
     window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+    };
   }, [openMenuUserId]);
 
   // Handle Admin User Verification Toggle
@@ -162,7 +191,16 @@ export default function AdminUsersPage() {
         throw new Error(data.error || "Failed to update tier");
       }
       setUsers((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, tier: newTier } : u))
+        prev.map((u) =>
+          u.id === id
+            ? {
+                ...u,
+                tier: newTier,
+                billingCycle:
+                  cycle || (newTier.toLowerCase() === "premium" ? "yearly" : null),
+              }
+            : u
+        )
       );
       toast.success(
         cycle ? `Updated plan to ${newTier} (${cycle})` : `Updated plan to ${newTier}`
@@ -245,6 +283,69 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
+      {/* Role & Count Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setRoleFilter("all");
+            setPage(1);
+          }}
+          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+            roleFilter === "all"
+              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+              : "border-border bg-card hover:bg-secondary/40"
+          }`}
+        >
+          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
+            Total Users
+          </span>
+          <span className="text-2xl font-bold text-foreground mt-1 block">
+            {summary.totalUsers}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRoleFilter("trader");
+            setPage(1);
+          }}
+          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+            roleFilter === "trader"
+              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+              : "border-border bg-card hover:bg-secondary/40"
+          }`}
+        >
+          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
+            Total Traders
+          </span>
+          <span className="text-2xl font-bold text-foreground mt-1 block">
+            {summary.totalTraders}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRoleFilter("admin");
+            setPage(1);
+          }}
+          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+            roleFilter === "admin"
+              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+              : "border-border bg-card hover:bg-secondary/40"
+          }`}
+        >
+          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
+            Total Admins
+          </span>
+          <span className="text-2xl font-bold text-foreground mt-1 block">
+            {summary.totalAdmins}
+          </span>
+        </button>
+      </div>
+
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">
@@ -253,7 +354,10 @@ export default function AdminUsersPage() {
             type="text"
             placeholder="Search by name or email..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
         </div>
@@ -261,7 +365,10 @@ export default function AdminUsersPage() {
         <div className="flex items-center gap-2 text-xs">
           <select
             value={tierFilter}
-            onChange={(e) => setTierFilter(e.target.value)}
+            onChange={(e) => {
+              setTierFilter(e.target.value);
+              setPage(1);
+            }}
             className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
           >
             <option value="ALL">All Tiers</option>
@@ -272,7 +379,10 @@ export default function AdminUsersPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
           >
             <option value="ALL">All Status</option>
@@ -285,7 +395,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* User Directory Table */}
-      <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-card border border-border rounded-xl shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -402,9 +512,28 @@ export default function AdminUsersPage() {
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() =>
-                                setOpenMenuUserId((prev) => (prev === u.id ? null : u.id))
-                              }
+                              onClick={(e) => {
+                                if (openMenuUserId === u.id) {
+                                  setOpenMenuUserId(null);
+                                  setMenuPos(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const spaceBelow = window.innerHeight - rect.bottom;
+                                const right = Math.max(12, window.innerWidth - rect.right);
+                                if (spaceBelow < 120) {
+                                  setMenuPos({
+                                    bottom: window.innerHeight - rect.top + 6,
+                                    right,
+                                  });
+                                } else {
+                                  setMenuPos({
+                                    top: rect.bottom + 6,
+                                    right,
+                                  });
+                                }
+                                setOpenMenuUserId(u.id);
+                              }}
                               className="p-1.5 rounded-lg bg-secondary hover:bg-zinc-200 dark:hover:bg-zinc-700 text-foreground transition-colors cursor-pointer disabled:opacity-50"
                               aria-label="User actions"
                               title="More actions"
@@ -412,42 +541,57 @@ export default function AdminUsersPage() {
                               <MoreVertical size={14} />
                             </button>
 
-                            {openMenuUserId === u.id && (
-                              <div className="absolute right-0 mt-1.5 w-44 rounded-xl border border-border bg-card shadow-lg z-30 py-1 text-left">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuUserId(null);
-                                    toggleStatus(u.id, u.isBanned, u.name);
+                            {openMenuUserId === u.id &&
+                              menuPos &&
+                              typeof document !== "undefined" &&
+                              createPortal(
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{
+                                    position: "fixed",
+                                    top: menuPos.top,
+                                    bottom: menuPos.bottom,
+                                    right: menuPos.right,
                                   }}
-                                  className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer text-foreground"
+                                  className="w-44 rounded-xl border border-border bg-card shadow-2xl z-[9999] py-1 text-left"
                                 >
-                                  {!u.isBanned ? (
-                                    <>
-                                      <Ban size={13} className="text-amber-500" />
-                                      <span>Suspend Account</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <CheckCircle2 size={13} className="text-emerald-500" />
-                                      <span>Activate Account</span>
-                                    </>
-                                  )}
-                                </button>
-                                <div className="my-1 border-t border-border/60" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuUserId(null);
-                                    setDeletingUser(u);
-                                  }}
-                                  className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={13} />
-                                  <span>Delete Account</span>
-                                </button>
-                              </div>
-                            )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuUserId(null);
+                                      setMenuPos(null);
+                                      toggleStatus(u.id, u.isBanned, u.name);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-secondary transition-colors cursor-pointer text-foreground"
+                                  >
+                                    {!u.isBanned ? (
+                                      <>
+                                        <Ban size={13} className="text-amber-500" />
+                                        <span>Suspend Account</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <CheckCircle2 size={13} className="text-emerald-500" />
+                                        <span>Activate Account</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <div className="my-1 border-t border-border/60" />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuUserId(null);
+                                      setMenuPos(null);
+                                      setDeletingUser(u);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Delete Account</span>
+                                  </button>
+                                </div>,
+                                document.body
+                              )}
                           </div>
                         </div>
                       </td>
@@ -457,6 +601,58 @@ export default function AdminUsersPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination & Page Switcher */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-border text-xs text-muted-foreground">
+          <div className="flex items-center gap-3">
+            <span>
+              Showing{" "}
+              <strong className="text-foreground">
+                {pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1}
+              </strong>
+              –
+              <strong className="text-foreground">
+                {Math.min(pagination.page * pagination.limit, pagination.total)}
+              </strong>{" "}
+              of <strong className="text-foreground">{pagination.total}</strong>
+            </span>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="px-2 py-1 rounded-md border border-border bg-background text-foreground text-xs cursor-pointer"
+              aria-label="Rows per page"
+            >
+              <option value={20}>20 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-secondary text-foreground font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              Previous
+            </button>
+            <span className="px-2 font-mono text-foreground">
+              Page {pagination.page} of {Math.max(1, pagination.totalPages)}
+            </span>
+            <button
+              type="button"
+              disabled={page >= pagination.totalPages || loading}
+              onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              className="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-secondary text-foreground font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
 
@@ -482,13 +678,17 @@ export default function AdminUsersPage() {
                   { label: "Essential (Free)", tier: "Free", cycle: undefined },
                   { label: "Pro Monthly (30 days)", tier: "Pro", cycle: "monthly" },
                   { label: "Pro Yearly (365 days)", tier: "Pro", cycle: "yearly" },
-                  { label: "Premium Monthly (30 days)", tier: "Premium", cycle: "monthly" },
                   { label: "Premium Yearly (365 days)", tier: "Premium", cycle: "yearly" },
                 ] as const
               ).map((opt) => {
+                const currentTierLower = (editingUser.tier || "").toLowerCase();
+                const currentCycle = editingUser.billingCycle || (currentTierLower === "premium" ? "yearly" : "monthly");
                 const isCurrent =
-                  (editingUser.tier || "").toLowerCase() === opt.tier.toLowerCase() ||
-                  (opt.tier === "Free" && (editingUser.tier || "").toLowerCase() === "basic");
+                  opt.tier === "Free"
+                    ? currentTierLower === "free" || currentTierLower === "basic"
+                    : opt.tier === "Pro"
+                    ? currentTierLower === "pro" && currentCycle === opt.cycle
+                    : currentTierLower === "premium";
                 return (
                   <button
                     key={opt.label}

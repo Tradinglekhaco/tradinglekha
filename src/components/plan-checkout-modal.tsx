@@ -97,7 +97,7 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
       "Risk per Trade Calculation",
       "Position Size Calculation",
       "Study Notes — 10 Folders",
-      "2 Screenshots per Trade",
+      "1 Screenshot per Trade",
       "50 Study & Personal Screenshots per Month",
       "2-Year Trade History Access",
       "Email Support",
@@ -138,14 +138,14 @@ export function PlanCheckoutModal({
   onClose,
   initialPlan = "pro",
   initialCycle = "monthly",
-  initialCurrency = "INR",
+  initialCurrency,
   user,
 }: PlanCheckoutModalProps) {
   const router = useRouter();
 
   const [selectedPlan, setSelectedPlan] = useState<"pro" | "premium" | "basic">("pro");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [currency, setCurrency] = useState<"INR" | "USD">("INR");
+  const [currency, setCurrency] = useState<"INR" | "USD">(initialCurrency === "INR" ? "INR" : "USD");
   const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
   const [usdRate, setUsdRate] = useState<number>(95);
   const [isFeaturesExpanded, setIsFeaturesExpanded] = useState(false);
@@ -166,7 +166,16 @@ export function PlanCheckoutModal({
       setSelectedPlan("pro");
       setBillingCycle(initialCycle === "yearly" ? "yearly" : "monthly");
     }
-    setCurrency(initialCurrency === "USD" ? "USD" : "INR");
+    if (initialCurrency === "USD" || initialCurrency === "INR") {
+      setCurrency(initialCurrency);
+    } else {
+      try {
+        const saved = localStorage.getItem("tradinglekha_pricing_currency")?.toUpperCase();
+        setCurrency(saved === "INR" ? "INR" : "USD");
+      } catch {
+        setCurrency("USD");
+      }
+    }
     setIsFeaturesExpanded(false);
     setIsSubmitting(false);
   }, [initialPlan, initialCycle, initialCurrency, isOpen]);

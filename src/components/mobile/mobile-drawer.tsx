@@ -333,6 +333,8 @@ export function MobileDrawer({
           icon: <GraduationCap size={18} />,
           label: "Coach",
           active: pathname === "/dashboard/coach",
+          isPremium: true,
+          showLock: true,
           badge: "SOON",
         },
       ],
@@ -673,7 +675,7 @@ export function MobileDrawer({
                                 </span>
                               )}
 
-                              {(item as any).showLock && !isProOrPremium && (
+                              {(item as any).showLock && ((item as any).isPremium ? !(user?.isPremium || user?.tier === "premium") : !isProOrPremium) && (
                                 <Lock size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
                               )}
 

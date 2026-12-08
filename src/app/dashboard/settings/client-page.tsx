@@ -3021,6 +3021,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         initialCycle={
           subscriptionInfo?.subscription?.billingCycle === "yearly" ? "yearly" : "monthly"
         }
+        initialCurrency={user?.defaultCurrency === "USD" ? "USD" : "INR"}
         user={user}
       />
 

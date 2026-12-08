@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Minus, Crown, Clock } from "lucide-react";
+import { Check, Minus, Clock } from "lucide-react";
+import { PlanBadge } from "@/components/plan-identifier";
 
 type CellVal = boolean | string | { badge: string };
 
@@ -58,7 +59,7 @@ const FEATURE_CATEGORIES: ComparisonCategory[] = [
       { feature: "Trading Playbook Setups", essential: "1 Setup", pro: "10 Setups", premium: "Unlimited" },
       { feature: "Strategy Performance Report Cards", essential: false, pro: true, premium: true },
       { feature: "Study Notes & Folders", essential: "2 Folders", pro: "10 Folders", premium: "Unlimited" },
-      { feature: "Screenshots per Trade", essential: false, pro: "2", premium: "2" },
+      { feature: "Screenshots per Trade", essential: false, pro: "1", premium: "2" },
       { feature: "Study & Personal Screenshots per Month", essential: "10 / mo (Total)", pro: "50 / mo", premium: "100 / mo" },
       { feature: "Personal Screenshot Gallery", essential: true, pro: true, premium: "Expanded" },
     ],
@@ -173,20 +174,13 @@ export function PricingComparison() {
                 Features
               </div>
               <div className="flex flex-col items-center justify-center">
-                <span className="inline-flex items-center justify-center rounded-full bg-secondary border border-border px-2.5 sm:px-3.5 py-1 text-[11px] sm:text-xs font-semibold text-foreground whitespace-nowrap">
-                  Essential
-                </span>
+                <PlanBadge plan="basic" size="sm" />
               </div>
               <div className="flex flex-col items-center justify-center">
-                <span className="inline-flex items-center justify-center rounded-full bg-[#1E56F0] px-3 sm:px-4 py-1 text-[11px] sm:text-xs font-semibold text-white shadow-xs whitespace-nowrap">
-                  Pro
-                </span>
+                <PlanBadge plan="pro" size="sm" />
               </div>
               <div className="flex flex-col items-center justify-center">
-                <span className="inline-flex items-center justify-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-2.5 sm:px-3.5 py-1 text-[11px] sm:text-xs font-semibold text-slate-950 shadow-xs whitespace-nowrap">
-                  <Crown className="w-3 h-3 fill-slate-950/20 shrink-0" />
-                  <span>Premium</span>
-                </span>
+                <PlanBadge plan="premium" size="sm" />
               </div>
             </div>
           </div>

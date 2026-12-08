@@ -328,7 +328,9 @@ function DashboardClientLayoutInner({
   }, []);
 
   useEffect(() => {
-    setCurrentAvatar(user?.avatarUrl);
+    if (user?.avatarUrl) {
+      setCurrentAvatar(user.avatarUrl);
+    }
     if (typeof window !== "undefined" && user) {
       if (user.id) {
         setCacheUserId(user.id);
@@ -362,7 +364,14 @@ function DashboardClientLayoutInner({
     else setGreeting("Good evening");
   }, []);
 
-  const firstName = user?.fullName?.split(" ")[0] || "Trader";
+  const firstName = (
+    user?.fullName ||
+    user?.username ||
+    user?.email?.split("@")[0] ||
+    ""
+  )
+    .trim()
+    .split(/\s+/)[0] || "";
   const activeRoute = optimisticPath ?? pathname;
 
   const navSections = [
@@ -447,6 +456,8 @@ function DashboardClientLayoutInner({
           icon: <GraduationCap size={16} />,
           label: "Coach",
           active: activeRoute === "/dashboard/coach",
+          isPremiumFeature: true,
+          showLock: true,
           badge: "SOON",
         },
       ],
@@ -522,6 +533,12 @@ function DashboardClientLayoutInner({
                 user?.tier === "pro" ||
                 user?.tier === "premium"
             );
+            const isPremiumOnly = Boolean(
+              user?.isPremium || user?.tier === "premium"
+            );
+            const itemLocked = (item as any).isPremiumFeature
+              ? !isPremiumOnly
+              : !isProOrPremium;
             return (
               <NavItem
                 key={item.href}
@@ -534,7 +551,7 @@ function DashboardClientLayoutInner({
                 isProFeature={(item as any).isProFeature}
                 isPremiumFeature={(item as any).isPremiumFeature}
                 showLock={(item as any).showLock}
-                isLocked={!isProOrPremium}
+                isLocked={itemLocked}
                 activeBadgeIcon={(item as any).activeBadgeIcon}
                 badge={(item as any).badge}
               />
@@ -546,8 +563,8 @@ function DashboardClientLayoutInner({
   );
 
   return (
-    <div className="bg-background text-foreground h-screen w-full font-sans transition-colors duration-300">
-      <div className="flex h-screen overflow-hidden">
+    <div className="bg-background text-foreground h-[100dvh] w-full font-sans transition-colors duration-300">
+      <div className="flex h-[100dvh] overflow-hidden">
         
           {/* Desktop Sidebar */}
           <aside className={`flex-col hidden md:flex border-r border-border bg-background z-20 shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isCollapsed ? 'w-[80px]' : 'w-[230px]'}`}>
@@ -634,7 +651,7 @@ function DashboardClientLayoutInner({
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-foreground tracking-tight" suppressHydrationWarning>
-                      {greeting}, {firstName}
+                      {firstName ? `${greeting}, ${firstName}` : greeting}
                     </span>
                   </div>
                   <span className="text-[11px] text-muted-foreground hidden lg:inline">
@@ -926,7 +943,7 @@ function DashboardClientLayoutInner({
       {/* Cinematic Welcome / Welcome Back Splash (once per day) */}
       <WelcomeSplash
         isOpen={showWelcomeSplash}
-        name={(user?.fullName || user?.username || "Trader").split(" ")[0]}
+        name={firstName}
         variant={welcomeVariant}
         onComplete={handleWelcomeComplete}
       />

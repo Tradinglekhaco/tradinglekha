@@ -125,7 +125,6 @@ export default function AdminPromoCodesPage() {
     { key: "all", label: "All Plans" },
     { key: "pro_monthly", label: "Pro Monthly" },
     { key: "pro_yearly", label: "Pro Yearly" },
-    { key: "premium_monthly", label: "Premium Monthly" },
     { key: "premium_yearly", label: "Premium Yearly" },
   ] as const;
 

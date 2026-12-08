@@ -579,7 +579,7 @@ export default function LeaderboardPage() {
   }, []);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-6 relative font-sans transition-all">
+    <div className="space-y-8 animate-in fade-in duration-300 pb-32 md:pb-6 relative font-sans transition-all">
 
       {/* Subtle Leaderboard Verification Note */}
       <p className="text-[11px] text-muted-foreground/80">
@@ -1105,7 +1105,7 @@ export default function LeaderboardPage() {
         return (
           <div
             onClick={() => setSelectedTrader(currentUserEntry)}
-            className="sticky bottom-3 sm:bottom-4 z-40 mt-6 cursor-pointer"
+            className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 sm:left-6 sm:right-6 md:sticky md:bottom-4 md:left-auto md:right-auto z-40 md:mt-6 cursor-pointer"
           >
             <div className="rounded-2xl border border-primary/40 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3.5 sm:p-4 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.28)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65)] hover:border-primary/80 transition-all active:scale-[0.995] ring-1 ring-primary/10">
               {/* Mobile View */}

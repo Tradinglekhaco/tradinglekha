@@ -696,6 +696,10 @@ export default function NotesPage() {
       toast.error("Please write your note content");
       return;
     }
+    if (countWords(formContent) > 5000) {
+      toast.error("Personal notes are limited to 5,000 words.");
+      return;
+    }
 
     setIsSubmittingNote(true);
 
