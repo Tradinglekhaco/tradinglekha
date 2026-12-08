@@ -113,7 +113,7 @@ export const getUser = cache(async () => {
   }
 
   try {
-    const user = await prisma.user.findUnique({
+    const userRow = await prisma.user.findUnique({
       where: { id: session.userId as string },
       select: {
         id: true,
@@ -135,24 +135,23 @@ export const getUser = cache(async () => {
         createdAt: true,
         _count: {
           select: { trades: true }
-        }
+        },
+        subscriptions: {
+          where: { status: "active" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
       }
     });
 
-    if (!user) {
+    if (!userRow) {
       const cookieStore = await cookies();
       cookieStore.delete("tradle_session");
       return null;
     }
 
-    // Check real active subscription in database
-    const activeSubscription = await prisma.userSubscription.findFirst({
-      where: {
-        userId: user.id,
-        status: "active",
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const { subscriptions, ...user } = userRow;
+    const activeSubscription = subscriptions[0] ?? null;
 
     let tier: "basic" | "pro" | "premium" = "basic";
     let subscriptionPeriodEnd: string | null = null;

@@ -13,7 +13,14 @@ export {
   type PlanConfigItem,
 };
 
+let cachedPricingConfig: { data: DynamicPricingConfig; expiresAt: number } | null = null;
+const PRICING_CACHE_TTL_MS = 60 * 1000;
+
 export async function getPricingConfig(): Promise<DynamicPricingConfig> {
+  if (cachedPricingConfig && Date.now() < cachedPricingConfig.expiresAt) {
+    return cachedPricingConfig.data;
+  }
+
   try {
     const row = await prisma.broadcastNotification.findFirst({
       where: { type: PRICING_STORE_TYPE },
@@ -21,13 +28,15 @@ export async function getPricingConfig(): Promise<DynamicPricingConfig> {
     });
     if (!row?.message) return DEFAULT_PRICING_CONFIG;
     const parsed = JSON.parse(row.message);
-    return {
+    const config: DynamicPricingConfig = {
       basic: { ...DEFAULT_PRICING_CONFIG.basic, ...(parsed.basic || {}) },
       proMonthly: { ...DEFAULT_PRICING_CONFIG.proMonthly, ...(parsed.proMonthly || {}) },
       proYearly: { ...DEFAULT_PRICING_CONFIG.proYearly, ...(parsed.proYearly || {}) },
       premium: { ...DEFAULT_PRICING_CONFIG.premium, ...(parsed.premium || {}) },
       updatedAt: parsed.updatedAt,
     };
+    cachedPricingConfig = { data: config, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
+    return config;
   } catch {
     return DEFAULT_PRICING_CONFIG;
   }
@@ -61,5 +70,6 @@ export async function savePricingConfig(
       },
     });
   }
+  cachedPricingConfig = { data: payload, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
   return payload;
 }

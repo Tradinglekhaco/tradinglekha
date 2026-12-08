@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
-
-const prisma = new PrismaClient();
 
 let cachedUsdToInr = 95.0;
 let lastRateFetchTime = 0;

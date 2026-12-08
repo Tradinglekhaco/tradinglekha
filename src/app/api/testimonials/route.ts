@@ -2,24 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { initialTestimonials } from "@/lib/testimonials-seed";
 
-async function seedTestimonialsIfEmpty() {
-  const count = await prisma.testimonial.count();
-  if (count === 0) {
-    await prisma.testimonial.createMany({
-      data: initialTestimonials,
-    });
-  }
-}
+let cachedActiveTestimonials: { data: any[]; expiresAt: number } | null = null;
+const TESTIMONIALS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const includeAll = searchParams.get("all") === "true";
 
-    // Auto-seed if empty
-    await seedTestimonialsIfEmpty().catch(() => {});
+    if (!includeAll && cachedActiveTestimonials && Date.now() < cachedActiveTestimonials.expiresAt) {
+      return NextResponse.json(cachedActiveTestimonials.data, {
+        headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
+      });
+    }
 
-    const testimonials = await prisma.testimonial.findMany({
+    let testimonials = await prisma.testimonial.findMany({
       where: includeAll ? {} : { isActive: true },
       orderBy: [
         { displayOrder: "asc" },
@@ -27,12 +24,28 @@ export async function GET(req: NextRequest) {
       ],
     });
 
+    if (testimonials.length === 0) {
+      const count = await prisma.testimonial.count().catch(() => 1);
+      if (count === 0) {
+        await prisma.testimonial.createMany({ data: initialTestimonials }).catch(() => {});
+        testimonials = await prisma.testimonial.findMany({
+          where: includeAll ? {} : { isActive: true },
+          orderBy: [{ displayOrder: "asc" }, { createdAt: "desc" }],
+        });
+      }
+    }
+
     if (testimonials.length === 0 && !includeAll) {
       return NextResponse.json(initialTestimonials, {
-        headers: !includeAll
-          ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
-          : { "Cache-Control": "no-store" },
+        headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
       });
+    }
+
+    if (!includeAll) {
+      cachedActiveTestimonials = {
+        data: testimonials,
+        expiresAt: Date.now() + TESTIMONIALS_CACHE_TTL_MS,
+      };
     }
 
     return NextResponse.json(testimonials, {
@@ -85,6 +98,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    cachedActiveTestimonials = null;
     return NextResponse.json(created, { status: 201 });
   } catch (error: any) {
     console.error("Failed to create testimonial:", error?.message);

@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
 import { formatMemberNumber } from "@/components/plan-identifier";
-
-const prisma = new PrismaClient();
 
 export async function GET(req: NextRequest) {
   try {

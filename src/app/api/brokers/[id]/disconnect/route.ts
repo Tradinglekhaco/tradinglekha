@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
-
-const prisma = new PrismaClient();
 
 export async function DELETE(
   req: NextRequest,

@@ -2,9 +2,6 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const NOTES_SENTINEL_DATE = new Date("1970-01-01T00:00:00.000Z");
-const SCREENSHOTS_SENTINEL_DATE = new Date("1970-01-02T00:00:00.000Z");
-
 export async function GET() {
   const user = await getUser();
   if (!user) {
@@ -12,39 +9,45 @@ export async function GET() {
   }
 
   try {
-    const [tradeAgg, journalRows, setupRows] = await Promise.all([
-      prisma.trade.aggregate({
-        where: { userId: user.id },
-        _count: true,
-        _max: { createdAt: true },
-      }),
-      prisma.dailyJournal.findMany({
-        where: {
-          userId: user.id,
-          date: { in: [NOTES_SENTINEL_DATE, SCREENSHOTS_SENTINEL_DATE] },
-        },
-        select: { date: true, updatedAt: true },
-      }),
-      prisma.setup.findMany({
-        where: { userId: user.id },
-        select: { id: true, name: true },
-        orderBy: { id: "asc" },
-      }),
-    ]);
+    const rows = await prisma.$queryRaw<
+      Array<{
+        trade_count: number;
+        max_trade_created_at: Date | null;
+        notes_updated_at: Date | null;
+        screenshots_updated_at: Date | null;
+        setups_count: number;
+        setups_agg: string;
+      }>
+    >`
+      SELECT
+        (SELECT COUNT(*)::int FROM trades WHERE user_id = ${user.id}::uuid) AS trade_count,
+        (SELECT MAX(created_at) FROM trades WHERE user_id = ${user.id}::uuid) AS max_trade_created_at,
+        (SELECT updated_at FROM daily_journals WHERE user_id = ${user.id}::uuid AND date = '1970-01-01'::date LIMIT 1) AS notes_updated_at,
+        (SELECT updated_at FROM daily_journals WHERE user_id = ${user.id}::uuid AND date = '1970-01-02'::date LIMIT 1) AS screenshots_updated_at,
+        (SELECT COUNT(*)::int FROM setups WHERE user_id = ${user.id}::uuid) AS setups_count,
+        COALESCE(
+          (SELECT string_agg(id::text || ':' || name, '|' ORDER BY id ASC) FROM setups WHERE user_id = ${user.id}::uuid),
+          ''
+        ) AS setups_agg
+    `;
 
-    const notesRow = journalRows.find(
-      (r) => r.date.getTime() === NOTES_SENTINEL_DATE.getTime()
-    );
-    const screenshotsRow = journalRows.find(
-      (r) => r.date.getTime() === SCREENSHOTS_SENTINEL_DATE.getTime()
-    );
+    const row = rows[0];
+    const maxTradeMs = row?.max_trade_created_at
+      ? new Date(row.max_trade_created_at).getTime()
+      : 0;
+    const notesMs = row?.notes_updated_at
+      ? new Date(row.notes_updated_at).getTime()
+      : 0;
+    const screenshotsMs = row?.screenshots_updated_at
+      ? new Date(row.screenshots_updated_at).getTime()
+      : 0;
 
     return NextResponse.json(
       {
-        tradesVersion: `${tradeAgg._count}:${tradeAgg._max.createdAt?.getTime() ?? 0}`,
-        notesVersion: String(notesRow?.updatedAt?.getTime() ?? 0),
-        screenshotsVersion: String(screenshotsRow?.updatedAt?.getTime() ?? 0),
-        setupsVersion: `${setupRows.length}:${setupRows.map((s) => `${s.id}:${s.name}`).join("|")}`,
+        tradesVersion: `${row?.trade_count ?? 0}:${maxTradeMs}`,
+        notesVersion: String(notesMs),
+        screenshotsVersion: String(screenshotsMs),
+        setupsVersion: `${row?.setups_count ?? 0}:${row?.setups_agg ?? ""}`,
       },
       {
         headers: {
