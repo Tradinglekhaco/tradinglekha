@@ -84,6 +84,26 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
     setShowPassword(true);
   };
 
+  const readJsonSafe = async (res: Response): Promise<any> => {
+    const raw = await res.text();
+    if (!raw) {
+      throw new Error(
+        res.status >= 500
+          ? `Server temporarily unavailable (${res.status}). Please try again in a moment.`
+          : `Empty server response (${res.status}).`
+      );
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new Error(
+        res.status >= 500
+          ? `Server error (${res.status}). Please try again in a moment.`
+          : `Unexpected server response (${res.status}).`
+      );
+    }
+  };
+
   const requestEmailOtp = async (
     targetEmail: string,
     purpose: 'login' | 'signup' | 'reset_password',
@@ -94,7 +114,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: targetEmail, purpose, ...profile }),
     });
-    const data = await response.json();
+    const data = await readJsonSafe(response);
     if (!response.ok) {
       throw new Error(data.error || 'Unable to send the verification code.');
     }
@@ -175,7 +195,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             emailVerified: true,
           }),
         });
-        const data = await res.json();
+        const data = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(data.error || 'Invalid credentials');
         }
@@ -195,7 +215,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         body: JSON.stringify({ email: normalizedInput, rememberMe, verifyOnly: true, otpOnly: true }),
       });
 
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.error || 'Something went wrong');
       }
@@ -241,7 +261,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
           emailVerified: false,
         }),
       });
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to sign in');
       }
@@ -340,7 +360,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
             rememberMe,
           }),
         });
-        const syncData = await res.json();
+        const syncData = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(syncData.error || 'Failed to verify the code');
         }
@@ -379,7 +399,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: normalizedInput, verifyOnly: true, otpOnly: true }),
       });
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.error || 'No account found with this email or @username.');
       }
@@ -425,7 +445,7 @@ export default function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'log
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: targetEmail, otpCode: otpCode.trim(), newPassword }),
       });
-      const resetData = await res.json();
+      const resetData = await readJsonSafe(res);
       if (!res.ok) {
         throw new Error(resetData.error || 'Failed to reset password');
       }

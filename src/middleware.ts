@@ -1,49 +1,82 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { jwtVerify, SignJWT } from "jose";
+import { EncryptJWT, jwtDecrypt } from "jose";
 
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
-const key = new TextEncoder().encode(secretKey);
+let encryptionKeyPromise: Promise<Uint8Array> | null = null;
+
+async function getEncryptionKey(): Promise<Uint8Array> {
+  if (!encryptionKeyPromise) {
+    encryptionKeyPromise = crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(secretKey))
+      .then((buf) => new Uint8Array(buf));
+  }
+  return encryptionKeyPromise;
+}
+
+async function computeUserAgentHash(userAgent: string | null | undefined): Promise<string> {
+  const normalized = (userAgent || "").trim().toLowerCase();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 16)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export async function middleware(req: NextRequest) {
   const sessionToken = req.cookies.get("tradle_session")?.value;
+  const deviceCookie = req.cookies.get("tradle_device")?.value;
   let response = NextResponse.next();
   let isAuthenticated = false;
   let payload: any = null;
 
   if (sessionToken) {
     try {
-      const verified = await jwtVerify(sessionToken, key, { algorithms: ["HS256"] });
-      payload = verified.payload;
-      isAuthenticated = true;
+      const key = await getEncryptionKey();
+      const decrypted = await jwtDecrypt(sessionToken, key, {
+        contentEncryptionAlgorithms: ["A256GCM"],
+        keyManagementAlgorithms: ["dir"],
+      });
+      payload = decrypted.payload;
 
-      // Sliding session logic: Only refresh if less than 7 days remaining out of 30 days
-      if (payload.rememberMe) {
-        const expSeconds = payload.exp || 0;
-        const nowSeconds = Math.floor(Date.now() / 1000);
-        const sevenDaysSeconds = 7 * 24 * 60 * 60;
+      const currentUaHash = await computeUserAgentHash(req.headers.get("user-agent"));
+      const uaMatches = typeof payload.uaHash !== "string" || payload.uaHash === currentUaHash;
+      const deviceMatches =
+        typeof payload.deviceId !== "string" || (Boolean(deviceCookie) && deviceCookie === payload.deviceId);
 
-        if (expSeconds - nowSeconds < sevenDaysSeconds) {
-          const expiresInMs = 30 * 24 * 60 * 60 * 1000;
-          const expires = new Date(Date.now() + expiresInMs);
-          payload.expires = expires.toISOString();
-          
-          const refreshedToken = await new SignJWT(payload)
-            .setProtectedHeader({ alg: "HS256" })
-            .setIssuedAt()
-            .setExpirationTime("30d")
-            .sign(key);
+      if (uaMatches && deviceMatches) {
+        isAuthenticated = true;
 
-          response.cookies.set({
-            name: "tradle_session",
-            value: refreshedToken,
-            expires: expires,
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
-            path: "/",
-          });
+        // Sliding session logic: Only refresh if less than 7 days remaining out of 30 days
+        if (payload.rememberMe) {
+          const expSeconds = payload.exp || 0;
+          const nowSeconds = Math.floor(Date.now() / 1000);
+          const sevenDaysSeconds = 7 * 24 * 60 * 60;
+
+          if (expSeconds - nowSeconds < sevenDaysSeconds) {
+            const expiresInMs = 30 * 24 * 60 * 60 * 1000;
+            const expires = new Date(Date.now() + expiresInMs);
+            payload.expires = expires.toISOString();
+
+            const refreshedToken = await new EncryptJWT(payload)
+              .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+              .setIssuedAt()
+              .setExpirationTime("30d")
+              .encrypt(key);
+
+            response.cookies.set({
+              name: "tradle_session",
+              value: refreshedToken,
+              expires: expires,
+              httpOnly: true,
+              secure: process.env.NODE_ENV === "production",
+              sameSite: "lax",
+              path: "/",
+            });
+          }
         }
+      } else {
+        isAuthenticated = false;
       }
     } catch (error) {
       isAuthenticated = false;

@@ -16,9 +16,10 @@ export default function CoachPage() {
     <ProFeatureLock
       isPro={hasAccess}
       requiredTier="premium"
+      comingSoon={true}
       title="Coach Platform"
       featureName="Coach Platform"
-      description="A dedicated workspace for trading educators and mentors to review student journals, annotate execution mistakes, and teach structured playbooks."
+      description="Unlock Premium to access the Coach Platform — a dedicated workspace for trading educators and mentors to review student journals, annotate execution mistakes, and teach structured playbooks."
     >
       <CoachFutureClient
         userEmail={user?.email || ""}

@@ -2,14 +2,35 @@ import { NextResponse } from "next/server";
 import { getSession, getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const user = await getUser();
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        {
+          status: 401,
+          headers: {
+            "Cache-Control": "private, no-store, no-cache, must-revalidate",
+            Pragma: "no-cache",
+            Vary: "Cookie",
+          },
+        }
+      );
     }
 
-    return NextResponse.json({ success: true, user });
+    return NextResponse.json(
+      { success: true, user },
+      {
+        headers: {
+          "Cache-Control": "private, no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
+          Vary: "Cookie",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("Profile GET Error:", error);
     return NextResponse.json({ error: error?.message || "Internal Server Error" }, { status: 500 });

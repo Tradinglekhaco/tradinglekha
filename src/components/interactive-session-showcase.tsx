@@ -57,12 +57,11 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     mobileDarkSrc: "/screenshots/showcase/dashboard-showcase.jpg",
     headline: "Your entire trading performance. One dashboard.",
     description:
-      "Track your profits, win rate, trading habits, and discipline. Understand your performance and make better trading decisions — all in one place.",
+      "Get a complete picture of your trading journey. Understand where you stand, track your progress, and make more informed trading decisions — all in one place.",
     bullets: [
       "Track P&L, win rate, profit factor, and equity growth.",
-      "Identify trading mistakes with Lekha Alerts.",
+      "Manage multiple trading accounts in one place.",
       "Filter your performance by custom date ranges.",
-      "Manage multiple trading accounts separately.",
     ],
   },
   {
@@ -75,14 +74,13 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/journal-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/journal-showcase.jpg",
-    headline: "Verified audit trail with true Net P&L and setup tags.",
+    headline: "Every trade matters. Make it count.",
     description:
-      "Filter trades across Indian F&O, Equity, Forex, and Crypto accounts with automatic fee subtraction and screenshot attachments.",
+      "Log, organize, and review your trades across multiple markets. Capture every detail, attach screenshots, and turn your trading experience into valuable lessons.",
     bullets: [
-      "Exact net returns with exchange turnover and STT accounted for",
-      "Broker sync status and verified tamper-proof audit trail",
-      "Setup tags, emotional checklist notes, and execution grades",
-      "Clean CA-ready CSV exports and instant batch operations",
+      "Log trades across Stocks, F&O, Forex, Crypto, and more.",
+      "Track entries, exits, P&L, and trading expenses.",
+      "Organize trades with screenshots, notes, and strategy tags.",
     ],
   },
   {
@@ -95,14 +93,13 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/analytics-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/analytics-showcase.jpg",
-    headline: "Deep diagnostics uncovering where your edge actually lies.",
+    headline: "Go beyond numbers. Understand your performance.",
     description:
-      "Analyze cumulative equity curves, weekday performance edges, and behavioral habit leak audits to eliminate unforced errors.",
+      "Analyse your trading performance, habits, risk, and timing with advanced analytics. Understand your strengths, identify weaknesses, and make data-driven trading decisions.",
     bullets: [
-      "Cumulative equity trajectory with run-up and drawdown metrics",
-      "Behavioral leak audit quantifying cost of FOMO and revenge trades",
-      "Win rate and expectancy segmented by time-of-day and weekday",
-      "Market and symbol exposure breakdowns with grade distributions",
+      "Detailed performance, equity curve & drawdown analysis.",
+      "Trading habit, psychology & risk analysis.",
+      "Identify your best trading days, hours, and setups.",
     ],
   },
   {
@@ -115,19 +112,18 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
     mobileLightSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
     mobileDarkSrc: "/screenshots/showcase/leaderboard-desktop-light.png",
-    headline: "Compete on verified discipline, risk control, and consistency.",
+    headline: "Compete with traders. Stand out with discipline.",
     description:
-      "Verified trader rankings weighted by execution discipline, profit factor, and drawdown control rather than reckless leverage.",
+      "Challenge yourself, compare your performance with other traders, and climb the leaderboard through consistent trading and disciplined risk management.",
     bullets: [
-      "Admin-verified trader profiles with tamper-proof metrics",
-      "Daily, weekly, monthly, and all-time discipline rankings",
-      "Transparent return %, win rate, and consistency scoring",
-      "Privacy controls to compete publicly or anonymously",
+      "Compete with traders across different markets.",
+      "Track daily, weekly, monthly, and all-time rankings.",
+      "Compare returns, win rate, and trading consistency.",
     ],
   },
   {
     id: "study",
-    label: "Study",
+    label: "Study Notes",
     icon: GraduationCap,
     url: "tradinglekha.com/dashboard/notes",
     imageBase: "/screenshots/showcase/study",
@@ -135,14 +131,13 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/study-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/study-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/study-showcase.jpg",
-    headline: "Structured trading notebooks and session review folders.",
+    headline: "Learn from the market. Grow with every lesson.",
     description:
-      "Organize market observations, post-session reflections, and psychology notes into dedicated folders linked to your trades.",
+      "Capture your market observations, trading ideas, and valuable lessons. Organize everything in your personal trading notebook and revisit your learning anytime.",
     bullets: [
-      "Dedicated folders (London, General Study, Psychology)",
-      "Unified view of trade-linked notes and personal study entries",
-      "Sentiment tagging to spot emotional patterns over time",
-      "Fast search and filtering across every market session",
+      "Create and organize notes in dedicated folders.",
+      "Keep your trade notes and personal study notes in one place.",
+      "Tag and filter notes to revisit important lessons.",
     ],
   },
   {
@@ -155,14 +150,13 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/playbook-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/playbook-showcase.jpg",
-    headline: "Document your setups and verify their statistical expectancy.",
+    headline: "Build your strategies. Trade with confidence.",
     description:
-      "Define systematic setups, track rule adherence against live trades, and cut out the setups that silently drain your account.",
+      "Create your own trading setups, define your entry and exit rules, and track what works for you. Turn your trading strategies into a structured and repeatable process.",
     bullets: [
-      "Win rate, profit factor, and expectancy per named setup",
-      "Rule adherence meters to separate bad luck from bad execution",
-      "Automatic grouping of live trades by playbook tag",
-      "Clean statistics calculated strictly from real logged trades",
+      "Create personalized trading strategies & rules.",
+      "Track win rate, profitability, and performance for each setup.",
+      "Review missed opportunities and refine your strategies.",
     ],
   },
   {
@@ -175,14 +169,13 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/discipline-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/discipline-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/discipline-showcase.jpg",
-    headline: "6-pillar discipline engine and risk guardrail monitor.",
+    headline: "Track your discipline. Transform your trading.",
     description:
-      "Track strategy adherence, risk management, stop-loss discipline, and psychology across every session with real-time alerts.",
+      "Understand your trading habits, manage your emotions, and stay committed to your trading rules. Build the discipline and consistency that every trader needs.",
     bullets: [
-      "6-pillar weighted execution score (0–100) updated live",
-      "Daily commitment tracker for your personal trading rules",
-      "Tilt & overtrading detection across weekday market windows",
-      "Process-over-profit coaching insights from your own data",
+      "Measure your trading discipline with a 0–100 score.",
+      "Track your daily habits, trading rules, and consistency.",
+      "Understand your emotions and trading psychology.",
     ],
   },
 ];
@@ -430,9 +423,7 @@ export function InteractiveSessionShowcase() {
                   href="/auth/signup"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                 >
-                  <span>
-                    {activeItem.id === "dashboard" ? "Explore Dashboard" : `Open ${activeItem.label}`}
-                  </span>
+                  <span>Explore {activeItem.label}</span>
                   <ArrowRight size={12} />
                 </Link>
               </div>

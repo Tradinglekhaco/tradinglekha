@@ -1,10 +1,37 @@
-import { jwtVerify, SignJWT } from "jose";
-import { cookies } from "next/headers";
+import { EncryptJWT, jwtDecrypt } from "jose";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
-const key = new TextEncoder().encode(secretKey);
+let encryptionKeyPromise: Promise<Uint8Array> | null = null;
+
+async function getEncryptionKey(): Promise<Uint8Array> {
+  if (!encryptionKeyPromise) {
+    encryptionKeyPromise = crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(secretKey))
+      .then((buf) => new Uint8Array(buf));
+  }
+  return encryptionKeyPromise;
+}
+
+async function computeUserAgentHash(userAgent: string | null | undefined): Promise<string> {
+  const normalized = (userAgent || "").trim().toLowerCase();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 16)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getRequestUserAgentHash(): Promise<string | null> {
+  try {
+    const hdrs = await headers();
+    return await computeUserAgentHash(hdrs.get("user-agent"));
+  } catch {
+    return null;
+  }
+}
 
 interface CachedUserEntry {
   user: any;
@@ -23,17 +50,20 @@ export function invalidateUserSessionCache(userId?: string) {
 }
 
 export async function signToken(payload: any, rememberMe: boolean = false) {
-  return await new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
+  const key = await getEncryptionKey();
+  return await new EncryptJWT(payload)
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setIssuedAt()
     .setExpirationTime(rememberMe ? "30d" : "1d")
-    .sign(key);
+    .encrypt(key);
 }
 
 export async function verifyToken(input: string) {
   try {
-    const { payload } = await jwtVerify(input, key, {
-      algorithms: ["HS256"],
+    const key = await getEncryptionKey();
+    const { payload } = await jwtDecrypt(input, key, {
+      contentEncryptionAlgorithms: ["A256GCM"],
+      keyManagementAlgorithms: ["dir"],
     });
     return payload;
   } catch (error) {
@@ -44,12 +74,22 @@ export async function verifyToken(input: string) {
 export async function createSessionCookie(
   userId: string,
   rememberMe: boolean = false,
-  emailVerified: boolean = true
+  emailVerified: boolean = true,
+  deviceId?: string
 ) {
   const expiresInMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const expires = new Date(Date.now() + expiresInMs);
+  const uaHash = await getRequestUserAgentHash();
 
-  const payload = { userId, expires: expires.toISOString(), rememberMe, emailVerified };
+  const payload: Record<string, any> = {
+    userId,
+    expires: expires.toISOString(),
+    rememberMe,
+    emailVerified,
+  };
+  if (uaHash) payload.uaHash = uaHash;
+  if (deviceId) payload.deviceId = deviceId;
+
   const session = await signToken(payload, rememberMe);
 
   invalidateUserSessionCache(userId);
@@ -72,8 +112,20 @@ export async function setSession(
   rememberMe: boolean = false,
   emailVerified: boolean = true
 ) {
-  const cookieData = await createSessionCookie(userId, rememberMe, emailVerified);
   const cookieStore = await cookies();
+  let deviceId = cookieStore.get("tradle_device")?.value;
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+  }
+
+  const cookieData = await createSessionCookie(userId, rememberMe, emailVerified, deviceId);
+  cookieStore.set("tradle_device", deviceId, {
+    expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+  });
   cookieStore.set(cookieData.name, cookieData.value, cookieData.options);
   return cookieData;
 }
@@ -82,7 +134,26 @@ export async function getSession() {
   const cookieStore = await cookies();
   const session = cookieStore.get("tradle_session")?.value;
   if (!session) return null;
-  return await verifyToken(session);
+
+  const payload = await verifyToken(session);
+  if (!payload) return null;
+
+  // Enforce device binding: User-Agent hash and httpOnly device cookie
+  if (typeof payload.uaHash === "string") {
+    const currentUaHash = await getRequestUserAgentHash();
+    if (currentUaHash && payload.uaHash !== currentUaHash) {
+      return null;
+    }
+  }
+
+  if (typeof payload.deviceId === "string") {
+    const deviceCookie = cookieStore.get("tradle_device")?.value;
+    if (!deviceCookie || deviceCookie !== payload.deviceId) {
+      return null;
+    }
+  }
+
+  return payload;
 }
 
 const globalForAuth = globalThis as unknown as {

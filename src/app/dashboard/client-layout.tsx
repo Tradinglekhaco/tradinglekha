@@ -460,8 +460,6 @@ function DashboardClientLayoutInner({
           icon: <GraduationCap size={16} />,
           label: "Coach",
           active: activeRoute === "/dashboard/coach",
-          isPremiumFeature: true,
-          showLock: true,
           badge: "SOON",
         },
       ],

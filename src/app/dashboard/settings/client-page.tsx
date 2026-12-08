@@ -53,7 +53,7 @@ import { BrokerLogo } from "@/components/broker-logos";
 import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, getCacheUserId, setCacheUserId } from "@/lib/client-cache";
 import { exportTradesToCsv } from "@/lib/csv-export";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -153,8 +153,17 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     if (initialUser) return initialUser;
     if (typeof window !== "undefined") {
       try {
-        const cached = localStorage.getItem("tradinglekha_user_profile");
-        if (cached) return JSON.parse(cached);
+        localStorage.removeItem("tradinglekha_user_profile");
+        const activeId = getCacheUserId();
+        if (activeId) {
+          const cached = localStorage.getItem(`tradinglekha_user_profile_${activeId}`);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed?.id && parsed.id === activeId) {
+              return parsed;
+            }
+          }
+        }
       } catch {}
     }
     return null;
@@ -649,15 +658,23 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       setUser(initialUser);
       setLoading(false);
       try {
-        localStorage.setItem("tradinglekha_user_profile", JSON.stringify(initialUser));
+        if (initialUser.id) {
+          setCacheUserId(initialUser.id);
+          localStorage.setItem(`tradinglekha_user_profile_${initialUser.id}`, JSON.stringify(initialUser));
+        }
+        localStorage.removeItem("tradinglekha_user_profile");
       } catch {}
     } else {
-      dedupedFetch<any>("/api/user/profile", { tags: ["user-profile"], cacheTtlMs: 30000 })
+      dedupedFetch<any>("/api/user/profile", { tags: ["user-profile"], cacheTtlMs: 0 })
         .then((res) => {
           if (res?.user) {
             setUser(res.user);
             try {
-              localStorage.setItem("tradinglekha_user_profile", JSON.stringify(res.user));
+              if (res.user.id) {
+                setCacheUserId(res.user.id);
+                localStorage.setItem(`tradinglekha_user_profile_${res.user.id}`, JSON.stringify(res.user));
+              }
+              localStorage.removeItem("tradinglekha_user_profile");
             } catch {}
             if (!fullName && res.user.fullName) setFullName(res.user.fullName);
             if (!phoneNumber && res.user.phoneNumber) setPhoneNumber(res.user.phoneNumber);
@@ -676,7 +693,11 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       if (res?.user) {
         setUser(res.user);
         if (typeof window !== "undefined") {
-          localStorage.setItem("tradinglekha_user_profile", JSON.stringify(res.user));
+          if (res.user.id) {
+            setCacheUserId(res.user.id);
+            localStorage.setItem(`tradinglekha_user_profile_${res.user.id}`, JSON.stringify(res.user));
+          }
+          localStorage.removeItem("tradinglekha_user_profile");
         }
         setFullName(res.user.fullName || "");
         setPhoneNumber(res.user.phoneNumber || "");
@@ -722,7 +743,11 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         if (json?.user) {
           setUser(json.user);
           if (typeof window !== "undefined") {
-            localStorage.setItem("tradinglekha_user_profile", JSON.stringify(json.user));
+            if (json.user.id) {
+              setCacheUserId(json.user.id);
+              localStorage.setItem(`tradinglekha_user_profile_${json.user.id}`, JSON.stringify(json.user));
+            }
+            localStorage.removeItem("tradinglekha_user_profile");
           }
         }
         setIsSaved(true);

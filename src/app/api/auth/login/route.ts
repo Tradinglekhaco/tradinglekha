@@ -24,8 +24,14 @@ export async function POST(req: Request) {
     }
 
     const user = isEmail
-      ? await prisma.user.findUnique({ where: { email: identifier } })
-      : await prisma.user.findUnique({ where: { username: cleanUsername } });
+      ? await prisma.user.findUnique({
+          where: { email: identifier },
+          select: { id: true, email: true, fullName: true, passwordHash: true },
+        })
+      : await prisma.user.findUnique({
+          where: { username: cleanUsername },
+          select: { id: true, email: true, fullName: true, passwordHash: true },
+        });
 
     if (isOtpLookupOnly) {
       if (!user) {
