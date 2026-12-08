@@ -196,9 +196,15 @@ export default function AdminUsersPage() {
           ...(cycle ? { cycle } : {}),
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to update tier");
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(`Server returned ${res.status}. Please retry in a moment.`);
+      }
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || `Failed to update tier (${res.status})`);
       }
       setUsers((prev) =>
         prev.map((u) =>

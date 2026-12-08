@@ -26,6 +26,7 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { toast } from "sonner";
 import { LegalDrawer } from "@/components/legal-drawer";
+import { ProDiamondIcon, PremiumDiamondIcon } from "@/components/plan-identifier";
 import { DEFAULT_PRICING_CONFIG } from "@/lib/pricing-defaults";
 
 interface CheckoutClientProps {
@@ -655,8 +656,10 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   : "bg-[#1E56F0] text-white font-bold"
               }`}
             >
-              {selectedPlan === "premium" && (
-                <Crown className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+              {selectedPlan === "premium" ? (
+                <PremiumDiamondIcon className="w-4 h-4 shrink-0" />
+              ) : (
+                <ProDiamondIcon className="w-4 h-4 shrink-0" />
               )}
               <span>{checkoutPlanTitle}</span>
             </span>
@@ -682,8 +685,10 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                     : "text-[#1E56F0] dark:text-blue-400"
                 }`}
               >
-                {selectedPlan === "premium" && (
-                  <Crown className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
+                {selectedPlan === "premium" ? (
+                  <PremiumDiamondIcon className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ProDiamondIcon className="w-4 h-4 shrink-0" />
                 )}
                 <span>{checkoutPlanTitle}</span>
               </div>

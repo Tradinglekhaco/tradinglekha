@@ -305,19 +305,20 @@ export async function PATCH(req: NextRequest) {
       const periodEnd = new Date();
       periodEnd.setDate(periodEnd.getDate() + days);
 
-      await prisma.userSubscription.updateMany({
-        where: { userId: targetUserId, status: "active" },
-        data: { status: "cancelled", cancelledAt: new Date() },
-      });
-
-      await prisma.userSubscription.create({
-        data: {
-          userId: targetUserId,
-          planType: normalizedTier,
-          status: "active",
-          currentPeriodEnd: periodEnd,
-        },
-      });
+      await prisma.$transaction([
+        prisma.userSubscription.updateMany({
+          where: { userId: targetUserId, status: "active" },
+          data: { status: "cancelled", cancelledAt: new Date() },
+        }),
+        prisma.userSubscription.create({
+          data: {
+            userId: targetUserId,
+            planType: normalizedTier,
+            status: "active",
+            currentPeriodEnd: periodEnd,
+          },
+        }),
+      ]);
       invalidateUserSessionCache(targetUserId);
       return NextResponse.json({
         success: true,

@@ -39,7 +39,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoLink } from "@/components/logo";
 import { LogTradeModal } from "@/components/log-trade-modal";
 import { AccountSwitcher } from "@/components/account-switcher";
-import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import { PlanBadge, PlanAvatarRing, ProDiamondIcon } from "@/components/plan-identifier";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { Avatar } from "@/components/base/avatar/avatar";
@@ -1056,7 +1056,7 @@ function NavItem({
             <ShieldCheck size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
           )}
           {showLock && !isLocked && activeBadgeIcon === "crown" && (
-            <Crown size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+            <ProDiamondIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
           )}
           {badge && (
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-foreground text-background tracking-wider">

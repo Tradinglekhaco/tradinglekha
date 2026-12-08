@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/logo";
-import { PlanBadge } from "@/components/plan-identifier";
+import { PlanBadge, ProDiamondIcon } from "@/components/plan-identifier";
 import {
   getUserProfiles,
   syncUserProfilesFromApi,
@@ -684,7 +684,7 @@ export function MobileDrawer({
                               )}
 
                               {(item as any).showLock && isProOrPremium && (item as any).activeBadgeIcon === "crown" && (
-                                <Crown size={12} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                                <ProDiamondIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                               )}
 
                               {(item as any).badge && (

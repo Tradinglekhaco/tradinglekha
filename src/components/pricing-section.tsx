@@ -290,7 +290,7 @@ export function PricingSection({
               </AnimatePresence>
             ) : (
               <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#B8913A] to-[#D4AF37] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md shadow-[#B8913A]/25">
-                <Crown className="w-3 h-3 fill-current shrink-0" />
+                <PremiumDiamondIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Coming Soon</span>
               </span>
             )}
