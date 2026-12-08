@@ -13,18 +13,39 @@ export function FaqSection() {
 
   const faqs = {
     general: [
-      { q: "What is Tradinglekha AI?", a: "Tradinglekha is an advanced AI-powered trading journal that automatically logs your trades, analyzes your behavior, and helps you identify your edge." },
-      { q: "How is it different from a standard spreadsheet?", a: "Unlike static spreadsheets, our AI actively finds patterns in your trading, tags setups automatically, and provides actionable psychological feedback." },
-      { q: "Is there a free plan?", a: "Yes, our Free plan is free forever for manual journaling and core discipline tracking. Pro and Premium tiers also feature a 14-day trial." },
+      {
+        q: "What is Trading Lekha?",
+        a: "Trading Lekha is a modern trading journal designed to help traders track their trades, analyze performance, understand trading psychology, and build better trading habits. Our goal is to make trading journaling accessible and affordable for every trader.",
+      },
+      {
+        q: "How is it different from a standard spreadsheet?",
+        a: "Unlike traditional spreadsheets, Trading Lekha provides automated performance calculations, visual analytics, a trading calendar, discipline tracking, trading playbooks, and behavioral insights — all in one place.",
+      },
+      {
+        q: "Is there a free plan?",
+        a: "Yes! Trading Lekha offers a forever-free Essential plan with core journaling features. You can upgrade to Pro or Premium whenever you need advanced features.",
+      },
     ],
     security: [
-      { q: "Is my trading data secure?", a: "We use bank-level AES-256 encryption. Your data is strictly confidential and never shared with third parties." },
-      { q: "Can you execute trades on my behalf?", a: "No. We only require read-only API access to your broker. We physically cannot place or modify trades." },
+      {
+        q: "Is my trading data secure?",
+        a: "Your privacy and data security are important to us. Trading Lekha is designed to protect your personal information and trading records. For more information, please refer to our Privacy Policy.",
+      },
+      {
+        q: "Can you execute trades on my behalf?",
+        a: "No. Trading Lekha is a trading journal and performance analytics platform, not a broker or trade execution service. We do not place trades or manage your trading funds.",
+      },
     ],
     brokers: [
-      { q: "Which brokers do you support?", a: "We currently support Interactive Brokers, TD Ameritrade, TradeStation, Webull, and Binance." },
-      { q: "Can I import via CSV?", a: "Yes, if your broker isn't supported, you can drag and drop your daily execution exports." },
-    ]
+      {
+        q: "Which brokers do you support?",
+        a: "We are currently working on integrating 10 brokers, with automatic trade synchronization coming soon. We will continue to add more broker integrations for our paid members. In the meantime, users can manually journal trades from any broker across supported markets.",
+      },
+      {
+        q: "Can I import via CSV?",
+        a: "Yes! You can upload CSV files containing trades from any market using the supported CSV format. Simply import your trading data into Trading Lekha to track and analyze your performance.",
+      },
+    ],
   };
 
   return (
