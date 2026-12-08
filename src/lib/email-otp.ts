@@ -1,5 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { buildOtpEmailHtml } from "@/lib/email-templates";
 
 export type EmailOtpPurpose = "login" | "signup" | "reset_password" | "verify_email";
 
@@ -102,75 +103,11 @@ export async function sendEmailOtp(params: {
   const templateId = templateIdRaw ? Number(templateIdRaw) : NaN;
   const useTemplateId = Number.isInteger(templateId) && templateId > 0;
 
-  const htmlContent = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
-  <title>${escapeHtml(content.subject)}</title>
-</head>
-<body style="margin:0; padding:0; background-color:#f8fafc; font-family:Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;">
-    <tr>
-      <td align="center" style="padding:40px 16px;">
-        <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:520px; max-width:520px; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:16px;">
-          <tr>
-            <td align="left" style="padding:32px 36px 24px 36px; border-bottom:1px solid #f1f5f9;">
-              <a href="https://tradinglekha.com" target="_blank" style="text-decoration:none;">
-                <img src="https://tradinglekha.com/images/logo.png" alt="Trading Lekha" width="164" style="display:block; width:164px; max-width:100%; height:auto; border:0;">
-              </a>
-            </td>
-          </tr>
-          <tr>
-            <td align="left" style="padding:32px 36px;">
-              <h1 style="margin:0 0 8px 0; font-size:22px; line-height:1.3; font-weight:700; letter-spacing:-0.02em; color:#111827;">
-                ${escapeHtml(content.subject)}
-              </h1>
-              <p style="margin:0 0 24px 0; font-size:14px; line-height:1.65; color:#6b7280;">
-                ${escapeHtml(content.description)}
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f9fafb; border:1px solid #e5e7eb; border-radius:12px;">
-                <tr>
-                  <td align="center" style="padding:24px 16px;">
-                    <p style="margin:0 0 8px 0; font-size:11px; line-height:1.4; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:#6b7280; text-align:center;">
-                      Verification code
-                    </p>
-                    <p style="margin:0; font-family:'Courier New', Courier, monospace; font-size:36px; line-height:1.2; font-weight:700; letter-spacing:10px; color:#111827; text-align:center;">
-                      ${code}
-                    </p>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:20px 0 0 0; font-size:13px; line-height:1.6; color:#6b7280;">
-                This code expires in <strong style="color:#111827; font-weight:600;">10 minutes</strong>. Never share it with anyone &mdash; the Trading Lekha team will never ask for it.
-              </p>
-              <p style="margin:8px 0 0 0; font-size:13px; line-height:1.6; color:#9ca3af;">
-                Didn&rsquo;t request this? You can safely ignore this email.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td align="center" style="padding:22px 36px; background-color:#fafafa; border-top:1px solid #f1f5f9; border-radius:0 0 16px 16px;">
-              <p style="margin:0 0 10px 0; font-size:12px; line-height:1.5; color:#6b7280; text-align:center;">
-                <a href="https://tradinglekha.com" target="_blank" style="color:#111827; font-weight:600; text-decoration:none;">Website</a>
-                &nbsp;&nbsp;&bull;&nbsp;&nbsp;
-                <a href="https://x.com/tradinglekha" target="_blank" style="color:#111827; font-weight:600; text-decoration:none;">X (Twitter)</a>
-                &nbsp;&nbsp;&bull;&nbsp;&nbsp;
-                <a href="https://www.instagram.com/tradinglekha" target="_blank" style="color:#111827; font-weight:600; text-decoration:none;">Instagram</a>
-              </p>
-              <p style="margin:0; font-size:11px; line-height:1.6; color:#9ca3af; text-align:center;">
-                Trading Lekha &bull; Discipline-first AI trading journal<br>
-                Automated security email &mdash; please do not reply.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const htmlContent = buildOtpEmailHtml({
+    subject: content.subject,
+    description: content.description,
+    code,
+  });
 
   const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
