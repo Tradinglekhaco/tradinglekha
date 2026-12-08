@@ -34,17 +34,18 @@ const STAGES: PlatformStage[] = [
   },
   {
     id: "analysis",
-    label: "Analysis",
-    title: "Deep Analysis.",
-    accent: "Every Edge.",
+    label: "Trading Insights",
+    title: "Discover Your Patterns.",
+    accent: "Find Your Edge.",
     description:
-      "Slice performance across Overview, Performance, Time, Habits, Insights, and Risk tabs to uncover your highest-expectancy setups and hours.",
+      "Go beyond profits and losses. Discover your best trading hours, identify costly mistakes, understand your trading behaviour, and make better decisions with data-driven insights.",
     image: "/screenshots/carousel/analytics-composite-2.jpg",
-    alt: "TradingLekha Analysis tabs, Execution Radar, Weekday Heatmap, and What-If Rules",
+    alt: "TradingLekha Trading Insights view",
     highlights: [
-      "Weekday × Hour win/loss heatmap",
-      "6-axis Execution Radar telemetry",
-      "What-if rule simulator & drawdown",
+      "Identify your best trading days & hours",
+      "Discover profitable setups & strategies",
+      "Understand your trading mistakes & patterns",
+      "Analyse risk, drawdown & trading behaviour",
     ],
   },
   {
