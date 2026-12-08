@@ -3,26 +3,63 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 
-export function WordScrub({ text }: { text: string }) {
-  const element = useRef<HTMLParagraphElement>(null);
+export interface WordScrubLine {
+  text: string;
+  accent?: boolean;
+}
+
+export function WordScrub({
+  text,
+  lines,
+}: {
+  text?: string;
+  lines?: WordScrubLine[];
+}) {
+  const element = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
     target: element,
     offset: ['start 0.92', 'end 0.45'],
   });
 
-  const words = text.split(' ');
+  const resolvedLines: WordScrubLine[] =
+    lines && lines.length > 0 ? lines : [{ text: text || '' }];
+
+  const totalWords = resolvedLines.reduce(
+    (sum, line) => sum + line.text.split(' ').filter(Boolean).length,
+    0
+  );
+
+  let globalIndex = 0;
 
   return (
-    <p
+    <div
       ref={element}
-      className="text-3xl sm:text-5xl md:text-6xl lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.15] max-w-6xl mx-auto text-center"
+      className="text-3xl sm:text-5xl md:text-6xl lg:text-[64px] font-bold tracking-tighter text-foreground leading-[1.2] max-w-6xl mx-auto text-center space-y-2 sm:space-y-3"
     >
-      {words.map((word, i) => {
-        const start = i / words.length;
-        const end = Math.min(1, start + 1.4 / words.length);
-        return <Word key={i} word={word} progress={scrollYProgress} range={[start, end]} />;
+      {resolvedLines.map((line, lineIdx) => {
+        const words = line.text.split(' ').filter(Boolean);
+        return (
+          <p
+            key={lineIdx}
+            className={line.accent ? 'text-emerald-500' : undefined}
+          >
+            {words.map((word, wIdx) => {
+              const i = globalIndex++;
+              const start = i / Math.max(1, totalWords);
+              const end = Math.min(1, start + 1.4 / Math.max(1, totalWords));
+              return (
+                <Word
+                  key={`${lineIdx}-${wIdx}`}
+                  word={word}
+                  progress={scrollYProgress}
+                  range={[start, end]}
+                />
+              );
+            })}
+          </p>
+        );
       })}
-    </p>
+    </div>
   );
 }
 
