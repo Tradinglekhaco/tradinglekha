@@ -19,17 +19,18 @@ interface PlatformStage {
 const STAGES: PlatformStage[] = [
   {
     id: "dashboard",
-    label: "Dashboard",
-    title: "Command Center.",
-    accent: "Total Clarity.",
+    label: "Trading Routine",
+    title: "Plan Your Trade.",
+    accent: "Trade With Discipline.",
     description:
-      "Monitor net P&L, win rate, daily mindset check-ins, and account switches in one unified workspace built for disciplined execution.",
+      "Start every trading session with a clear plan. Track your mindset, follow your rules, and reflect on your decisions to build better trading habits.",
     image: "/screenshots/carousel/dashboard-composite.jpg",
-    alt: "TradingLekha Dashboard, Account Switcher, Mindset Check-in, and Cognitive Radar",
+    alt: "TradingLekha Trading Routine view",
     highlights: [
-      "Multi-account P&L & equity curve",
-      "Pre-session plan & checklist",
-      "Psychology & cognitive radar",
+      "Daily trading plan & checklist",
+      "Daily mindset check-in",
+      "Trading psychology & habit tracking",
+      "Post-trade review & reflection",
     ],
   },
   {
