@@ -247,34 +247,127 @@ export default function AdminSubscriptionsPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            Subscriptions &amp; Billing
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Live subscriber counts, monthly revenue, invoices, and Razorpay payment telemetry.
-          </p>
+      {/* Sticky Top Header + Compact Telemetry + Tabs */}
+      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Subscriptions &amp; Billing
+            </h1>
+            <p className="text-muted-foreground text-xs mt-0.5">
+              Live subscriber counts, monthly revenue, invoices, and Razorpay payment telemetry.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={fetchData}
+              disabled={loading}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+            >
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+            >
+              <Download size={13} />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={fetchData}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-secondary border border-border text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
-          >
-            <Download size={14} />
-            <span>Export CSV</span>
-          </button>
+        {/* Compact 3 Live Telemetry Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
+                Active Paid Subscribers
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {summary.proCount} Pro • {summary.premiumCount} Premium
+              </span>
+            </div>
+            <div className="text-base sm:text-lg font-bold font-mono text-foreground shrink-0">
+              {loading ? "..." : summary.activeSubscribers}
+            </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
+                {currentMonthLabel} Revenue
+              </span>
+              <span className="text-[11px] text-muted-foreground truncate block">
+                {summary.monthlyPayingUsers} paying • Total ₹{summary.totalRevenueInr.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="text-base sm:text-lg font-bold font-mono text-emerald-500 shrink-0">
+              {loading ? "..." : `₹${summary.monthlyRevenueInr.toLocaleString("en-IN")}`}
+            </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
+                Pending Refunds
+              </span>
+              <span className="text-[11px] text-muted-foreground truncate block">
+                {razorpayConfigured
+                  ? razorpayError
+                    ? `Razorpay: ${razorpayError}`
+                    : "Razorpay API connected"
+                  : "DB records mode"}
+              </span>
+            </div>
+            <div className="text-base sm:text-lg font-bold font-mono text-amber-500 shrink-0">
+              {loading ? "..." : summary.pendingRefunds}
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs + Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border">
+            <button
+              type="button"
+              onClick={() => setActiveTab("subscriptions")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "subscriptions"
+                  ? "bg-card text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Receipt size={13} />
+              <span>Subscriptions &amp; Invoices ({filteredTransactions.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("payments")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "payments"
+                  ? "bg-card text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Wallet size={13} />
+              <span>Payments (Razorpay) ({paymentRows.length})</span>
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search order, payment ID, trader..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+          </div>
         </div>
       </div>
 
@@ -292,98 +385,11 @@ export default function AdminSubscriptionsPage() {
         </div>
       )}
 
-      {/* 3 Live Telemetry Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
-            <span>Active Paid Subscribers</span>
-            <CreditCard size={16} className="text-primary" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-foreground">
-            {loading ? "..." : `${summary.activeSubscribers} Traders`}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {summary.proCount} Pro • {summary.premiumCount} Premium
-          </div>
-        </div>
-
-        <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
-            <span>{currentMonthLabel} Revenue</span>
-            <TrendingUp size={16} className="text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-emerald-500">
-            {loading ? "..." : `₹${summary.monthlyRevenueInr.toLocaleString("en-IN")}`}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {summary.monthlyPayingUsers} paying user{summary.monthlyPayingUsers === 1 ? "" : "s"} this month • All-time ₹{summary.totalRevenueInr.toLocaleString("en-IN")}
-          </div>
-        </div>
-
-        <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
-            <span>Pending Refunds</span>
-            <AlertTriangle size={16} className="text-amber-500" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-amber-500">
-            {loading ? "..." : `${summary.pendingRefunds} Active`}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {razorpayConfigured
-              ? razorpayError
-                ? `Razorpay: ${razorpayError}`
-                : "Razorpay API connected"
-              : "Razorpay keys not configured (showing DB records)"}
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs + Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border">
-          <button
-            type="button"
-            onClick={() => setActiveTab("subscriptions")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "subscriptions"
-                ? "bg-card text-foreground shadow-xs border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Receipt size={14} />
-            <span>Subscriptions &amp; Invoices ({filteredTransactions.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("payments")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "payments"
-                ? "bg-card text-foreground shadow-xs border border-border"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Wallet size={14} />
-            <span>Payments (Razorpay) ({paymentRows.length})</span>
-          </button>
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search order, payment ID, trader..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-        </div>
-      </div>
-
       {/* Tab 1: Subscriptions & Invoices */}
       {activeTab === "subscriptions" && (
-        <div className="bg-card border border-border rounded-xl overflow-x-auto shadow-xs">
+        <div className="bg-card border border-border rounded-xl overflow-auto max-h-[calc(100dvh-270px)] shadow-xs">
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 <th className="py-3 px-5">Order / Payment</th>
                 <th className="py-3 px-4">Trader</th>
@@ -485,9 +491,9 @@ export default function AdminSubscriptionsPage() {
             </span>
           </div>
 
-          <div className="bg-card border border-border rounded-xl overflow-x-auto shadow-xs">
+          <div className="bg-card border border-border rounded-xl overflow-auto max-h-[calc(100dvh-290px)] shadow-xs">
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
                 <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   <th className="py-3 px-5">Payment ID</th>
                   <th className="py-3 px-4">Order ID</th>

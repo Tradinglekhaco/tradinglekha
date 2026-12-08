@@ -73,10 +73,22 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const [total, totalAllUsers, totalAdmins, dbUsers] = await Promise.all([
+    const [total, totalAllUsers, totalAdmins, activeProSubs, totalPremium, dbUsers] = await Promise.all([
       prisma.user.count({ where }),
       prisma.user.count(),
       prisma.user.count({ where: { role: "admin" } }),
+      prisma.userSubscription.findMany({
+        where: { status: "active", planType: { in: ["pro", "monthly"] } },
+        select: { userId: true, planType: true, currentPeriodEnd: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.user.count({
+        where: {
+          subscriptions: {
+            some: { status: "active", planType: { in: ["premium", "yearly"] } },
+          },
+        },
+      }),
       prisma.user.findMany({
         where,
         select: {
@@ -120,6 +132,21 @@ export async function GET(req: NextRequest) {
         take: limit,
       }),
     ]);
+
+    const seenProUserIds = new Set<string>();
+    let totalProMonthly = 0;
+    let totalProYearly = 0;
+    for (const sub of activeProSubs) {
+      if (seenProUserIds.has(sub.userId)) continue;
+      seenProUserIds.add(sub.userId);
+      const isYearly =
+        sub.currentPeriodEnd &&
+        sub.createdAt &&
+        sub.currentPeriodEnd.getTime() - sub.createdAt.getTime() > 60 * 24 * 60 * 60 * 1000;
+      if (isYearly) totalProYearly++;
+      else totalProMonthly++;
+    }
+    const totalPro = totalProMonthly + totalProYearly;
 
     const formattedUsers = dbUsers.map((u) => {
       const activeSub = u.subscriptions?.[0];
@@ -203,8 +230,11 @@ export async function GET(req: NextRequest) {
       users: formattedUsers,
       summary: {
         totalUsers: totalAllUsers,
-        totalAdmins,
         totalTraders: Math.max(0, totalAllUsers - totalAdmins),
+        totalEssential: Math.max(0, totalAllUsers - totalPro - totalPremium),
+        totalProMonthly,
+        totalProYearly,
+        totalPremium,
       },
       pagination: {
         total,

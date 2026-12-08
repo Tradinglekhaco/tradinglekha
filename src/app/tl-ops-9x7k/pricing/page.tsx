@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from "react";
-import { DollarSign, Plus, Trash2, Save, RotateCcw, Loader2, CheckCircle2 } from "lucide-react";
+import { DollarSign, Plus, Trash2, Save, RotateCcw, Loader2, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import {
   DEFAULT_PRICING_CONFIG,
@@ -22,6 +22,13 @@ export default function AdminPricingPage() {
   const [config, setConfig] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [selectedPlanKey, setSelectedPlanKey] = useState<PlanSectionKey>("basic");
+  const [expandedFeatures, setExpandedFeatures] = useState<Record<PlanSectionKey, boolean>>({
+    basic: false,
+    proMonthly: false,
+    proYearly: false,
+    premium: false,
+  });
   const [newFeatureInputs, setNewFeatureInputs] = useState<Record<PlanSectionKey, string>>({
     basic: "",
     proMonthly: "",
@@ -34,7 +41,23 @@ export default function AdminPricingPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.config) {
-          setConfig(data.config);
+          const merged: DynamicPricingConfig = { ...DEFAULT_PRICING_CONFIG };
+          (["basic", "proMonthly", "proYearly", "premium"] as PlanSectionKey[]).forEach((k) => {
+            const incoming = data.config[k];
+            if (incoming) {
+              const incomingFeatures = Array.isArray(incoming.features) ? incoming.features : [];
+              const defaultFeatures = DEFAULT_PRICING_CONFIG[k].features;
+              merged[k] = {
+                ...DEFAULT_PRICING_CONFIG[k],
+                ...incoming,
+                features:
+                  incomingFeatures.length >= defaultFeatures.length
+                    ? incomingFeatures
+                    : defaultFeatures,
+              };
+            }
+          });
+          setConfig(merged);
         }
       })
       .catch(() => {})
@@ -95,24 +118,25 @@ export default function AdminPricingPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <DollarSign className="w-6 h-6 text-emerald-500" />
+            <DollarSign className="w-5 h-5 text-emerald-500" />
             <span>Pricing &amp; Plans Manager</span>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Edit plan amounts (USD &amp; INR), descriptions, and included features. Changes reflect live on the pricing cards and checkout modal.
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Click any plan card below to edit its pricing, description, and full feature list.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleResetDefaults}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary/60 hover:bg-secondary text-xs font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary/60 hover:bg-secondary text-xs font-semibold transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Defaults</span>
@@ -122,7 +146,7 @@ export default function AdminPricingPage() {
             type="button"
             onClick={handleSave}
             disabled={saving || loading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             {saving ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -140,18 +164,58 @@ export default function AdminPricingPage() {
           <span>Loading pricing configuration...</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {PLAN_SECTIONS.map(({ key, label, subtitle }) => {
+        <div className="space-y-5">
+          {/* 4 Clickable Plan Selector Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {PLAN_SECTIONS.map(({ key, label, subtitle }) => {
+              const plan = config[key];
+              const isSelected = selectedPlanKey === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSelectedPlanKey(key)}
+                  className={`text-left rounded-2xl border p-4 transition-all cursor-pointer space-y-2 ${
+                    isSelected
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/25 shadow-xs"
+                      : "border-border bg-card hover:bg-secondary/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-foreground truncate">{label}</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 shrink-0">
+                      {plan.badge || "Active"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground truncate">{subtitle}</p>
+                  <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs font-mono">
+                    <span className="font-bold text-foreground">
+                      ${plan.usdAmount} / ₹{plan.inrAmount.toLocaleString("en-IN")}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {plan.features.length} features
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Plan Editor Card */}
+          {(() => {
+            const activeMeta = PLAN_SECTIONS.find((s) => s.key === selectedPlanKey) || PLAN_SECTIONS[0];
+            const key = activeMeta.key;
             const plan = config[key];
+            const showAll = expandedFeatures[key];
+            const visibleFeatures = showAll ? plan.features : plan.features.slice(0, 6);
+            const hasMoreFeatures = plan.features.length > 6;
+
             return (
-              <div
-                key={key}
-                className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5"
-              >
+              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
                 <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
                   <div>
-                    <h2 className="text-base font-bold text-foreground">{label}</h2>
-                    <p className="text-xs text-muted-foreground">{subtitle}</p>
+                    <h2 className="text-base font-bold text-foreground">{activeMeta.label}</h2>
+                    <p className="text-xs text-muted-foreground">{activeMeta.subtitle}</p>
                   </div>
                   <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                     {plan.badge || "Active"}
@@ -216,14 +280,30 @@ export default function AdminPricingPage() {
                   />
                 </div>
 
-                {/* Included Features List */}
+                {/* Included Features List with Dropdown Toggle */}
                 <div className="space-y-2.5">
-                  <label className="block text-[11px] font-semibold text-muted-foreground">
-                    Included Features ({plan.features.length})
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold text-muted-foreground">
+                      Included Features ({plan.features.length})
+                    </label>
+                    {hasMoreFeatures && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedFeatures((prev) => ({ ...prev, [key]: !prev[key] }))
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {showAll ? "Show fewer features" : `Show all ${plan.features.length} features`}
+                        </span>
+                        {showAll ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
 
                   <div className="space-y-1.5">
-                    {plan.features.map((feat, idx) => (
+                    {visibleFeatures.map((feat, idx) => (
                       <div
                         key={idx}
                         className="flex items-center gap-2 bg-secondary/40 border border-border/70 rounded-xl px-3 py-1.5"
@@ -250,6 +330,19 @@ export default function AdminPricingPage() {
                       </div>
                     ))}
                   </div>
+
+                  {hasMoreFeatures && !showAll && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedFeatures((prev) => ({ ...prev, [key]: true }))
+                      }
+                      className="w-full py-2 rounded-xl border border-dashed border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>Show {plan.features.length - 6} more features</span>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1">
                     <input
@@ -279,7 +372,7 @@ export default function AdminPricingPage() {
                 </div>
               </div>
             );
-          })}
+          })()}
         </div>
       )}
     </div>

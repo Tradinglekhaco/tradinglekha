@@ -60,6 +60,19 @@ export default function AdminPromoterPage() {
   const [history, setHistory] = useState<GeneratedCard[]>([]);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tradinglekha_admin_promoter_cards");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setHistory(parsed);
+          setActiveCard(parsed[0]);
+        }
+      }
+    } catch {}
+  }, []);
+
   // Live preview QR for placeholder before creation
   const [previewQr, setPreviewQr] = useState<string>("");
 
@@ -144,7 +157,13 @@ export default function AdminPromoterPage() {
       };
 
       setActiveCard(card);
-      setHistory((prev) => [card, ...prev.filter((c) => c.id !== card.id)].slice(0, 10));
+      setHistory((prev) => {
+        const next = [card, ...prev.filter((c) => c.id !== card.id)].slice(0, 50);
+        try {
+          localStorage.setItem("tradinglekha_admin_promoter_cards", JSON.stringify(next));
+        } catch {}
+        return next;
+      });
       toast.success(
         data.existed
           ? "Credentials verified & ID Card generated!"
@@ -694,13 +713,24 @@ export default function AdminPromoterPage() {
             </div>
           )}
 
-          {/* Session History */}
-          {history.length > 1 && (
-            <div className="rounded-2xl border border-border/70 bg-card/80 p-4 space-y-2.5 print:hidden">
-              <span className="text-xs font-bold text-foreground block">
-                Recently Generated Cards ({history.length})
+          {/* Created Promoter & VIP Accounts List */}
+          <div className="rounded-2xl border border-border/70 bg-card/80 p-4 space-y-2.5 print:hidden">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground">
+                Created Promoter &amp; VIP Accounts ({history.length})
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {history.length > 0 && (
+                <span className="text-[10px] font-mono text-muted-foreground">
+                  Click any card to preview
+                </span>
+              )}
+            </div>
+            {history.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-2">
+                No Promoter or VIP ID cards generated yet. Create one using the form on the left to see it listed here.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
                 {history.map((item) => (
                   <button
                     key={item.id}
@@ -715,13 +745,16 @@ export default function AdminPromoterPage() {
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-foreground truncate">{item.fullName}</p>
                       <p className="text-[11px] font-mono text-muted-foreground truncate">{item.email}</p>
+                      <p className="text-[10px] font-mono text-muted-foreground/80 truncate">
+                        {item.roleLabel} · {item.memberNumber}
+                      </p>
                     </div>
                     <PlanBadge plan={item.tier} size="xs" />
                   </button>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

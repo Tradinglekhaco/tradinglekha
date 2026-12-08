@@ -222,19 +222,20 @@ export default function AdminPromoCodesPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-4 max-w-6xl mx-auto">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Tag size={20} className="text-primary" />
             Promo Codes &amp; Partner Commissions
           </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Create discount codes, copy unified referral links, and see exact Paid vs Essential (Free) user counts per partner.
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Create discount codes, copy unified referral links, and track conversions per partner.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border self-start">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border self-start shrink-0">
           <button
             type="button"
             onClick={() => setViewMode("codes")}
@@ -406,148 +407,161 @@ export default function AdminPromoCodesPage() {
       {/* Create Promo Code Form */}
       <form
         onSubmit={handleCreate}
-        className="rounded-2xl border border-border bg-card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+        className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5 shadow-xs"
       >
-        <div>
-          <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-            Code
-          </label>
-          <input
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="VIVEK20"
-            required
-            className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono uppercase text-foreground"
-          />
-        </div>
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] font-semibold uppercase text-muted-foreground">
-              {discountType === "amount" ? "Amount Off (₹)" : "Discount %"}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+          <div className="lg:col-span-2">
+            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+              Code
             </label>
-            <div className="inline-flex rounded-lg bg-secondary/70 border border-border p-0.5 text-[10px] font-bold">
-              <button
-                type="button"
-                onClick={() => setDiscountType("percent")}
-                className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
-                  discountType === "percent"
-                    ? "bg-card text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                %
-              </button>
-              <button
-                type="button"
-                onClick={() => setDiscountType("amount")}
-                className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
-                  discountType === "amount"
-                    ? "bg-card text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                ₹
-              </button>
-            </div>
+            <input
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="VIVEK20"
+              required
+              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono uppercase text-foreground outline-none focus:border-primary"
+            />
           </div>
-          {discountType === "amount" ? (
+
+          <div className="lg:col-span-2">
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-semibold uppercase text-muted-foreground">
+                {discountType === "amount" ? "Amount (₹)" : "Discount %"}
+              </label>
+              <div className="inline-flex rounded-lg bg-secondary/70 border border-border p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDiscountType("percent")}
+                  className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                    discountType === "percent"
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  %
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountType("amount")}
+                  className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                    discountType === "amount"
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  ₹
+                </button>
+              </div>
+            </div>
+            {discountType === "amount" ? (
+              <input
+                type="number"
+                min={1}
+                value={discountAmountInr}
+                onChange={(e) => setDiscountAmountInr(e.target.value)}
+                required
+                placeholder="100"
+                className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
+              />
+            ) : (
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={discountPercent}
+                onChange={(e) => setDiscountPercent(e.target.value)}
+                required
+                className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
+              />
+            )}
+          </div>
+
+          <div className="lg:col-span-4">
+            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+              Assigned To (Partner / Email)
+            </label>
             <input
-              type="number"
-              min={1}
-              value={discountAmountInr}
-              onChange={(e) => setDiscountAmountInr(e.target.value)}
-              required
-              placeholder="100"
-              className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
+              type="text"
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value)}
+              placeholder="e.g. Rahul (rahul@gmail.com)"
+              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs text-foreground outline-none focus:border-primary"
             />
-          ) : (
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={discountPercent}
-              onChange={(e) => setDiscountPercent(e.target.value)}
-              required
-              className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
-            />
-          )}
-        </div>
-        <div className="lg:col-span-2">
-          <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-            Assigned To (Partner / Email)
-          </label>
-          <input
-            type="text"
-            value={assignedTo}
-            onChange={(e) => setAssignedTo(e.target.value)}
-            placeholder="e.g. Rahul (rahul@gmail.com)"
-            className="w-full px-3 py-2 rounded-xl bg-secondary/40 border border-border text-xs text-foreground"
-          />
-        </div>
-        <div>
-          <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-            Commission % / Max Uses
-          </label>
-          <div className="grid grid-cols-2 gap-1.5">
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+              Commission %
+            </label>
             <input
               type="number"
               min={0}
               max={100}
               value={commissionPercent}
               onChange={(e) => setCommissionPercent(e.target.value)}
-              placeholder="10%"
+              placeholder="10"
               title="Partner Commission %"
-              className="w-full px-2.5 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
+              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
             />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+              Max Uses
+            </label>
             <input
               type="number"
               min={1}
               value={maxUses}
               onChange={(e) => setMaxUses(e.target.value)}
-              placeholder="∞"
+              placeholder="Unlimited (∞)"
               title="Max redemptions (leave blank for unlimited)"
-              className="w-full px-2.5 py-2 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground"
+              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-            Valid on plans:
-          </span>
-          {PLAN_OPTIONS.map((opt) => {
-            const active = applicablePlans.includes(opt.key);
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => togglePlanTarget(opt.key)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                  active
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-border/60">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+              Valid on plans:
+            </span>
+            {PLAN_OPTIONS.map((opt) => {
+              const active = applicablePlans.includes(opt.key);
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => togglePlanTarget(opt.key)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="h-9 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Plus size={14} />
+            <span>{saving ? "Creating..." : "Create Code"}</span>
+          </button>
         </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <Plus size={14} />
-          <span>{saving ? "Creating..." : "Create Code"}</span>
-        </button>
       </form>
 
-      {/* Promo Codes Table */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-secondary/50 border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
+      {/* Promo Codes Table with Sticky Header */}
+      <div className="rounded-2xl border border-border bg-card shadow-xs">
+        <div className="overflow-auto max-h-[calc(100dvh-280px)]">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
               <tr>
                 <th className="py-3 px-4">Code &amp; Partner ID</th>
                 <th className="py-3 px-4">Referral Link</th>

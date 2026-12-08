@@ -49,10 +49,20 @@ export default function AdminUsersPage() {
     limit: 20,
     totalPages: 1,
   });
-  const [summary, setSummary] = useState<{ totalUsers: number; totalAdmins: number; totalTraders: number }>({
+  const [summary, setSummary] = useState<{
+    totalUsers: number;
+    totalTraders: number;
+    totalEssential: number;
+    totalProMonthly: number;
+    totalProYearly: number;
+    totalPremium: number;
+  }>({
     totalUsers: 0,
-    totalAdmins: 0,
     totalTraders: 0,
+    totalEssential: 0,
+    totalProMonthly: 0,
+    totalProYearly: 0,
+    totalPremium: 0,
   });
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
@@ -253,152 +263,221 @@ export default function AdminUsersPage() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">User Management</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Directory of registered traders, verification controls, account tiers, and access permissions.
-          </p>
+    <div className="space-y-4 animate-in fade-in duration-200">
+      {/* Sticky Top Controls: Heading + Compact Summary Pills + Search/Filters */}
+      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 space-y-3">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">User Management</h1>
+            <p className="text-muted-foreground text-xs mt-0.5">
+              Directory of registered traders, verification controls, account tiers, and access permissions.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => fetchUsers()}
+              disabled={loading}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
+              title="Refresh Users"
+            >
+              <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+              <span>Refresh</span>
+            </button>
+            <button
+              onClick={exportCSV}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+            >
+              <Download size={13} />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Single-Row Ultra-Compact Summary Cards: Users, Traders, Essential, Pro Monthly, Pro Yearly, Premium */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           <button
-            onClick={() => fetchUsers()}
-            disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
-            title="Refresh Users"
+            type="button"
+            onClick={() => {
+              setRoleFilter("all");
+              setTierFilter("ALL");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              roleFilter === "all" && tierFilter === "ALL"
+                ? "border-primary bg-primary/10 ring-1 ring-primary/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-            <span>Refresh</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+              Users
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalUsers}
+            </span>
           </button>
+
           <button
-            onClick={exportCSV}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+            type="button"
+            onClick={() => {
+              setRoleFilter("trader");
+              setTierFilter("ALL");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              roleFilter === "trader" && tierFilter === "ALL"
+                ? "border-primary bg-primary/10 ring-1 ring-primary/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
           >
-            <Download size={14} />
-            <span>Export CSV</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+              Traders
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalTraders}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRoleFilter("all");
+              setTierFilter("basic");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              tierFilter === "basic"
+                ? "border-zinc-500 bg-zinc-500/10 ring-1 ring-zinc-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+              Essential
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalEssential}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRoleFilter("all");
+              setTierFilter("pro");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              tierFilter === "pro"
+                ? "border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 truncate">
+              Pro Monthly
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalProMonthly}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRoleFilter("all");
+              setTierFilter("pro");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              tierFilter === "pro"
+                ? "border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 truncate">
+              Pro Yearly
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalProYearly}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRoleFilter("all");
+              setTierFilter("premium");
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              tierFilter === "premium"
+                ? "border-amber-500 bg-amber-500/10 ring-1 ring-amber-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">
+              Premium
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalPremium}
+            </span>
           </button>
         </div>
-      </div>
 
-      {/* Role & Count Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setRoleFilter("all");
-            setPage(1);
-          }}
-          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
-            roleFilter === "all"
-              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-              : "border-border bg-card hover:bg-secondary/40"
-          }`}
-        >
-          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
-            Total Users
-          </span>
-          <span className="text-2xl font-bold text-foreground mt-1 block">
-            {summary.totalUsers}
-          </span>
-        </button>
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
+            <input
+              type="text"
+              placeholder="Search by name or email..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRoleFilter("trader");
-            setPage(1);
-          }}
-          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
-            roleFilter === "trader"
-              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-              : "border-border bg-card hover:bg-secondary/40"
-          }`}
-        >
-          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
-            Total Traders
-          </span>
-          <span className="text-2xl font-bold text-foreground mt-1 block">
-            {summary.totalTraders}
-          </span>
-        </button>
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              value={tierFilter}
+              onChange={(e) => {
+                setTierFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">All Tiers</option>
+              <option value="basic">Basic / Free</option>
+              <option value="pro">Pro</option>
+              <option value="premium">Premium</option>
+            </select>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRoleFilter("admin");
-            setPage(1);
-          }}
-          className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
-            roleFilter === "admin"
-              ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-              : "border-border bg-card hover:bg-secondary/40"
-          }`}
-        >
-          <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground block">
-            Total Admins
-          </span>
-          <span className="text-2xl font-bold text-foreground mt-1 block">
-            {summary.totalAdmins}
-          </span>
-        </button>
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
-          <input
-            type="text"
-            placeholder="Search by name or email..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
-            className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 text-xs">
-          <select
-            value={tierFilter}
-            onChange={(e) => {
-              setTierFilter(e.target.value);
-              setPage(1);
-            }}
-            className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
-          >
-            <option value="ALL">All Tiers</option>
-            <option value="basic">Basic / Free</option>
-            <option value="pro">Pro</option>
-            <option value="premium">Premium</option>
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
-          >
-            <option value="ALL">All Status</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="verified">Verified Traders</option>
-            <option value="unverified">Unverified</option>
-          </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">All Status</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="verified">Verified Traders</option>
+              <option value="unverified">Unverified</option>
+            </select>
+          </div>
         </div>
       </div>
 
       {/* User Directory Table */}
       <div className="bg-card border border-border rounded-xl shadow-xs">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[calc(100dvh-235px)]">
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 <th className="py-3 px-5">Trader Identity</th>
                 <th className="py-3 px-4">Tier</th>
