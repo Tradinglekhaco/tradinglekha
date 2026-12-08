@@ -12,11 +12,20 @@ export const metadata: Metadata = {
     url: "https://tradinglekha.com",
     siteName: "Tradinglekha",
     type: "website",
+    images: [
+      {
+        url: "/images/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Tradinglekha — Discipline-First AI Trading Journal",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Tradinglekha | AI Trading Journal",
     description: "Track execution discipline, detect behavioral leaks, and calculate true net P&L.",
+    images: ["/images/og-image.png"],
   },
 };
 
