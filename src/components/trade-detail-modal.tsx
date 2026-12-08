@@ -39,6 +39,39 @@ export function TradeDetailModal({
   if (!trade || typeof document === "undefined") return null;
 
   const rawPnl = Number(trade.netPnl ?? trade.realizedPnl ?? trade.pnl ?? 0);
+  const totalFees = Math.max(0, Number(trade.fees ?? trade.brokerage ?? 0));
+  const otherCharges = Math.max(
+    0,
+    Number(
+      trade.otherCharges ??
+        trade.tradeMetadata?.otherCharges ??
+        trade.tradeMetadata?.charges ??
+        trade.tradeMetadata?.taxes ??
+        0
+    )
+  );
+  const brokerageFee =
+    trade.brokerage !== undefined && trade.brokerage !== null
+      ? Math.max(0, Number(trade.brokerage))
+      : Math.max(0, totalFees - otherCharges);
+  const explicitGross = trade.tradeMetadata?.grossPnl ?? trade.grossPnl;
+  const grossPnl =
+    explicitGross !== undefined &&
+    explicitGross !== null &&
+    Number.isFinite(Number(explicitGross))
+      ? Number(explicitGross)
+      : Number((rawPnl + totalFees).toFixed(2));
+  const amountLocale = currencySymbol === "$" ? "en-US" : "en-IN";
+  const formatSignedMoney = (val: number) =>
+    `${val >= 0 ? "+" : "-"}${currencySymbol}${Math.abs(val).toLocaleString(amountLocale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  const formatPlainMoney = (val: number) =>
+    `${currencySymbol}${Math.abs(val).toLocaleString(amountLocale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
   const isWin = rawPnl > 0;
   const isLoss = rawPnl < 0;
   const side = String(trade.side || "BUY").toUpperCase();
@@ -207,6 +240,49 @@ export function TradeDetailModal({
                 <span className="text-[10px] uppercase font-mono text-muted-foreground block">Hold Time</span>
                 <span className="text-xs sm:text-sm font-bold font-mono text-foreground truncate block">
                   {formatHoldDuration(holdMinutes)}
+                </span>
+              </div>
+            </div>
+
+            {/* P&L Breakdown */}
+            <div className="p-4 rounded-2xl bg-secondary/20 border border-border/70 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Gross P&amp;L</span>
+                <span
+                  className={`font-mono font-semibold ${
+                    grossPnl > 0
+                      ? "text-emerald-500"
+                      : grossPnl < 0
+                      ? "text-rose-500"
+                      : "text-foreground"
+                  }`}
+                >
+                  {formatSignedMoney(grossPnl)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Brokerage / Commission</span>
+                <span className="font-mono font-medium text-foreground">
+                  {formatPlainMoney(brokerageFee)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-border/60">
+                <span className="text-muted-foreground">Other Charges</span>
+                <span className="font-mono font-medium text-foreground">
+                  {formatPlainMoney(otherCharges)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="text-sm font-bold text-foreground">Net P&amp;L</span>
+                <span
+                  className={`text-base font-black font-mono tracking-tight ${
+                    isWin ? "text-emerald-500" : isLoss ? "text-rose-500" : "text-foreground"
+                  }`}
+                >
+                  {formatSignedMoney(rawPnl)}
                 </span>
               </div>
             </div>
