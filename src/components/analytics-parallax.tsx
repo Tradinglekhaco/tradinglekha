@@ -65,18 +65,19 @@ const STAGES: PlatformStage[] = [
   },
   {
     id: "discipline-tracker",
-    label: "Discipline Tracker",
-    title: "Discipline Tracker.",
-    accent: "Protect Capital.",
+    label: "Risk Management",
+    title: "Manage Your Risk.",
+    accent: "Protect Your Capital.",
     description:
-      "Track daily rule adherence, stop overtrading before it happens, and build unbreakable consistency with real-time discipline scoring.",
+      "Know how much you risk on every trade. Understand your losses, track your risk-to-reward ratio, and make more informed trading decisions.",
     image: "/screenshots/light/Discipline_Board.png",
     darkImage: "/screenshots/dark/Discipline_Board.png",
-    alt: "TradingLekha Discipline Tracker view",
+    alt: "TradingLekha Risk Management view",
     highlights: [
-      "Live daily rule adherence score",
-      "Overtrading & tilt guardrails",
-      "Streak & habit consistency tracker",
+      "Risk-to-reward analysis",
+      "Position size & risk calculator",
+      "Daily loss limit tracking",
+      "Drawdown & risk analysis",
     ],
   },
 ];
