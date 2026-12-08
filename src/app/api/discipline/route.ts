@@ -426,6 +426,8 @@ export async function GET(req: Request) {
           leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
           isBanned: false,
         },
+        orderBy: { disciplineScore: "desc" },
+        take: 50,
         select: {
           id: true,
           fullName: true,
@@ -436,6 +438,8 @@ export async function GET(req: Request) {
           isVerifiedTrader: true,
           trades: {
             where: { status: "CLOSED" },
+            orderBy: { openedAt: "desc" },
+            take: 200,
             select: {
               id: true,
               realizedPnl: true,

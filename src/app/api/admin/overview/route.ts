@@ -25,35 +25,47 @@ export async function GET() {
     const dbLatencyMs = Date.now() - dbStart;
 
     const [
-      totalUsers,
-      newUsers7d,
-      newUsers30d,
-      verifiedUsers,
-      bannedUsers,
-      totalTrades,
-      tradesToday,
-      tradesLast30d,
+      countsRows,
       activeSubscriptions,
       capturedTransactions,
-      pendingRefunds,
-      openTickets,
-      flaggedUsersCount,
-      waitlistCount,
-      brokerConnectionsCount,
       recentUsers,
       recentPayments,
       recentTickets,
       recentTradesForChart,
       recentUsersForChart,
     ] = await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
-      prisma.user.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
-      prisma.user.count({ where: { isVerifiedTrader: true } }),
-      prisma.user.count({ where: { isBanned: true } }),
-      prisma.trade.count(),
-      prisma.trade.count({ where: { createdAt: { gte: startOfToday } } }),
-      prisma.trade.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
+      prisma.$queryRaw<
+        Array<{
+          total_users: number;
+          new_users_7d: number;
+          new_users_30d: number;
+          verified_users: number;
+          banned_users: number;
+          total_trades: number;
+          trades_today: number;
+          trades_last_30d: number;
+          pending_refunds: number;
+          open_tickets: number;
+          flagged_users_count: number;
+          waitlist_count: number;
+          broker_connections_count: number;
+        }>
+      >`
+        SELECT
+          (SELECT COUNT(*)::int FROM users) AS total_users,
+          (SELECT COUNT(*)::int FROM users WHERE created_at >= ${sevenDaysAgo}) AS new_users_7d,
+          (SELECT COUNT(*)::int FROM users WHERE created_at >= ${thirtyDaysAgo}) AS new_users_30d,
+          (SELECT COUNT(*)::int FROM users WHERE is_verified_trader = true) AS verified_users,
+          (SELECT COUNT(*)::int FROM users WHERE is_banned = true) AS banned_users,
+          (SELECT COUNT(*)::int FROM trades) AS total_trades,
+          (SELECT COUNT(*)::int FROM trades WHERE created_at >= ${startOfToday}) AS trades_today,
+          (SELECT COUNT(*)::int FROM trades WHERE created_at >= ${thirtyDaysAgo}) AS trades_last_30d,
+          (SELECT COUNT(*)::int FROM refund_requests WHERE status = 'under_review') AS pending_refunds,
+          (SELECT COUNT(*)::int FROM support_tickets WHERE status = 'OPEN') AS open_tickets,
+          (SELECT COUNT(*)::int FROM leaderboard_flagged_users) AS flagged_users_count,
+          (SELECT COUNT(*)::int FROM waitlist) AS waitlist_count,
+          (SELECT COUNT(*)::int FROM broker_connections WHERE status = 'CONNECTED') AS broker_connections_count
+      `,
       prisma.userSubscription.findMany({
         where: { status: "active" },
         select: { userId: true, planType: true },
@@ -62,11 +74,6 @@ export async function GET() {
         where: { status: "captured" },
         select: { amount: true, currency: true, plan: true, createdAt: true },
       }),
-      prisma.refundRequest.count({ where: { status: "under_review" } }),
-      prisma.supportTicket.count({ where: { status: "OPEN" } }),
-      prisma.leaderboardFlaggedUser.count(),
-      prisma.waitlist.count(),
-      prisma.brokerConnection.count({ where: { status: "CONNECTED" } }),
       prisma.user.findMany({
         orderBy: { createdAt: "desc" },
         take: 5,
@@ -100,6 +107,21 @@ export async function GET() {
         select: { createdAt: true },
       }),
     ]);
+
+    const c = countsRows[0];
+    const totalUsers = c?.total_users ?? 0;
+    const newUsers7d = c?.new_users_7d ?? 0;
+    const newUsers30d = c?.new_users_30d ?? 0;
+    const verifiedUsers = c?.verified_users ?? 0;
+    const bannedUsers = c?.banned_users ?? 0;
+    const totalTrades = c?.total_trades ?? 0;
+    const tradesToday = c?.trades_today ?? 0;
+    const tradesLast30d = c?.trades_last_30d ?? 0;
+    const pendingRefunds = c?.pending_refunds ?? 0;
+    const openTickets = c?.open_tickets ?? 0;
+    const flaggedUsersCount = c?.flagged_users_count ?? 0;
+    const waitlistCount = c?.waitlist_count ?? 0;
+    const brokerConnectionsCount = c?.broker_connections_count ?? 0;
 
     // Tier distribution (unique active paid users)
     const userTierMap = new Map<string, "pro" | "premium">();
