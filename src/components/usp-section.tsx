@@ -242,13 +242,13 @@ export function UspSection() {
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
             className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5"
           >
-            {/* Card 1: Discipline Dial */}
+            {/* Card 1: Discipline Board */}
             <article className="relative rounded-lg border border-black/[0.08] dark:border-white/10 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
               {/* Top image with foggy bottom fade into white/dark card */}
               <div className="relative w-full h-52 sm:h-64 overflow-hidden">
                 <img
                   src="/images/usp/discipline-dial.jpg"
-                  alt="TradingLekha 6-Pillar Discipline Dial"
+                  alt="TradingLekha 6-Pillar Discipline Board"
                   loading="lazy"
                   style={{
                     maskImage:
@@ -273,19 +273,19 @@ export function UspSection() {
 
                   <div className="space-y-1.5">
                     <span className="block text-xs font-medium text-muted-foreground">
-                      Execution Quality
+                      Build Better Trading Habits
                     </span>
                     <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                      Discipline Dial
+                      Discipline Board
                     </h3>
                     <p className="text-sm text-muted-foreground leading-relaxed pt-0.5">
-                      A live weighted dial that scores your rule adherence, stop-loss respect, and sizing consistency in real time before tilt compounds.
+                      Measure your trading discipline with a personalized score based on six key trading habits. Understand where you stand, identify areas for improvement, and build consistency over time.
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center text-xs font-medium text-foreground/75">
-                  <span>6 weighted execution pillars</span>
+                  <span>6 Key Habits. One Discipline Score.</span>
                 </div>
               </div>
             </article>
