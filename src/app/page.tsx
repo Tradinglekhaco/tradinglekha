@@ -4,11 +4,11 @@ import type { Metadata } from "next";
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
-  title: "Tradinglekha | The Discipline-First AI Trading Journal",
-  description: "Stop bleeding profits from revenge trading and emotional leaks. Automated broker CSV sync, 6-pillar execution discipline scoring, and multi-market analytics.",
+  title: "Tradinglekha | Free Trading Journal for Traders",
+  description: "Free Trading Journal for Traders. Stop bleeding profits from revenge trading and emotional leaks with automated broker CSV sync, 6-pillar execution discipline scoring, and multi-market analytics.",
   openGraph: {
-    title: "Tradinglekha | The Discipline-First AI Trading Journal",
-    description: "Track execution discipline, detect behavioral leaks, and calculate true net P&L across Indian & Global markets.",
+    title: "Tradinglekha | Free Trading Journal for Traders",
+    description: "Free Trading Journal for Traders. Track execution discipline, detect behavioral leaks, and calculate true net P&L across Indian & Global markets.",
     url: "https://tradinglekha.com",
     siteName: "Tradinglekha",
     type: "website",
@@ -17,14 +17,14 @@ export const metadata: Metadata = {
         url: "/images/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Tradinglekha — Discipline-First AI Trading Journal",
+        alt: "Tradinglekha — Free Trading Journal for Traders",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Tradinglekha | AI Trading Journal",
-    description: "Track execution discipline, detect behavioral leaks, and calculate true net P&L.",
+    title: "Tradinglekha | Free Trading Journal for Traders",
+    description: "Free Trading Journal for Traders. Track execution discipline, detect behavioral leaks, and calculate true net P&L.",
     images: ["/images/og-image.png"],
   },
 };
