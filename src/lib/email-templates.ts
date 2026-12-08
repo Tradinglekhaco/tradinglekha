@@ -34,9 +34,9 @@ export function buildOtpEmailHtml(params: {
       <td align="center" style="padding:40px 16px;">
         <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:520px; max-width:520px; background-color:#111114; border:1px solid #27272a; border-radius:18px; overflow:hidden;">
           <tr>
-            <td align="left" style="padding:28px 36px 22px 36px; border-bottom:1px solid #1f1f24; background-color:#0d0d10;">
-              <a href="https://tradinglekha.com" target="_blank" style="text-decoration:none;">
-                <img src="${WHITE_LOGO_URL}" alt="Tradinglekha" width="164" style="display:block; width:164px; max-width:100%; height:auto; border:0;">
+            <td align="center" style="padding:20px 24px; border-bottom:1px solid #1f1f24; background-color:#0d0d10;">
+              <a href="https://tradinglekha.com" target="_blank" style="text-decoration:none; display:inline-block; margin:0; padding:0;">
+                <img src="${WHITE_LOGO_URL}" alt="Tradinglekha" width="240" style="display:block; width:240px; max-width:100%; height:auto; margin:0 auto; padding:0; border:0;">
               </a>
             </td>
           </tr>
@@ -112,25 +112,17 @@ export function buildWelcomeEmailHtml(params: {
       <td align="center" style="padding:40px 16px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px; background-color:#111114; border:1px solid #27272a; border-radius:20px; overflow:hidden;">
           <tr>
-            <td align="left" style="padding:26px 36px 22px 36px; border-bottom:1px solid #1f1f24; background-color:#0d0d10;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td align="left" valign="middle">
-                    <a href="https://tradinglekha.com" target="_blank" style="text-decoration:none;">
-                      <img src="${WHITE_LOGO_URL}" alt="Tradinglekha" width="168" style="display:block; width:168px; max-width:100%; height:auto; border:0;">
-                    </a>
-                  </td>
-                  <td align="right" valign="middle">
-                    <span style="display:inline-block; padding:5px 12px; border-radius:999px; background-color:#052e16; border:1px solid #065f46; color:#34d399; font-size:11px; font-weight:700; letter-spacing:1.1px; text-transform:uppercase;">
-                      Welcome Aboard
-                    </span>
-                  </td>
-                </tr>
-              </table>
+            <td align="center" style="padding:20px 24px; border-bottom:1px solid #1f1f24; background-color:#0d0d10;">
+              <a href="https://tradinglekha.com" target="_blank" style="text-decoration:none; display:inline-block; margin:0; padding:0;">
+                <img src="${WHITE_LOGO_URL}" alt="Tradinglekha" width="250" style="display:block; width:250px; max-width:100%; height:auto; margin:0 auto; padding:0; border:0;">
+              </a>
             </td>
           </tr>
           <tr>
-            <td align="left" style="padding:34px 36px 28px 36px;">
+            <td align="left" style="padding:32px 36px 28px 36px;">
+              <span style="display:inline-block; padding:5px 12px; border-radius:999px; background-color:#052e16; border:1px solid #065f46; color:#34d399; font-size:11px; font-weight:700; letter-spacing:1.1px; text-transform:uppercase; margin-bottom:14px;">
+                Welcome Aboard
+              </span>
               <h1 style="margin:0 0 12px 0; font-size:28px; line-height:1.22; font-weight:800; letter-spacing:-0.03em; color:#ffffff;">
                 Welcome to Tradinglekha, ${escapeHtml(greetingName)}
               </h1>
