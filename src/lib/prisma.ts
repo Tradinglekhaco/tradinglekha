@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { Client, type Pool } from "pg";
+import { Client, Pool } from "pg";
 
 const globalForPrisma = globalThis as unknown as {
   __tradinglekhaPrisma?: PrismaClient;
@@ -17,34 +17,30 @@ function createStatelessPgClient(connectionString: string): Client {
 }
 
 function createStatelessPgPool(connectionString: string): Pool {
-  // Lightweight Pool-compatible shim for Cloudflare Workers:
-  // avoids pg-pool background timers/idle sockets that leak across request contexts.
-  const poolLike = {
-    options: { connectionString },
-    on: () => poolLike,
-    end: async () => {},
-    query: async (q: any, values?: any) => {
-      const client = createStatelessPgClient(connectionString);
-      await client.connect();
-      try {
-        return values !== undefined ? await client.query(q, values) : await client.query(q);
-      } finally {
-        await client.end().catch(() => {});
-      }
-    },
-    connect: async () => {
-      const client = createStatelessPgClient(connectionString);
-      await client.connect();
-      let released = false;
-      (client as any).release = () => {
-        if (released) return;
-        released = true;
-        client.end().catch(() => {});
-      };
-      return client;
-    },
-  };
-  return poolLike as unknown as Pool;
+  // Must be a real `Pool` instance because `@prisma/adapter-pg` enforces `pool instanceof Pool`.
+  const pool = new Pool({ connectionString });
+  pool.on("error", () => {});
+  pool.query = (async (q: any, values?: any) => {
+    const client = createStatelessPgClient(connectionString);
+    await client.connect();
+    try {
+      return values !== undefined ? await client.query(q, values) : await client.query(q);
+    } finally {
+      await client.end().catch(() => {});
+    }
+  }) as any;
+  pool.connect = (async () => {
+    const client = createStatelessPgClient(connectionString);
+    await client.connect();
+    let released = false;
+    (client as any).release = () => {
+      if (released) return;
+      released = true;
+      client.end().catch(() => {});
+    };
+    return client;
+  }) as any;
+  return pool;
 }
 
 function getRealPrisma(): PrismaClient {

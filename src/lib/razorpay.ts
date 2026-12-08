@@ -53,6 +53,8 @@ export async function createRazorpayOrder({
   if (isConfigured && !keyId.includes("placeholder")) {
     try {
       const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
       const res = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {
@@ -65,7 +67,8 @@ export async function createRazorpayOrder({
           receipt: receipt || `rcpt_${Date.now()}`,
           notes,
         }),
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeout));
 
       if (res.ok) {
         const data = await res.json();

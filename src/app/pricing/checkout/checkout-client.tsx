@@ -240,6 +240,42 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
   // Razorpay checkout only opens when the user explicitly clicks the Pay button.
 
+  const ensureRazorpayLoaded = (): Promise<boolean> => {
+    if (typeof window === "undefined") return Promise.resolve(false);
+    if ((window as any).Razorpay) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      );
+      const timeout = setTimeout(() => resolve(Boolean((window as any).Razorpay)), 10000);
+
+      const onDone = () => {
+        clearTimeout(timeout);
+        resolve(Boolean((window as any).Razorpay));
+      };
+
+      if (existing) {
+        existing.addEventListener("load", onDone, { once: true });
+        existing.addEventListener("error", () => {
+          clearTimeout(timeout);
+          resolve(false);
+        }, { once: true });
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      script.onload = onDone;
+      script.onerror = () => {
+        clearTimeout(timeout);
+        resolve(false);
+      };
+      document.head.appendChild(script);
+    });
+  };
+
   const handleRazorpayCheckout = async (skipTermsCheck: boolean = false) => {
     if (!agreeTerms && !skipTermsCheck) {
       setTermsError(true);
@@ -269,9 +305,19 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       }
 
       const { orderId, amount, currency, razorpayKeyId, isConfigured } = orderData;
+      const isLiveOrTestConfigured =
+        Boolean(isConfigured) && !String(razorpayKeyId || "").includes("placeholder");
 
-      // 2. If Razorpay client library is available and keys are configured, open Razorpay Standard Modal
-      if (typeof window !== "undefined" && (window as any).Razorpay && isConfigured && !razorpayKeyId.includes("placeholder")) {
+      // 2. If Razorpay credentials are configured, ensure Razorpay Checkout JS is loaded
+      // and never fall back to sandbox signatures against live/test keys.
+      if (isLiveOrTestConfigured) {
+        const sdkReady = await ensureRazorpayLoaded();
+        if (!sdkReady || !(window as any).Razorpay) {
+          throw new Error(
+            "Unable to load Razorpay Checkout. Please disable any ad or script blocker, refresh the page, and try again."
+          );
+        }
+
         paymentHandledRef.current = false;
         setPaymentCheckState("idle");
         setPaymentFailureInfo(null);
@@ -454,7 +500,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       {/* Official Razorpay Checkout Script */}
       <Script 
         src="https://checkout.razorpay.com/v1/checkout.js" 
-        strategy="lazyOnload" 
+        strategy="afterInteractive" 
       />
 
       {/* In-Place Slide-Out Legal Drawer */}

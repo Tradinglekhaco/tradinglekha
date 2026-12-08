@@ -441,11 +441,13 @@ export default function AdminSubscriptionsPage() {
                         {tx.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-muted-foreground font-mono text-[11px]">
-                      {new Date(tx.createdAt).toLocaleDateString("en-IN", {
+                    <td className="py-3.5 px-4 text-muted-foreground font-mono text-[11px] whitespace-nowrap">
+                      {new Date(tx.createdAt).toLocaleString("en-IN", {
                         day: "2-digit",
                         month: "short",
                         year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
                       })}
                     </td>
                     <td className="py-3.5 px-5 text-right">
