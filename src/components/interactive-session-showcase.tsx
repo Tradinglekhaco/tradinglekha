@@ -55,14 +55,14 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     desktopDarkSrc: "/screenshots/showcase/dashboard-showcase.jpg",
     mobileLightSrc: "/screenshots/showcase/dashboard-showcase.jpg",
     mobileDarkSrc: "/screenshots/showcase/dashboard-showcase.jpg",
-    headline: "Real-time trading telemetry, active streaks, and discipline.",
+    headline: "Your entire trading performance. One dashboard.",
     description:
-      "Inspect your active trading streak, win rate trajectory, live account buffers, and daily discipline score on one unified screen.",
+      "Track your profits, win rate, trading habits, and discipline. Understand your performance and make better trading decisions — all in one place.",
     bullets: [
-      "Live Net P&L with brokerage and exchange fees deducted",
-      "Dynamic 0–100 execution quality dial auditing your process",
-      "Isolated multi-account switching without data mixing",
-      "Daily execution streak calendar and tilt protection flags",
+      "Track P&L, win rate, profit factor, and equity growth.",
+      "Identify trading mistakes with Lekha Alerts.",
+      "Filter your performance by custom date ranges.",
+      "Manage multiple trading accounts separately.",
     ],
   },
   {
@@ -430,7 +430,9 @@ export function InteractiveSessionShowcase() {
                   href="/auth/signup"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                 >
-                  <span>Open {activeItem.label}</span>
+                  <span>
+                    {activeItem.id === "dashboard" ? "Explore Dashboard" : `Open ${activeItem.label}`}
+                  </span>
                   <ArrowRight size={12} />
                 </Link>
               </div>
