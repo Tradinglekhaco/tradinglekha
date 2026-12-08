@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { Check, CheckCircle2, Crown, X, Zap } from "lucide-react";
 import { PlanCheckoutModal, PLAN_FEATURES } from "@/components/plan-checkout-modal";
-import { PlanBadge } from "@/components/plan-identifier";
+import { PlanBadge, PremiumDiamondIcon } from "@/components/plan-identifier";
 import { useExchangeRate } from "@/lib/exchange-rate";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
@@ -325,7 +325,7 @@ export function PricingSection({
                 }`}
               >
                 {plan.planKey === "premium" && (
-                  <Crown className="w-4 h-4 text-[#B8913A] fill-[#B8913A] shrink-0" />
+                  <PremiumDiamondIcon className="w-4 h-4 shrink-0" />
                 )}
                 <span>{plan.name}</span>
               </motion.h3>

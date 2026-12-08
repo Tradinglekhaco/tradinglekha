@@ -1,7 +1,6 @@
 "use client";
 
 import React, { memo } from "react";
-import { Crown } from "lucide-react";
 import { Logo } from "@/components/logo";
 
 export type PlanTier = "basic" | "pro" | "premium";
@@ -67,11 +66,56 @@ export function formatMemberSince(dateInput?: string | Date | null): string {
 
 // --------------------------------------------------------------------------
 // 1. <PlanBadge plan size />
-// Clean, crisp bold letters (no pill):
-// Basic: Gray
-// Pro: Blue
-// Premium: Golden
+// Basic: Gray text
+// Pro: Soft blue pill + blue diamond + bold PRO
+// Premium: Two-tone purple diamond + bold golden PREMIUM
 // --------------------------------------------------------------------------
+export function ProDiamondIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <path
+        d="M6.5 4h11L21.5 9.5 12 20.5 2.5 9.5 6.5 4Z"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+        fill="currentColor"
+        fillOpacity="0.12"
+      />
+      <path
+        d="M2.5 9.5h19M6.5 4l2.5 5.5L12 20.5l3-11L17.5 4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function PremiumDiamondIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      {/* Left top facet */}
+      <path d="M12 2L4 12L12 10.5V2Z" fill="#B5A6F7" />
+      {/* Right top facet */}
+      <path d="M12 2L20 12L12 10.5V2Z" fill="#7D68DC" />
+      {/* Left bottom facet */}
+      <path d="M4 12L12 22V10.5L4 12Z" fill="#8B76E3" />
+      {/* Right bottom facet */}
+      <path d="M20 12L12 22V10.5L20 12Z" fill="#5D48C2" />
+    </svg>
+  );
+}
+
 export interface PlanBadgeProps {
   plan?: string | null;
   size?: "xs" | "sm" | "md" | "lg";
@@ -86,32 +130,62 @@ export const PlanBadge = memo(function PlanBadge({
   const tier = normalizePlan(plan);
   const config = PLAN_STYLES[tier];
 
-  let colorClass = "";
-  if (tier === "basic") {
-    colorClass = "text-zinc-600 dark:text-zinc-300";
-  } else if (tier === "pro") {
-    colorClass = "text-blue-600 dark:text-blue-400";
-  } else {
-    colorClass = "text-[#B8860B] dark:text-[#E5B84B]";
-  }
-
-  const sizeClass =
+  const iconSizeClass =
     size === "lg"
-      ? "text-base"
+      ? "w-4 h-4"
       : size === "md"
+      ? "w-3.5 h-3.5"
+      : size === "xs"
+      ? "w-3 h-3"
+      : "w-3.5 h-3.5";
+
+  const textSizeClass =
+    size === "lg"
       ? "text-sm"
+      : size === "md"
+      ? "text-xs"
       : size === "xs"
       ? "text-[10px]"
-      : "text-xs";
+      : "text-[11px]";
+
+  if (tier === "pro") {
+    const padClass =
+      size === "lg"
+        ? "px-2.5 py-1 rounded-lg gap-1.5"
+        : size === "md"
+        ? "px-2 py-0.5 rounded-md gap-1.5"
+        : size === "xs"
+        ? "px-1.5 py-0.5 rounded-md gap-1"
+        : "px-2 py-0.5 rounded-md gap-1";
+
+    return (
+      <span
+        data-plan={tier}
+        className={`inline-flex items-center font-extrabold tracking-wider uppercase select-none shrink-0 bg-[#EEF3FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 ${padClass} ${textSizeClass} ${className}`}
+      >
+        <ProDiamondIcon className={iconSizeClass} />
+        <span>{config.badgeLabel}</span>
+      </span>
+    );
+  }
+
+  if (tier === "premium") {
+    return (
+      <span
+        data-plan={tier}
+        className={`inline-flex items-center gap-1.5 font-extrabold tracking-wider uppercase select-none shrink-0 text-[#B8860B] dark:text-[#E5B84B] ${textSizeClass} ${className}`}
+      >
+        <PremiumDiamondIcon className={iconSizeClass} />
+        <span>{config.badgeLabel}</span>
+      </span>
+    );
+  }
 
   return (
     <span
       data-plan={tier}
-      className={`inline-flex items-center gap-1 font-extrabold font-mono tracking-wider uppercase select-none shrink-0 ${sizeClass} ${colorClass} ${className}`}
+      className={`inline-flex items-center gap-1 font-extrabold font-mono tracking-wider uppercase select-none shrink-0 text-zinc-600 dark:text-zinc-300 ${textSizeClass} ${className}`}
     >
-      {tier === "premium" && (
-        <Crown className="w-3 h-3 fill-current shrink-0" />
-      )}
       <span>{config.badgeLabel}</span>
     </span>
   );

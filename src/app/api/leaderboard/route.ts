@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
-import { recomputeLeaderboardForPeriod, calculateUserLeaderboardMetrics } from "@/lib/leaderboard/calculator";
 import { prisma } from "@/lib/prisma";
 
 // In-memory cache for ultra-fast response (<10ms)
@@ -10,10 +9,6 @@ const CACHE_TTL_MS = 120 * 1000; // 120 seconds instant memory cache
 export function clearLeaderboardApiCache() {
   apiCache.clear();
 }
-
-// Background calculation lock map and period cooldown to prevent duplicate heavy tasks
-const recomputingLocks = new Map<string, boolean>();
-const lastRecomputeAttempt = new Map<string, number>();
 
 export async function GET(req: NextRequest) {
   try {
@@ -69,26 +64,7 @@ export async function GET(req: NextRequest) {
       });
     };
 
-    let entries = await fetchEntries();
-
-    // Stale-While-Revalidate: If entries are older than 2 minutes, trigger background refresh
-    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
-    const isStale = entries.length === 0 || entries[0].updatedAt < twoMinutesAgo;
-    const lockKey = `${period}_${category}`;
-    const lastAttempt = lastRecomputeAttempt.get(lockKey) || 0;
-    const canAttemptRecompute = Date.now() - lastAttempt > 60 * 1000;
-
-    if ((entries.length === 0 || isStale) && canAttemptRecompute && !recomputingLocks.get(lockKey)) {
-      // Non-blocking background update: return current response immediately and refresh in background
-      lastRecomputeAttempt.set(lockKey, Date.now());
-      recomputingLocks.set(lockKey, true);
-      recomputeLeaderboardForPeriod(period, category)
-        .then(() => {
-          apiCache.clear();
-        })
-        .catch((err) => console.error("Background leaderboard update error:", err))
-        .finally(() => recomputingLocks.delete(lockKey));
-    }
+    const entries = await fetchEntries();
 
     // 3. Format Output List (STRICTLY REAL USERS ONLY: Pro and Premium tiers)
     let formattedEntries = entries
