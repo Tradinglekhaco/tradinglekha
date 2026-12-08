@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { waitUntil } from "@/lib/cloudflare";
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 
@@ -177,7 +178,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       },
     });
 
-    recomputeUserLeaderboard(user.id).catch(() => {});
+    waitUntil(recomputeUserLeaderboard(user.id).catch(() => {}));
     clearLeaderboardApiCache();
 
     const setupName = typeof updatedTrade.setup === "object" && updatedTrade.setup !== null ? (updatedTrade.setup as any).name : (updatedTrade.setup || updatedTrade.setupLegacy || null);

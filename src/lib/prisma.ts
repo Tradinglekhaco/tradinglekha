@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Client, Pool } from "pg";
+import { waitUntil } from "@/lib/cloudflare";
 
 const globalForPrisma = globalThis as unknown as {
   __tradinglekhaPrisma?: PrismaClient;
@@ -36,7 +37,7 @@ function createStatelessPgPool(connectionString: string): Pool {
     (client as any).release = () => {
       if (released) return;
       released = true;
-      client.end().catch(() => {});
+      waitUntil(client.end().catch(() => {}));
     };
     return client;
   }) as any;

@@ -3,6 +3,8 @@ import { CheckCircle2 } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
 
+export const dynamic = "force-static";
+
 export const metadata: Metadata = {
   title: "Why TradingLekha Started | Tradinglekha",
   description:

@@ -35,12 +35,21 @@ export async function POST(req: Request) {
           status: "active",
           OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
         },
+        select: {
+          id: true,
+          planType: true,
+          createdAt: true,
+          currentPeriodEnd: true,
+        },
         orderBy: { createdAt: "desc" },
       }),
       prisma.paymentTransaction.findFirst({
         where: {
           userId: user.id,
           status: { in: ["paid", "captured"] },
+        },
+        select: {
+          billingCycle: true,
         },
         orderBy: { createdAt: "desc" },
       }),

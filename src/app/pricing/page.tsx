@@ -8,6 +8,8 @@ import { PricingDemos } from "@/components/pricing-demos";
 import { AnimatedNavLinks } from "@/components/animated-nav";
 import type { Metadata } from "next";
 
+export const dynamic = "force-static";
+
 export const metadata: Metadata = {
   title: "Pricing & Plans | Tradinglekha",
   description: "Transparent, trader-friendly plans. Start free forever or upgrade to Pro and Premium with multi-profile isolation, Discipline Tracker, and Trade Replay.",

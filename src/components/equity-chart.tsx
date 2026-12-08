@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
+import { ClientOnly } from '@/components/ui/client-only';
 
 export type EquityTimeframe = "7D" | "30D" | "90D" | "1Y" | "2Y" | "ALL";
 
@@ -132,7 +133,8 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
 
   return (
     <div className="w-full h-full min-w-0">
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+      <ClientOnly fallback={<div className="w-full h-full" />}>
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
         <AreaChart
           data={chartData}
           margin={{ top: 12, right: 12, left: 2, bottom: 26 }}
@@ -203,6 +205,7 @@ export function EquityChart({ timeframe = '90D', trades = [], currency = 'USD' }
           />
         </AreaChart>
       </ResponsiveContainer>
+      </ClientOnly>
     </div>
   );
 }

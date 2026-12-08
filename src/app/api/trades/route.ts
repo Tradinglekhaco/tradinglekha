@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { waitUntil } from "@/lib/cloudflare";
 import { z } from "zod";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
 import { generateTradeFingerprint, findExistingDbTrades } from "@/lib/csv/trade-deduplication";
@@ -963,7 +964,7 @@ export async function POST(req: NextRequest) {
       }).catch(() => {});
 
       // Update leaderboard standing and clear API cache in background
-      recomputeUserLeaderboard(user.id).catch(() => {});
+      waitUntil(recomputeUserLeaderboard(user.id).catch(() => {}));
       clearLeaderboardApiCache();
       clearDisciplineApiCache();
 
@@ -985,7 +986,7 @@ export async function POST(req: NextRequest) {
       const result = await processAndCreateTrade(user, json, userAccounts);
 
       // Update leaderboard standing and clear API cache in background
-      recomputeUserLeaderboard(user.id).catch(() => {});
+      waitUntil(recomputeUserLeaderboard(user.id).catch(() => {}));
       clearLeaderboardApiCache();
       clearDisciplineApiCache();
 

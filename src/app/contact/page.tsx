@@ -9,6 +9,8 @@ import { Mail, Clock, MessageSquare, ShieldCheck } from "lucide-react";
 import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
 
+export const dynamic = "force-static";
+
 export const metadata: Metadata = {
   title: "Contact Support | Tradinglekha",
   description: "Get in touch with the Tradinglekha support team for technical assistance, billing inquiries, or feedback.",

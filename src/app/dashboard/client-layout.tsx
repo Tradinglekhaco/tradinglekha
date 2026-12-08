@@ -237,8 +237,12 @@ function DashboardClientLayoutInner({
     window.addEventListener("studyScreenshotsUpdated", markScreenshots);
     window.addEventListener("playbookUpdated", markSetups);
 
+    let lastSyncCheckAt = 0;
     const checkSyncVersion = async () => {
       if (cancelled || document.visibilityState !== "visible") return;
+      const nowTs = Date.now();
+      if (nowTs - lastSyncCheckAt < 30000) return;
+      lastSyncCheckAt = nowTs;
       try {
         const res = await fetch("/api/sync/version", { cache: "no-store" });
         if (!res.ok) return;
@@ -265,7 +269,7 @@ function DashboardClientLayoutInner({
     };
 
     checkSyncVersion();
-    const syncTimer = setInterval(checkSyncVersion, 60000);
+    const syncTimer = setInterval(checkSyncVersion, 180000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") checkSyncVersion();
     };

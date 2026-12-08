@@ -3,6 +3,8 @@ import { ShapeWaves } from "@/components/shape-waves";
 import { PublicNavbar } from "@/components/public-navbar";
 import type { Metadata } from "next";
 
+export const dynamic = "force-static";
+
 export const metadata: Metadata = {
   title: "Terms and Conditions | Trading Lekha",
   description:

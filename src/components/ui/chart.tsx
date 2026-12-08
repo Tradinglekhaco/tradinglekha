@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "cn"
+import { ClientOnly } from "@/components/ui/client-only"
 import * as RechartsPrimitive from "recharts"
 import type { TooltipValueType } from "recharts"
 
@@ -70,13 +71,15 @@ function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer
-          initialDimension={initialDimension}
-          minWidth={0}
-          minHeight={0}
-        >
-          {children}
-        </RechartsPrimitive.ResponsiveContainer>
+        <ClientOnly fallback={<div className="w-full h-full" />}>
+          <RechartsPrimitive.ResponsiveContainer
+            initialDimension={initialDimension}
+            minWidth={0}
+            minHeight={0}
+          >
+            {children}
+          </RechartsPrimitive.ResponsiveContainer>
+        </ClientOnly>
       </div>
     </ChartContext.Provider>
   )

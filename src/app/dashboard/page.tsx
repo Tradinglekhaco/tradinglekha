@@ -233,16 +233,14 @@ export default function Home() {
         setUserTier(storedTier);
       }
     } catch {}
-
-    fetch("/api/user/profile")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.fullName) {
-          setUserName(data.fullName.split(" ")[0]);
-        }
-      })
-      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const name = contextUser?.fullName || contextUser?.name || contextUser?.email?.split("@")[0];
+    if (name) {
+      setUserName(String(name).split(" ")[0]);
+    }
+  }, [contextUser]);
 
   useEffect(() => {
     const cachedAcc = localStorage.getItem("tradinglekha_active_account");

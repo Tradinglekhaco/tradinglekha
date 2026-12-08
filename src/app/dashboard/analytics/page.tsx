@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl, getTradeFxRate } from "@/lib/exchange-rate";
@@ -66,12 +67,30 @@ import {
 } from "@/components/analytics/analytics-filters-modal";
 import { AnalyticsFiltersDropdown } from "@/components/analytics/analytics-filters-dropdown";
 import { HeadingTooltip } from "@/components/lightswind/tooltip";
-import { TabOverview } from "@/components/analytics/tab-overview";
-import { TabPerformance } from "@/components/analytics/tab-performance";
-import { TabTime } from "@/components/analytics/tab-time";
-import { TabHabits } from "@/components/analytics/tab-habits";
-import { TabInsights } from "@/components/analytics/tab-insights";
-import { TabRisk } from "@/components/analytics/tab-risk";
+const TabOverview = dynamic(
+  () => import("@/components/analytics/tab-overview").then((m) => m.TabOverview),
+  { ssr: false }
+);
+const TabPerformance = dynamic(
+  () => import("@/components/analytics/tab-performance").then((m) => m.TabPerformance),
+  { ssr: false }
+);
+const TabTime = dynamic(
+  () => import("@/components/analytics/tab-time").then((m) => m.TabTime),
+  { ssr: false }
+);
+const TabHabits = dynamic(
+  () => import("@/components/analytics/tab-habits").then((m) => m.TabHabits),
+  { ssr: false }
+);
+const TabInsights = dynamic(
+  () => import("@/components/analytics/tab-insights").then((m) => m.TabInsights),
+  { ssr: false }
+);
+const TabRisk = dynamic(
+  () => import("@/components/analytics/tab-risk").then((m) => m.TabRisk),
+  { ssr: false }
+);
 import { HorizontalTabSlide } from "@/components/motion/horizontal-tab-slide";
 import {
   ResponsiveContainer,
