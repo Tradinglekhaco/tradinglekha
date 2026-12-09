@@ -26,19 +26,7 @@ export default async function BlogPage() {
     <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-clip relative flex flex-col justify-between">
       <PublicNavbar />
 
-      <main className="pt-20 sm:pt-24 pb-16 flex-1">
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Trading Discipline &amp;{" "}
-              <span className="text-emerald-600 dark:text-emerald-400">Edge Insights</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Playbooks on execution psychology, risk sizing, and turning trade logs into consistent performance.
-            </p>
-          </div>
-        </div>
-
+      <main className="pt-24 sm:pt-28 pb-16 flex-1">
         <BlogIndexClient posts={posts} />
       </main>
 

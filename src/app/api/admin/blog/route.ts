@@ -83,6 +83,10 @@ export async function POST(req: NextRequest) {
       excerpt ||
       contentHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
 
+    if (isFeatured) {
+      await prisma.$executeRaw`UPDATE "blog_posts" SET "is_featured" = false WHERE "is_featured" = true;`;
+    }
+
     await prisma.$executeRaw`
       INSERT INTO "blog_posts" (
         "id", "slug", "title", "excerpt", "content_html", "cover_image",
@@ -148,6 +152,10 @@ export async function PATCH(req: NextRequest) {
     const readTimeMinutes = estimateReadTimeMinutes(contentHtml);
     const isFeatured = body.isFeatured !== undefined ? Boolean(body.isFeatured) : existing.is_featured;
     const isPublished = body.isPublished !== undefined ? Boolean(body.isPublished) : existing.is_published;
+
+    if (body.isFeatured === true) {
+      await prisma.$executeRaw`UPDATE "blog_posts" SET "is_featured" = false WHERE "id" <> ${id} AND "is_featured" = true;`;
+    }
 
     await prisma.$executeRaw`
       UPDATE "blog_posts"
