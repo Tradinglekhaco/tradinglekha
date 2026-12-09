@@ -23,6 +23,7 @@ import {
   Sparkles,
   Globe,
   DollarSign,
+  FileText,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoLink } from "@/components/logo";
@@ -72,6 +73,7 @@ export function AdminClientLayout({
         { href: "/tl-ops-9x7k/flagged", icon: <Flag size={16} />, label: "Flagged Trades" },
         { href: "/tl-ops-9x7k/feedback", icon: <Inbox size={16} />, label: "Suggestions & Reports" },
         { href: "/tl-ops-9x7k/leaderboard", icon: <Trophy size={16} />, label: "Leaderboard & Scoring" },
+        { href: "/tl-ops-9x7k/blog", icon: <FileText size={16} />, label: "Blog Studio" },
         { href: "/tl-ops-9x7k/testimonials", icon: <MessageSquareQuote size={16} />, label: "Testimonials" },
         { href: "/tl-ops-9x7k/collage", icon: <Sparkles size={16} />, label: "Landing Collage" },
         { href: "/tl-ops-9x7k/socials", icon: <Globe size={16} />, label: "Footer Socials" },

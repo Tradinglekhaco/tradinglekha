@@ -18,6 +18,7 @@ const PUBLIC_NAV_LINKS = [
   { label: "Persona", href: "/#persona" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Blog", href: "/blog" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];
@@ -28,6 +29,7 @@ const MOBILE_NAV_LINKS = [
   { label: "Brokers", href: "/#brokers" },
   { label: "Reviews", href: "/#reviews" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Blog", href: "/blog" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];

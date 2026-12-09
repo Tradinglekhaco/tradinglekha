@@ -7,12 +7,12 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/pricing", "/about", "/contact", "/privacy", "/terms", "/auth/login", "/auth/signup"],
+        allow: ["/", "/blog", "/blog/*", "/pricing", "/about", "/contact", "/privacy", "/terms", "/auth/login", "/auth/signup"],
         disallow: ["/api/", "/dashboard/", "/tl-ops-9x7k/", "/onboarding/", "/checkout/"],
       },
       {
         userAgent: "Googlebot",
-        allow: ["/", "/pricing", "/about", "/contact", "/privacy", "/terms", "/auth/login", "/auth/signup"],
+        allow: ["/", "/blog", "/blog/*", "/pricing", "/about", "/contact", "/privacy", "/terms", "/auth/login", "/auth/signup"],
         disallow: ["/api/", "/dashboard/", "/tl-ops-9x7k/", "/onboarding/", "/checkout/"],
       },
     ],
