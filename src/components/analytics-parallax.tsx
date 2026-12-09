@@ -56,8 +56,7 @@ const STAGES: PlatformStage[] = [
     accent: "A Lesson Learned.",
     description:
       "Review your past trades, revisit your screenshots, understand your decisions, and turn your mistakes into opportunities to improve.",
-    image: "/screenshots/light/Trade_Logs.png",
-    darkImage: "/screenshots/dark/Trade_Logs.png",
+    image: "/screenshots/carousel/3rd.png",
     alt: "TradingLekha Trade Review view",
     highlights: [
       "Review trade entries & exits",
@@ -73,8 +72,7 @@ const STAGES: PlatformStage[] = [
     accent: "Protect Your Capital.",
     description:
       "Know how much you risk on every trade. Understand your losses, track your risk-to-reward ratio, and make more informed trading decisions.",
-    image: "/screenshots/light/Discipline_Board.png",
-    darkImage: "/screenshots/dark/Discipline_Board.png",
+    image: "/screenshots/carousel/4th.png",
     alt: "TradingLekha Risk Management view",
     highlights: [
       "Risk-to-reward analysis",
