@@ -26,19 +26,17 @@ export default async function BlogPage() {
     <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-clip relative flex flex-col justify-between">
       <PublicNavbar />
 
-      <main className="pt-28 sm:pt-32 pb-20 flex-1">
-        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 mb-10 text-center space-y-4">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-mono font-bold uppercase tracking-widest">
-            Tradinglekha Editorial
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-foreground">
-            Trading Discipline &amp;{" "}
-            <span className="text-emerald-600 dark:text-emerald-400">Edge Insights</span>
-          </h1>
-          <p className="text-sm sm:text-base text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-            Deep dives into behavioral psychology, F&amp;O and forex risk sizing, playbook building, and
-            turning raw trade logs into consistent execution.
-          </p>
+      <main className="pt-20 sm:pt-24 pb-16 flex-1">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Trading Discipline &amp;{" "}
+              <span className="text-emerald-600 dark:text-emerald-400">Edge Insights</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+              Playbooks on execution psychology, risk sizing, and turning trade logs into consistent performance.
+            </p>
+          </div>
         </div>
 
         <BlogIndexClient posts={posts} />

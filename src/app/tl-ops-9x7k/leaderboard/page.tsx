@@ -513,9 +513,9 @@ export default function AdminLeaderboardPage() {
           </p>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[420px]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
               <tr className="border-b border-border text-muted-foreground font-semibold">
                 <th className="py-3 px-4">Trader</th>
                 <th className="py-3 px-4">Return %</th>

@@ -9,14 +9,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const config = getCloudinaryConfig();
-    if (!config.isConfigured) {
-      return NextResponse.json(
-        { error: "Cloudinary is not configured in environment variables." },
-        { status: 500 }
-      );
-    }
-
     const contentType = req.headers.get("content-type") || "";
     let imageBase64OrUri = "";
 

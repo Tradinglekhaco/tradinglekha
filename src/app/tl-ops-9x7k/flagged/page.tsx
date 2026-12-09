@@ -88,14 +88,14 @@ export default function AdminFlaggedTradesPage() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 animate-in fade-in duration-500">
+      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
-            <Flag className="w-8 h-8 text-amber-500" />
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
+            <Flag className="w-7 h-7 text-amber-500" />
             Flagged Leaderboard Reviews
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
+          <p className="text-muted-foreground text-xs sm:text-sm mt-1">
             Review auto-flagged entries: returns &gt;500% in a week, duplicate CSV uploads, and demo account anomalies.
           </p>
         </div>
@@ -110,9 +110,9 @@ export default function AdminFlaggedTradesPage() {
       </div>
 
       <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[calc(100dvh-230px)]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
               <tr className="bg-secondary/40 border-b border-border text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-6">Trader</th>
                 <th className="py-3.5 px-6">Return %</th>

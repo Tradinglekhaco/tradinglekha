@@ -104,7 +104,7 @@ export function AdminClientLayout({
           .join(" / ");
 
   return (
-    <div className="bg-background text-foreground min-h-screen w-full font-sans transition-colors duration-200 flex flex-col md:flex-row">
+    <div className="bg-background text-foreground min-h-screen md:h-[100dvh] w-full font-sans transition-colors duration-200 flex flex-col md:flex-row md:overflow-hidden">
       {/* Mobile Header Bar */}
       <div className="md:hidden flex items-center justify-between px-4 h-16 border-b border-border bg-card/90 backdrop-blur-xl sticky top-0 z-30">
         <div className="flex items-center gap-2">
@@ -129,7 +129,7 @@ export function AdminClientLayout({
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:sticky top-0 left-0 bottom-0 z-40 w-64 h-screen flex-col border-r border-border/70 bg-card/80 backdrop-blur-xl transition-transform duration-300 ${
+        className={`fixed md:sticky top-0 left-0 bottom-0 z-40 w-64 h-[100dvh] flex-col border-r border-border/70 bg-card/80 backdrop-blur-xl transition-transform duration-300 overflow-hidden ${
           isMobileMenuOpen ? "flex translate-x-0" : "hidden md:flex"
         }`}
       >
@@ -152,7 +152,10 @@ export function AdminClientLayout({
         </div>
 
         {/* Navigation Sections */}
-        <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        <nav
+          data-lenis-prevent
+          className="flex-1 min-h-0 px-3 py-4 space-y-5 overflow-y-auto overscroll-contain custom-scrollbar"
+        >
           {navSections.map((section) => (
             <div key={section.title} className="space-y-1">
               <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70 mb-1.5">
@@ -209,8 +212,8 @@ export function AdminClientLayout({
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="hidden md:flex h-16 items-center justify-between px-8 border-b border-border/60 bg-card/60 backdrop-blur-xl sticky top-0 z-20">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 md:h-[100dvh]">
+        <header className="hidden md:flex h-16 shrink-0 items-center justify-between px-8 border-b border-border/60 bg-card/60 backdrop-blur-xl sticky top-0 z-20">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="font-semibold text-foreground">
               {isModerator ? "Trading Lekha Moderator" : "Trading Lekha Admin"}
@@ -228,7 +231,10 @@ export function AdminClientLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main
+          data-lenis-prevent
+          className="flex-1 min-h-0 md:overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto"
+        >
           {children}
         </main>
       </div>
