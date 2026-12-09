@@ -15,10 +15,10 @@ export interface SiteSocialItem {
 
 const DEFAULT_SOCIALS: SiteSocialItem[] = [
   {
-    id: "social_x",
-    platform: "x",
-    label: "X (Twitter)",
-    url: "https://x.com/tradinglekha",
+    id: "social_telegram",
+    platform: "telegram",
+    label: "Telegram",
+    url: "https://t.me/tradinglekha",
     isActive: true,
     displayOrder: 0,
   },

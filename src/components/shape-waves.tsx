@@ -13,7 +13,7 @@ interface FooterSocial {
 }
 
 const DEFAULT_FOOTER_SOCIALS: FooterSocial[] = [
-  { id: "default_x", platform: "x", label: "X (Twitter)", url: "https://x.com/tradinglekha" },
+  { id: "default_tg", platform: "telegram", label: "Telegram", url: "https://t.me/tradinglekha" },
   { id: "default_ig", platform: "instagram", label: "Instagram", url: "https://www.instagram.com/tradinglekha" },
 ];
 

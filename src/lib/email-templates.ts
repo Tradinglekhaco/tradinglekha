@@ -75,7 +75,7 @@ export function buildOtpEmailHtml(params: {
               <p style="margin:0 0 10px 0; font-size:12px; line-height:1.5; color:#a1a1aa; text-align:center;">
                 <a href="https://tradinglekha.com" target="_blank" style="color:#fafafa; font-weight:600; text-decoration:none;">Website</a>
                 &nbsp;&nbsp;&bull;&nbsp;&nbsp;
-                <a href="https://x.com/tradinglekha" target="_blank" style="color:#fafafa; font-weight:600; text-decoration:none;">X (Twitter)</a>
+                <a href="https://t.me/tradinglekha" target="_blank" style="color:#fafafa; font-weight:600; text-decoration:none;">Telegram</a>
                 &nbsp;&nbsp;&bull;&nbsp;&nbsp;
                 <a href="https://www.instagram.com/tradinglekha" target="_blank" style="color:#fafafa; font-weight:600; text-decoration:none;">Instagram</a>
               </p>

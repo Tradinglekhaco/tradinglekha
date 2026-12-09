@@ -150,7 +150,7 @@ export default function AdminSocialsPage() {
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://x.com/tradinglekha"
+            placeholder="https://t.me/tradinglekha"
             required
             className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm outline-none focus:border-emerald-500"
           />
@@ -171,7 +171,7 @@ export default function AdminSocialsPage() {
           <div className="p-6 text-sm text-muted-foreground">Loading social links...</div>
         ) : socials.length === 0 ? (
           <div className="p-6 text-sm text-muted-foreground">
-            No custom social links configured yet (defaults X &amp; Instagram are active in the footer).
+            No custom social links configured yet (defaults Telegram &amp; Instagram are active in the footer).
           </div>
         ) : (
           socials.map((item) => (
