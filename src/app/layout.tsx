@@ -23,6 +23,33 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://tradinglekha.com"),
   title: "Tradinglekha | Free Trading Journal for Traders",
   description: "Free Trading Journal for Traders. Track execution discipline, import broker CSVs, and uncover behavioral leaks across Indian & Global markets.",
+  keywords: [
+    "Tradinglekha",
+    "free trading journal",
+    "trading journal for traders",
+    "AI trading journal",
+    "trade tracker",
+    "trading discipline tracker",
+    "broker CSV trade import",
+    "stock market trading journal",
+    "F&O trading journal",
+    "options trading journal",
+    "forex trading journal",
+    "crypto trading journal",
+    "trading analytics",
+    "trading playbook",
+  ],
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-snippet": -1,
+      "max-image-preview": "large",
+      "max-video-preview": -1,
+    },
+  },
   icons: {
     icon: [
       { url: "/icon.png", type: "image/png" },

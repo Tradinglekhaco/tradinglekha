@@ -518,49 +518,59 @@ function DashboardClientLayoutInner({
   );
 
   const renderNavLinks = (collapsed = false) => (
-    <div className="space-y-4 pb-2">
-      {navSections.map((section, idx) => (
-        <div key={section.title} className="space-y-1">
-          {collapsed ? (
-            idx > 0 && <div className="my-2 border-t border-border/50 mx-1" />
-          ) : (
-            <div className="px-3 pt-1 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
-              {section.title}
-            </div>
-          )}
-          {section.items.map((item) => {
-            const isProOrPremium = Boolean(
-              user?.isPro ||
-                user?.isPremium ||
-                user?.tier === "pro" ||
-                user?.tier === "premium"
-            );
-            const isPremiumOnly = Boolean(
-              user?.isPremium || user?.tier === "premium"
-            );
-            const itemLocked = (item as any).isPremiumFeature
-              ? !isPremiumOnly
-              : !isProOrPremium;
-            return (
-              <NavItem
-                key={item.href}
-                href={item.href}
-                isCollapsed={collapsed}
-                icon={item.icon}
-                label={item.label}
-                active={item.active}
-                onClick={() => navigateWithDirection(item.href)}
-                isProFeature={(item as any).isProFeature}
-                isPremiumFeature={(item as any).isPremiumFeature}
-                showLock={(item as any).showLock}
-                isLocked={itemLocked}
-                activeBadgeIcon={(item as any).activeBadgeIcon}
-                badge={(item as any).badge}
-              />
-            );
-          })}
-        </div>
-      ))}
+    <div className="space-y-3.5 pb-2">
+      {navSections.map((section, idx) => {
+        const itemsMarkup = section.items.map((item) => {
+          const isProOrPremium = Boolean(
+            user?.isPro ||
+              user?.isPremium ||
+              user?.tier === "pro" ||
+              user?.tier === "premium"
+          );
+          const isPremiumOnly = Boolean(
+            user?.isPremium || user?.tier === "premium"
+          );
+          const itemLocked = (item as any).isPremiumFeature
+            ? !isPremiumOnly
+            : !isProOrPremium;
+          return (
+            <NavItem
+              key={item.href}
+              href={item.href}
+              isCollapsed={collapsed}
+              icon={item.icon}
+              label={item.label}
+              active={item.active}
+              onClick={() => navigateWithDirection(item.href)}
+              isProFeature={(item as any).isProFeature}
+              isPremiumFeature={(item as any).isPremiumFeature}
+              showLock={(item as any).showLock}
+              isLocked={itemLocked}
+              activeBadgeIcon={(item as any).activeBadgeIcon}
+              badge={(item as any).badge}
+            />
+          );
+        });
+
+        return (
+          <div key={section.title} className="space-y-1.5">
+            {collapsed ? (
+              idx > 0 && <div className="my-2 border-t border-border/50 mx-1" />
+            ) : (
+              <div className="px-2 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
+                {section.title}
+              </div>
+            )}
+            {collapsed ? (
+              <div className="space-y-1">{itemsMarkup}</div>
+            ) : (
+              <div className="rounded-2xl bg-secondary/30 border border-border/50 p-1.5 space-y-0.5">
+                {itemsMarkup}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 

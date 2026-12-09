@@ -927,12 +927,11 @@ export function LogTradeModal({
     );
   })();
 
-  const isFixedMultiplierMarket =
-    marketType === "Stocks" ||
-    marketType === "Forex" ||
-    marketType === "Gold" ||
-    marketType === "Silver" ||
-    marketType === "Crypto";
+  const isEditableMultiplierMarket =
+    marketType === "Futures" ||
+    marketType === "Options" ||
+    marketType === "Commodities" ||
+    marketType === "Index";
 
   const handleMarketTypeChange = (nextMarket: MarketTypeOption) => {
     setMarketType(nextMarket);
@@ -4460,6 +4459,33 @@ export function LogTradeModal({
                         </select>
                       </div>
 
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
+                          <span>Multiplier</span>
+                          <span className="text-[9px] font-mono text-muted-foreground/80">
+                            {isEditableMultiplierMarket ? "Editable" : "Fixed"}
+                          </span>
+                        </label>
+                        <input
+                          value={multiplier}
+                          onChange={(e) => {
+                            if (isEditableMultiplierMarket) {
+                              setMultiplier(e.target.value);
+                            }
+                          }}
+                          readOnly={!isEditableMultiplierMarket}
+                          disabled={!isEditableMultiplierMarket}
+                          type="number"
+                          step="any"
+                          placeholder="1"
+                          className={`w-full px-3 py-2 border border-border rounded-xl text-base sm:text-sm outline-none font-mono font-semibold h-[38px] ${
+                            isEditableMultiplierMarket
+                              ? "bg-secondary/30 focus:border-primary text-foreground"
+                              : "bg-secondary/60 text-muted-foreground cursor-not-allowed opacity-80"
+                          }`}
+                        />
+                      </div>
+
                       {/* Row 2: Quantity, Entry, Exit */}
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
@@ -4558,15 +4584,16 @@ export function LogTradeModal({
                           ) : (
                             <div className="pt-1 max-w-xs">
                               <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                                Contract Size / Multiplier
+                                Contract Size / Multiplier (Fixed)
                               </label>
                               <input
                                 value={multiplier}
-                                onChange={(e) => setMultiplier(e.target.value)}
+                                readOnly
+                                disabled
                                 type="number"
                                 step="any"
                                 placeholder="1"
-                                className="w-full px-3 py-1.5 bg-secondary/40 border border-border rounded-lg text-sm outline-none focus:border-primary text-foreground font-mono"
+                                className="w-full px-3 py-1.5 bg-secondary/60 border border-border rounded-lg text-sm outline-none text-muted-foreground font-mono cursor-not-allowed opacity-80"
                               />
                             </div>
                           )}
@@ -5484,7 +5511,7 @@ export function LogTradeModal({
                               Emotion &amp; Psychology
                             </label>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Choose positive or negative mindset and add your reflection.
+                              Choose positive or negative mindset and select matching tags.
                             </p>
                           </div>
 
@@ -5509,13 +5536,13 @@ export function LogTradeModal({
                                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                                 />
                               )}
-                              <span className="relative z-10 flex items-center gap-1 text-[11px]">
-                                <CheckCircle2 size={12} />
-                                Positive
-                                {positiveNotes.trim().length > 0 && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block ml-0.5" />
-                                )}
-                              </span>
+                                <span className="relative z-10 flex items-center gap-1 text-[11px]">
+                                  <CheckCircle2 size={12} />
+                                  Positive
+                                  {selectedPositiveTags.length > 0 && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block ml-0.5" />
+                                  )}
+                                </span>
                             </button>
 
                             <button
@@ -5537,13 +5564,13 @@ export function LogTradeModal({
                                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                                 />
                               )}
-                              <span className="relative z-10 flex items-center gap-1 text-[11px]">
-                                <AlertTriangle size={12} />
-                                Negative
-                                {negativeNotes.trim().length > 0 && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block ml-0.5" />
-                                )}
-                              </span>
+                                <span className="relative z-10 flex items-center gap-1 text-[11px]">
+                                  <AlertTriangle size={12} />
+                                  Negative
+                                  {selectedNegativeTags.length > 0 && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block ml-0.5" />
+                                  )}
+                                </span>
                             </button>
                           </div>
                         </div>
@@ -5579,15 +5606,6 @@ export function LogTradeModal({
                                 })}
                               </div>
                             </div>
-
-                            <div className="relative">
-                              <textarea
-                                value={positiveNotes}
-                                onChange={(e) => setPositiveNotes(e.target.value)}
-                                placeholder="Describe what worked (your custom notes): e.g. Patient entry on key support retest, honored stop loss, let winner run to target..."
-                                className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-emerald-500 text-foreground resize-y font-normal"
-                              />
-                            </div>
                           </div>
                         )}
 
@@ -5622,32 +5640,27 @@ export function LogTradeModal({
                                 })}
                               </div>
                             </div>
-
-                            <div className="relative">
-                              <textarea
-                                value={negativeNotes}
-                                onChange={(e) => setNegativeNotes(e.target.value)}
-                                placeholder="Describe the issue (your custom notes): e.g. Chased entry due to FOMO, revenge trade after morning loss, moved stop loss..."
-                                className="w-full px-3 py-2 h-20 min-h-[60px] bg-card border border-border rounded-xl text-xs outline-none focus:border-rose-500 text-foreground resize-y font-normal"
-                              />
-                            </div>
                           </div>
                         )}
 
-                        {/* Real-time Status Indicator showing both notes state */}
+                        {/* Real-time Status Indicator showing selected tags */}
                         <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 border-t border-border/40">
                           <span className="flex items-center gap-1 font-mono">
-                            {positiveNotes.trim() ? (
-                              <span className="text-emerald-500 font-semibold">✓ Positive Note Added</span>
+                            {selectedPositiveTags.length > 0 ? (
+                              <span className="text-emerald-500 font-semibold">
+                                ✓ {selectedPositiveTags.length} Positive Tag{selectedPositiveTags.length > 1 ? "s" : ""}
+                              </span>
                             ) : (
-                              <span>No positive note</span>
+                              <span>No positive tags</span>
                             )}
                           </span>
                           <span className="flex items-center gap-1 font-mono">
-                            {negativeNotes.trim() ? (
-                              <span className="text-rose-500 font-semibold">⚠ Negative Note Added</span>
+                            {selectedNegativeTags.length > 0 ? (
+                              <span className="text-rose-500 font-semibold">
+                                ⚠ {selectedNegativeTags.length} Negative Tag{selectedNegativeTags.length > 1 ? "s" : ""}
+                              </span>
                             ) : (
-                              <span className="text-muted-foreground/80">No negative note</span>
+                              <span className="text-muted-foreground/80">No negative tags</span>
                             )}
                           </span>
                         </div>
