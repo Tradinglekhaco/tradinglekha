@@ -18,9 +18,15 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/images/og-image.png",
-        width: 1200,
-        height: 630,
+        width: 1024,
+        height: 577,
         alt: "Tradinglekha — Free Trading Journal for Traders",
+      },
+      {
+        url: "/images/og-square.png",
+        width: 1200,
+        height: 1200,
+        alt: "Tradinglekha — Master your Discipline",
       },
     ],
   },

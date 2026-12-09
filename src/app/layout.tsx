@@ -52,10 +52,13 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icon.png", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: "/icon.png",
-    apple: "/icon.png",
+    shortcut: "/favicon.ico",
+    apple: [
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
   openGraph: {
     title: "Tradinglekha | Free Trading Journal for Traders",
@@ -63,9 +66,15 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/images/og-image.png",
-        width: 1200,
-        height: 630,
+        width: 1024,
+        height: 577,
         alt: "Tradinglekha — Free Trading Journal for Traders",
+      },
+      {
+        url: "/images/og-square.png",
+        width: 1200,
+        height: 1200,
+        alt: "Tradinglekha — Master your Discipline",
       },
     ],
   },
