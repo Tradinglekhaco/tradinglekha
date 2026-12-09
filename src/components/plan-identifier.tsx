@@ -45,7 +45,10 @@ export function normalizePlan(plan?: string | null): PlanTier {
   return "basic";
 }
 
-export function formatMemberNumber(userId?: string): string {
+export function formatMemberNumber(userId?: string, memberSequence?: number | null): string {
+  if (typeof memberSequence === "number" && Number.isFinite(memberSequence) && memberSequence > 0) {
+    return `TL-${String(Math.floor(memberSequence)).padStart(6, "0")}`;
+  }
   if (!userId) return "TL-000142";
   let hash = 0;
   for (let i = 0; i < userId.length; i++) {
@@ -247,7 +250,7 @@ export const MembershipCard = memo(function MembershipCard({
   className = "",
 }: MembershipCardProps) {
   const tier = normalizePlan(plan || user?.tier || (user?.isPro ? "pro" : "basic"));
-  const memberNumber = formatMemberNumber(user?.id);
+  const memberNumber = user?.memberNumber || formatMemberNumber(user?.id, user?.memberSequence);
   const memberSince = formatMemberSince(user?.createdAt);
   const tradesCount =
     typeof totalTrades === "number"

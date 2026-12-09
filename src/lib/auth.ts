@@ -260,6 +260,15 @@ export const getUser = cache(async () => {
     const isPro = tier === "pro" || tier === "premium";
     const isPremium = tier === "premium";
     const totalTrades = (user as any)._count?.trades ?? 0;
+    const memberSequence = await prisma.user.count({
+      where: {
+        OR: [
+          { createdAt: { lt: user.createdAt } },
+          { createdAt: user.createdAt, id: { lte: user.id } },
+        ],
+      },
+    });
+    const memberNumber = `TL-${String(Math.max(1, memberSequence)).padStart(6, "0")}`;
 
     const fullUser = {
       ...user,
@@ -268,6 +277,8 @@ export const getUser = cache(async () => {
       tier,
       plan: tier.toUpperCase(),
       totalTrades,
+      memberSequence,
+      memberNumber,
       emailVerified,
       subscriptionPeriodStart,
       subscriptionPeriodEnd,

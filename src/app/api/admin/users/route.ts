@@ -31,10 +31,28 @@ export async function GET(req: NextRequest) {
       where.role = { not: "admin" };
     }
 
+    const orderedUsers = await prisma.user.findMany({
+      select: { id: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const memberSequenceMap = new Map<string, number>();
+    orderedUsers.forEach((u, idx) => {
+      memberSequenceMap.set(u.id, idx + 1);
+    });
+
     if (search) {
+      const tlMatch = search.match(/^(?:tl-?)?0*(\d+)$/i);
+      const isExplicitTl = /^tl/i.test(search) || /^\d{4,6}$/.test(search);
+      const matchedSeq = tlMatch && isExplicitTl ? parseInt(tlMatch[1], 10) : NaN;
+      const matchedUserId =
+        Number.isFinite(matchedSeq) && matchedSeq >= 1 && matchedSeq <= orderedUsers.length
+          ? orderedUsers[matchedSeq - 1]?.id
+          : null;
+
       where.OR = [
         { fullName: { contains: search, mode: "insensitive" } },
         { email: { contains: search, mode: "insensitive" } },
+        ...(matchedUserId ? [{ id: matchedUserId }] : []),
       ];
     }
 
@@ -208,8 +226,14 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      const memberSequence = memberSequenceMap.get(u.id) ?? null;
+      const memberNumber =
+        memberSequence !== null ? `TL-${String(memberSequence).padStart(6, "0")}` : null;
+
       return {
         id: u.id,
+        memberSequence,
+        memberNumber,
         name: u.fullName || u.email.split("@")[0] || "Trader",
         email: u.email,
         role: u.role || "trader",

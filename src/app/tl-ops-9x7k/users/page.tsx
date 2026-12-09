@@ -19,6 +19,8 @@ import { toast } from "sonner";
 
 interface AdminUser {
   id: string;
+  memberSequence?: number | null;
+  memberNumber?: string | null;
   name: string;
   email: string;
   role: string;
@@ -436,7 +438,7 @@ export default function AdminUsersPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder="Search by name, email, or TL-000001..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -517,7 +519,14 @@ export default function AdminUsersPage() {
                   return (
                     <tr key={u.id} className="hover:bg-secondary/30 transition-colors">
                       <td className="py-3.5 px-5">
-                        <div className="font-semibold text-foreground">{u.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">{u.name}</span>
+                          {u.memberNumber && (
+                            <span className="px-1.5 py-0.5 rounded bg-secondary border border-border text-[10px] font-mono font-bold text-foreground">
+                              {u.memberNumber}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-muted-foreground font-mono">{u.email}</div>
                       </td>
                       <td className="py-3.5 px-4">

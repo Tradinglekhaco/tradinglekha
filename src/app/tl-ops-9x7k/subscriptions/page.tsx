@@ -80,6 +80,7 @@ export default function AdminSubscriptionsPage() {
   const [activeTab, setActiveTab] = useState<"subscriptions" | "payments">("subscriptions");
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [planFilter, setPlanFilter] = useState<"all" | "basic" | "pro" | "premium">("all");
   const [summary, setSummary] = useState<SummaryData>({
     activeSubscribers: 0,
     proCount: 0,
@@ -164,17 +165,28 @@ export default function AdminSubscriptionsPage() {
             refundRequest: null,
             createdAt: p.createdAt,
           }));
+    const matchesPlan = (planValue: string) => {
+      if (planFilter === "all") return true;
+      const p = (planValue || "").toLowerCase().trim();
+      if (planFilter === "pro") return p === "pro" || p === "monthly";
+      if (planFilter === "premium") return p === "premium" || p === "yearly";
+      if (planFilter === "basic") return p === "basic" || p === "essential" || p === "free" || !p;
+      return true;
+    };
+
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return base;
-    return base.filter(
-      (t) =>
+    return base.filter((t) => {
+      if (!matchesPlan(t.plan)) return false;
+      if (!q) return true;
+      return (
         t.orderId.toLowerCase().includes(q) ||
         (t.paymentId || "").toLowerCase().includes(q) ||
         t.userName.toLowerCase().includes(q) ||
         t.userEmail.toLowerCase().includes(q) ||
         t.plan.toLowerCase().includes(q)
-    );
-  }, [transactions, razorpayPayments, searchQuery]);
+      );
+    });
+  }, [transactions, razorpayPayments, searchQuery, planFilter]);
 
   // In Payments tab, prefer live Razorpay feed if populated, else show DB payment transactions
   const paymentRows = useMemo(() => {
@@ -201,16 +213,21 @@ export default function AdminSubscriptionsPage() {
           }));
 
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return source;
-    return source.filter(
-      (p) =>
+    return source.filter((p) => {
+      const planStr = (p.plan || "").toLowerCase().trim();
+      if (planFilter === "pro" && planStr !== "pro" && planStr !== "monthly") return false;
+      if (planFilter === "premium" && planStr !== "premium" && planStr !== "yearly") return false;
+      if (planFilter === "basic" && planStr !== "basic" && planStr !== "essential" && planStr !== "free" && planStr !== "") return false;
+      if (!q) return true;
+      return (
         p.id.toLowerCase().includes(q) ||
         p.orderId.toLowerCase().includes(q) ||
         p.userName.toLowerCase().includes(q) ||
         p.userEmail.toLowerCase().includes(q) ||
         p.method.toLowerCase().includes(q)
-    );
-  }, [razorpayPayments, transactions, searchQuery]);
+      );
+    });
+  }, [razorpayPayments, transactions, searchQuery, planFilter]);
 
   const handleExportCsv = () => {
     const headers = ["OrderID", "PaymentID", "Trader", "Email", "Plan", "Cycle", "Amount", "Currency", "Status", "Date"];
@@ -358,15 +375,41 @@ export default function AdminSubscriptionsPage() {
             </button>
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search order, payment ID, trader..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-secondary/60 border border-border">
+              {(
+                [
+                  { id: "all", label: "All Plans" },
+                  { id: "basic", label: "Essential" },
+                  { id: "pro", label: "Pro" },
+                  { id: "premium", label: "Premium" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPlanFilter(opt.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    planFilter === opt.id
+                      ? "bg-card text-foreground shadow-xs border border-border"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search order, payment ID, trader..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
           </div>
         </div>
       </div>

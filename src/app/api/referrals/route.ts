@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
     // Ensure user has a referral code
     let referralCode = user.referralCode;
     if (!referralCode) {
-      referralCode = formatMemberNumber(user.id);
+      referralCode = formatMemberNumber(user.id, user.memberSequence);
       await prisma.user.update({
         where: { id: user.id },
         data: { referralCode },
