@@ -2365,104 +2365,79 @@ export function LogTradeModal({
     }));
     const tempIds = optimisticTrades.map(t => t.id);
 
-    // Write-Through Cache: update localStorage immediately (0.1ms)
+    // Persist to Database BEFORE confirming success or closing modal
     try {
-      const list = getStoredTrades() || [];
-      const existingIds = new Set(list.map((t: any) => t.id));
-      const newItems = optimisticTrades.filter((t: any) => !existingIds.has(t.id));
-      const updated = [...newItems, ...list];
-      setStoredTrades(updated);
-    } catch {}
-
-    // 2. Dispatch optimistic batch update immediately (0ms delay for UI)
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("tradesBatchLogged", {
-          detail: { count: optimisticTrades.length, trades: optimisticTrades },
-        })
-      );
-    }
-    if (onTradeLogged) onTradeLogged();
-    if (onTradeSaved && optimisticTrades[0]) onTradeSaved(optimisticTrades[0]);
-
-    // Close modal instantly
-    setIsOpen(false);
-    setCsvTrades([]);
-    setCsvFileName("");
-    setIsBatchSaving(false);
-
-    addNotification({
-      type: "trade_added",
-      title: "Trades Logged",
-      message: `${optimisticTrades.length} trades imported from ${csvFileName || "CSV file"}.`,
-      meta: { count: optimisticTrades.length, fileName: csvFileName },
-    });
-
-    toast.success(
-      optimisticTrades.length === 1
-        ? "1 trade logged successfully!"
-        : `${optimisticTrades.length} trades logged successfully!`
-    );
-
-    // 3. Parallel Database Persistence
-    fetch("/api/trades", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ batch: true, trades: payloads }),
-    })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          const confirmedTrades = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
-
-          // Update local cache immediately with confirmed DB records
-          try {
-            const list = getStoredTrades();
-            if (list) {
-              const tempIdSet = new Set(tempIds);
-              const withoutTemp = list.filter((t: any) => !tempIdSet.has(t.id));
-              const confirmedIds = new Set(confirmedTrades.map((c: any) => c.id));
-              const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
-              const combined = [...confirmedTrades, ...preserved];
-              setStoredTrades(combined);
-            }
-          } catch {}
-
-          invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
-
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("tradesBatchConfirmed", {
-                detail: {
-                  tempIds,
-                  confirmedTrades,
-                },
-              })
-            );
-          }
-        } else {
-          const err = await res.json().catch(() => ({}));
-          toast.error("Batch log error", { description: err.error || "Failed to persist trades." });
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("tradesBatchFailed", {
-                detail: { tempIds },
-              })
-            );
-          }
-        }
-      })
-      .catch((err: any) => {
-        console.error("Batch save background error:", err);
-        toast.error("Failed to save trades from CSV", { description: err.message });
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(
-            new CustomEvent("tradesBatchFailed", {
-              detail: { tempIds },
-            })
-          );
-        }
+      const res = await fetch("/api/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batch: true, trades: payloads }),
       });
+
+      if (!res.ok) {
+        const rawText = await res.text().catch(() => "");
+        let errMsg = "Failed to save trades to server. Please try again.";
+        try {
+          const parsed = JSON.parse(rawText);
+          if (parsed?.error) errMsg = parsed.error;
+        } catch {}
+        setIsBatchSaving(false);
+        toast.error("Batch log error", { description: errMsg });
+        return;
+      }
+
+      const data = await res.json();
+      const confirmedTrades = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
+
+      try {
+        const list = getStoredTrades() || [];
+        const tempIdSet = new Set(tempIds);
+        const withoutTemp = list.filter((t: any) => !tempIdSet.has(t.id));
+        const confirmedIds = new Set(confirmedTrades.map((c: any) => c.id));
+        const preserved = withoutTemp.filter((t: any) => !confirmedIds.has(t.id));
+        setStoredTrades([...confirmedTrades, ...preserved]);
+      } catch {}
+
+      invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("tradesBatchLogged", {
+            detail: { count: confirmedTrades.length, trades: confirmedTrades },
+          })
+        );
+        window.dispatchEvent(
+          new CustomEvent("tradesBatchConfirmed", {
+            detail: { tempIds, confirmedTrades },
+          })
+        );
+      }
+      if (onTradeLogged) onTradeLogged();
+      if (onTradeSaved && confirmedTrades[0]) onTradeSaved(confirmedTrades[0]);
+
+      setIsOpen(false);
+      setCsvTrades([]);
+      setCsvFileName("");
+      setIsBatchSaving(false);
+
+      addNotification({
+        type: "trade_added",
+        title: "Trades Logged",
+        message: `${confirmedTrades.length} trades imported from ${csvFileName || "CSV file"}.`,
+        meta: { count: confirmedTrades.length, fileName: csvFileName },
+      });
+
+      toast.success(
+        confirmedTrades.length === 1
+          ? "1 trade logged successfully!"
+          : `${confirmedTrades.length} trades logged successfully!`
+      );
+    } catch (err: any) {
+      console.error("Batch save error:", err);
+      setIsBatchSaving(false);
+      toast.error("Failed to save trades from CSV", {
+        description: err?.message || "Network or server error. Please retry.",
+      });
+    }
   };
 
   const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2960,118 +2935,106 @@ export function LogTradeModal({
       originalCurrency: tradePayload.currency,
     };
 
-    // Write-Through Cache: update localStorage immediately (0.1ms)
-    try {
-      const list = getStoredTrades() || [];
-      const idx = list.findIndex((t: any) => t.id === optimisticTrade.id);
-      let updated;
-      if (idx !== -1) {
-        updated = [...list];
-        updated[idx] = { ...updated[idx], ...optimisticTrade };
-      } else {
-        updated = [optimisticTrade, ...list];
-      }
-      setStoredTrades(updated);
-    } catch {}
-
-    if (onTradeSaved) onTradeSaved(optimisticTrade);
-    if (onTradeLogged) onTradeLogged();
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("tradeSaved", { detail: optimisticTrade }));
-    }
-
-    invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
-
-    setSaveButtonState("success");
-    playSound("success_trade_added");
-
-    setTimeout(() => {
-      setIsOpen(false);
-      setIsSaving(false);
-      setSaveButtonState("idle");
-    }, 450);
-
-    if (existingTrade) {
-      addNotification({
-        type: "trade_updated",
-        title: "Trade Updated",
-        message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) updated.`,
-        meta: { tradeId: existingTrade.id, symbol },
-      });
-    } else {
-      addNotification({
-        type: "trade_added",
-        title: "Trade Logged",
-        message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) logged to ${resolvedAccountName}.`,
-        meta: { symbol, pnl: tradePayload.realizedPnl },
-      });
-    }
-
-    toast.success(existingTrade ? "Trade updated!" : "Trade logged successfully!", {
-      description: `${symbol} • ${tradeCurrency === "USD" ? "$" : "₹"}${Math.abs(tradePayload.realizedPnl).toFixed(2)} (${tradeMode === "NORMAL" ? side : optionType})`,
-      position: "bottom-right",
-    });
-
-    // Background Database Sync
+    // Persist to Database BEFORE confirming success or closing modal
     try {
       const isExisting = !!(existingTrade && existingTrade.id && !existingTrade.id.startsWith("temp-"));
-      fetch(
+      const res = await fetch(
         isExisting ? `/api/trades/${existingTrade.id}` : "/api/trades",
         {
           method: isExisting ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(tradePayload),
         }
-      ).then(async (res) => {
-        if (res.ok) {
-          const dbTrade = await res.json();
-          const confirmedTrade = {
-            ...dbTrade,
-            accountCategory: targetAccount,
-            accountCategorySlot: targetAccount,
-            accountName: resolvedAccountName,
-            account: { id: targetAccount, name: resolvedAccountName },
-            isOptimistic: false,
-          };
+      );
 
-          // Update local cache immediately so it's permanently stored as confirmed
-          try {
-            const list = getStoredTrades();
-            if (list) {
-              const idx = list.findIndex((t: any) => t.id === optimisticTrade.id || t.id === dbTrade.id);
-              if (idx !== -1) {
-                list[idx] = { ...list[idx], ...confirmedTrade };
-              } else {
-                list.unshift(confirmedTrade);
-              }
-              setStoredTrades(list);
-            }
-          } catch {}
+      if (!res.ok) {
+        const rawText = await res.text().catch(() => "");
+        let errMsg =
+          res.status === 409
+            ? "Duplicate Trade: This trade has already been logged."
+            : "Failed to save trade to server. Please try again.";
+        try {
+          const parsed = JSON.parse(rawText);
+          if (parsed?.error) errMsg = parsed.error;
+        } catch {}
 
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("tradeConfirmed", {
-                detail: { tempId: optimisticTrade.id, dbTrade: confirmedTrade },
-              })
-            );
-          }
-        } else if (res.status === 409) {
-          const errData = await res.json().catch(() => ({}));
-          toast.error(errData.error || "Duplicate Trade: This trade has already been logged.");
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("tradeFailed", {
-                detail: { tempId: optimisticTrade.id },
-              })
-            );
-          }
+        setIsSaving(false);
+        setSaveButtonState("idle");
+        toast.error(errMsg);
+        return;
+      }
+
+      const dbTrade = await res.json();
+      const confirmedTrade = {
+        ...dbTrade,
+        accountCategory: targetAccount,
+        accountCategorySlot: targetAccount,
+        accountName: resolvedAccountName,
+        account: { id: targetAccount, name: resolvedAccountName },
+        isOptimistic: false,
+      };
+
+      try {
+        const list = getStoredTrades() || [];
+        const idx = list.findIndex((t: any) => t.id === optimisticTrade.id || t.id === dbTrade.id);
+        const updated = [...list];
+        if (idx !== -1) {
+          updated[idx] = { ...updated[idx], ...confirmedTrade };
         } else {
-          console.error("Failed to save to DB", await res.text().catch(() => ""));
-          toast.error("Failed to save trade. Please check trade fields.");
+          updated.unshift(confirmedTrade);
         }
+        setStoredTrades(updated);
+      } catch {}
+
+      if (onTradeSaved) onTradeSaved(confirmedTrade);
+      if (onTradeLogged) onTradeLogged();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("tradeSaved", { detail: confirmedTrade }));
+        window.dispatchEvent(
+          new CustomEvent("tradeConfirmed", {
+            detail: { tempId: optimisticTrade.id, dbTrade: confirmedTrade },
+          })
+        );
+      }
+
+      invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+
+      setSaveButtonState("success");
+      playSound("success_trade_added");
+
+      setTimeout(() => {
+        setIsOpen(false);
+        setIsSaving(false);
+        setSaveButtonState("idle");
+      }, 350);
+
+      if (existingTrade) {
+        addNotification({
+          type: "trade_updated",
+          title: "Trade Updated",
+          message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) updated.`,
+          meta: { tradeId: existingTrade.id, symbol },
+        });
+      } else {
+        addNotification({
+          type: "trade_added",
+          title: "Trade Logged",
+          message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) logged to ${resolvedAccountName}.`,
+          meta: { symbol, pnl: tradePayload.realizedPnl },
+        });
+      }
+
+      toast.success(existingTrade ? "Trade updated!" : "Trade logged successfully!", {
+        description: `${symbol} • ${tradeCurrency === "USD" ? "$" : "₹"}${Math.abs(tradePayload.realizedPnl).toFixed(2)} (${tradeMode === "NORMAL" ? side : optionType})`,
+        position: "bottom-right",
       });
-    } catch (error) {
-      console.error("Background sync error:", error);
+    } catch (error: any) {
+      console.error("Trade save error:", error);
+      setIsSaving(false);
+      setSaveButtonState("idle");
+      toast.error("Failed to save trade", {
+        description: error?.message || "Network or server error. Please retry.",
+      });
     }
   };
 
