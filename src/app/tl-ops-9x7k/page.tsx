@@ -61,6 +61,8 @@ interface AdminOverviewData {
     flaggedUsersCount: number;
     waitlistCount: number;
     brokerConnectionsCount: number;
+    dau: number;
+    mau: number;
   };
   dailySeries: {
     date: string;
@@ -241,8 +243,8 @@ export default function AdminOverviewPage() {
         </div>
       )}
 
-      {/* Top 4 Live KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Top 5 Live KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
           <div className="flex items-center justify-between text-muted-foreground mb-3">
             <span className="text-xs font-semibold">Registered Traders</span>
@@ -261,6 +263,32 @@ export default function AdminOverviewPage() {
           <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
             <span>{kpis?.verifiedUsers ?? 0} verified</span>
             <span>{kpis?.bannedUsers ?? 0} banned</span>
+          </div>
+        </MagicCard>
+
+        <MagicCard className="p-5 rounded-2xl border border-border/70 bg-card/80">
+          <div className="flex items-center justify-between text-muted-foreground mb-3">
+            <span className="text-xs font-semibold">Active Users (DAU / MAU)</span>
+            <div className="w-8 h-8 rounded-xl bg-cyan-500/10 text-cyan-500 flex items-center justify-center">
+              <TrendingUp size={16} />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-foreground">
+              {(kpis?.dau ?? 0).toLocaleString("en-IN")}
+              <span className="text-xs font-normal text-muted-foreground ml-1">DAU</span>
+            </span>
+            <span className="text-xs font-semibold text-cyan-500 font-mono">
+              {(kpis?.mau ?? 0).toLocaleString("en-IN")} MAU
+            </span>
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>
+              {(kpis?.mau ?? 0) > 0
+                ? `${Math.round(((kpis?.dau ?? 0) / (kpis?.mau ?? 1)) * 100)}% stickiness`
+                : "0% stickiness"}
+            </span>
+            <span>30d active</span>
           </div>
         </MagicCard>
 

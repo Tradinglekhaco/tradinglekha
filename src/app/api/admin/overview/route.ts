@@ -49,6 +49,8 @@ export async function GET() {
           flagged_users_count: number;
           waitlist_count: number;
           broker_connections_count: number;
+          dau: number;
+          mau: number;
         }>
       >`
         SELECT
@@ -64,7 +66,25 @@ export async function GET() {
           (SELECT COUNT(*)::int FROM support_tickets WHERE status = 'OPEN') AS open_tickets,
           (SELECT COUNT(*)::int FROM leaderboard_flagged_users) AS flagged_users_count,
           (SELECT COUNT(*)::int FROM waitlist) AS waitlist_count,
-          (SELECT COUNT(*)::int FROM broker_connections WHERE status = 'CONNECTED') AS broker_connections_count
+          (SELECT COUNT(*)::int FROM broker_connections WHERE status = 'CONNECTED') AS broker_connections_count,
+          (
+            SELECT COUNT(DISTINCT uid)::int FROM (
+              SELECT user_id AS uid FROM trades WHERE created_at >= ${startOfToday}
+              UNION
+              SELECT user_id AS uid FROM daily_journals WHERE updated_at >= ${startOfToday}
+              UNION
+              SELECT id AS uid FROM users WHERE updated_at >= ${startOfToday} OR created_at >= ${startOfToday}
+            ) d
+          ) AS dau,
+          (
+            SELECT COUNT(DISTINCT uid)::int FROM (
+              SELECT user_id AS uid FROM trades WHERE created_at >= ${thirtyDaysAgo}
+              UNION
+              SELECT user_id AS uid FROM daily_journals WHERE updated_at >= ${thirtyDaysAgo}
+              UNION
+              SELECT id AS uid FROM users WHERE updated_at >= ${thirtyDaysAgo} OR created_at >= ${thirtyDaysAgo}
+            ) m
+          ) AS mau
       `,
       prisma.userSubscription.findMany({
         where: { status: "active" },
@@ -122,6 +142,8 @@ export async function GET() {
     const flaggedUsersCount = c?.flagged_users_count ?? 0;
     const waitlistCount = c?.waitlist_count ?? 0;
     const brokerConnectionsCount = c?.broker_connections_count ?? 0;
+    const dau = c?.dau ?? 0;
+    const mau = c?.mau ?? 0;
 
     // Tier distribution (unique active paid users)
     const userTierMap = new Map<string, "pro" | "premium">();
@@ -253,6 +275,8 @@ export async function GET() {
         flaggedUsersCount,
         waitlistCount,
         brokerConnectionsCount,
+        dau,
+        mau,
       },
       dailySeries,
       tierDistribution: [
