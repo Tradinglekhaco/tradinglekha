@@ -78,7 +78,17 @@ export async function POST(req: Request) {
       });
     }
 
-    return NextResponse.json({ success: true, message: "Logged in successfully", userId: user.id }, { status: 200 });
+    return NextResponse.json(
+      { success: true, message: "Logged in successfully", userId: user.id },
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "private, no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
+          Vary: "Cookie",
+        },
+      }
+    );
   } catch (error) {
     console.error("Login Error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

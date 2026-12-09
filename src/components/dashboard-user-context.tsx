@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { setCacheUserId } from "@/lib/client-cache";
+import { getCacheUserId, resetAllClientCaches, setCacheUserId } from "@/lib/client-cache";
 
 interface DashboardUserContextValue {
   user: any | null;
@@ -22,8 +22,15 @@ let lastProfileFetchAt = 0;
 function readCachedUser(): any | null {
   if (typeof window === "undefined") return null;
   try {
+    const activeId = getCacheUserId();
     const raw = localStorage.getItem("tradinglekha_user");
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.id && activeId && parsed.id === activeId) {
+        return parsed;
+      }
+      localStorage.removeItem("tradinglekha_user");
+    }
   } catch {}
   return null;
 }
@@ -49,17 +56,18 @@ async function fetchProfileDeduped(force = false): Promise<any | null> {
   }
   if (!force && now - lastProfileFetchAt < PROFILE_CACHE_TTL_MS) {
     const cached = readCachedUser();
-    if (cached) return cached;
+    if (cached && cached.id === getCacheUserId()) return cached;
   }
 
-  inFlightProfilePromise = fetch("/api/user/profile", { method: "GET" })
+  inFlightProfilePromise = fetch("/api/user/profile", {
+    method: "GET",
+    cache: "no-store",
+    headers: { "Cache-Control": "no-cache" },
+  })
     .then(async (res) => {
       if (res.status === 401) {
-        try {
-          localStorage.removeItem("tradinglekha_user");
-          localStorage.removeItem("tradinglekha_tier");
-          localStorage.removeItem("tradinglekha_user_profiles");
-        } catch {}
+        lastProfileFetchAt = 0;
+        resetAllClientCaches();
         if (typeof window !== "undefined" && window.location.pathname.startsWith("/dashboard")) {
           window.location.replace("/auth/login");
         }

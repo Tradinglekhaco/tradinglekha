@@ -233,7 +233,9 @@ export async function GET(req: Request) {
       symbolStats,
     }, {
       headers: {
-        "Cache-Control": "private, no-cache, no-transform, stale-while-revalidate=15",
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+        Vary: "Cookie",
       },
     });
   } catch (error: any) {

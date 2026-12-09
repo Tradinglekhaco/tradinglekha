@@ -115,7 +115,12 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const sessionCookie = await createSessionCookie(user.id, true, true);
+    let deviceId = cookieStore.get("tradle_device")?.value;
+    if (!deviceId) {
+      deviceId = crypto.randomUUID();
+    }
+
+    const sessionCookie = await createSessionCookie(user.id, true, true, deviceId);
 
     const refId = cookieStore.get("tl_partner_ref")?.value;
     if (refId) {
@@ -128,6 +133,16 @@ export async function GET(req: NextRequest) {
     }
 
     const res = NextResponse.redirect(new URL("/dashboard", origin));
+    res.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+    res.headers.set("Pragma", "no-cache");
+    res.headers.set("Vary", "Cookie");
+    res.cookies.set("tradle_device", deviceId, {
+      expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    });
     res.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
     res.cookies.delete("tl_google_oauth_state");
     return res;
