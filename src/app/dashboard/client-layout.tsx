@@ -290,9 +290,45 @@ function DashboardClientLayoutInner({
     };
   }, [user?.id]);
 
+  const [subExpiryRead, setSubExpiryRead] = useState(false);
+
+  const subscriptionExpiryNotification = useMemo(() => {
+    if (!user?.subscriptionPeriodEnd) return null;
+    const endMs = new Date(user.subscriptionPeriodEnd).getTime();
+    if (!Number.isFinite(endMs)) return null;
+    const daysLeft = Math.ceil((endMs - Date.now()) / (24 * 60 * 60 * 1000));
+    if (daysLeft > 7 || daysLeft < 0) return null;
+
+    const endKey = String(user.subscriptionPeriodEnd).slice(0, 10);
+    let alreadyRead = subExpiryRead;
+    if (!alreadyRead && typeof window !== "undefined") {
+      try {
+        alreadyRead = localStorage.getItem(`tl_sub_exp_read_${endKey}`) === "1";
+      } catch {}
+    }
+
+    const planLabel = (user.tier || user.plan || "Pro").toString().toUpperCase();
+    return {
+      id: `sub_exp_${endKey}`,
+      type: "subscription_expiring" as const,
+      title: daysLeft <= 1 ? `${planLabel} Plan Expires Tomorrow` : `${planLabel} Plan Expiring in ${daysLeft} Days`,
+      message: `Your ${planLabel} subscription ends on ${new Date(endMs).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. Renew to keep uninterrupted access.`,
+      timestamp: endMs - 7 * 24 * 60 * 60 * 1000,
+      read: alreadyRead,
+      link: "/pricing",
+    };
+  }, [user?.subscriptionPeriodEnd, user?.tier, user?.plan, subExpiryRead]);
+
   const handleMarkAllNotificationsRead = async () => {
     markAllAsRead();
     setShowBellPointer(false);
+    if (user?.subscriptionPeriodEnd && typeof window !== "undefined") {
+      try {
+        const endKey = String(user.subscriptionPeriodEnd).slice(0, 10);
+        localStorage.setItem(`tl_sub_exp_read_${endKey}`, "1");
+        setSubExpiryRead(true);
+      } catch {}
+    }
     const unreadIds = broadcasts.filter((b) => !b.read).map((b) => b.id);
     if (unreadIds.length > 0) {
       setBroadcasts((prev) => prev.map((b) => ({ ...b, read: true })));
@@ -307,14 +343,21 @@ function DashboardClientLayoutInner({
   };
 
   const mergedNotifications = useMemo(() => {
-    return [...broadcasts, ...notifications]
+    const list = [
+      ...(subscriptionExpiryNotification ? [subscriptionExpiryNotification] : []),
+      ...broadcasts,
+      ...notifications.filter((n) => n.type === "subscription_expiring" || n.type === "announcement"),
+    ];
+    return list
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
       .slice(0, 9);
-  }, [broadcasts, notifications]);
+  }, [broadcasts, notifications, subscriptionExpiryNotification]);
 
   const unreadBroadcastCount = useMemo(
-    () => broadcasts.filter((b) => !b.read).length,
-    [broadcasts]
+    () =>
+      broadcasts.filter((b) => !b.read).length +
+      (subscriptionExpiryNotification && !subscriptionExpiryNotification.read ? 1 : 0),
+    [broadcasts, subscriptionExpiryNotification]
   );
   const totalUnreadCount = unreadCount + unreadBroadcastCount;
 

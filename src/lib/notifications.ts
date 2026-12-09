@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 
 export type NotificationType =
+  | "subscription_expiring"
+  | "announcement"
   | "trade_added"
   | "trade_deleted"
   | "trade_shifted"
@@ -12,7 +14,6 @@ export type NotificationType =
   | "rule_added"
   | "rule_deleted"
   | "blog"
-  | "announcement"
   | "milestone";
 
 export interface AppNotification {
@@ -34,6 +35,11 @@ function isClient(): boolean {
   return typeof window !== "undefined" && typeof localStorage !== "undefined";
 }
 
+const ALLOWED_NOTIFICATION_TYPES = new Set<NotificationType>([
+  "subscription_expiring",
+  "announcement",
+]);
+
 export function getNotifications(): AppNotification[] {
   if (!isClient()) return [];
   try {
@@ -44,7 +50,11 @@ export function getNotifications(): AppNotification[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? parsed
-          .filter((item: any) => item?.id !== "notif_blog_welcome")
+          .filter(
+            (item: any) =>
+              item?.id !== "notif_blog_welcome" &&
+              ALLOWED_NOTIFICATION_TYPES.has(item?.type)
+          )
           .slice(0, MAX_NOTIFICATIONS)
       : [];
   } catch (err) {
@@ -69,10 +79,8 @@ function saveNotifications(notifications: AppNotification[]): void {
 export function addNotification(
   item: Omit<AppNotification, "id" | "timestamp" | "read">
 ): AppNotification | null {
-  // Only allow major notifications: blogs, announcements, milestones, or batch imports
-  // Suppress spammy minor notifications like single trade deletion, single note creation, single manual trade entry
-  if (item.type === "trade_deleted") return null;
-  if (item.type === "trade_added" && (!item.meta?.batchCount || item.meta.batchCount < 5)) return null;
+  // Only allow subscription-expiry alerts and admin announcements
+  if (!ALLOWED_NOTIFICATION_TYPES.has(item.type)) return null;
 
   const current = getNotifications();
   const newNotification: AppNotification = {
