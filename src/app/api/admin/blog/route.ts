@@ -99,6 +99,21 @@ export async function POST(req: NextRequest) {
       );
     `;
 
+    if (isPublished) {
+      await prisma.broadcastNotification
+        .create({
+          data: {
+            title: `New Article: ${title}`,
+            message: autoExcerpt,
+            type: "announcement",
+            audience: "ALL",
+            link: `/blog/${slug}`,
+            createdBy: actor.loginId || actor.name || "Admin",
+          },
+        })
+        .catch((e) => console.warn("Failed to create blog notification:", e));
+    }
+
     return NextResponse.json({ success: true, id, slug }, { status: 201 });
   } catch (error: any) {
     console.error("Admin Blog POST Error:", error);
@@ -175,6 +190,21 @@ export async function PATCH(req: NextRequest) {
         "updated_at" = NOW()
       WHERE "id" = ${id};
     `;
+
+    if (!existing.is_published && isPublished) {
+      await prisma.broadcastNotification
+        .create({
+          data: {
+            title: `New Article: ${title}`,
+            message: excerpt,
+            type: "announcement",
+            audience: "ALL",
+            link: `/blog/${existing.slug}`,
+            createdBy: actor.loginId || actor.name || "Admin",
+          },
+        })
+        .catch((e) => console.warn("Failed to create blog publish notification:", e));
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

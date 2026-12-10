@@ -24,13 +24,29 @@ export async function generateMetadata({
   return {
     title: `${post.title} | Tradinglekha Blog`,
     description: post.excerpt,
-    keywords: [...post.seoKeywords, ...post.tags, "Tradinglekha", "Free Trading Journal for Traders"],
+    authors: [{ name: post.authorName }],
+    category: post.category,
+    keywords: [
+      ...post.seoKeywords,
+      ...post.tags,
+      "Tradinglekha",
+      "Free Trading Journal for Traders",
+      "trading journal",
+      "trade tracker",
+      "trading discipline",
+    ],
+    alternates: {
+      canonical: `https://tradinglekha.com/blog/${post.slug}`,
+    },
     openGraph: {
       title: post.title,
       description: post.excerpt,
       type: "article",
       url: `https://tradinglekha.com/blog/${post.slug}`,
       publishedTime: post.publishedAt,
+      modifiedTime: post.updatedAt,
+      authors: [post.authorName],
+      tags: [...post.tags, ...post.seoKeywords],
       images: post.coverImage
         ? [{ url: post.coverImage, alt: post.title }]
         : [{ url: "/images/og-image.png", width: 1024, height: 577, alt: post.title }],
@@ -55,8 +71,41 @@ export default async function BlogArticlePage({
     notFound();
   }
 
+  const articleJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title,
+    description: post.excerpt,
+    image: post.coverImage || "https://tradinglekha.com/images/og-image.png",
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt,
+    author: {
+      "@type": "Person",
+      name: post.authorName,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "Tradinglekha",
+      url: "https://tradinglekha.com",
+      logo: {
+        "@type": "ImageObject",
+        url: "https://tradinglekha.com/icon.png",
+      },
+    },
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": `https://tradinglekha.com/blog/${post.slug}`,
+    },
+    articleSection: post.category,
+    keywords: [...post.seoKeywords, ...post.tags].join(", "),
+  };
+
   return (
     <div className="min-h-screen bg-[#FDFCF8] dark:bg-[#09090B] selection:bg-emerald-500/30 font-sans text-foreground overflow-x-clip relative flex flex-col justify-between">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+      />
       <PublicNavbar />
 
       <main className="pt-28 sm:pt-32 pb-20 flex-1">

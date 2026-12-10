@@ -40,5 +40,44 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <LandingClient user={null} />;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        name: "Tradinglekha",
+        url: "https://tradinglekha.com",
+        logo: "https://tradinglekha.com/icon.png",
+      },
+      {
+        "@type": "WebSite",
+        name: "Tradinglekha",
+        url: "https://tradinglekha.com",
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "Tradinglekha",
+        applicationCategory: "FinanceApplication",
+        operatingSystem: "Web",
+        url: "https://tradinglekha.com",
+        description:
+          "Free Trading Journal for Traders. Track execution discipline, import broker CSVs, and uncover behavioral leaks across Indian & Global markets.",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "USD",
+        },
+      },
+    ],
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <LandingClient user={null} />
+    </>
+  );
 }
