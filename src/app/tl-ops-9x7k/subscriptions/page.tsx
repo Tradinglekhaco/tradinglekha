@@ -265,7 +265,7 @@ export default function AdminSubscriptionsPage() {
     <div className="space-y-8 animate-in fade-in duration-200">
       {/* Header */}
       {/* Sticky Top Header + Compact Telemetry + Tabs */}
-      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 space-y-3">
+      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -432,7 +432,7 @@ export default function AdminSubscriptionsPage() {
       {activeTab === "subscriptions" && (
         <div className="bg-card border border-border rounded-xl overflow-auto max-h-[calc(100dvh-270px)] shadow-xs">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
+            <thead className="sticky top-0 z-20 bg-card">
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 <th className="py-3 px-5">Order / Payment</th>
                 <th className="py-3 px-4">Trader</th>
@@ -538,7 +538,7 @@ export default function AdminSubscriptionsPage() {
 
           <div className="bg-card border border-border rounded-xl overflow-auto max-h-[calc(100dvh-290px)] shadow-xs">
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
+              <thead className="sticky top-0 z-20 bg-card">
                 <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   <th className="py-3 px-5">Payment ID</th>
                   <th className="py-3 px-4">Order ID</th>

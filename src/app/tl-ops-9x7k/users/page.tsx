@@ -273,7 +273,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       {/* Sticky Top Controls: Heading + Compact Summary Pills + Search/Filters */}
-      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 space-y-3">
+      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 space-y-3">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -482,10 +482,10 @@ export default function AdminUsersPage() {
       </div>
 
       {/* User Directory Table */}
-      <div className="bg-card border border-border rounded-xl shadow-xs">
+      <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100dvh-235px)]">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
+            <thead className="sticky top-0 z-20 bg-card">
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 <th className="py-3 px-5">Trader Identity</th>
                 <th className="py-3 px-4">Tier</th>

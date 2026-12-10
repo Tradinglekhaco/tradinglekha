@@ -224,7 +224,7 @@ export default function AdminPromoCodesPage() {
   return (
     <div className="space-y-4 max-w-6xl mx-auto">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Tag size={20} className="text-primary" />
@@ -558,10 +558,10 @@ export default function AdminPromoCodesPage() {
       </form>
 
       {/* Promo Codes Table with Sticky Header */}
-      <div className="rounded-2xl border border-border bg-card shadow-xs">
+      <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100dvh-280px)]">
           <table className="w-full text-xs text-left border-collapse">
-            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
+            <thead className="sticky top-0 z-20 bg-card border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
               <tr>
                 <th className="py-3 px-4">Code &amp; Partner ID</th>
                 <th className="py-3 px-4">Referral Link</th>

@@ -89,7 +89,7 @@ export default function AdminFlaggedTradesPage() {
 
   return (
     <div className="space-y-4 animate-in fade-in duration-500">
-      <div className="sticky top-0 z-30 bg-background/95 backdrop-blur-md pt-1 pb-3 border-b border-border/60 flex items-center justify-between">
+      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 flex items-center justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
             <Flag className="w-7 h-7 text-amber-500" />
@@ -112,7 +112,7 @@ export default function AdminFlaggedTradesPage() {
       <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100dvh-230px)]">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="sticky top-0 z-20 bg-card/95 backdrop-blur-sm">
+            <thead className="sticky top-0 z-20 bg-card">
               <tr className="bg-secondary/40 border-b border-border text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-6">Trader</th>
                 <th className="py-3.5 px-6">Return %</th>
