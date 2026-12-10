@@ -67,19 +67,20 @@ export const metadata: Metadata = {
         height: 577,
         alt: "Tradinglekha — Free Trading Journal for Traders",
       },
-      {
-        url: "/images/og-square.png",
-        width: 1200,
-        height: 1200,
-        alt: "Tradinglekha — Master your Discipline",
-      },
     ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Tradinglekha | Free Trading Journal for Traders",
     description: "Free Trading Journal for Traders. Track execution discipline and true net P&L.",
-    images: ["/images/og-image.png"],
+    images: [
+      {
+        url: "/images/og-image.png",
+        width: 1024,
+        height: 577,
+        alt: "Tradinglekha — Free Trading Journal for Traders",
+      },
+    ],
   },
 };
 
