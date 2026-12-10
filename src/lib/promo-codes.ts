@@ -273,12 +273,19 @@ export async function recordPartnerLoginAttribution(params: {
     const target = codes[idx];
     if (!target.isActive) return;
 
-    // Resolve user's current plan tier from DB
-    const activeSub = await prisma.userSubscription.findFirst({
-      where: { userId: params.userId, status: "active" },
-      orderBy: { createdAt: "desc" },
-      select: { planType: true },
-    });
+    // Resolve user's current plan tier and original signup date from DB
+    const [activeSub, dbUser] = await Promise.all([
+      prisma.userSubscription.findFirst({
+        where: { userId: params.userId, status: "active" },
+        orderBy: { createdAt: "desc" },
+        select: { planType: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: params.userId },
+        select: { createdAt: true },
+      }),
+    ]);
+    const signupIso = dbUser?.createdAt ? dbUser.createdAt.toISOString() : new Date().toISOString();
     const rawPlan = (activeSub?.planType || "").toLowerCase().trim();
     const planType =
       rawPlan === "premium" || rawPlan === "yearly"
@@ -295,11 +302,14 @@ export async function recordPartnerLoginAttribution(params: {
     );
 
     if (existingIdx >= 0) {
-      // Update plan tier if it changed, without double-counting
+      // Update plan tier if it changed, while strictly preserving the original signup date
       referrals[existingIdx] = {
         ...referrals[existingIdx],
         planType,
         fullName: params.fullName || referrals[existingIdx].fullName,
+        loggedInAt: dbUser?.createdAt
+          ? dbUser.createdAt.toISOString()
+          : referrals[existingIdx].loggedInAt,
       };
     } else {
       referrals.unshift({
@@ -307,7 +317,7 @@ export async function recordPartnerLoginAttribution(params: {
         email: params.email,
         fullName: params.fullName || undefined,
         planType,
-        loggedInAt: new Date().toISOString(),
+        loggedInAt: signupIso,
         source: "referral_link",
       });
     }

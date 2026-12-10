@@ -51,6 +51,8 @@ export default function AdminPromoCodesPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"codes" | "partners">("codes");
   const [selectedPartnerFilter, setSelectedPartnerFilter] = useState<string>("all");
+  const [expandedPartnerPaid, setExpandedPartnerPaid] = useState<Record<string, boolean>>({});
+  const [expandedPartnerReferrals, setExpandedPartnerReferrals] = useState<Record<string, boolean>>({});
 
   const partnerSummaries = useMemo(() => {
     const map = new Map<
@@ -340,7 +342,7 @@ export default function AdminPromoCodesPage() {
                         <p className="text-[11px] text-muted-foreground">No paid conversions yet.</p>
                       ) : (
                         <div className="space-y-1.5">
-                          {p.paidUsers.map((u, idx) => (
+                          {(expandedPartnerPaid[p.partnerName] ? p.paidUsers : p.paidUsers.slice(0, 2)).map((u, idx) => (
                             <div
                               key={`${u.userId}-${idx}`}
                               className="flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/30 border border-border text-[11px]"
@@ -356,6 +358,22 @@ export default function AdminPromoCodesPage() {
                               </span>
                             </div>
                           ))}
+                          {p.paidUsers.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPartnerPaid((prev) => ({
+                                  ...prev,
+                                  [p.partnerName]: !prev[p.partnerName],
+                                }))
+                              }
+                              className="w-full py-1.5 rounded-xl border border-dashed border-border text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors cursor-pointer"
+                            >
+                              {expandedPartnerPaid[p.partnerName]
+                                ? "Show less"
+                                : `Show more (${p.paidUsers.length - 2} more)`}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -370,7 +388,7 @@ export default function AdminPromoCodesPage() {
                         </p>
                       ) : (
                         <div className="space-y-1.5">
-                          {p.referralUsers.map((r, idx) => (
+                          {(expandedPartnerReferrals[p.partnerName] ? p.referralUsers : p.referralUsers.slice(0, 2)).map((r, idx) => (
                             <div
                               key={`${r.userId}-${idx}`}
                               className="flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/30 border border-border text-[11px]"
@@ -387,11 +405,27 @@ export default function AdminPromoCodesPage() {
                                   {r.planType}
                                 </span>
                               </div>
-                              <span className="font-mono text-[10px] text-muted-foreground">
+                              <span className="font-mono text-[10px] text-muted-foreground" title="User signup date">
                                 {r.partnerId} · {new Date(r.loggedInAt).toLocaleDateString("en-IN")}
                               </span>
                             </div>
                           ))}
+                          {p.referralUsers.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPartnerReferrals((prev) => ({
+                                  ...prev,
+                                  [p.partnerName]: !prev[p.partnerName],
+                                }))
+                              }
+                              className="w-full py-1.5 rounded-xl border border-dashed border-border text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors cursor-pointer"
+                            >
+                              {expandedPartnerReferrals[p.partnerName]
+                                ? "Show less"
+                                : `Show more (${p.referralUsers.length - 2} more)`}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
