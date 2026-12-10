@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, Gauge, ShieldAlert, Radar, RefreshCw } from "lucide-react";
+import { ArrowRight, Flame, ShieldAlert, Radar, RefreshCw } from "lucide-react";
 import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { ScrollTextMorph } from "@/components/forgeui/text-morph";
 
@@ -43,6 +44,179 @@ const USP_CARDS: UspCardItem[] = [
     isBrokerSync: true,
   },
 ];
+
+function DisciplineBoardUspCard() {
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+
+  const pillars = [
+    { key: "strategy", label: "Strategy Adherence", weight: 25, earned: 25, score: 100, color: "#1F9D6B" },
+    { key: "risk", label: "Risk Management", weight: 25, earned: 23, score: 92, color: "#1C93BE" },
+    { key: "stopLoss", label: "Stop-Loss Discipline", weight: 15, earned: 15, score: 100, color: "#D98200" },
+    { key: "noOvertrading", label: "No Overtrading", weight: 15, earned: 15, score: 100, color: "#7B5CE0" },
+    { key: "psychology", label: "Psychology Management", weight: 10, earned: 10, score: 100, color: "#E0415B" },
+    { key: "journaling", label: "Trade Journaling", weight: 10, earned: 3, score: 30, color: "#6C9F0E" },
+  ];
+
+  const totalWeight = pillars.reduce((sum, p) => sum + p.weight, 0);
+  let cursor = 0;
+  const segments = pillars.map((pillar) => {
+    const weightShare = (pillar.weight / totalWeight) * 100;
+    const trackLen = Math.max(1.2, weightShare - 3.98);
+    const fillLen = Math.max(0.11, (trackLen * pillar.score) / 100);
+    const offset = -(cursor + 1.99);
+    cursor += weightShare;
+    return {
+      pillar,
+      trackLen: Number(trackLen.toFixed(2)),
+      fillLen: Number(fillLen.toFixed(2)),
+      offset: Number(offset.toFixed(2)),
+    };
+  });
+
+  const activePillar = pillars.find((p) => p.key === activeKey) || null;
+
+  return (
+    <div className="relative w-full min-w-0 overflow-hidden rounded-lg border border-border/80 bg-gradient-to-b from-secondary/50 via-card to-secondary/40 dark:from-zinc-900/70 dark:via-[#0c0c0f] dark:to-zinc-900/60 px-4 sm:px-6 py-6 sm:py-7 text-center shadow-xs flex flex-col justify-center h-full">
+      {/* Subtle ambient top glow */}
+      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-96 rounded-full bg-emerald-500/8 dark:bg-emerald-400/10 blur-3xl" />
+
+      <div className="relative z-10 w-full min-w-0 mx-auto space-y-4">
+        {/* Eyebrow + Bold Centered Heading */}
+        <div className="space-y-1.5">
+          <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-600 dark:text-emerald-400">
+            Execution Quality · 6 Weighted Pillars
+          </p>
+          <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-[1.15] text-foreground">
+            Discipline Board
+          </h3>
+        </div>
+
+        {/* Real Weighted Execution Score Ring */}
+        <div
+          className="relative w-[220px] h-[220px] sm:w-[244px] sm:h-[244px] mx-auto cursor-pointer select-none"
+          onClick={() => setActiveKey(null)}
+          title="Hover or tap an arc to inspect a pillar"
+        >
+          <svg
+            viewBox="0 0 240 240"
+            className="w-full h-full block"
+            role="img"
+            aria-label="Execution quality 91 out of 100, shown as six weighted arcs"
+          >
+            {/* Outer dotted perimeter */}
+            <circle
+              cx="120"
+              cy="120"
+              r="116"
+              pathLength={100}
+              transform="rotate(-90 120 120)"
+              className="fill-none stroke-[#D3D0C7] dark:stroke-[#363B44]"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeDasharray="0.01 0.99"
+            />
+            {/* 6 Weighted Arcs */}
+            <g
+              transform="rotate(-90 120 120)"
+              fill="none"
+              strokeWidth={18}
+              strokeLinecap="round"
+            >
+              {segments.map((seg) => {
+                const isFocused = activePillar?.key === seg.pillar.key;
+                const dimmed = Boolean(activePillar) && !isFocused;
+                return (
+                  <g
+                    key={seg.pillar.key}
+                    className="cursor-pointer transition-opacity duration-200"
+                    style={{ opacity: dimmed ? 0.2 : 1 }}
+                    onMouseEnter={() => setActiveKey(seg.pillar.key)}
+                    onMouseLeave={() => setActiveKey(null)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveKey((prev) =>
+                        prev === seg.pillar.key ? null : seg.pillar.key
+                      );
+                    }}
+                  >
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r="96"
+                      pathLength={100}
+                      className="stroke-[#E4E2DA] dark:stroke-[#2A2E36]"
+                      strokeDasharray={`${seg.trackLen} 200`}
+                      strokeDashoffset={seg.offset}
+                    />
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r="96"
+                      pathLength={100}
+                      stroke={seg.pillar.color}
+                      strokeDasharray={`${seg.fillLen} 200`}
+                      strokeDashoffset={seg.offset}
+                      className="transition-all duration-500 ease-out"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+
+          {/* Center Score / Active Pillar Readout */}
+          {!activePillar ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
+              <span className="text-[11px] sm:text-xs font-semibold text-muted-foreground">
+                Execution score
+              </span>
+              <span className="my-0.5 text-[56px] sm:text-[64px] font-bold leading-none tracking-[-0.05em] tabular-nums text-foreground">
+                91
+              </span>
+              <span className="text-xs sm:text-[13px] text-muted-foreground">
+                out of 100
+              </span>
+            </div>
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-9">
+              <span className="text-[11px] font-semibold text-muted-foreground leading-tight max-w-[124px]">
+                {activePillar.label}
+              </span>
+              <span className="my-0.5 text-[38px] sm:text-[42px] font-bold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+                {activePillar.score}
+                <span className="ml-0.5 text-base tracking-normal text-muted-foreground">
+                  %
+                </span>
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-foreground">
+                {activePillar.earned}{" "}
+                <span className="font-medium text-muted-foreground">
+                  / {activePillar.weight} pts
+                </span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Tier & Streak Pills */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#DCF3E7] text-[#116B46] dark:bg-[#143527] dark:text-[#6EE7B7]">
+            <span className="w-[7px] h-[7px] rounded-full bg-[#1F9D6B] dark:bg-[#34D399]" />
+            <span>Disciplined</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-background/95 dark:bg-zinc-900/90 border border-border/80 text-xs font-semibold tabular-nums text-foreground shadow-2xs">
+            <Flame className="w-3.5 h-3.5 text-[#D98200] dark:text-[#FFB547]" />
+            <span>3d streak</span>
+          </span>
+        </div>
+
+        <p className="max-w-[260px] mx-auto text-[11px] sm:text-xs text-muted-foreground font-medium leading-relaxed">
+          Each arc is sized by its pillar&apos;s weight. The fill shows the points earned.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function ExecutionRadarUspCard() {
   const axes = [
@@ -242,53 +416,8 @@ export function UspSection() {
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
             className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5"
           >
-            {/* Card 1: Discipline Board */}
-            <article className="relative rounded-lg border border-black/[0.08] dark:border-white/10 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
-              {/* Top image with foggy bottom fade into white/dark card */}
-              <div className="relative w-full h-52 sm:h-64 overflow-hidden">
-                <img
-                  src="/images/usp/discipline-dial.jpg?v=20261210"
-                  alt="TradingLekha 6-Pillar Discipline Board"
-                  loading="lazy"
-                  style={{
-                    maskImage:
-                      "linear-gradient(to bottom, black 50%, transparent 100%)",
-                    WebkitMaskImage:
-                      "linear-gradient(to bottom, black 50%, transparent 100%)",
-                  }}
-                  className="w-full h-full object-cover object-center select-none"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/75 to-transparent dark:from-zinc-900 dark:via-zinc-900/75 dark:to-transparent"
-                />
-              </div>
-
-              {/* Floating dark icon badge overlapping bottom-left of image */}
-              <div className="relative z-20 px-6 pb-6 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="-mt-7 mb-4 w-12 h-12 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border border-white/15 dark:border-black/10 shadow-[0_8px_24px_rgba(0,0,0,0.18)] flex items-center justify-center">
-                    <Gauge className="w-5 h-5" />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-medium text-muted-foreground">
-                      Build Better Trading Habits
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                      Discipline Board
-                    </h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed pt-0.5">
-                      Measure your trading discipline with a personalized score based on six key trading habits. Understand where you stand, identify areas for improvement, and build consistency over time.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center text-xs font-medium text-foreground/75">
-                  <span>6 Key Habits. One Discipline Score.</span>
-                </div>
-              </div>
-            </article>
+            {/* Card 1: Discipline Board (Real Discipline Ring UI) */}
+            <DisciplineBoardUspCard />
 
             {/* Card 2: Lekha Alert */}
             <article className="relative rounded-lg border border-black/[0.08] dark:border-white/10 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
@@ -304,7 +433,7 @@ export function UspSection() {
                     WebkitMaskImage:
                       "linear-gradient(to bottom, black 52%, transparent 100%)",
                   }}
-                  className="w-full h-full object-contain scale-[1.45] sm:scale-[1.55] translate-y-2 select-none"
+                  className="w-full h-full object-contain scale-[1.45] translate-y-3  sm:scale-[1.5]  select-none"
                 />
                 <div
                   aria-hidden="true"
