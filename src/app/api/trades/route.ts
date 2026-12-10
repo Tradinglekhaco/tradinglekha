@@ -9,6 +9,7 @@ import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
+import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
 
 const historicalFxCache = new Map<string, number>();
 
@@ -541,6 +542,10 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       ? pnl
       : Number((pnl * historicalUsdInrRate).toFixed(2));
 
+  const rawPrimaryScreenshot = data.screenshotUrl || json.screenshotUrl || null;
+  const rawScreenshotUrls = (data.tradeMetadata as any)?.screenshotUrls;
+  const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawScreenshotUrls);
+
   const trade = await prisma.trade.create({
     data: {
       userId: user.id,
@@ -555,11 +560,12 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       riskAmount: riskAmount,
       riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward !== undefined && data.riskReward !== null ? data.riskReward : rMultiple),
       timeframe: data.timeframe,
-      screenshotUrl: data.screenshotUrl || json.screenshotUrl || null,
+      screenshotUrl: resolvedShots.screenshotUrl,
       setupLegacy: data.setup ?? null,
       setupId: setupId,
       tradeMetadata: {
         ...(data.tradeMetadata || {}),
+        ...(resolvedShots.screenshotUrls !== undefined ? { screenshotUrls: resolvedShots.screenshotUrls } : {}),
         accountCategory: targetCategory,
         accountId: targetCategory,
         accountName: targetAccountName,

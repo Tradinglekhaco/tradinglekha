@@ -503,8 +503,13 @@ export default function Home() {
       }
     };
 
+    const onRemoteTradesChanged = () => {
+      fetchDashboardData(false);
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
+    window.addEventListener('remoteTradesChanged', onRemoteTradesChanged);
     window.addEventListener('currencyChanged', onCurrencyChanged);
     window.addEventListener('tradeSaved', onGlobalTradeSaved);
     window.addEventListener('tradeDeleted', onTradeDeleted);
@@ -518,6 +523,7 @@ export default function Home() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
+      window.removeEventListener('remoteTradesChanged', onRemoteTradesChanged);
       window.removeEventListener('currencyChanged', onCurrencyChanged);
       window.removeEventListener('tradeSaved', onGlobalTradeSaved);
       window.removeEventListener('tradeDeleted', onTradeDeleted);

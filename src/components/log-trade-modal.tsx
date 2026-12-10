@@ -1261,25 +1261,10 @@ export function LogTradeModal({
     return { allowed: used < limit, limit, used, tier };
   };
 
-  // Live quota synchronization with server on modal mount
+  // Sync user tier from local state on modal mount
   useEffect(() => {
     if (isOpen) {
       setUserTier(checkMonthlyScanQuota().tier);
-      fetch("/api/user/ai-quota")
-        .then((res) => res.json())
-        .then((data) => {
-          if (data && typeof data.used === "number") {
-            const currentMonth = new Date().toISOString().substring(0, 7);
-            const storageKey = `tradinglekha_scans_${currentMonth}`;
-            localStorage.setItem(storageKey, String(data.used));
-            if (data.tier) {
-              const normalizedTier = String(data.tier).toLowerCase();
-              localStorage.setItem("tradinglekha_tier", normalizedTier);
-              setUserTier(normalizedTier);
-            }
-          }
-        })
-        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -1362,7 +1347,7 @@ export function LogTradeModal({
       } else {
         setScreenshotUrl(finalUrl);
         toast.success("Screenshot attached!", {
-          description: "Image attached to this trade without AI analysis.",
+          description: "Chart image attached to this trade.",
         });
       }
     } catch (err: any) {
@@ -4772,8 +4757,10 @@ export function LogTradeModal({
                         </label>
                         <input
                           value={entryTime}
-                          onChange={(e) => setEntryTime(e.target.value)}
+                          onChange={(e) => setEntryTime(e.target.value.replace(/^(\d{4})\d+/, "$1"))}
                           type="datetime-local"
+                          min="1900-01-01T00:00"
+                          max="9999-12-31T23:59"
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
@@ -4784,8 +4771,10 @@ export function LogTradeModal({
                         </label>
                         <input
                           value={exitTime}
-                          onChange={(e) => setExitTime(e.target.value)}
+                          onChange={(e) => setExitTime(e.target.value.replace(/^(\d{4})\d+/, "$1"))}
                           type="datetime-local"
+                          min="1900-01-01T00:00"
+                          max="9999-12-31T23:59"
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
@@ -4996,8 +4985,10 @@ export function LogTradeModal({
                         </label>
                         <input
                           value={entryTime}
-                          onChange={(e) => setEntryTime(e.target.value)}
+                          onChange={(e) => setEntryTime(e.target.value.replace(/^(\d{4})\d+/, "$1"))}
                           type="datetime-local"
+                          min="1900-01-01T00:00"
+                          max="9999-12-31T23:59"
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
@@ -5008,8 +4999,10 @@ export function LogTradeModal({
                         </label>
                         <input
                           value={exitTime}
-                          onChange={(e) => setExitTime(e.target.value)}
+                          onChange={(e) => setExitTime(e.target.value.replace(/^(\d{4})\d+/, "$1"))}
                           type="datetime-local"
+                          min="1900-01-01T00:00"
+                          max="9999-12-31T23:59"
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>

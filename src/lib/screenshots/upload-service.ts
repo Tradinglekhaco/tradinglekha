@@ -124,3 +124,63 @@ export async function uploadTradeScreenshot(
     };
   }
 }
+
+/**
+ * Ensures any `data:image/...` URI is uploaded to Cloudinary under the user's own folder
+ * before persisting to PostgreSQL. Non-data URLs are returned unchanged.
+ */
+export async function resolveUserImageUrl(
+  userId: string,
+  url: string | null | undefined,
+  subFolder: "trades" | "study_screenshots" = "trades"
+): Promise<string | null> {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith("data:image/")) return trimmed;
+
+  const res = await uploadTradeScreenshot(trimmed, {
+    folder: `tradinglekha/user_${userId}/${subFolder}`,
+    tags: ["user_upload", subFolder === "trades" ? "trade_screenshot" : "study_screenshot"],
+  });
+  return res.url;
+}
+
+/**
+ * Resolves a trade's primary `screenshotUrl` and optional `screenshotUrls` array to Cloudinary URLs,
+ * deduplicating identical data URIs within the same trade so each image is uploaded at most once.
+ */
+export async function resolveTradeScreenshots(
+  userId: string,
+  screenshotUrl: string | null | undefined,
+  screenshotUrls?: unknown
+): Promise<{ screenshotUrl: string | null; screenshotUrls?: string[] }> {
+  const perTradeCache = new Map<string, string>();
+
+  const resolveOne = async (raw: string | null | undefined): Promise<string | null> => {
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (!trimmed.startsWith("data:image/")) return trimmed;
+    const cached = perTradeCache.get(trimmed);
+    if (cached) return cached;
+    const uploaded = await resolveUserImageUrl(userId, trimmed, "trades");
+    if (uploaded) perTradeCache.set(trimmed, uploaded);
+    return uploaded;
+  };
+
+  const resolvedPrimary = await resolveOne(screenshotUrl);
+  let resolvedList: string[] | undefined;
+  if (Array.isArray(screenshotUrls)) {
+    const out: string[] = [];
+    for (const item of screenshotUrls) {
+      if (typeof item === "string") {
+        const u = await resolveOne(item);
+        if (u && !out.includes(u)) out.push(u);
+      }
+    }
+    resolvedList = out;
+  }
+
+  return { screenshotUrl: resolvedPrimary, screenshotUrls: resolvedList };
+}

@@ -623,12 +623,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   useEffect(() => {
     async function loadStats() {
       try {
-        const [quotaRes, retentionRes] = await Promise.all([
-          fetch("/api/user/ai-quota").then(r => r.ok ? r.json() : null).catch(() => null),
-          fetch("/api/user/retention-status").then(r => r.ok ? r.json() : null).catch(() => null),
-        ]);
-        if (quotaRes?.data) setAiQuota(quotaRes.data);
-        else if (quotaRes?.totalLimit !== undefined) setAiQuota(quotaRes);
+        const retentionRes = await fetch("/api/user/retention-status")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
         if (retentionRes?.success) setRetentionStatus(retentionRes.data);
       } catch (e) {
         // Fallback gracefully

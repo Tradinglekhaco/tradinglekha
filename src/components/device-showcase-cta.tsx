@@ -84,9 +84,6 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
 
               {/* Overlapping Mobile Phone Frame */}
               <div className="absolute left-0 sm:left-2 bottom-0 sm:bottom-2 z-10 w-[28%] min-w-[96px] max-w-[205px] rounded-[20px] sm:rounded-[32px] border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-zinc-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
-                {/* Notch / Dynamic Island */}
-                <div className="pointer-events-none absolute top-1.5 sm:top-2 left-1/2 -translate-x-1/2 z-20 h-3 sm:h-3.5 w-14 sm:w-16 rounded-full bg-zinc-950" />
-
                 <img
                   src="/screenshots/cta/cta-mobile.png"
                   alt="Tradinglekha Mobile Dashboard"

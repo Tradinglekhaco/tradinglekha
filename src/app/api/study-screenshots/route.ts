@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { resolveUserImageUrl } from "@/lib/screenshots/upload-service";
 
 const SCREENSHOTS_SENTINEL_DATE = new Date("1970-01-02T00:00:00.000Z");
 
@@ -68,7 +69,18 @@ export async function PUT(req: NextRequest) {
     });
 
     const store = parseStore(existing?.notes);
-    store.byAccount[accountId] = Array.isArray(body.screenshots) ? body.screenshots : [];
+    const incomingList = Array.isArray(body.screenshots) ? body.screenshots : [];
+    const normalizedList = await Promise.all(
+      incomingList.map(async (item: any) => {
+        if (!item || typeof item !== "object") return item;
+        if (typeof item.screenshotUrl === "string" && item.screenshotUrl.trim().startsWith("data:image/")) {
+          const uploadedUrl = await resolveUserImageUrl(user.id, item.screenshotUrl, "study_screenshots");
+          return { ...item, screenshotUrl: uploadedUrl || item.screenshotUrl };
+        }
+        return item;
+      })
+    );
+    store.byAccount[accountId] = normalizedList;
 
     await prisma.dailyJournal.upsert({
       where: {

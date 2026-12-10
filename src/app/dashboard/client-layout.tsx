@@ -225,14 +225,57 @@ function DashboardClientLayoutInner({
     if (!user?.id) return;
     let cancelled = false;
 
-    const markTrades = () => { localMutationAtRef.current.trades = Date.now(); };
-    const markNotes = () => { localMutationAtRef.current.notes = Date.now(); };
-    const markScreenshots = () => { localMutationAtRef.current.screenshots = Date.now(); };
-    const markSetups = () => { localMutationAtRef.current.setups = Date.now(); };
+    let syncChannel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        syncChannel = new BroadcastChannel("tradinglekha_sync");
+        syncChannel.onmessage = (event) => {
+          if (cancelled) return;
+          const kind = event?.data?.type;
+          if (kind === "trades") {
+            invalidateClientCache(["trades"]);
+            window.dispatchEvent(new CustomEvent("remoteTradesChanged"));
+          } else if (kind === "notes") {
+            window.dispatchEvent(new CustomEvent("remoteNotesChanged"));
+          } else if (kind === "screenshots") {
+            window.dispatchEvent(new CustomEvent("remoteScreenshotsChanged"));
+          } else if (kind === "setups") {
+            window.dispatchEvent(new CustomEvent("remoteSetupsChanged"));
+          }
+        };
+      }
+    } catch {}
+
+    const notifyOtherTabs = (type: "trades" | "notes" | "screenshots" | "setups") => {
+      try {
+        syncChannel?.postMessage({ type, ts: Date.now() });
+      } catch {}
+    };
+
+    const markTrades = () => {
+      localMutationAtRef.current.trades = Date.now();
+      notifyOtherTabs("trades");
+    };
+    const markNotes = () => {
+      localMutationAtRef.current.notes = Date.now();
+      notifyOtherTabs("notes");
+    };
+    const markScreenshots = () => {
+      localMutationAtRef.current.screenshots = Date.now();
+      notifyOtherTabs("screenshots");
+    };
+    const markSetups = () => {
+      localMutationAtRef.current.setups = Date.now();
+      notifyOtherTabs("setups");
+    };
 
     window.addEventListener("tradeSaved", markTrades);
     window.addEventListener("tradeUpdated", markTrades);
     window.addEventListener("tradeDeleted", markTrades);
+    window.addEventListener("tradesBatchDeleted", markTrades);
+    window.addEventListener("tradesBatchMoved", markTrades);
+    window.addEventListener("tradesBatchLogged", markTrades);
+    window.addEventListener("tradesBatchConfirmed", markTrades);
     window.addEventListener("personalNotesUpdated", markNotes);
     window.addEventListener("studyScreenshotsUpdated", markScreenshots);
     window.addEventListener("playbookUpdated", markSetups);
@@ -241,7 +284,7 @@ function DashboardClientLayoutInner({
     const checkSyncVersion = async () => {
       if (cancelled || document.visibilityState !== "visible") return;
       const nowTs = Date.now();
-      if (nowTs - lastSyncCheckAt < 30000) return;
+      if (nowTs - lastSyncCheckAt < 2000) return;
       lastSyncCheckAt = nowTs;
       try {
         const res = await fetch("/api/sync/version", { cache: "no-store" });
@@ -252,24 +295,24 @@ function DashboardClientLayoutInner({
         if (!prev) return;
 
         const now = Date.now();
-        if (prev.tradesVersion !== next.tradesVersion && now - localMutationAtRef.current.trades > 6000) {
+        if (prev.tradesVersion !== next.tradesVersion && now - localMutationAtRef.current.trades > 4000) {
           invalidateClientCache(["trades"]);
           window.dispatchEvent(new CustomEvent("remoteTradesChanged"));
         }
-        if (prev.notesVersion !== next.notesVersion && now - localMutationAtRef.current.notes > 6000) {
+        if (prev.notesVersion !== next.notesVersion && now - localMutationAtRef.current.notes > 4000) {
           window.dispatchEvent(new CustomEvent("remoteNotesChanged"));
         }
-        if (prev.screenshotsVersion !== next.screenshotsVersion && now - localMutationAtRef.current.screenshots > 6000) {
+        if (prev.screenshotsVersion !== next.screenshotsVersion && now - localMutationAtRef.current.screenshots > 4000) {
           window.dispatchEvent(new CustomEvent("remoteScreenshotsChanged"));
         }
-        if (prev.setupsVersion !== next.setupsVersion && now - localMutationAtRef.current.setups > 6000) {
+        if (prev.setupsVersion !== next.setupsVersion && now - localMutationAtRef.current.setups > 4000) {
           window.dispatchEvent(new CustomEvent("remoteSetupsChanged"));
         }
       } catch {}
     };
 
     checkSyncVersion();
-    const syncTimer = setInterval(checkSyncVersion, 180000);
+    const syncTimer = setInterval(checkSyncVersion, 15000);
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") checkSyncVersion();
     };
@@ -279,9 +322,14 @@ function DashboardClientLayoutInner({
     return () => {
       cancelled = true;
       clearInterval(syncTimer);
+      try { syncChannel?.close(); } catch {}
       window.removeEventListener("tradeSaved", markTrades);
       window.removeEventListener("tradeUpdated", markTrades);
       window.removeEventListener("tradeDeleted", markTrades);
+      window.removeEventListener("tradesBatchDeleted", markTrades);
+      window.removeEventListener("tradesBatchMoved", markTrades);
+      window.removeEventListener("tradesBatchLogged", markTrades);
+      window.removeEventListener("tradesBatchConfirmed", markTrades);
       window.removeEventListener("personalNotesUpdated", markNotes);
       window.removeEventListener("studyScreenshotsUpdated", markScreenshots);
       window.removeEventListener("playbookUpdated", markSetups);

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { waitUntil } from "@/lib/cloudflare";
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
+import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
 
 // Force recompile 1
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -126,9 +127,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       targetAccountName = userAccounts[idx]?.name || (idx === 1 ? "Secondary Account" : idx === 2 ? "Additional Account" : "Primary Account");
     }
 
+    const rawPrimaryScreenshot = body.screenshotUrl !== undefined
+      ? (body.screenshotUrl && String(body.screenshotUrl).trim().length > 0 ? String(body.screenshotUrl).trim() : null)
+      : trade.screenshotUrl;
+    const rawMetaScreenshotUrls = typeof body.tradeMetadata === "object" && body.tradeMetadata !== null && Array.isArray(body.tradeMetadata.screenshotUrls)
+      ? body.tradeMetadata.screenshotUrls
+      : undefined;
+    const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawMetaScreenshotUrls);
+
     const mergedTradeMetadata = {
       ...(typeof trade.tradeMetadata === "object" && trade.tradeMetadata !== null ? (trade.tradeMetadata as any) : {}),
       ...(typeof body.tradeMetadata === "object" && body.tradeMetadata !== null ? body.tradeMetadata : {}),
+      ...(resolvedShots.screenshotUrls !== undefined ? { screenshotUrls: resolvedShots.screenshotUrls } : {}),
       accountCategory: targetCategory,
       accountId: targetCategory,
       accountName: targetAccountName,
@@ -150,9 +160,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
         rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
         timeframe: body.timeframe ?? trade.timeframe,
-        screenshotUrl: body.screenshotUrl !== undefined
-          ? (body.screenshotUrl && String(body.screenshotUrl).trim().length > 0 ? String(body.screenshotUrl).trim() : null)
-          : trade.screenshotUrl,
+        screenshotUrl: body.screenshotUrl !== undefined ? resolvedShots.screenshotUrl : trade.screenshotUrl,
         setupLegacy: body.setup ?? trade.setupLegacy,
         tradeMetadata: mergedTradeMetadata,
         entryReason: body.entryReason ?? trade.entryReason,

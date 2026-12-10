@@ -685,8 +685,13 @@ export default function AnalyticsPage() {
       }
     };
 
+    const onRemoteTradesChanged = () => {
+      fetchTrades(false);
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleVisibilityChange);
+    window.addEventListener("remoteTradesChanged", onRemoteTradesChanged);
     window.addEventListener("tradesBatchLogged", onTradesBatchLogged);
     window.addEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
     window.addEventListener("tradeSaved", onTradeSaved);
@@ -698,6 +703,7 @@ export default function AnalyticsPage() {
       clearInterval(autoRefreshTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleVisibilityChange);
+      window.removeEventListener("remoteTradesChanged", onRemoteTradesChanged);
       window.removeEventListener("tradesBatchLogged", onTradesBatchLogged);
       window.removeEventListener("tradesBatchConfirmed", onTradesBatchConfirmed);
       window.removeEventListener("tradeSaved", onTradeSaved);
