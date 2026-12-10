@@ -85,7 +85,7 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
               {/* Overlapping Mobile Phone Frame */}
               <div className="absolute left-0 sm:left-2 bottom-0 sm:bottom-2 z-10 w-[28%] min-w-[96px] max-w-[205px] rounded-[20px] sm:rounded-[32px] border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-zinc-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
                 <img
-                  src="/screenshots/cta/cta-mobile.png?v=20261210"
+                  src="/screenshots/cta/cta-mobile.jpg?v=20261210c"
                   alt="Tradinglekha Mobile Dashboard"
                   className="w-full h-auto block object-cover object-top"
                 />

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from "react";
-import { DollarSign, Plus, Trash2, Save, RotateCcw, Loader2, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
+import { DollarSign, Plus, Trash2, Save, RotateCcw, Loader2, CheckCircle2, ChevronDown, ChevronUp, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
 import {
   DEFAULT_PRICING_CONFIG,
@@ -35,6 +35,8 @@ export default function AdminPricingPage() {
     proYearly: "",
     premium: "",
   });
+  const [draggedFeatureIdx, setDraggedFeatureIdx] = useState<number | null>(null);
+  const [dragOverFeatureIdx, setDragOverFeatureIdx] = useState<number | null>(null);
 
   useEffect(() => {
     fetch("/api/admin/pricing")
@@ -91,6 +93,22 @@ export default function AdminPricingPage() {
       "features",
       config[key].features.filter((_, i) => i !== index)
     );
+  };
+
+  const handleMoveFeature = (key: PlanSectionKey, fromIndex: number, toIndex: number) => {
+    const list = [...config[key].features];
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= list.length ||
+      toIndex >= list.length
+    ) {
+      return;
+    }
+    const [moved] = list.splice(fromIndex, 1);
+    list.splice(toIndex, 0, moved);
+    updatePlanField(key, "features", list);
   };
 
   const handleSave = async () => {
@@ -303,32 +321,95 @@ export default function AdminPricingPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    {visibleFeatures.map((feat, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 bg-secondary/40 border border-border/70 rounded-xl px-3 py-1.5"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                        <input
-                          type="text"
-                          value={feat}
-                          onChange={(e) => {
-                            const updated = [...plan.features];
-                            updated[idx] = e.target.value;
-                            updatePlanField(key, "features", updated);
+                    {visibleFeatures.map((feat, idx) => {
+                      const isDragging = draggedFeatureIdx === idx;
+                      const isDragOver =
+                        dragOverFeatureIdx === idx && draggedFeatureIdx !== null && draggedFeatureIdx !== idx;
+                      return (
+                        <div
+                          key={`${key}-feat-${idx}`}
+                          draggable
+                          onDragStart={(e) => {
+                            setDraggedFeatureIdx(idx);
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", String(idx));
                           }}
-                          className="flex-1 bg-transparent text-xs font-medium text-foreground outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFeature(key, idx)}
-                          className="text-muted-foreground hover:text-rose-500 p-1 cursor-pointer"
-                          title="Remove feature"
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverFeatureIdx !== idx) {
+                              setDragOverFeatureIdx(idx);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (draggedFeatureIdx !== null && draggedFeatureIdx !== idx) {
+                              handleMoveFeature(key, draggedFeatureIdx, idx);
+                            }
+                            setDraggedFeatureIdx(null);
+                            setDragOverFeatureIdx(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedFeatureIdx(null);
+                            setDragOverFeatureIdx(null);
+                          }}
+                          className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 border transition-colors ${
+                            isDragOver
+                              ? "border-emerald-500 bg-emerald-500/10"
+                              : "bg-secondary/40 border-border/70"
+                          } ${isDragging ? "opacity-50" : ""}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          <span
+                            className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing p-0.5 shrink-0"
+                            title="Drag to reorder"
+                          >
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-muted-foreground w-5 text-center shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          <input
+                            type="text"
+                            value={feat}
+                            onChange={(e) => {
+                              const updated = [...plan.features];
+                              updated[idx] = e.target.value;
+                              updatePlanField(key, "features", updated);
+                            }}
+                            className="flex-1 bg-transparent text-xs font-medium text-foreground outline-none min-w-0"
+                          />
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveFeature(key, idx, idx - 1)}
+                              disabled={idx === 0}
+                              className="text-muted-foreground hover:text-foreground disabled:opacity-25 p-1 cursor-pointer disabled:cursor-default"
+                              title="Move up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveFeature(key, idx, idx + 1)}
+                              disabled={idx === plan.features.length - 1}
+                              className="text-muted-foreground hover:text-foreground disabled:opacity-25 p-1 cursor-pointer disabled:cursor-default"
+                              title="Move down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFeature(key, idx)}
+                              className="text-muted-foreground hover:text-rose-500 p-1 cursor-pointer"
+                              title="Remove feature"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {hasMoreFeatures && !showAll && (

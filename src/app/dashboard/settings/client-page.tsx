@@ -814,6 +814,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       features: [
         "1 trading profile (Forex, Crypto, Gold, Indian markets)",
         "10 AI Vision Scans / month",
+        "Lekha Alert",
         "90-Day rolling trade history",
         "Dashboard: net P&L, win %, profit factor",
         "Trade log: manual entry",

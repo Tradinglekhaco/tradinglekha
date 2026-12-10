@@ -24,7 +24,7 @@ const STAGES: PlatformStage[] = [
     accent: "Trade With Discipline.",
     description:
       "Start every trading session with a clear plan. Track your mindset, follow your rules, and reflect on your decisions to build better trading habits.",
-    image: "/screenshots/carousel/dashboard-composite.jpg?v=20261210b",
+    image: "/screenshots/carousel/dashboard-composite.jpg?v=20261210c",
     alt: "TradingLekha Trading Routine view",
     highlights: [
       "Daily trading plan & checklist",

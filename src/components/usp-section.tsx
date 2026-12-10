@@ -422,9 +422,9 @@ export function UspSection() {
             {/* Card 2: Lekha Alert */}
             <article className="relative rounded-lg border border-black/[0.08] dark:border-white/10 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
               {/* Top image showing ~65% of the frame, centered on the phone */}
-              <div className="relative w-full h-52 sm:h-64 overflow-hidden bg-[#08080a] flex items-center justify-center">
+              <div className="relative w-full h-52 sm:h-64 overflow-hidden bg-[#f3f4f6] dark:bg-zinc-900 flex items-center justify-center">
                 <img
-                  src="/images/usp/lekha-alert.jpg?v=20261210b"
+                  src="/images/usp/lekha-alert.jpg?v=20261210c"
                   alt="TradingLekha Mobile Lekha Alert Preview"
                   loading="lazy"
                   style={{

@@ -44,6 +44,7 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
     highlighted: [
       "Trading Dashboard: P&L, Win Rate & Key Metrics",
       "Trade Log: Manual Entry Only",
+      "Lekha Alert",
       "Trading Calendar: Daily Planning & Review",
       "Performance Analytics: Know Your Numbers",
       "Trading Playbook: Build Your Strategy",
@@ -325,8 +326,25 @@ export function PlanCheckoutModal({
     }
   };
 
-  const { inheritedFrom, highlighted: baseFeatures, more: extraFeatures } =
-    PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.pro;
+  const fallbackFeatureGroup = PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.pro;
+  const dynamicPlanKey =
+    selectedPlan === "basic"
+      ? "basic"
+      : selectedPlan === "premium"
+      ? "premium"
+      : billingCycle === "yearly"
+      ? "proYearly"
+      : "proMonthly";
+  const dynamicFeatureList = dynamicPricing[dynamicPlanKey]?.features;
+  const inheritedFrom = fallbackFeatureGroup.inheritedFrom;
+  const baseFeatures =
+    dynamicFeatureList && dynamicFeatureList.length > 0
+      ? dynamicFeatureList.slice(0, fallbackFeatureGroup.highlighted.length)
+      : fallbackFeatureGroup.highlighted;
+  const extraFeatures =
+    dynamicFeatureList && dynamicFeatureList.length > 0
+      ? dynamicFeatureList.slice(fallbackFeatureGroup.highlighted.length)
+      : fallbackFeatureGroup.more;
 
   const planTitle =
     selectedPlan === "premium"

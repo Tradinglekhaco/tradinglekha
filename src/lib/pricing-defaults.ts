@@ -27,6 +27,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
     features: [
       "Trading Dashboard: P&L, Win Rate & Key Metrics",
       "Trade Log: Manual Entry Only",
+      "Lekha Alert",
       "Trading Calendar: Daily Planning & Review",
       "Performance Analytics: Know Your Numbers",
       "Trading Playbook: Build Your Strategy",
