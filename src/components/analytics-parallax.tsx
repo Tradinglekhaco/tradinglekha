@@ -24,7 +24,7 @@ const STAGES: PlatformStage[] = [
     accent: "Trade With Discipline.",
     description:
       "Start every trading session with a clear plan. Track your mindset, follow your rules, and reflect on your decisions to build better trading habits.",
-    image: "/screenshots/carousel/dashboard-composite.jpg",
+    image: "/screenshots/carousel/dashboard-composite.jpg?v=20261210b",
     alt: "TradingLekha Trading Routine view",
     highlights: [
       "Daily trading plan & checklist",
@@ -40,7 +40,7 @@ const STAGES: PlatformStage[] = [
     accent: "Find Your Edge.",
     description:
       "Go beyond profits and losses. Discover your best trading hours, identify costly mistakes, understand your trading behaviour, and make better decisions with data-driven insights.",
-    image: "/screenshots/carousel/analytics-composite-2.jpg",
+    image: "/screenshots/carousel/analytics-composite-2.jpg?v=20261210",
     alt: "TradingLekha Trading Insights view",
     highlights: [
       "Identify your best trading days & hours",
@@ -56,7 +56,7 @@ const STAGES: PlatformStage[] = [
     accent: "A Lesson Learned.",
     description:
       "Review your past trades, revisit your screenshots, understand your decisions, and turn your mistakes into opportunities to improve.",
-    image: "/screenshots/carousel/3rd.png",
+    image: "/screenshots/carousel/3rd.png?v=20261210",
     alt: "TradingLekha Trade Review view",
     highlights: [
       "Review trade entries & exits",
@@ -72,7 +72,7 @@ const STAGES: PlatformStage[] = [
     accent: "Protect Your Capital.",
     description:
       "Know how much you risk on every trade. Understand your losses, track your risk-to-reward ratio, and make more informed trading decisions.",
-    image: "/screenshots/carousel/4th.png",
+    image: "/screenshots/carousel/4th.png?v=20261210",
     alt: "TradingLekha Risk Management view",
     highlights: [
       "Risk-to-reward analysis",

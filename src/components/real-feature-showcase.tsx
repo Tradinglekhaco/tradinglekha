@@ -36,7 +36,7 @@ const FEATURE_TABS: FeatureTab[] = [
     badge: "Core Feature",
     icon: <Activity className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/discipline-board",
-    image: "/screenshots/real/discipline-board.png",
+    image: "/screenshots/real/discipline-board.png?v=20261210",
     headline: "6-Pillar Execution Discipline Engine",
     description: "Compete on execution discipline and risk management rather than raw gambling leverage. Process over random profit.",
     keyPoints: [
@@ -59,7 +59,7 @@ const FEATURE_TABS: FeatureTab[] = [
     label: "Trade Journal & Logs",
     icon: <BookOpen className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/journal",
-    image: "/screenshots/real/trade-logs.png",
+    image: "/screenshots/real/trade-logs.png?v=20261210",
     headline: "Multi-Account Trade Log & Audit Trail",
     description: "Every trade is tracked with true Net P&L, fees, broker verification status, entry/exit prices, and playbook tags.",
     keyPoints: [
@@ -82,7 +82,7 @@ const FEATURE_TABS: FeatureTab[] = [
     label: "Analytics & Trajectory",
     icon: <LineChart className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/analytics",
-    image: "/screenshots/real/analytics-view.png",
+    image: "/screenshots/real/analytics-view.png?v=20261210",
     headline: "Institutional Performance Diagnostics",
     description: "Deep analytics that uncover your edge, calculate true profit factors, and map your behavioral consistency.",
     keyPoints: [
@@ -105,7 +105,7 @@ const FEATURE_TABS: FeatureTab[] = [
     label: "Calendar Heatmap",
     icon: <Calendar className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/calendar",
-    image: "/screenshots/real/calendar-view.png",
+    image: "/screenshots/real/calendar-view.png?v=20261210",
     headline: "Day-by-Day P&L Heatmap",
     description: "Visualize your trading rhythm across monthly horizons. Identify green consistency and cut out tilt days.",
     keyPoints: [
@@ -128,7 +128,7 @@ const FEATURE_TABS: FeatureTab[] = [
     label: "Strategy Playbook",
     icon: <Layers className="w-4 h-4 text-emerald-500" />,
     url: "tradinglekha.com/dashboard/playbook",
-    image: "/screenshots/real/playbook-view.png",
+    image: "/screenshots/real/playbook-view.png?v=20261210",
     headline: "Systematic Setup Expectancy",
     description: "Define systematic setups, test rules against live trades, and eliminate the setups that silently drain your account.",
     keyPoints: [

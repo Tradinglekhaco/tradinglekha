@@ -26,7 +26,7 @@ const USP_CARDS: UspCardItem[] = [
     description:
       "Maps Win Rate, Profit Factor, Consistency, Risk Control, Discipline, and Payoff Ratio into one shape so weak pillars stand out fast.",
     footerLeft: "Your edge, quantified",
-    image: "/images/usp/execution-radar.png",
+    image: "/images/usp/execution-radar.png?v=20261210",
     imageAlt: "TradingLekha 6-Axis Execution Radar",
     icon: Radar,
   },
@@ -37,7 +37,7 @@ const USP_CARDS: UspCardItem[] = [
     description:
       "Zero-touch trade imports straight from your terminal, automatically syncing fills, stops, and timestamps across MT4, MT5, XM, and Zerodha.",
     footerLeft: "Automated ingestion",
-    image: "/images/usp/broker-sync.jpg",
+    image: "/images/usp/broker-sync.jpg?v=20261210",
     imageAlt: "TradingLekha Direct Broker Sync Integrations",
     icon: RefreshCw,
     isBrokerSync: true,
@@ -247,7 +247,7 @@ export function UspSection() {
               {/* Top image with foggy bottom fade into white/dark card */}
               <div className="relative w-full h-52 sm:h-64 overflow-hidden">
                 <img
-                  src="/images/usp/discipline-dial.jpg"
+                  src="/images/usp/discipline-dial.jpg?v=20261210"
                   alt="TradingLekha 6-Pillar Discipline Board"
                   loading="lazy"
                   style={{
@@ -295,7 +295,7 @@ export function UspSection() {
               {/* Top image showing ~65% of the frame, centered on the phone */}
               <div className="relative w-full h-52 sm:h-64 overflow-hidden bg-[#08080a] flex items-center justify-center">
                 <img
-                  src="/images/usp/lekha-alert.jpg"
+                  src="/images/usp/lekha-alert.jpg?v=20261210b"
                   alt="TradingLekha Mobile Lekha Alert Preview"
                   loading="lazy"
                   style={{

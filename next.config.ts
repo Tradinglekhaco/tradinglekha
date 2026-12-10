@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/images/logo.png',
+        source: '/images/:path*',
         headers: [
           {
             key: 'Cache-Control',
@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/images/logo1.png',
+        source: '/screenshots/:path*',
         headers: [
           {
             key: 'Cache-Control',

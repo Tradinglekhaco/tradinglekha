@@ -76,7 +76,7 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
               {/* Desktop / Tablet Frame (contained fluidly so it never clips on 15.6" or smaller screens) */}
               <div className="ml-auto w-[calc(100%-2.25rem)] sm:w-[calc(100%-5rem)] lg:w-[calc(100%-6rem)] rounded-xl sm:rounded-2xl border-[4px] sm:border-[7px] border-zinc-900 bg-white shadow-2xl overflow-hidden">
                 <img
-                  src="/screenshots/cta/cta-desktop.png"
+                  src="/screenshots/cta/cta-desktop.png?v=20261210"
                   alt="Tradinglekha Desktop Dashboard"
                   className="w-full h-auto block object-cover object-left-top"
                 />
@@ -85,7 +85,7 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
               {/* Overlapping Mobile Phone Frame */}
               <div className="absolute left-0 sm:left-2 bottom-0 sm:bottom-2 z-10 w-[28%] min-w-[96px] max-w-[205px] rounded-[20px] sm:rounded-[32px] border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-zinc-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
                 <img
-                  src="/screenshots/cta/cta-mobile.png"
+                  src="/screenshots/cta/cta-mobile.png?v=20261210"
                   alt="Tradinglekha Mobile Dashboard"
                   className="w-full h-auto block object-cover object-top"
                 />

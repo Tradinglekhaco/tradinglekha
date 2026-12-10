@@ -18,47 +18,47 @@ interface CollageCardItem {
 
 const DEFAULT_CARDS: CollageCardItem[] = [
   {
-    imageUrl: "/screenshots/collage/card-1.jpg",
+    imageUrl: "/screenshots/collage/card-1.jpg?v=20261210",
     alt: "Execution Radar",
     rotate: -5,
     note: "87/100 elite execution",
   },
   {
-    imageUrl: "/screenshots/collage/card-2.png",
+    imageUrl: "/screenshots/collage/card-2.png?v=20261210",
     alt: "Total P&L & Win Rate",
     rotate: 4,
     note: "72 trades audited",
   },
   {
-    imageUrl: "/screenshots/collage/card-3.jpg",
+    imageUrl: "/screenshots/collage/card-3.jpg?v=20261210",
     alt: "Cumulative P&L",
     rotate: -3,
     note: "Live equity curve",
   },
   {
-    imageUrl: "/screenshots/collage/card-4.png",
+    imageUrl: "/screenshots/collage/card-4.png?v=20261210",
     alt: "Best & Worst Trade",
     rotate: 5,
   },
   {
-    imageUrl: "/screenshots/collage/card-5.jpg",
+    imageUrl: "/screenshots/collage/card-5.jpg?v=20261210",
     alt: "Weekday x Hour Heatmap",
     rotate: -4,
     note: "Best session hours",
   },
   {
-    imageUrl: "/screenshots/collage/card-6.jpg",
+    imageUrl: "/screenshots/collage/card-6.jpg?v=20261210",
     alt: "Day Shape Analysis",
     rotate: 3,
   },
   {
-    imageUrl: "/screenshots/collage/card-7.png",
+    imageUrl: "/screenshots/collage/card-7.png?v=20261210",
     alt: "Sizing Ladder",
     rotate: -4,
     note: "Position sizing audit",
   },
   {
-    imageUrl: "/screenshots/collage/card-8.jpg",
+    imageUrl: "/screenshots/collage/card-8.jpg?v=20261210",
     alt: "What If You Had Rules",
     rotate: 4,
     note: "Rule replay edge",

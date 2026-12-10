@@ -62,7 +62,7 @@ export function CsvUploadFeature() {
 
   const zoomedSrc = `/screenshots/showcase/csv-import-${isMobile ? "mobile" : "desktop"}-${
     resolvedTheme === "dark" ? "dark" : "light"
-  }.png`;
+  }.png?v=20261210`;
 
   return (
     <section className="w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 md:py-14 font-sans relative">
@@ -106,7 +106,7 @@ export function CsvUploadFeature() {
             >
               {/* Desktop Light */}
               <Image
-                src="/screenshots/showcase/csv-import-desktop-light.png"
+                src="/screenshots/showcase/csv-import-desktop-light.png?v=20261210"
                 alt="Tradinglekha CSV Import Desktop Light"
                 fill
                 sizes="(max-width: 1024px) 100vw, 60vw"
@@ -115,7 +115,7 @@ export function CsvUploadFeature() {
               />
               {/* Mobile Light */}
               <Image
-                src="/screenshots/showcase/csv-import-mobile-light.png"
+                src="/screenshots/showcase/csv-import-mobile-light.png?v=20261210"
                 alt="Tradinglekha CSV Import Mobile Light"
                 fill
                 sizes="390px"
