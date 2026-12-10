@@ -57,6 +57,7 @@ export function PaymentModal({
       if (typeof window !== "undefined") {
         const tier = (data.subscription?.tier || planName).toLowerCase();
         localStorage.setItem("tradinglekha_tier", tier);
+        localStorage.removeItem("tradinglekha_profiles_synced_at");
         const currentMonth = new Date().toISOString().substring(0, 7);
         localStorage.setItem(`tradinglekha_scans_${currentMonth}`, "0");
         window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier } }));

@@ -4,15 +4,14 @@ import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
-let encryptionKeyPromise: Promise<Uint8Array> | null = null;
+let cachedEncryptionKey: Uint8Array | null = null;
 
 async function getEncryptionKey(): Promise<Uint8Array> {
-  if (!encryptionKeyPromise) {
-    encryptionKeyPromise = crypto.subtle
-      .digest("SHA-256", new TextEncoder().encode(secretKey))
-      .then((buf) => new Uint8Array(buf));
-  }
-  return encryptionKeyPromise;
+  if (cachedEncryptionKey) return cachedEncryptionKey;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secretKey));
+  const key = new Uint8Array(buf);
+  cachedEncryptionKey = key;
+  return key;
 }
 
 async function computeUserAgentHash(userAgent: string | null | undefined): Promise<string> {
@@ -39,7 +38,7 @@ interface CachedUserEntry {
 }
 
 const userSessionCache = new Map<string, CachedUserEntry>();
-const USER_CACHE_TTL_MS = 60 * 1000; // 60 seconds high-speed server RAM cache
+const USER_CACHE_TTL_MS = 10 * 1000; // 10 seconds server RAM cache (short TTL avoids multi-isolate stale tiers)
 
 export function invalidateUserSessionCache(userId?: string) {
   if (userId) {

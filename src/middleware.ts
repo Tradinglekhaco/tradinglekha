@@ -3,15 +3,14 @@ import type { NextRequest } from "next/server";
 import { EncryptJWT, jwtDecrypt } from "jose";
 
 const secretKey = process.env.JWT_SECRET_KEY || "tradle_super_secret_key_123!@#";
-let encryptionKeyPromise: Promise<Uint8Array> | null = null;
+let cachedEncryptionKey: Uint8Array | null = null;
 
 async function getEncryptionKey(): Promise<Uint8Array> {
-  if (!encryptionKeyPromise) {
-    encryptionKeyPromise = crypto.subtle
-      .digest("SHA-256", new TextEncoder().encode(secretKey))
-      .then((buf) => new Uint8Array(buf));
-  }
-  return encryptionKeyPromise;
+  if (cachedEncryptionKey) return cachedEncryptionKey;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secretKey));
+  const key = new Uint8Array(buf);
+  cachedEncryptionKey = key;
+  return key;
 }
 
 async function computeUserAgentHash(userAgent: string | null | undefined): Promise<string> {

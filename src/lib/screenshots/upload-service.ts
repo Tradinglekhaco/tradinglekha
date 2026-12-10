@@ -79,10 +79,18 @@ export async function uploadTradeScreenshot(
     formData.append("folder", folder);
     formData.append("tags", tags);
 
-    const uploadResponse = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-      method: "POST",
-      body: formData,
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let uploadResponse: Response;
+    try {
+      uploadResponse = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!uploadResponse.ok) {
       const errText = await uploadResponse.text().catch(() => "");

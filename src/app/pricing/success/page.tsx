@@ -66,15 +66,11 @@ function SuccessContent() {
 
   useEffect(() => {
     playSound("payment_success");
-    if (isPremium) {
-      localStorage.setItem("tradinglekha_tier", "premium");
-      window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: "premium" } }));
-      window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
-    } else {
-      localStorage.setItem("tradinglekha_tier", "pro");
-      window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: "pro" } }));
-      window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
-    }
+    const nextTier = isPremium ? "premium" : "pro";
+    localStorage.setItem("tradinglekha_tier", nextTier);
+    localStorage.removeItem("tradinglekha_profiles_synced_at");
+    window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: nextTier } }));
+    window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
   }, [isPremium]);
 
   return (

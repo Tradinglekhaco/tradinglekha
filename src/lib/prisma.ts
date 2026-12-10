@@ -17,22 +17,58 @@ function createStatelessPgClient(connectionString: string): Client {
   return client;
 }
 
+function isTransientPgError(err: any): boolean {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("connection terminated") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("socket hang up") ||
+    msg.includes("connection closed")
+  );
+}
+
+async function connectWithRetry(connectionString: string): Promise<Client> {
+  let lastErr: any;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const client = createStatelessPgClient(connectionString);
+    try {
+      await client.connect();
+      return client;
+    } catch (err) {
+      lastErr = err;
+      waitUntil(client.end().catch(() => {}));
+      if (!isTransientPgError(err) || attempt === 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastErr;
+}
+
 function createStatelessPgPool(connectionString: string): Pool {
   // Must be a real `Pool` instance because `@prisma/adapter-pg` enforces `pool instanceof Pool`.
   const pool = new Pool({ connectionString });
   pool.on("error", () => {});
   pool.query = (async (q: any, values?: any) => {
-    const client = createStatelessPgClient(connectionString);
-    await client.connect();
-    try {
-      return values !== undefined ? await client.query(q, values) : await client.query(q);
-    } finally {
-      await client.end().catch(() => {});
+    const sqlText = typeof q === "string" ? q : String(q?.text || "");
+    const isReadQuery = /^\s*(select|with|show)\b/i.test(sqlText);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const client = await connectWithRetry(connectionString);
+      try {
+        return values !== undefined ? await client.query(q, values) : await client.query(q);
+      } catch (err) {
+        if (isReadQuery && isTransientPgError(err) && attempt === 0) {
+          continue;
+        }
+        throw err;
+      } finally {
+        waitUntil(client.end().catch(() => {}));
+      }
     }
   }) as any;
   pool.connect = (async () => {
-    const client = createStatelessPgClient(connectionString);
-    await client.connect();
+    const client = await connectWithRetry(connectionString);
     let released = false;
     (client as any).release = () => {
       if (released) return;
@@ -45,22 +81,25 @@ function createStatelessPgPool(connectionString: string): Pool {
 }
 
 function getRealPrisma(): PrismaClient {
-  if (!globalForPrisma.__tradinglekhaPrisma) {
-    if (process.env.NODE_ENV === "development") {
+  if (process.env.NODE_ENV === "development") {
+    if (!globalForPrisma.__tradinglekhaPrisma) {
       globalForPrisma.__tradinglekhaPrisma = new PrismaClient({
         log: ["warn", "error"],
       });
-    } else {
-      const connectionString = process.env.DATABASE_URL ?? "";
-      const statelessPool = createStatelessPgPool(connectionString);
-      const adapter = new PrismaPg(statelessPool);
-      globalForPrisma.__tradinglekhaPrisma = new PrismaClient({
-        adapter,
-        log: ["error"],
-      });
     }
+    return globalForPrisma.__tradinglekhaPrisma;
   }
-  return globalForPrisma.__tradinglekhaPrisma;
+
+  // In Cloudflare Workers / production, never cache PrismaClient or pg.Pool on globalThis
+  // across requests: an aborted or stale request's internal promise/IoContext will cause
+  // subsequent requests in the same isolate to hang and be canceled by workerd.
+  const connectionString = process.env.DATABASE_URL ?? "";
+  const statelessPool = createStatelessPgPool(connectionString);
+  const adapter = new PrismaPg(statelessPool);
+  return new PrismaClient({
+    adapter,
+    log: ["error"],
+  });
 }
 
 export function resetPrismaClient(): void {

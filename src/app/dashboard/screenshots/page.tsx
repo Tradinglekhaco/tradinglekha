@@ -290,6 +290,7 @@ export default function ScreenshotsPage() {
   const [studyNotes, setStudyNotes] = useState("");
   const [studyImageUrl, setStudyImageUrl] = useState("");
   const [studyDate, setStudyDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [isSavingStudy, setIsSavingStudy] = useState(false);
   const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
 
   useEffect(() => {
@@ -359,52 +360,57 @@ export default function ScreenshotsPage() {
       return;
     }
 
-    let resolvedImageUrl = studyImageUrl.trim();
-    if (resolvedImageUrl.startsWith("data:")) {
-      try {
-        const uploadRes = await fetch("/api/uploads/screenshot", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64: resolvedImageUrl }),
-        });
-        if (uploadRes.ok) {
-          const uploadData = await uploadRes.json();
-          if (uploadData?.url) {
-            resolvedImageUrl = uploadData.url;
+    setIsSavingStudy(true);
+    try {
+      let resolvedImageUrl = studyImageUrl.trim();
+      if (resolvedImageUrl.startsWith("data:")) {
+        try {
+          const uploadRes = await fetch("/api/uploads/screenshot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageBase64: resolvedImageUrl }),
+          });
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            if (uploadData?.url) {
+              resolvedImageUrl = uploadData.url;
+            }
           }
+        } catch (uploadErr) {
+          console.warn("Cloudinary upload failed, falling back to data URI:", uploadErr);
         }
-      } catch (uploadErr) {
-        console.warn("Cloudinary upload failed, falling back to data URI:", uploadErr);
       }
-    }
 
-    const newStudy: StudyScreenshot = {
-      id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      itemType: "study",
-      title: studyTitle.trim(),
-      category: studyCategory,
-      notes: studyNotes.trim(),
-      screenshotUrl: resolvedImageUrl,
-      date: studyDate,
-      openedAt: studyDate,
-      createdAt: Date.now(),
-    };
+      const newStudy: StudyScreenshot = {
+        id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        itemType: "study",
+        title: studyTitle.trim(),
+        category: studyCategory,
+        notes: studyNotes.trim(),
+        screenshotUrl: resolvedImageUrl,
+        date: studyDate,
+        openedAt: studyDate,
+        createdAt: Date.now(),
+      };
 
-    const updated = [newStudy, ...studyScreenshots];
-    // Cache-first optimistic update for 0ms UI, followed immediately by DB persistence
-    saveLocalStudyScreenshots(updated, activeAccountId);
-    setStudyScreenshots(updated);
-    setIsStudyModalOpen(false);
-    setStudyTitle("");
-    setStudyNotes("");
-    setStudyImageUrl("");
-    setActiveTab("ALL");
+      const updated = [newStudy, ...studyScreenshots];
+      // Cache-first optimistic update for 0ms UI, followed immediately by DB persistence
+      saveLocalStudyScreenshots(updated, activeAccountId);
+      setStudyScreenshots(updated);
+      setIsStudyModalOpen(false);
+      setStudyTitle("");
+      setStudyNotes("");
+      setStudyImageUrl("");
+      setActiveTab("ALL");
 
-    const savedToDb = await syncStudyScreenshotsToDb(activeAccountId, updated);
-    if (savedToDb) {
-      toast.success("Screenshot & notes saved!");
-    } else {
-      toast.error("Failed to sync screenshot to database. Please try again.");
+      const savedToDb = await syncStudyScreenshotsToDb(activeAccountId, updated);
+      if (savedToDb) {
+        toast.success("Screenshot & notes saved!");
+      } else {
+        toast.error("Failed to sync screenshot to database. Please try again.");
+      }
+    } finally {
+      setIsSavingStudy(false);
     }
   };
 
@@ -430,21 +436,28 @@ export default function ScreenshotsPage() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("File size exceeds 5MB limit");
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error("File size exceeds 15MB limit");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setStudyImageUrl(reader.result);
-        toast.success("Image loaded successfully");
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
+      const compressed = await compressImageForVision(file, 1400, 0.82);
+      setStudyImageUrl(compressed);
+      toast.success("Image ready to save");
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setStudyImageUrl(reader.result);
+          toast.success("Image loaded successfully");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   useEffect(() => {
@@ -1562,7 +1575,7 @@ export default function ScreenshotsPage() {
                   <label className="text-xs font-medium text-foreground">Chart Image *</label>
                   <div className="space-y-2">
                     <input
-                      type="url"
+                      type="text"
                       placeholder="Paste image URL (https://...) or upload below"
                       value={studyImageUrl}
                       onChange={(e) => setStudyImageUrl(e.target.value)}
@@ -1576,16 +1589,7 @@ export default function ScreenshotsPage() {
                           type="file"
                           accept="image/*"
                           className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              const reader = new FileReader();
-                              reader.onload = (event) => {
-                                setStudyImageUrl(event.target?.result as string);
-                              };
-                              reader.readAsDataURL(file);
-                            }
-                          }}
+                          onChange={handleFileUpload}
                         />
                       </label>
                     </div>
@@ -1619,9 +1623,10 @@ export default function ScreenshotsPage() {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                    disabled={isSavingStudy}
+                    className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer disabled:opacity-50"
                   >
-                    Save Study Screenshot
+                    {isSavingStudy ? "Saving..." : "Save Study Screenshot"}
                   </button>
                 </div>
               </form>

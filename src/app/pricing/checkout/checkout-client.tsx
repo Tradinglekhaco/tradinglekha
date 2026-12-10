@@ -363,6 +363,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
               // Update client cache
               localStorage.setItem("tradinglekha_tier", selectedPlan);
+              localStorage.removeItem("tradinglekha_profiles_synced_at");
               window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: selectedPlan } }));
               window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
 
@@ -467,6 +468,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         }
 
         localStorage.setItem("tradinglekha_tier", selectedPlan);
+        localStorage.removeItem("tradinglekha_profiles_synced_at");
         window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: selectedPlan } }));
         window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
 

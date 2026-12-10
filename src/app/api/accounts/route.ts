@@ -66,9 +66,22 @@ export async function GET(req: Request) {
       },
     });
 
-    const userTier = String(user.tier || "").toLowerCase();
+    let userTier = String(user.tier || "").toLowerCase();
+    // Cross-isolate safety: if cached session still says basic, verify active subscription in DB
+    if (userTier === "basic") {
+      const freshSub = await prisma.userSubscription.findFirst({
+        where: { userId: user.id, status: "active" },
+        orderBy: { createdAt: "desc" },
+        select: { planType: true, currentPeriodEnd: true },
+      });
+      if (freshSub && (!freshSub.currentPeriodEnd || new Date(freshSub.currentPeriodEnd) >= new Date())) {
+        const rawPlan = (freshSub.planType || "").toLowerCase().trim();
+        if (rawPlan === "premium" || rawPlan === "yearly") userTier = "premium";
+        else if (rawPlan === "pro" || rawPlan === "monthly") userTier = "pro";
+      }
+    }
     const isPremium = userTier === "premium";
-    const isPro = userTier === "pro" || Boolean((user as any).isPro);
+    const isPro = userTier === "pro" || (userTier !== "basic" && Boolean((user as any).isPro));
     const accountLimit = isPremium ? 3 : isPro ? 2 : 1;
 
     // 1. Ensure slots exist in the database for the user up to their tier limit

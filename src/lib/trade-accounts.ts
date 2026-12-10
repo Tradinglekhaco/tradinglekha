@@ -163,9 +163,8 @@ function readStoredProfiles(): { profiles: UserProfileAccount[]; fromCache: bool
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length >= 1) {
-        const allowedCount = Math.min(parsed.length, tierLimit);
-        const profiles = DEFAULT_USER_PROFILES.slice(0, allowedCount).map((def, idx) => {
-          const match = parsed[idx] || parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id);
+        const profiles = DEFAULT_USER_PROFILES.slice(0, tierLimit).map((def, idx) => {
+          const match = parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id) || parsed[idx];
           return {
             ...def,
             name: match?.name || def.name,
@@ -177,7 +176,7 @@ function readStoredProfiles(): { profiles: UserProfileAccount[]; fromCache: bool
             nextAllowedDate: match?.nextAllowedDate ?? null,
           };
         });
-        return { profiles, fromCache: true };
+        return { profiles, fromCache: parsed.length >= tierLimit };
       }
     }
   } catch {
@@ -187,19 +186,27 @@ function readStoredProfiles(): { profiles: UserProfileAccount[]; fromCache: bool
   return { profiles: DEFAULT_USER_PROFILES.slice(0, tierLimit), fromCache: false };
 }
 
+export function invalidateProfilesCache(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(PROFILES_SYNC_TS_KEY);
+  } catch {}
+}
+
 export async function syncUserProfilesFromApi(force = false): Promise<UserProfileAccount[]> {
   if (typeof window === 'undefined' || isSyncing) return readStoredProfiles().profiles;
-  if (!force) {
+  const stored = readStoredProfiles();
+  if (!force && stored.fromCache) {
     if (lastAuthFailureAt && Date.now() - lastAuthFailureAt < PROFILES_UNAUTH_COOLDOWN_MS) {
-      return readStoredProfiles().profiles;
+      return stored.profiles;
     }
     if (lastFailedSyncAt && Date.now() - lastFailedSyncAt < 15_000) {
-      return readStoredProfiles().profiles;
+      return stored.profiles;
     }
     try {
       const lastSynced = Number(localStorage.getItem(PROFILES_SYNC_TS_KEY) || '0');
       if (lastSynced && Date.now() - lastSynced < PROFILES_SYNC_TTL_MS && localStorage.getItem('tradinglekha_user_profiles')) {
-        return readStoredProfiles().profiles;
+        return stored.profiles;
       }
     } catch {}
   }

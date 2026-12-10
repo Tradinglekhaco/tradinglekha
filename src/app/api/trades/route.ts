@@ -22,42 +22,33 @@ async function getHistoricalUsdInrRate(dateInput?: Date | string | null): Promis
   const cached = historicalFxCache.get(dateKey);
   if (cached && cached > 0) return cached;
 
-  try {
+  const fetchRate = async (url: string): Promise<number> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(`https://api.frankfurter.app/${dateKey}?from=USD&to=INR`, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    });
-    clearTimeout(timer);
-    if (res.ok) {
+    const timer = setTimeout(() => controller.abort(), 1000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) throw new Error("FX fetch failed");
       const json = await res.json();
       const rate = Number(json?.rates?.INR);
       if (Number.isFinite(rate) && rate > 0) {
-        const rounded = Number(rate.toFixed(2));
-        historicalFxCache.set(dateKey, rounded);
-        return rounded;
+        return Number(rate.toFixed(2));
       }
+      throw new Error("Invalid FX rate");
+    } finally {
+      clearTimeout(timer);
     }
-  } catch {}
+  };
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    });
-    clearTimeout(timer);
-    if (res.ok) {
-      const json = await res.json();
-      const rate = Number(json?.rates?.INR);
-      if (Number.isFinite(rate) && rate > 0) {
-        const rounded = Number(rate.toFixed(2));
-        historicalFxCache.set(dateKey, rounded);
-        return rounded;
-      }
-    }
+    const rounded = await Promise.any([
+      fetchRate(`https://api.frankfurter.app/${dateKey}?from=USD&to=INR`),
+      fetchRate("https://open.er-api.com/v6/latest/USD"),
+    ]);
+    historicalFxCache.set(dateKey, rounded);
+    return rounded;
   } catch {}
 
   return 95.0;
@@ -432,23 +423,6 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     holdMinutes = Math.round((exitTime.getTime() - entryTime.getTime()) / 60000);
   }
   
-  // Find prev trade result
-  const prevTrade = await prisma.trade.findFirst({
-    where: {
-      userId: user.id,
-      closedAt: { not: null },
-      openedAt: { lt: entryTime }
-    },
-    orderBy: { openedAt: 'desc' }
-  });
-  
-  let prevTradeResult = null;
-  if (prevTrade && prevTrade.realizedPnl !== null) {
-    prevTradeResult = Number(prevTrade.realizedPnl) >= 0 ? 'win' : 'loss';
-  }
-
-  // Deduplication check
-  // 1. Strict Broker Trade ID check
   const brokerId = String(
     json.brokerTradeId ||
     (data.tradeMetadata as any)?.brokerTradeId ||
@@ -456,31 +430,59 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     ""
   ).trim();
 
-  if (brokerId) {
-    const existingTicket = await prisma.trade.findFirst({
-      where: {
-        userId: user.id,
-        brokerTradeId: { equals: brokerId, mode: "insensitive" },
-      },
-      select: { id: true, brokerTradeId: true, openedAt: true, symbol: true },
-    });
-    if (existingTicket) {
-      throw new Error(`Duplicate trade detected: Broker Trade #${brokerId} (${existingTicket.symbol}) was already logged on ${new Date(existingTicket.openedAt).toLocaleDateString()}.`);
-    }
-  }
-
-  // 2. Strict Parameter Fingerprint check (+- 3 mins)
   const windowStart = new Date(entryTime.getTime() - 3 * 60 * 1000);
   const windowEnd = new Date(entryTime.getTime() + 3 * 60 * 1000);
 
-  const existingCandidates = await prisma.trade.findMany({
-    where: {
-      userId: user.id,
-      symbol: { equals: data.symbol, mode: 'insensitive' },
-      side: data.side,
-      openedAt: { gte: windowStart, lte: windowEnd },
-    },
-  });
+  const existingFxRate = Number((data.tradeMetadata as any)?.usdInrRate || (data.tradeMetadata as any)?.fxRate);
+
+  // Run independent pre-insert checks and FX lookup in parallel for fast trade creation
+  const [prevTrade, existingTicket, existingCandidates, connectedBroker, historicalUsdInrRate] = await Promise.all([
+    prisma.trade.findFirst({
+      where: {
+        userId: user.id,
+        closedAt: { not: null },
+        openedAt: { lt: entryTime },
+      },
+      orderBy: { openedAt: 'desc' },
+      select: { realizedPnl: true },
+    }),
+    brokerId
+      ? prisma.trade.findFirst({
+          where: {
+            userId: user.id,
+            brokerTradeId: { equals: brokerId, mode: "insensitive" },
+          },
+          select: { id: true, brokerTradeId: true, openedAt: true, symbol: true },
+        })
+      : Promise.resolve(null),
+    prisma.trade.findMany({
+      where: {
+        userId: user.id,
+        symbol: { equals: data.symbol, mode: 'insensitive' },
+        side: data.side,
+        openedAt: { gte: windowStart, lte: windowEnd },
+      },
+      select: { id: true, entryPrice: true, accountId: true },
+    }),
+    prisma.brokerConnection.findFirst({
+      where: {
+        userId: user.id,
+        accountId: targetAccountId,
+        status: "CONNECTED",
+      },
+      select: { brokerName: true },
+    }),
+    existingFxRate > 0 ? Promise.resolve(existingFxRate) : getHistoricalUsdInrRate(entryTime),
+  ]);
+
+  let prevTradeResult = null;
+  if (prevTrade && prevTrade.realizedPnl !== null) {
+    prevTradeResult = Number(prevTrade.realizedPnl) >= 0 ? 'win' : 'loss';
+  }
+
+  if (existingTicket) {
+    throw new Error(`Duplicate trade detected: Broker Trade #${brokerId} (${existingTicket.symbol}) was already logged on ${new Date(existingTicket.openedAt).toLocaleDateString()}.`);
+  }
 
   const duplicateTrade = existingCandidates.find((t) => {
     if (entry === 0 && !t.entryPrice) return true;
@@ -501,15 +503,6 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       copiedFromTradeId = duplicateTrade.id;
     }
   }
-
-  // Check if target account has an active connected broker
-  const connectedBroker = await prisma.brokerConnection.findFirst({
-    where: {
-      userId: user.id,
-      accountId: targetAccountId,
-      status: "CONNECTED",
-    },
-  });
 
   const isDirectBroker =
     Boolean(data.source?.startsWith("broker_")) ||
@@ -533,10 +526,6 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     brokerName: isDirectBroker ? (connectedBroker?.brokerName || json.brokerName || "broker") : null,
     source: isDirectBroker ? (data.source?.startsWith("broker_") ? data.source : `broker_${connectedBroker?.brokerName || "sync"}`) : (data.source || "manual"),
   });
-
-  const historicalUsdInrRate =
-    Number((data.tradeMetadata as any)?.usdInrRate || (data.tradeMetadata as any)?.fxRate) ||
-    (await getHistoricalUsdInrRate(entryTime));
   const tradeOrigCurrency =
     String(data.currency || user.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
   const lockedPnlInUsd =
@@ -957,11 +946,13 @@ export async function POST(req: NextRequest) {
       const batchResult = await processBatchTrades(user, json.trades);
 
       // Enqueue async job to recompute insights once in background
-      fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
-        method: 'POST',
-        body: JSON.stringify({ userId: user.id }),
-        headers: { 'Content-Type': 'application/json' }
-      }).catch(() => {});
+      waitUntil(
+        fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
+          method: 'POST',
+          body: JSON.stringify({ userId: user.id }),
+          headers: { 'Content-Type': 'application/json' }
+        }).catch(() => {})
+      );
 
       // Update leaderboard standing and clear API cache in background
       waitUntil(recomputeUserLeaderboard(user.id).catch(() => {}));
@@ -991,11 +982,13 @@ export async function POST(req: NextRequest) {
       clearDisciplineApiCache();
 
       // Enqueue async job
-      fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
-        method: 'POST',
-        body: JSON.stringify({ userId: user.id }),
-        headers: { 'Content-Type': 'application/json' }
-      }).catch(console.error);
+      waitUntil(
+        fetch(`${req.nextUrl.origin}/api/jobs/recompute-insights`, {
+          method: 'POST',
+          body: JSON.stringify({ userId: user.id }),
+          headers: { 'Content-Type': 'application/json' }
+        }).catch(console.error)
+      );
 
       return NextResponse.json({ ...result, trade: result }, { status: 201 });
     } catch (createErr: any) {

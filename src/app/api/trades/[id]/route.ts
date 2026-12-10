@@ -15,7 +15,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   try {
     const body = await req.json();
-    const trade = await prisma.trade.findUnique({ where: { id } });
+    const [trade, userAccounts] = await Promise.all([
+      prisma.trade.findUnique({ where: { id } }),
+      prisma.account.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
 
     if (!trade || trade.userId !== user.id) {
       return NextResponse.json({ error: "Trade not found" }, { status: 404 });
@@ -88,11 +94,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (pnl !== null && riskAmount !== null && riskAmount > 0) {
       rMultiple = pnl / riskAmount;
     }
-
-    const userAccounts = await prisma.account.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "asc" },
-    });
 
     let targetAccountId = trade.accountId;
     let targetCategory = "profile_1";

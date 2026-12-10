@@ -1327,7 +1327,7 @@ export function LogTradeModal({
 
     try {
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
-      const compressedBase64 = await compressImageForVision(file, 1400, 0.82);
+      const compressedBase64 = await compressImageForVision(file, 1200, 0.75);
       let finalUrl = compressedBase64;
 
       try {
@@ -2839,7 +2839,7 @@ export function LogTradeModal({
         marketType,
         grossPnl: effectiveGrossPnl,
         plannedReward: tradePayload.plannedReward,
-        ...(allShots.length > 0 ? { screenshotUrls: allShots } : {}),
+        ...(allShots.length > 1 || (allShots.length === 1 && !allShots[0].startsWith("data:")) ? { screenshotUrls: allShots } : {}),
         ...(tradeType ? { tradeType } : {}),
         ...(marketType === "Others" ? { othersPnlMode } : {}),
         ...(manualGrossPnl.trim() !== "" ? { manualGrossPnl: parseFloat(manualGrossPnl) } : {}),
@@ -2897,6 +2897,7 @@ export function LogTradeModal({
         accountCategory: targetAccount,
         accountId: targetAccount,
         accountName: targetAccName,
+        ...(allShots.length > 1 || (allShots.length === 1 && !allShots[0].startsWith("data:")) ? { screenshotUrls: allShots } : {}),
       };
     }
 

@@ -150,11 +150,23 @@ export function AccountSwitcher({
     loadProfilesAndState();
 
     // Fetch real account names & 90-day cooldown status from database
-    syncUserProfilesFromApi().then((synced) => {
+    // Force refresh if the resolved tier has more slots than the cached profiles
+    const cachedCount = getUserProfiles().length;
+    const needsForceSync = cachedCount < maxAllowedSlots;
+    syncUserProfilesFromApi(needsForceSync).then((synced) => {
       if (Array.isArray(synced)) {
         setProfiles(synced);
       }
     });
+
+    const handleSubscriptionSync = () => {
+      loadProfilesAndState();
+      syncUserProfilesFromApi(true).then((synced) => {
+        if (Array.isArray(synced)) {
+          setProfiles(synced);
+        }
+      });
+    };
 
     const handleSync = () => {
       loadProfilesAndState();
@@ -162,6 +174,7 @@ export function AccountSwitcher({
     };
 
     window.addEventListener('accountProfilesUpdated', handleSync);
+    window.addEventListener('subscriptionUpdated', handleSubscriptionSync);
     window.addEventListener('accountChanged', handleSync);
     window.addEventListener('globalTradeSaved', handleSync);
     window.addEventListener('tradeSaved', handleSync);
@@ -170,6 +183,7 @@ export function AccountSwitcher({
 
     return () => {
       window.removeEventListener('accountProfilesUpdated', handleSync);
+      window.removeEventListener('subscriptionUpdated', handleSubscriptionSync);
       window.removeEventListener('accountChanged', handleSync);
       window.removeEventListener('globalTradeSaved', handleSync);
       window.removeEventListener('tradeSaved', handleSync);
