@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Tag, Plus, Trash2, CheckCircle2, PauseCircle, Users, Percent, Link2, Copy, ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
+import { Tag, Plus, Trash2, CheckCircle2, PauseCircle, Users, Percent, Link2, Copy, ChevronDown, ChevronUp, BarChart3, Pencil, RefreshCw, Link2Off, X } from "lucide-react";
 import { toast } from "sonner";
 
 interface PromoUsageEntry {
@@ -39,9 +39,46 @@ interface PromoCodeRow {
   totalDiscountInr: number;
   totalCommissionInr: number;
   isActive: boolean;
+  expiresAt?: string | null;
+  linkActive?: boolean;
+  linkExpiresAt?: string | null;
+  linkMaxSignups?: number | null;
   createdAt: string;
   usages?: PromoUsageEntry[];
   referralSignups?: PromoReferralEntry[];
+}
+
+const toDateInput = (iso?: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
+// Date inputs are end-of-day inclusive (local time).
+const fromDateInput = (v: string) => (v ? new Date(`${v}T23:59:59`).toISOString() : null);
+const isPast = (iso?: string | null) => !!iso && new Date(iso).getTime() <= Date.now();
+
+function linkStatus(row: PromoCodeRow): { live: boolean; label: string } {
+  if (!row.isActive) return { live: false, label: "Off (code paused)" };
+  if (row.linkActive === false) return { live: false, label: "Link disabled" };
+  if (isPast(row.linkExpiresAt)) return { live: false, label: "Link expired" };
+  const n = (row.referralSignups || []).filter((r) => r.source === "referral_link").length;
+  if (row.linkMaxSignups != null && n >= row.linkMaxSignups) return { live: false, label: "Link limit reached" };
+  return {
+    live: true,
+    label: row.linkMaxSignups != null ? `Live · ${n}/${row.linkMaxSignups}` : "Live",
+  };
+}
+
+interface EditForm {
+  code: string;
+  discountType: "percent" | "amount";
+  discountPercent: string;
+  discountAmountInr: string;
+  assignedTo: string;
+  commissionPercent: string;
+  maxUses: string;
+  expiresAt: string;
+  applicablePlans: string[];
+  isActive: boolean;
+  linkActive: boolean;
+  linkExpiresAt: string;
+  linkMaxSignups: string;
 }
 
 export default function AdminPromoCodesPage() {
@@ -73,7 +110,7 @@ export default function AdminPromoCodesPage() {
 
     for (const row of codes) {
       const name = row.assignedTo || "Unassigned";
-      const pid = row.partnerId || `PRT-${row.code}`;
+      const pid = row.partnerId || "";
       const existing = map.get(name) || {
         partnerName: name,
         partnerIds: [],
@@ -213,13 +250,104 @@ export default function AdminPromoCodesPage() {
   };
 
   const handleDelete = async (row: PromoCodeRow) => {
+    const siblings = codes.filter((c) => c.id !== row.id && c.partnerId === row.partnerId).length;
+    const msg =
+      `Permanently delete promo code ${row.code}? It will stop working immediately.` +
+      (siblings > 0
+        ? `\n\nNote: ${siblings} other code(s) share this partner's referral link, so the link stays live. Disable or regenerate the link to kill it.`
+        : `\n\nIts referral link will also stop working.`);
+    if (!window.confirm(msg)) return;
     const res = await fetch(`/api/admin/promo-codes?id=${encodeURIComponent(row.id)}`, {
       method: "DELETE",
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      const data = await res.json();
       setCodes(data.codes || []);
       toast.info(`${row.code} deleted`);
+    } else {
+      toast.error(data.error || "Failed to delete");
+    }
+  };
+
+  const patchCode = async (payload: Record<string, any>, successMsg: string) => {
+    const res = await fetch("/api/admin/promo-codes", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(data.error || "Update failed");
+      return false;
+    }
+    setCodes(data.codes || []);
+    toast.success(successMsg);
+    return true;
+  };
+
+  const handleToggleLink = (row: PromoCodeRow) =>
+    patchCode(
+      { id: row.id, linkActive: row.linkActive === false },
+      row.linkActive === false ? "Referral link enabled" : "Referral link disabled"
+    );
+
+  const handleRegenerateLink = (row: PromoCodeRow) => {
+    if (!window.confirm("Generate a new referral link? The old link will stop working immediately for all codes of this partner.")) return;
+    patchCode({ id: row.id, action: "regenerateLink" }, "New referral link generated");
+  };
+
+  const [editRow, setEditRow] = useState<PromoCodeRow | null>(null);
+  const [editForm, setEditForm] = useState<EditForm | null>(null);
+
+  const openEdit = (row: PromoCodeRow) => {
+    setEditRow(row);
+    setEditForm({
+      code: row.code,
+      discountType: row.discountType === "amount" ? "amount" : "percent",
+      discountPercent: String(row.discountPercent ?? 0),
+      discountAmountInr: String(row.discountAmountInr ?? 0),
+      assignedTo: row.assignedTo || "",
+      commissionPercent: String(row.commissionPercent ?? 0),
+      maxUses: row.maxUses == null ? "" : String(row.maxUses),
+      expiresAt: toDateInput(row.expiresAt),
+      applicablePlans: row.applicablePlans && row.applicablePlans.length ? row.applicablePlans : ["all"],
+      isActive: row.isActive,
+      linkActive: row.linkActive !== false,
+      linkExpiresAt: toDateInput(row.linkExpiresAt),
+      linkMaxSignups: row.linkMaxSignups == null ? "" : String(row.linkMaxSignups),
+    });
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editRow || !editForm) return;
+    setSaving(true);
+    try {
+      const ok = await patchCode(
+        {
+          id: editRow.id,
+          code: editForm.code,
+          discountType: editForm.discountType,
+          discountPercent: editForm.discountType === "percent" ? Number(editForm.discountPercent) || 0 : 0,
+          discountAmountInr: editForm.discountType === "amount" ? Number(editForm.discountAmountInr) || 0 : 0,
+          assignedTo: editForm.assignedTo.trim() || "Unassigned",
+          commissionPercent: Number(editForm.commissionPercent) || 0,
+          maxUses: editForm.maxUses.trim() ? Number(editForm.maxUses) : null,
+          expiresAt: fromDateInput(editForm.expiresAt),
+          applicablePlans: editForm.applicablePlans,
+          isActive: editForm.isActive,
+          linkActive: editForm.linkActive,
+          linkExpiresAt: fromDateInput(editForm.linkExpiresAt),
+          linkMaxSignups: editForm.linkMaxSignups.trim() ? Number(editForm.linkMaxSignups) : null,
+        },
+        "Promo code updated"
+      );
+      if (ok) {
+        setEditRow(null);
+        setEditForm(null);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -622,7 +750,9 @@ export default function AdminPromoCodesPage() {
                 </tr>
               ) : (
                 codes.map((row) => {
-                  const pid = row.partnerId || `PRT-${row.code}`;
+                  const pid = row.partnerId || "";
+                  const ls = linkStatus(row);
+                  const codeExpired = isPast(row.expiresAt);
                   const referrals = row.referralSignups || [];
                   const essentialCount = referrals.filter((r) => r.planType === "essential").length;
                   const totalLogins = referrals.length;
@@ -667,6 +797,31 @@ export default function AdminPromoCodesPage() {
                             <span>/?ref={pid}</span>
                             <Copy size={10} className="text-muted-foreground" />
                           </button>
+                          <div className="flex items-center gap-1 mt-1">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                ls.live ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+                              }`}
+                            >
+                              {ls.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleLink(row)}
+                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                              title={row.linkActive === false ? "Enable referral link" : "Disable referral link"}
+                            >
+                              {row.linkActive === false ? <Link2 size={12} /> : <Link2Off size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRegenerateLink(row)}
+                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                              title="Regenerate link (old link stops working)"
+                            >
+                              <RefreshCw size={12} />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-3 px-4 font-mono text-emerald-500 font-bold">
                           <span className="inline-flex items-center gap-1">
@@ -714,6 +869,14 @@ export default function AdminPromoCodesPage() {
                             {row.isActive ? <CheckCircle2 size={11} /> : <PauseCircle size={11} />}
                             {row.isActive ? "Active" : "Paused"}
                           </button>
+                          {codeExpired && (
+                            <div className="text-[10px] text-rose-500 font-semibold mt-1">Expired</div>
+                          )}
+                          {!codeExpired && row.expiresAt && (
+                            <div className="text-[10px] text-muted-foreground mt-1">
+                              Until {new Date(row.expiresAt).toLocaleDateString("en-IN")}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1">
@@ -725,6 +888,14 @@ export default function AdminPromoCodesPage() {
                             >
                               <span>Users</span>
                               {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(row)}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                              title="Edit promo code / link limits"
+                            >
+                              <Pencil size={14} />
                             </button>
                             <button
                               type="button"
@@ -822,6 +993,131 @@ export default function AdminPromoCodesPage() {
         </div>
       </div>
         </>
+      )}
+
+      {editRow && editForm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => { setEditRow(null); setEditForm(null); }}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90dvh] overflow-auto rounded-2xl border border-border bg-card p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-foreground">Edit {editRow.code}</h2>
+              <button type="button" onClick={() => { setEditRow(null); setEditForm(null); }} className="p-1 rounded hover:bg-secondary cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+
+            {(() => {
+              const f = editForm;
+              const set = (patch: Partial<EditForm>) => setEditForm({ ...f, ...patch });
+              const inputCls = "w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs text-foreground outline-none focus:border-primary";
+              const labelCls = "text-[11px] font-semibold uppercase text-muted-foreground block mb-1";
+              return (
+                <>
+                  <div className="space-y-3">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-primary">Promo Code</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Code</label>
+                        <input className={`${inputCls} font-mono uppercase`} value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} required />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Assigned To</label>
+                        <input className={inputCls} value={f.assignedTo} onChange={(e) => set({ assignedTo: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Discount type</label>
+                        <select className={inputCls} value={f.discountType} onChange={(e) => set({ discountType: e.target.value as any })}>
+                          <option value="percent">Percent (%)</option>
+                          <option value="amount">Fixed (₹)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>{f.discountType === "amount" ? "Amount (₹)" : "Discount %"}</label>
+                        {f.discountType === "amount" ? (
+                          <input type="number" min={1} className={inputCls} value={f.discountAmountInr} onChange={(e) => set({ discountAmountInr: e.target.value })} required />
+                        ) : (
+                          <input type="number" min={1} max={100} className={inputCls} value={f.discountPercent} onChange={(e) => set({ discountPercent: e.target.value })} required />
+                        )}
+                      </div>
+                      <div>
+                        <label className={labelCls}>Commission %</label>
+                        <input type="number" min={0} max={100} className={inputCls} value={f.commissionPercent} onChange={(e) => set({ commissionPercent: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Max uses (used {editRow.usedCount})</label>
+                        <input type="number" min={1} className={inputCls} placeholder="Unlimited" value={f.maxUses} onChange={(e) => set({ maxUses: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Code expires on</label>
+                        <input type="date" className={inputCls} value={f.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-foreground mt-5 cursor-pointer">
+                        <input type="checkbox" checked={f.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
+                        Code active
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PLAN_OPTIONS.map((opt) => {
+                        const active = f.applicablePlans.includes(opt.key);
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => {
+                              if (opt.key === "all") return set({ applicablePlans: ["all"] });
+                              const without = f.applicablePlans.filter((p) => p !== "all");
+                              const next = without.includes(opt.key) ? without.filter((p) => p !== opt.key) : [...without, opt.key];
+                              set({ applicablePlans: next.length ? next : ["all"] });
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                              active ? "bg-primary text-primary-foreground border-primary" : "bg-secondary/50 text-muted-foreground border-border"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 pt-3 border-t border-border/60">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-primary">Referral Link</h3>
+                    <p className="text-[10px] text-muted-foreground font-mono">/?ref={editRow.partnerId} · applies to all codes of this partner</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Max link signups</label>
+                        <input type="number" min={1} className={inputCls} placeholder="Unlimited" value={f.linkMaxSignups} onChange={(e) => set({ linkMaxSignups: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Link expires on</label>
+                        <input type="date" className={inputCls} value={f.linkExpiresAt} onChange={(e) => set({ linkExpiresAt: e.target.value })} />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                        <input type="checkbox" checked={f.linkActive} onChange={(e) => set({ linkActive: e.target.checked })} />
+                        Link active
+                      </label>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => { setEditRow(null); setEditForm(null); }} className="h-9 px-4 rounded-xl border border-border text-xs font-semibold cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="h-9 px-4 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer disabled:opacity-50">
+                {saving ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

@@ -1,12 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsActor } from "@/lib/admin-auth";
 import {
-  buildPartnerIdForOwner,
+  generatePartnerId,
   getPromoCodes,
   resolvePartnerId,
   savePromoCodes,
   PromoCodeRecord,
 } from "@/lib/promo-codes";
+
+function parseOptionalDate(v: any): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  const d = new Date(v);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+}
+
+function parseOptionalLimit(v: any): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
 
 export async function GET() {
   const actor = await getOpsActor();
@@ -64,7 +76,7 @@ export async function POST(req: NextRequest) {
         : undefined;
     const sharedPartnerId = existingPartnerCode
       ? resolvePartnerId(existingPartnerCode)
-      : buildPartnerIdForOwner(assignedTo, code);
+      : generatePartnerId();
 
     const newRecord: PromoCodeRecord = {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -82,6 +94,14 @@ export async function POST(req: NextRequest) {
       totalDiscountInr: 0,
       totalCommissionInr: 0,
       isActive: true,
+      expiresAt: parseOptionalDate(body.expiresAt),
+      linkActive: existingPartnerCode ? existingPartnerCode.linkActive !== false : true,
+      linkExpiresAt: existingPartnerCode
+        ? existingPartnerCode.linkExpiresAt ?? null
+        : parseOptionalDate(body.linkExpiresAt),
+      linkMaxSignups: existingPartnerCode
+        ? existingPartnerCode.linkMaxSignups ?? null
+        : parseOptionalLimit(body.linkMaxSignups),
       createdAt: new Date().toISOString(),
       usages: [],
       referralSignups: [],
@@ -110,8 +130,36 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Promo code not found" }, { status: 404 });
     }
 
+    // Regenerate the referral link: issues a new random partner ID for every code
+    // sharing the old one, so the previously shared link immediately stops working.
+    if (body.action === "regenerateLink") {
+      const oldPid = resolvePartnerId(codes[idx]);
+      const newPid = generatePartnerId();
+      for (let i = 0; i < codes.length; i++) {
+        if (resolvePartnerId(codes[i]) === oldPid) codes[i] = { ...codes[i], partnerId: newPid };
+      }
+      await savePromoCodes(codes);
+      return NextResponse.json({ code: codes[idx], codes });
+    }
+
+    let newCode: string | undefined;
+    if (body.code !== undefined) {
+      newCode = String(body.code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      if (newCode.length < 3) {
+        return NextResponse.json({ error: "Promo code must be at least 3 characters." }, { status: 400 });
+      }
+      if (codes.some((c, i) => i !== idx && c.code.toUpperCase() === newCode)) {
+        return NextResponse.json({ error: `Promo code "${newCode}" already exists.` }, { status: 409 });
+      }
+    }
+
     codes[idx] = {
       ...codes[idx],
+      ...(newCode ? { code: newCode } : {}),
+      ...(body.expiresAt !== undefined ? { expiresAt: parseOptionalDate(body.expiresAt) } : {}),
+      ...(body.linkActive !== undefined ? { linkActive: Boolean(body.linkActive) } : {}),
+      ...(body.linkExpiresAt !== undefined ? { linkExpiresAt: parseOptionalDate(body.linkExpiresAt) } : {}),
+      ...(body.linkMaxSignups !== undefined ? { linkMaxSignups: parseOptionalLimit(body.linkMaxSignups) } : {}),
       ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
       ...(body.assignedTo !== undefined ? { assignedTo: String(body.assignedTo).trim() } : {}),
       ...(body.discountType === "amount" || body.discountType === "percent"
@@ -139,6 +187,25 @@ export async function PATCH(req: NextRequest) {
         : {}),
     };
 
+    // Link settings are per-link (partner ID), so sync them across all codes sharing it.
+    if (
+      body.linkActive !== undefined ||
+      body.linkExpiresAt !== undefined ||
+      body.linkMaxSignups !== undefined
+    ) {
+      const pid = resolvePartnerId(codes[idx]);
+      for (let i = 0; i < codes.length; i++) {
+        if (i !== idx && resolvePartnerId(codes[i]) === pid) {
+          codes[i] = {
+            ...codes[i],
+            linkActive: codes[idx].linkActive,
+            linkExpiresAt: codes[idx].linkExpiresAt,
+            linkMaxSignups: codes[idx].linkMaxSignups,
+          };
+        }
+      }
+    }
+
     await savePromoCodes(codes);
     return NextResponse.json({ code: codes[idx], codes });
   } catch (err: any) {
@@ -156,7 +223,10 @@ export async function DELETE(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
   const codes = await getPromoCodes();
+  if (!codes.some((c) => c.id === id)) {
+    return NextResponse.json({ error: "Promo code not found" }, { status: 404 });
+  }
   const updated = codes.filter((c) => c.id !== id);
   await savePromoCodes(updated);
-  return NextResponse.json({ codes });
+  return NextResponse.json({ codes: updated });
 }

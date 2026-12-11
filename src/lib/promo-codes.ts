@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { randomBytes } from "crypto";
 
 export const PROMO_STORE_TYPE = "__PROMO_CODES_STORE__";
 
@@ -52,32 +53,57 @@ export interface PromoCodeRecord {
   totalDiscountInr: number;
   totalCommissionInr: number;
   isActive: boolean;
+  /** ISO date after which the promo code can no longer be redeemed (null = never). */
+  expiresAt?: string | null;
+  /** Whether the affiliate/referral link (?ref=partnerId) still attributes signups. */
+  linkActive?: boolean;
+  /** ISO date after which the referral link stops attributing (null = never). */
+  linkExpiresAt?: string | null;
+  /** Max number of referral-link signups attributed (null = unlimited). */
+  linkMaxSignups?: number | null;
   createdAt: string;
   usages: PromoUsageEntry[];
   referralSignups?: PromoReferralEntry[];
 }
 
-export function resolvePartnerId(record: PromoCodeRecord): string {
-  if (record.partnerId) return record.partnerId;
-  const ownerSlug = String(record.assignedTo || "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "");
-  if (ownerSlug && ownerSlug !== "UNASSIGNED") {
-    return `PRT-${ownerSlug}`;
-  }
-  return `PRT-${record.code.toUpperCase()}`;
+const PARTNER_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
+
+/** Opaque, random partner ID. Contains NO personal data (email/name). */
+export function generatePartnerId(): string {
+  const bytes = randomBytes(12);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += PARTNER_ID_ALPHABET[bytes[i] % PARTNER_ID_ALPHABET.length];
+  return `PRT-${out}`;
 }
 
-export function buildPartnerIdForOwner(assignedTo: string, fallbackCode: string): string {
-  const ownerSlug = String(assignedTo || "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "");
-  if (ownerSlug && ownerSlug !== "UNASSIGNED") {
-    return `PRT-${ownerSlug}`;
-  }
-  return `PRT-${fallbackCode.toUpperCase()}`;
+/** Legacy IDs were derived from the assignee (often an email) or the code — insecure. */
+function isLegacyPartnerId(record: PromoCodeRecord): boolean {
+  const pid = String(record.partnerId || "").toUpperCase();
+  if (!pid) return true;
+  const ownerSlug = String(record.assignedTo || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (ownerSlug && pid === `PRT-${ownerSlug}`) return true;
+  if (pid === `PRT-${String(record.code || "").toUpperCase()}`) return true;
+  return false;
+}
+
+export function resolvePartnerId(record: PromoCodeRecord): string {
+  return record.partnerId || "";
+}
+
+function isExpired(iso?: string | null): boolean {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) && t <= Date.now();
+}
+
+/** True if the referral link of this record should still attribute new signups. */
+export function isReferralLinkLive(record: PromoCodeRecord): boolean {
+  if (!record.isActive) return false;
+  if (record.linkActive === false) return false;
+  if (isExpired(record.linkExpiresAt)) return false;
+  const linkSignups = (record.referralSignups || []).filter((r) => r.source === "referral_link").length;
+  if (record.linkMaxSignups != null && linkSignups >= record.linkMaxSignups) return false;
+  return true;
 }
 
 export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
@@ -89,9 +115,49 @@ export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
     if (!row?.message) return [];
     const parsed = JSON.parse(row.message);
     if (!Array.isArray(parsed)) return [];
+
+    // One-time migration: replace legacy partner IDs (which leaked emails/names) with
+    // random opaque IDs. Codes for the same owner share one new ID. Persisted immediately
+    // so the old email-based links stop working.
+    let migrated = false;
+    const ownerMap = new Map<string, string>();
+    for (const c of parsed as PromoCodeRecord[]) {
+      if (!isLegacyPartnerId(c)) {
+        const owner = String(c.assignedTo || "").trim().toLowerCase();
+        if (owner && owner !== "unassigned" && !ownerMap.has(owner)) ownerMap.set(owner, c.partnerId!);
+      }
+    }
+    for (const c of parsed as PromoCodeRecord[]) {
+      if (isLegacyPartnerId(c)) {
+        const owner = String(c.assignedTo || "").trim().toLowerCase();
+        const shareable = owner && owner !== "unassigned";
+        let pid = shareable ? ownerMap.get(owner) : undefined;
+        if (!pid) {
+          pid = generatePartnerId();
+          if (shareable) ownerMap.set(owner, pid);
+        }
+        c.partnerId = pid;
+        migrated = true;
+      }
+    }
+    if (migrated) {
+      try {
+        await prisma.broadcastNotification.update({
+          where: { id: row.id },
+          data: { message: JSON.stringify(parsed) },
+        });
+      } catch (e) {
+        console.error("Partner ID migration save failed:", e);
+      }
+    }
+
     return parsed.map((c: PromoCodeRecord) => ({
       ...c,
       partnerId: resolvePartnerId(c),
+      expiresAt: c.expiresAt || null,
+      linkActive: c.linkActive !== false,
+      linkExpiresAt: c.linkExpiresAt || null,
+      linkMaxSignups: c.linkMaxSignups == null ? null : Number(c.linkMaxSignups),
       discountType: c.discountType === "amount" ? "amount" : "percent",
       discountAmountInr: Number(c.discountAmountInr) || 0,
       applicablePlans:
@@ -144,6 +210,7 @@ export async function validatePromoCode(
   const match = codes.find((c) => c.code.toUpperCase() === clean);
   if (!match) return { valid: false, error: "Invalid promo code." };
   if (!match.isActive) return { valid: false, error: "This promo code is currently inactive." };
+  if (isExpired(match.expiresAt)) return { valid: false, error: "This promo code has expired." };
   if (match.maxUses !== null && match.usedCount >= match.maxUses) {
     return { valid: false, error: "This promo code has reached its usage limit." };
   }
@@ -262,16 +329,14 @@ export async function recordPartnerLoginAttribution(params: {
     if (!cleanRef || !params.userId) return;
 
     const codes = await getPromoCodes();
+    // Only match the opaque partner ID, and only on records whose link is live.
+    // Deleted / paused / expired / capped links therefore never attribute.
     const idx = codes.findIndex(
-      (c) =>
-        resolvePartnerId(c).toUpperCase() === cleanRef ||
-        c.id.toUpperCase() === cleanRef ||
-        c.code.toUpperCase() === cleanRef
+      (c) => resolvePartnerId(c).toUpperCase() === cleanRef && isReferralLinkLive(c)
     );
     if (idx === -1) return;
 
     const target = codes[idx];
-    if (!target.isActive) return;
 
     // Resolve user's current plan tier and original signup date from DB
     const [activeSub, dbUser] = await Promise.all([
