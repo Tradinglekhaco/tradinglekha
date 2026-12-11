@@ -397,7 +397,7 @@ export function TabOverview({
             {stats.totalTrades === 0 ? (
               "—"
             ) : stats.winCount === 0 && stats.lossCount > 0 ? (
-              <span className="text-rose-500">0.00x</span>
+              <span className="text-rose-500">∞</span>
             ) : stats.lossCount > 0 ? (
               <>
                 <AnimatedCounter value={stats.payoffRatio} decimals={2} suffix="x" />
@@ -412,11 +412,11 @@ export function TabOverview({
             {stats.totalTrades === 0
               ? "Log trades to calculate"
               : stats.winCount === 0 && stats.lossCount > 0
-              ? "No winning trades yet"
+              ? "All loss trades"
               : stats.lossCount > 0
               ? `Avg win is ${stats.payoffRatio.toFixed(2)}× avg loss`
               : stats.winCount > 0
-              ? "No losing trades yet"
+              ? "All win trades"
               : "No closed P&L yet"}
           </span>
         </div>
@@ -431,7 +431,7 @@ export function TabOverview({
           <div className="text-base sm:text-xl font-bold tracking-tight font-mono text-foreground truncate my-1">
             {stats.totalTrades === 0 ? (
               "—"
-            ) : stats.grossProfit === 0 && stats.grossLoss > 0 ? (
+            ) : (stats.winCount === 0 && stats.lossCount > 0) || (stats.grossProfit === 0 && stats.grossLoss > 0) ? (
               <span className="text-rose-500">0.00</span>
             ) : stats.grossLoss === 0 && stats.grossProfit > 0 ? (
               <span className="text-emerald-500">∞</span>

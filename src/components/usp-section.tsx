@@ -421,23 +421,23 @@ export function UspSection() {
 
             {/* Card 2: Lekha Alert */}
             <article className="relative rounded-lg border border-black/[0.08] dark:border-white/10 bg-white dark:bg-zinc-900 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between">
-              {/* Top image showing ~65% of the frame, centered on the phone */}
-              <div className="relative w-full h-52 sm:h-64 overflow-hidden bg-[#f3f4f6] dark:bg-zinc-900 flex items-center justify-center">
+              {/* Top image showing the mobile frame with its top edge cleanly inside the container */}
+              <div className="relative w-full h-56 sm:h-68 overflow-hidden bg-[#f3f4f6] dark:bg-zinc-900 flex items-start justify-center pt-3 px-4">
                 <img
                   src="/images/usp/lekha-alert.jpg?v=20261210c"
                   alt="TradingLekha Mobile Lekha Alert Preview"
                   loading="lazy"
                   style={{
                     maskImage:
-                      "linear-gradient(to bottom, black 52%, transparent 100%)",
+                      "linear-gradient(to bottom, black 82%, transparent 100%)",
                     WebkitMaskImage:
-                      "linear-gradient(to bottom, black 52%, transparent 100%)",
+                      "linear-gradient(to bottom, black 82%, transparent 100%)",
                   }}
-                  className="w-full h-full object-contain scale-[1.45] translate-y-3  sm:scale-[1.5]  select-none"
+                  className="w-full h-full object-contain object-top select-none"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/75 to-transparent dark:from-zinc-900 dark:via-zinc-900/75 dark:to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white/80 via-white/25 to-transparent dark:from-zinc-900/80 dark:via-zinc-900/25 dark:to-transparent"
                 />
               </div>
 

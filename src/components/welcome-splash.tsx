@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Instrument_Serif } from "next/font/google";
 import { motion, AnimatePresence } from "framer-motion";
+import { useTheme } from "next-themes";
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
@@ -100,8 +101,16 @@ export function WelcomeSplash({
   onComplete,
 }: WelcomeSplashProps) {
   const [exiting, setExiting] = useState(false);
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDark = !mounted ? true : resolvedTheme === "dark";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -141,7 +150,7 @@ export function WelcomeSplash({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, filter: "blur(10px)", scale: 1.015 }}
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[10000] bg-[#080a0f] text-white flex items-center justify-center overflow-hidden select-none"
+          className="fixed inset-0 z-[10000] bg-white text-zinc-900 dark:bg-[#080a0f] dark:text-white flex items-center justify-center overflow-hidden select-none"
           aria-live="polite"
         >
           {/* Top-left subtle organic silk / liquid sheen */}
@@ -151,8 +160,9 @@ export function WelcomeSplash({
             transition={{ duration: 2.8, ease: "easeOut" }}
             className="pointer-events-none absolute -top-36 -left-36 w-[680px] h-[540px]"
             style={{
-              background:
-                "radial-gradient(ellipse at 28% 28%, rgba(56, 72, 112, 0.24) 0%, rgba(24, 32, 54, 0.14) 42%, transparent 72%)",
+              background: isDark
+                ? "radial-gradient(ellipse at 28% 28%, rgba(56, 72, 112, 0.24) 0%, rgba(24, 32, 54, 0.14) 42%, transparent 72%)"
+                : "radial-gradient(ellipse at 28% 28%, rgba(99, 102, 241, 0.10) 0%, rgba(148, 163, 184, 0.08) 42%, transparent 72%)",
               filter: "blur(40px)",
             }}
           />
@@ -164,8 +174,9 @@ export function WelcomeSplash({
             transition={{ duration: 3.0, ease: "easeOut" }}
             className="pointer-events-none absolute -top-24 -left-28 w-[560px] h-[340px]"
             style={{
-              background:
-                "radial-gradient(110% 70% at 20% 25%, rgba(148, 163, 184, 0.14) 0%, rgba(100, 116, 139, 0.05) 45%, transparent 70%)",
+              background: isDark
+                ? "radial-gradient(110% 70% at 20% 25%, rgba(148, 163, 184, 0.14) 0%, rgba(100, 116, 139, 0.05) 45%, transparent 70%)"
+                : "radial-gradient(110% 70% at 20% 25%, rgba(100, 116, 139, 0.10) 0%, rgba(148, 163, 184, 0.04) 45%, transparent 70%)",
               filter: "blur(26px)",
             }}
           />
@@ -174,8 +185,9 @@ export function WelcomeSplash({
           <div
             className="pointer-events-none absolute inset-0"
             style={{
-              background:
-                "radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.14) 0%, transparent 55%)",
+              background: isDark
+                ? "radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.14) 0%, transparent 55%)"
+                : "radial-gradient(circle at 50% 50%, rgba(226, 232, 240, 0.30) 0%, transparent 55%)",
             }}
           />
 
@@ -186,7 +198,9 @@ export function WelcomeSplash({
             transition={{ duration: 1.3, ease: "easeOut" }}
             className="pointer-events-none absolute bottom-0 right-0 w-[340px] h-[240px] sm:w-[460px] sm:h-[320px]"
             style={{
-              backgroundImage: "radial-gradient(rgba(203, 213, 225, 0.26) 1px, transparent 1px)",
+              backgroundImage: isDark
+                ? "radial-gradient(rgba(203, 213, 225, 0.26) 1px, transparent 1px)"
+                : "radial-gradient(rgba(15, 23, 42, 0.14) 1px, transparent 1px)",
               backgroundSize: "11px 11px",
               maskImage: "radial-gradient(ellipse at 100% 100%, black 8%, transparent 72%)",
               WebkitMaskImage:
@@ -200,7 +214,7 @@ export function WelcomeSplash({
               initial={{ opacity: 0, filter: "blur(12px)", y: 8, scale: 0.98 }}
               animate={{ opacity: 1, filter: "blur(0px)", y: 0, scale: 1 }}
               transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-              className={`${instrumentSerif.className} italic text-2xl sm:text-[30px] tracking-[0.01em] text-[#8294b0] leading-none`}
+              className={`${instrumentSerif.className} italic text-2xl sm:text-[30px] tracking-[0.01em] text-zinc-500 dark:text-[#8294b0] leading-none`}
             >
               {greetingLine}
             </motion.p>
@@ -214,8 +228,12 @@ export function WelcomeSplash({
                   delay: 0.26,
                   ease: [0.16, 1, 0.3, 1],
                 }}
-                className="mt-2 text-4xl sm:text-[50px] font-bold tracking-[-0.03em] text-white leading-[1.08]"
-                style={{ textShadow: "0 0 36px rgba(255, 255, 255, 0.08)" }}
+                className="mt-2 text-4xl sm:text-[50px] font-bold tracking-[-0.03em] text-zinc-900 dark:text-white leading-[1.08]"
+                style={{
+                  textShadow: isDark
+                    ? "0 0 36px rgba(255, 255, 255, 0.08)"
+                    : "0 0 28px rgba(15, 23, 42, 0.06)",
+                }}
               >
                 {cleanName}
               </motion.h1>

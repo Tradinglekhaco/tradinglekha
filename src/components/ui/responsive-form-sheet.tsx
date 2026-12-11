@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, PanInfo, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
@@ -65,9 +65,14 @@ export function ResponsiveFormSheet({
     };
   }, [isOpen, onClose]);
 
+  const sheetRef = useRef<HTMLDivElement>(null);
+
   const handleDragEnd = (_: any, info: PanInfo) => {
     if (!isMobile) return;
-    if (info.offset.y > 90 || info.velocity.y > 320) {
+    const sheetH =
+      sheetRef.current?.offsetHeight ||
+      (typeof window !== "undefined" ? window.innerHeight * 0.85 : 620);
+    if (info.offset.y > sheetH * 0.88 || (info.velocity.y > 1100 && info.offset.y > sheetH * 0.42)) {
       onClose();
     }
   };
@@ -95,10 +100,11 @@ export function ResponsiveFormSheet({
 
           {/* Sheet / Modal Panel */}
           <motion.div
+            ref={sheetRef}
             key={isMobile ? "mobile-sheet" : "desktop-modal"}
             initial={
               isMobile
-                ? { y: "100%", opacity: 0.9 }
+                ? { y: "100%", opacity: 0.96 }
                 : { y: 18, scale: 0.97, opacity: 0 }
             }
             animate={
@@ -108,20 +114,21 @@ export function ResponsiveFormSheet({
             }
             exit={
               isMobile
-                ? { y: "100%", opacity: 0.9 }
+                ? { y: "100%", opacity: 0.96 }
                 : { y: 12, scale: 0.97, opacity: 0 }
             }
             transition={{
               type: "spring",
-              stiffness: 380,
-              damping: 34,
-              mass: 0.85,
+              stiffness: 480,
+              damping: 36,
+              mass: 0.65,
             }}
             drag={isMobile ? "y" : false}
             dragControls={dragControls}
             dragListener={false}
-            dragConstraints={{ top: 0, bottom: 500 }}
-            dragElastic={{ top: 0, bottom: 0.2 }}
+            dragConstraints={{ top: 0 }}
+            dragElastic={{ top: 0.03, bottom: 0.08 }}
+            dragMomentum={false}
             onDragEnd={handleDragEnd}
             onClick={(e) => e.stopPropagation()}
             style={{ willChange: "transform, opacity" }}

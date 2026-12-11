@@ -8,33 +8,35 @@ export function SmoothScroll({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isDashboard = pathname?.startsWith("/dashboard");
   const isCheckout = pathname?.includes("checkout") || pathname?.startsWith("/pricing/checkout");
-  const [isTouchOrMobile, setIsTouchOrMobile] = useState(false);
+  const [enableLenis, setEnableLenis] = useState(false);
 
   useEffect(() => {
-    // Detect mobile touch devices to ensure native 120Hz momentum scrolling matching dashboard
-    const checkTouchMobile = () => {
-      const isMobile =
+    // Detect mobile/tablet touch devices to ensure native 120Hz momentum scrolling
+    const checkEnableLenis = () => {
+      if (isDashboard || isCheckout) {
+        setEnableLenis(false);
+        return;
+      }
+      const isTouchOrMobile =
         typeof window !== "undefined" &&
         (window.matchMedia("(pointer: coarse)").matches ||
-          window.matchMedia("(max-width: 768px)").matches ||
+          window.matchMedia("(max-width: 1024px)").matches ||
           "ontouchstart" in window ||
           navigator.maxTouchPoints > 0);
-      setIsTouchOrMobile(Boolean(isMobile));
+      setEnableLenis(!isTouchOrMobile);
     };
 
-    checkTouchMobile();
-    window.addEventListener("resize", checkTouchMobile, { passive: true });
-    return () => window.removeEventListener("resize", checkTouchMobile);
-  }, []);
-
-  // Native hardware-accelerated 120Hz scrolling for dashboard, checkout, and all mobile devices
-  if (isDashboard || isCheckout || isTouchOrMobile) {
-    return <>{children}</>;
-  }
+    checkEnableLenis();
+    window.addEventListener("resize", checkEnableLenis, { passive: true });
+    return () => window.removeEventListener("resize", checkEnableLenis);
+  }, [isDashboard, isCheckout]);
 
   return (
-    <ReactLenis root options={{ lerp: 0.14, duration: 0.85, syncTouch: false }}>
+    <>
+      {enableLenis && (
+        <ReactLenis root options={{ lerp: 0.14, duration: 0.85, syncTouch: false }} />
+      )}
       {children}
-    </ReactLenis>
+    </>
   );
 }

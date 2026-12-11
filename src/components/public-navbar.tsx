@@ -58,7 +58,7 @@ export function PublicNavbar({
     const onScroll = () => {
       const currentY = window.scrollY || 0;
       const prevY = lastScrollYRef.current;
-      if (window.innerWidth >= 768) {
+      if (window.innerWidth >= 1280) {
         setScrollHidden(false);
       } else if (currentY < 24 || currentY < prevY - 6) {
         setScrollHidden(false);
@@ -128,11 +128,11 @@ export function PublicNavbar({
   return (
     <>
       <header
-        className={`fixed top-2 sm:top-3 md:top-6 left-0 right-0 md:left-1/2 md:right-auto md:-translate-x-1/2 w-full md:w-[94%] md:max-w-[1200px] z-50 md:rounded-full md:border md:border-black/5 md:dark:border-white/10 bg-transparent md:bg-white/85 md:dark:bg-zinc-950/85 md:backdrop-blur-xl shadow-none md:shadow-[0_8px_30px_rgb(0,0,0,0.06)] md:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 md:px-6 py-2.5 md:py-3 transition-all duration-300 ${
+        className={`fixed top-2 sm:top-3 xl:top-6 left-0 right-0 xl:left-1/2 xl:right-auto xl:-translate-x-1/2 w-full xl:w-[94%] xl:max-w-[1200px] z-50 xl:rounded-full xl:border xl:border-black/5 xl:dark:border-white/10 bg-transparent xl:bg-white/85 xl:dark:bg-zinc-950/85 xl:backdrop-blur-xl shadow-none xl:shadow-[0_8px_30px_rgb(0,0,0,0.06)] xl:dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] flex items-center justify-between px-4 sm:px-5 xl:px-6 py-2.5 xl:py-3 transition-all duration-300 ${
           parallaxHidden
             ? "opacity-0 -translate-y-6 pointer-events-none"
             : scrollHidden && !mobileOpen
-            ? "opacity-0 -translate-y-full pointer-events-none md:opacity-100 md:translate-y-0 md:pointer-events-auto"
+            ? "opacity-0 -translate-y-full pointer-events-none xl:opacity-100 xl:translate-y-0 xl:pointer-events-auto"
             : "opacity-100 translate-y-0"
         }`}
       >
@@ -164,7 +164,7 @@ export function PublicNavbar({
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
-            className="md:hidden w-10 h-10 rounded-full flex items-center justify-center text-foreground bg-transparent hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="xl:hidden w-10 h-10 rounded-full flex items-center justify-center text-foreground bg-transparent hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             <span className="relative w-5 h-3.5 flex flex-col justify-between items-center" aria-hidden="true">
               <motion.span
@@ -197,7 +197,7 @@ export function PublicNavbar({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Site navigation"
-                className="fixed inset-0 z-40 md:hidden"
+                className="fixed inset-0 z-40 xl:hidden"
               >
                 <motion.div
                   initial={{ opacity: 0 }}

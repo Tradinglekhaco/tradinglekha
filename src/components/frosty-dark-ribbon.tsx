@@ -234,7 +234,7 @@ export function FrostyDarkRibbon({ className = "" }: FrostyDarkRibbonProps) {
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
       {/* Subtle light veil without full-screen backdrop-blur so scrolling stays 60-120fps */}
-      <div className="absolute inset-0 bg-[#FDFCF8]/20" />
+      <div className="absolute inset-0 bg-[#FDFCF8]/30" />
     </div>
   );
 }

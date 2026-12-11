@@ -122,7 +122,7 @@ export function PublicNavAuth({
           }}
           aria-expanded={dropdownOpen}
           aria-label="Account menu"
-          className="md:hidden inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
+          className="xl:hidden inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
         >
           {navUser?.avatarUrl ? (
             <img
@@ -146,7 +146,7 @@ export function PublicNavAuth({
         {/* Desktop: Dashboard button */}
         <Link
           href="/dashboard"
-          className="hidden md:inline-flex text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap shrink-0"
+          className="hidden xl:inline-flex text-sm font-bold text-white bg-emerald-500 px-5 py-2.5 rounded-full hover:bg-emerald-600 hover:scale-105 transition-all shadow-md whitespace-nowrap shrink-0"
         >
           Dashboard
         </Link>
@@ -159,7 +159,7 @@ export function PublicNavAuth({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.97 }}
               transition={{ duration: 0.16, ease: "easeOut" }}
-              className="md:hidden absolute right-0 top-[calc(100%+10px)] w-64 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0B0B0D] shadow-xl p-4 space-y-3 z-[60]"
+              className="xl:hidden absolute right-0 top-[calc(100%+10px)] w-64 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0B0B0D] shadow-xl p-4 space-y-3 z-[60]"
             >
               <div className="space-y-1">
                 <p className="text-sm font-bold text-zinc-900 dark:text-white truncate">

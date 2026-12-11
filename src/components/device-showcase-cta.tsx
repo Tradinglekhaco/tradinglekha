@@ -72,20 +72,20 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
             transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
             className="lg:col-span-7 relative"
           >
-            <div className="relative min-h-[220px] sm:min-h-[360px] md:min-h-[420px] flex items-center w-full">
+            <div className="relative min-h-[270px] sm:min-h-[410px] md:min-h-[460px] flex items-center w-full">
               {/* Desktop / Tablet Frame (contained fluidly so it never clips on 15.6" or smaller screens) */}
-              <div className="ml-auto w-[calc(100%-2.25rem)] sm:w-[calc(100%-5rem)] lg:w-[calc(100%-6rem)] rounded-xl sm:rounded-2xl border-[4px] sm:border-[7px] border-zinc-900 bg-white shadow-2xl overflow-hidden">
+              <div className="ml-auto w-[calc(100%-2.5rem)] sm:w-[calc(100%-4.5rem)] lg:w-[calc(100%-5.5rem)] rounded-xl sm:rounded-2xl border-[4px] sm:border-[7px] border-zinc-900 bg-white shadow-2xl overflow-hidden">
                 <img
-                  src="/screenshots/cta/cta-desktop.png?v=20261210"
+                  src="/screenshots/cta/cta-desktop.png?v=20261211"
                   alt="Tradinglekha Desktop Dashboard"
                   className="w-full h-auto block object-cover object-left-top"
                 />
               </div>
 
-              {/* Overlapping Mobile Phone Frame */}
-              <div className="absolute left-0 sm:left-2 bottom-0 sm:bottom-2 z-10 w-[28%] min-w-[96px] max-w-[205px] rounded-[20px] sm:rounded-[32px] border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-zinc-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
+              {/* Overlapping Mobile Phone Frame (slightly taller than desktop frame) */}
+              <div className="absolute left-0 sm:left-1 top-1/2 -translate-y-1/2 z-10 w-[29%] min-w-[105px] max-w-[195px] rounded-[20px] sm:rounded-[32px] border-[4px] sm:border-[7px] border-zinc-900 dark:border-zinc-800 bg-zinc-950 shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
                 <img
-                  src="/screenshots/cta/cta-mobile.jpg?v=20261210c"
+                  src="/screenshots/cta/cta-mobile.png?v=20261211"
                   alt="Tradinglekha Mobile Dashboard"
                   className="w-full h-auto block object-cover object-top"
                 />

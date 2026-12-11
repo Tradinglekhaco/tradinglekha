@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { Inter } from "next/font/google";
 import Link from "next/link";
@@ -67,6 +68,13 @@ import { motion } from "framer-motion";
 import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splash";
 import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
 import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-user-context";
+import {
+  getTradeDrafts,
+  deleteTradeDraft,
+  TRADE_DRAFTS_EVENT,
+  type TradeDraft,
+} from "@/lib/trade-drafts";
+import { Trash2, FileEdit } from "lucide-react";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -89,7 +97,8 @@ function DashboardClientLayoutInner({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { user } = useDashboardUser();
+  const { user, isUserLoading } = useDashboardUser();
+  const { setTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
@@ -115,6 +124,31 @@ function DashboardClientLayoutInner({
     lastMainScrollTopRef.current = st;
   }, []);
   const [isLogTradeModalOpen, setIsLogTradeModalOpen] = useState(false);
+  const [selectedTradeDraft, setSelectedTradeDraft] = useState<TradeDraft | null>(null);
+  const [tradeDrafts, setTradeDrafts] = useState<TradeDraft[]>([]);
+  const [showTradeDraftMenu, setShowTradeDraftMenu] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setTradeDrafts(getTradeDrafts(user?.id));
+    const onDraftsUpdated = (e: any) => {
+      if (Array.isArray(e?.detail)) setTradeDrafts(e.detail);
+      else setTradeDrafts(getTradeDrafts(user?.id));
+    };
+    window.addEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
+    return () => window.removeEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
+  }, [user?.id]);
+
+  const handleOpenTradeLogger = useCallback(() => {
+    const latest = getTradeDrafts(user?.id);
+    setTradeDrafts(latest);
+    if (latest.length > 0) {
+      setShowTradeDraftMenu((prev) => !prev);
+      return;
+    }
+    setSelectedTradeDraft(null);
+    setIsLogTradeModalOpen(true);
+  }, [user?.id]);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
@@ -136,15 +170,32 @@ function DashboardClientLayoutInner({
     setShowWelcomeSplash(false);
   }, []);
 
-  useLayoutEffect(() => {
+  // Sync saved theme preference from user profile on new devices / browsers
+  const hasSyncedThemeRef = useRef(false);
+  useEffect(() => {
+    if (hasSyncedThemeRef.current || !user?.id) return;
+    const savedTheme = (user?.publicProfileConfig as any)?.uiTheme;
+    if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") {
+      hasSyncedThemeRef.current = true;
+      try {
+        const localTheme = localStorage.getItem("theme");
+        if (!localTheme || localTheme === "system") {
+          setTheme(savedTheme);
+        }
+      } catch {}
+    }
+  }, [user?.id, user?.publicProfileConfig, setTheme]);
+
+  useEffect(() => {
     if (hasCheckedWelcomeRef.current) return;
+    if (isUserLoading || !user?.id) return;
     hasCheckedWelcomeRef.current = true;
-    const trigger = consumeWelcomeTrigger(user?.id);
+    const trigger = consumeWelcomeTrigger(user.id);
     if (trigger) {
       setWelcomeVariant(trigger);
       setShowWelcomeSplash(true);
     }
-  }, [user?.id]);
+  }, [isUserLoading, user?.id]);
 
   // Pre-warm /api/trades immediately on layout mount (runs behind WelcomeSplash & on slow mobile links)
   useEffect(() => {
@@ -1017,21 +1068,107 @@ function DashboardClientLayoutInner({
           {/* Mobile Floating Action Button ("+" Log Trade) - Strictly restricted to Dashboard & Trade Logs (Journal) */}
           {(activeRoute === "/dashboard" || activeRoute === "/dashboard/journal") && (
             <FloatingActionButton
-              onClick={() => setIsLogTradeModalOpen(true)}
-              isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen}
+              onClick={handleOpenTradeLogger}
+              isSheetOpen={isLogTradeModalOpen || isMobileMenuOpen || showTradeDraftMenu}
             />
+          )}
+
+          {/* Slide-up Drafts vs New Trade Selector (Mobile & Desktop) */}
+          {showTradeDraftMenu && tradeDrafts.length > 0 && (
+            <div
+              className="fixed inset-0 z-[998] bg-black/30 backdrop-blur-[2px] flex items-end justify-end p-4 sm:p-6"
+              onClick={() => setShowTradeDraftMenu(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 14, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-xs rounded-2xl border border-border bg-card shadow-2xl overflow-hidden mb-2"
+              >
+                <div className="px-4 py-2.5 border-b border-border/60 bg-muted/40 flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <FileEdit size={12} className="text-amber-500" />
+                    Trade Drafts ({tradeDrafts.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTradeDraftMenu(false)}
+                    className="p-1 rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="max-h-56 overflow-y-auto divide-y divide-border/50">
+                  {tradeDrafts.map((d) => (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setSelectedTradeDraft(d);
+                        setShowTradeDraftMenu(false);
+                        setIsLogTradeModalOpen(true);
+                      }}
+                      className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {d.symbol?.trim() || "Untitled Trade"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
+                          {new Date(d.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = deleteTradeDraft(d.id, user?.id);
+                          setTradeDrafts(next);
+                          if (next.length === 0) setShowTradeDraftMenu(false);
+                        }}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        aria-label="Delete draft"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTradeDraft(null);
+                    setShowTradeDraftMenu(false);
+                    setIsLogTradeModalOpen(true);
+                  }}
+                  className="w-full px-4 py-3 border-t border-border bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>New Trade</span>
+                </button>
+              </motion.div>
+            </div>
           )}
 
           {/* Controlled Log Trade Bottom Sheet for Mobile & Header Actions */}
           <LogTradeModal
             customTrigger={<span className="hidden" aria-hidden="true" />}
+            initialDraft={selectedTradeDraft}
             isOpen={isLogTradeModalOpen}
-            onClose={() => setIsLogTradeModalOpen(false)}
+            onClose={() => {
+              setIsLogTradeModalOpen(false);
+              setSelectedTradeDraft(null);
+            }}
           />
 
           {/* Daily & Post-Trade Mood Check-In Slider (Pro & Premium only) */}
           {(user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium") && (
-            <MoodCheckinModal userId={user?.id} />
+            <MoodCheckinModal
+              userId={user?.id}
+              initialMoodCheckinDate={(user?.publicProfileConfig as any)?.moodCheckinDate}
+            />
           )}
         </div>
       </div>

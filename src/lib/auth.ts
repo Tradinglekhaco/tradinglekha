@@ -137,22 +137,44 @@ export async function getSession() {
   const payload = await verifyToken(session);
   if (!payload) return null;
 
-  // Enforce device binding: User-Agent hash and httpOnly device cookie
-  if (typeof payload.uaHash === "string") {
+  // Enforce device binding: httpOnly device cookie, and User-Agent hash when deviceId is absent
+  const hasDeviceId = typeof payload.deviceId === "string";
+  if (hasDeviceId) {
+    const deviceCookie = cookieStore.get("tradle_device")?.value;
+    if (!deviceCookie || deviceCookie !== payload.deviceId) {
+      return null;
+    }
+  } else if (typeof payload.uaHash === "string") {
     const currentUaHash = await getRequestUserAgentHash();
     if (currentUaHash && payload.uaHash !== currentUaHash) {
       return null;
     }
   }
 
-  if (typeof payload.deviceId === "string") {
-    const deviceCookie = cookieStore.get("tradle_device")?.value;
-    if (!deviceCookie || deviceCookie !== payload.deviceId) {
-      return null;
-    }
-  }
-
   return payload;
+}
+
+export async function refreshSessionIfNeeded(payload: any): Promise<void> {
+  if (!payload || typeof payload.userId !== "string") return;
+  const expSeconds = typeof payload.exp === "number" ? payload.exp : 0;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const rememberMe = Boolean(payload.rememberMe);
+  const thresholdSeconds = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
+
+  if (expSeconds > 0 && expSeconds - nowSeconds < thresholdSeconds) {
+    const cookieStore = await cookies();
+    const deviceId =
+      typeof payload.deviceId === "string"
+        ? payload.deviceId
+        : cookieStore.get("tradle_device")?.value;
+    const cookieData = await createSessionCookie(
+      payload.userId,
+      rememberMe,
+      payload.emailVerified === true,
+      deviceId
+    );
+    cookieStore.set(cookieData.name, cookieData.value, cookieData.options);
+  }
 }
 
 const globalForAuth = globalThis as unknown as {

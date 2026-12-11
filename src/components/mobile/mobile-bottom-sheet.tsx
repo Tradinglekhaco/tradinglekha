@@ -60,8 +60,10 @@ export function MobileBottomSheet({
   }, [isOpen, onClose]);
 
   const handleDragEnd = (_: any, info: PanInfo) => {
-    // If dragged down by >80px or with downward velocity > 300, dismiss
-    if (info.offset.y > 80 || info.velocity.y > 300) {
+    const sheetH =
+      sheetRef.current?.offsetHeight ||
+      (typeof window !== "undefined" ? window.innerHeight * 0.85 : 600);
+    if (info.offset.y > sheetH * 0.88 || (info.velocity.y > 1100 && info.offset.y > sheetH * 0.42)) {
       playSound("click");
       onClose();
     }
@@ -100,8 +102,10 @@ export function MobileBottomSheet({
             drag="y"
             dragControls={dragControls}
             dragListener={false}
-            dragConstraints={{ top: 0, bottom: 400 }}
-            dragElastic={0.08}
+            dragConstraints={{ top: 0 }}
+            dragElastic={{ top: 0.03, bottom: 0.08 }}
+            dragMomentum={false}
+            transition={{ type: "spring", stiffness: 480, damping: 36, mass: 0.65 }}
             onDragEnd={handleDragEnd}
             style={{ willChange: "transform" }}
             className={`relative w-full ${maxHeight} flex flex-col bg-card border-t border-border rounded-t-2xl shadow-2xl z-10 overflow-hidden touch-pan-y pb-[env(safe-area-inset-bottom,0px)]`}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -88,8 +88,13 @@ export function MobileAccountSheet({
     };
   }, [isOpen, onClose]);
 
+  const sheetRef = useRef<HTMLDivElement>(null);
+
   const handleDragEnd = (_: any, info: PanInfo) => {
-    if (info.offset.y > 85 || info.velocity.y > 320) {
+    const sheetH =
+      sheetRef.current?.offsetHeight ||
+      (typeof window !== "undefined" ? window.innerHeight * 0.55 : 420);
+    if (info.offset.y > sheetH * 0.88 || (info.velocity.y > 1100 && info.offset.y > sheetH * 0.42)) {
       playSound("click");
       onClose();
     }
@@ -131,15 +136,17 @@ export function MobileAccountSheet({
 
           {/* Bottom Sheet */}
           <motion.div
+            ref={sheetRef}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            transition={{ type: "spring", damping: 32, stiffness: 360, mass: 0.9 }}
+            transition={{ type: "spring", stiffness: 480, damping: 36, mass: 0.65 }}
             drag="y"
             dragControls={dragControls}
             dragListener={false}
-            dragConstraints={{ top: 0, bottom: 420 }}
-            dragElastic={0.08}
+            dragConstraints={{ top: 0 }}
+            dragElastic={{ top: 0.03, bottom: 0.08 }}
+            dragMomentum={false}
             onDragEnd={handleDragEnd}
             className="relative z-10 w-full max-h-[58dvh] min-h-[46dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t border-border/80 rounded-t-[26px] shadow-[0_-16px_50px_rgba(0,0,0,0.18)] dark:shadow-[0_-16px_50px_rgba(0,0,0,0.65)] overflow-hidden pb-[env(safe-area-inset-bottom,10px)]"
           >

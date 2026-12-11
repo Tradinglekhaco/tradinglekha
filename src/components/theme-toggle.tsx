@@ -13,10 +13,31 @@ export function ThemeToggle() {
     setMounted(true)
   }, [])
 
+  const persistThemePreference = (nextTheme: string) => {
+    try {
+      const raw = localStorage.getItem("tradinglekha_user");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.id) {
+        parsed.publicProfileConfig = {
+          ...(parsed.publicProfileConfig || {}),
+          uiTheme: nextTheme,
+        };
+        localStorage.setItem("tradinglekha_user", JSON.stringify(parsed));
+        fetch("/api/user/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uiTheme: nextTheme }),
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
   const toggleTheme = (e: React.MouseEvent) => {
     playSound("toggle");
     const isDark = resolvedTheme === "dark"
     const nextTheme = isDark ? "light" : "dark"
+    persistThemePreference(nextTheme)
 
     // Fallback for browsers that don't support View Transitions
     if (!document.startViewTransition) {

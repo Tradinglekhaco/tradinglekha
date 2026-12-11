@@ -40,9 +40,16 @@ export const MOOD_STEPS: MoodStep[] = [
   },
 ];
 
+function getLocalDateStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function getTodayKey(userId: string) {
-  const today = new Date().toISOString().slice(0, 10);
-  return `tradinglekha_daily_mood_${userId}_${today}`;
+  return `tradinglekha_daily_mood_${userId}_${getLocalDateStr()}`;
 }
 
 function MoodButtonSelector({
@@ -129,7 +136,13 @@ function MoodButtonSelector({
   );
 }
 
-export function MoodCheckinModal({ userId }: { userId?: string }) {
+export function MoodCheckinModal({
+  userId,
+  initialMoodCheckinDate,
+}: {
+  userId?: string;
+  initialMoodCheckinDate?: string | null;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<"daily" | "trade">("daily");
   const [tradeStep, setTradeStep] = useState<"before" | "after">("before");
@@ -149,20 +162,48 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
   }, []);
 
   const getDismissedKey = (uid: string) => {
-    const today = new Date().toISOString().slice(0, 10);
-    return `tradinglekha_mood_dismissed_${uid}_${today}`;
+    return `tradinglekha_mood_dismissed_${uid}_${getLocalDateStr()}`;
+  };
+
+  const persistDailyCheckinServer = (dateStr: string, label: string) => {
+    try {
+      const raw = localStorage.getItem("tradinglekha_user");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.id) {
+          parsed.publicProfileConfig = {
+            ...(parsed.publicProfileConfig || {}),
+            moodCheckinDate: dateStr,
+            moodCheckinLabel: label,
+          };
+          localStorage.setItem("tradinglekha_user", JSON.stringify(parsed));
+        }
+      }
+    } catch {}
+    fetch("/api/user/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        moodCheckinDate: dateStr,
+        moodCheckinLabel: label,
+      }),
+    }).catch(() => {});
   };
 
   const handleDismiss = () => {
     if (userId && typeof window !== "undefined" && mode === "daily") {
+      const today = getLocalDateStr();
       localStorage.setItem(getDismissedKey(userId), "1");
+      persistDailyCheckinServer(today, "SKIPPED");
     }
     setIsOpen(false);
   };
 
-  // 1. Trigger once per day on first dashboard visit (unless logged or dismissed today)
+  // 1. Trigger once per day across all devices (unless logged or dismissed today)
   useEffect(() => {
     if (!userId || typeof window === "undefined") return;
+    const today = getLocalDateStr();
+    if (initialMoodCheckinDate === today) return;
     const key = getTodayKey(userId);
     const dismissedKey = getDismissedKey(userId);
     if (!localStorage.getItem(key) && !localStorage.getItem(dismissedKey)) {
@@ -173,13 +214,13 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
       }, 900);
       return () => clearTimeout(timer);
     }
-  }, [userId]);
+  }, [userId, initialMoodCheckinDate]);
 
   const saveMoodLog = async () => {
     if (!userId) return;
     setSaving(true);
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getLocalDateStr();
       const logsKey = `tradinglekha_mood_logs_${userId}`;
       const existingRaw = localStorage.getItem(logsKey);
       const logs = existingRaw ? JSON.parse(existingRaw) : [];
@@ -195,6 +236,7 @@ export function MoodCheckinModal({ userId }: { userId?: string }) {
         };
         localStorage.setItem(getTodayKey(userId), JSON.stringify(entry));
         localStorage.setItem(logsKey, JSON.stringify([entry, ...logs].slice(0, 200)));
+        persistDailyCheckinServer(today, step.label);
         window.dispatchEvent(new CustomEvent("moodLogged", { detail: entry }));
         toast.success(`Daily mindset logged: ${step.label}`);
       } else {

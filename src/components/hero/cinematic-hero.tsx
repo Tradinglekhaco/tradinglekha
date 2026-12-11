@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { MagneticButton } from '@/components/motion/magnetic-button';
@@ -49,9 +48,9 @@ export function CinematicHero({ user }: { user: any }) {
   return (
     <div className="relative w-full z-10">
       <div className="relative w-full flex flex-col items-center justify-center pt-28 sm:pt-36 md:pt-40 pb-3 pointer-events-auto z-0">
-        <motion.section className="w-full max-w-[1200px] px-4 sm:px-6 flex flex-col items-center text-center pointer-events-auto relative">
+        <section className="w-full max-w-[1200px] px-4 sm:px-6 flex flex-col items-center text-center pointer-events-auto relative">
           {/* Auto-Morphing Single-Line Motto Headline */}
-          <div className="mb-6 sm:mb-8 flex flex-col items-center justify-center select-none">
+          <div className="mb-6 sm:mb-8 flex flex-col items-center justify-center select-none hero-animate-in">
             <h1 className="inline-flex flex-wrap sm:flex-nowrap items-baseline justify-center gap-x-2 sm:gap-x-3 px-2 tracking-tight text-zinc-900 dark:text-white leading-[1.1]">
               <span
                 aria-hidden="true"
@@ -83,24 +82,20 @@ export function CinematicHero({ user }: { user: any }) {
             </h1>
           </div>
 
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.15, ease: 'easeOut' }}
-            className="text-sm sm:text-lg md:text-[19px] text-zinc-500 dark:text-zinc-400 max-w-2xl mb-7 sm:mb-9 leading-relaxed font-medium"
+          <p
+            style={{ animationDelay: '90ms' }}
+            className="hero-animate-in text-sm sm:text-lg md:text-[19px] text-zinc-600 dark:text-zinc-400 max-w-2xl mb-7 sm:mb-9 leading-relaxed font-medium"
           >
             A{' '}
             <span className="underline decoration-emerald-500/80 underline-offset-4 font-semibold text-zinc-900 dark:text-zinc-100">
               FREE trading journal.
             </span>{' '}
             Import broker CSVs in seconds, score your 6-pillar execution discipline, and uncover where you actually win or lose.
-          </motion.p>
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.22, ease: 'easeOut' }}
-            className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
+          <div
+            style={{ animationDelay: '180ms' }}
+            className="hero-animate-in flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
           >
             <MagneticButton>
               {isLoggedIn ? (
@@ -142,29 +137,27 @@ export function CinematicHero({ user }: { user: any }) {
                 See it work
               </Link>
             </MagneticButton>
-          </motion.div>
+          </div>
 
           {/* Compact Trust & Platform Highlights */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.3, ease: 'easeOut' }}
-            className="mt-7 sm:mt-8 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-center"
+          <div
+            style={{ animationDelay: '270ms' }}
+            className="hero-animate-in mt-7 sm:mt-8 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-center"
           >
             <div>
               <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">6-Pillar</div>
-              <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">discipline score</div>
+              <div className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400">discipline score</div>
             </div>
             <div>
               <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">Advanced Analytics</div>
-              <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">leaks &amp; R-multiples</div>
+              <div className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400">leaks &amp; R-multiples</div>
             </div>
             <div>
               <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">INR &amp; USD</div>
-              <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">multi-market P&amp;L</div>
+              <div className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400">multi-market P&amp;L</div>
             </div>
-          </motion.div>
-        </motion.section>
+          </div>
+        </section>
       </div>
     </div>
   );

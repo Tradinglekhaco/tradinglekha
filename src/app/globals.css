@@ -264,6 +264,29 @@ body {
 /* Mobile Touch & Viewport Foundation */
 html, body {
   -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+@keyframes heroFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-animate-in {
+  animation: heroFadeUp 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-animate-in {
+    animation: none;
+  }
 }
 
 button, a, input, select, textarea, [role="button"], [role="tab"], [role="checkbox"], [role="dialog"], [role="menuitem"] {

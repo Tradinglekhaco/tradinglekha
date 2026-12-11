@@ -38,41 +38,43 @@ export async function middleware(req: NextRequest) {
       });
       payload = decrypted.payload;
 
-      const currentUaHash = await computeUserAgentHash(req.headers.get("user-agent"));
-      const uaMatches = typeof payload.uaHash !== "string" || payload.uaHash === currentUaHash;
+      const hasDeviceId = typeof payload.deviceId === "string";
       const deviceMatches =
-        typeof payload.deviceId !== "string" || (Boolean(deviceCookie) && deviceCookie === payload.deviceId);
+        !hasDeviceId || (Boolean(deviceCookie) && deviceCookie === payload.deviceId);
+      const currentUaHash = await computeUserAgentHash(req.headers.get("user-agent"));
+      const uaMatches = hasDeviceId || typeof payload.uaHash !== "string" || payload.uaHash === currentUaHash;
 
       if (uaMatches && deviceMatches) {
         isAuthenticated = true;
 
-        // Sliding session logic: Only refresh if less than 7 days remaining out of 30 days
-        if (payload.rememberMe) {
-          const expSeconds = payload.exp || 0;
-          const nowSeconds = Math.floor(Date.now() / 1000);
-          const sevenDaysSeconds = 7 * 24 * 60 * 60;
+        // Sliding session logic:
+        // - rememberMe (30d): refresh when < 7 days remaining
+        // - standard (1d): refresh when < 12 hours remaining so active users stay signed in
+        const expSeconds = payload.exp || 0;
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const rememberMe = Boolean(payload.rememberMe);
+        const refreshThresholdSeconds = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
 
-          if (expSeconds - nowSeconds < sevenDaysSeconds) {
-            const expiresInMs = 30 * 24 * 60 * 60 * 1000;
-            const expires = new Date(Date.now() + expiresInMs);
-            payload.expires = expires.toISOString();
+        if (expSeconds > 0 && expSeconds - nowSeconds < refreshThresholdSeconds) {
+          const expiresInMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+          const expires = new Date(Date.now() + expiresInMs);
+          payload.expires = expires.toISOString();
 
-            const refreshedToken = await new EncryptJWT(payload)
-              .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-              .setIssuedAt()
-              .setExpirationTime("30d")
-              .encrypt(key);
+          const refreshedToken = await new EncryptJWT(payload)
+            .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+            .setIssuedAt()
+            .setExpirationTime(rememberMe ? "30d" : "1d")
+            .encrypt(key);
 
-            response.cookies.set({
-              name: "tradle_session",
-              value: refreshedToken,
-              expires: expires,
-              httpOnly: true,
-              secure: process.env.NODE_ENV === "production",
-              sameSite: "lax",
-              path: "/",
-            });
-          }
+          response.cookies.set({
+            name: "tradle_session",
+            value: refreshedToken,
+            expires: rememberMe ? expires : undefined,
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "lax",
+            path: "/",
+          });
         }
       } else {
         isAuthenticated = false;

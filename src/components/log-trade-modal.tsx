@@ -32,7 +32,16 @@ import {
   Camera,
   BookOpen,
   Lock,
+  Trash2,
+  FileEdit,
 } from "lucide-react";
+import {
+  getTradeDrafts,
+  saveTradeDraft,
+  deleteTradeDraft,
+  TRADE_DRAFTS_EVENT,
+  type TradeDraft,
+} from "@/lib/trade-drafts";
 import { toast } from "sonner";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, getAccountName, UserProfileAccount } from "@/lib/trade-accounts";
@@ -245,6 +254,7 @@ const CsvTradeRow = React.memo(function CsvTradeRow({
 export function LogTradeModal({
   customTrigger,
   existingTrade,
+  initialDraft,
   onTradeSaved,
   isOpen: externalIsOpen,
   onClose: externalOnClose,
@@ -252,6 +262,7 @@ export function LogTradeModal({
 }: {
   customTrigger?: React.ReactNode;
   existingTrade?: any;
+  initialDraft?: TradeDraft | null;
   onTradeSaved?: (trade: any) => void;
   isOpen?: boolean;
   onClose?: () => void;
@@ -263,6 +274,10 @@ export function LogTradeModal({
     setInternalIsOpen(val);
     if (!val && externalOnClose) externalOnClose();
   };
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(initialDraft?.id ?? null);
+  const [drafts, setDrafts] = useState<TradeDraft[]>([]);
+  const [showDraftPicker, setShowDraftPicker] = useState(false);
+  const draftPickerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   const [availableSetups, setAvailableSetups] = useState<any[]>([]);
   const [isSetupDropdownOpen, setIsSetupDropdownOpen] = useState(false);
@@ -2359,6 +2374,14 @@ export function LogTradeModal({
       });
 
       if (!res.ok) {
+        if (res.status === 401) {
+          setIsBatchSaving(false);
+          toast.error("Your session has expired. Please log in again.");
+          if (typeof window !== "undefined") {
+            setTimeout(() => window.location.replace("/auth/login"), 1200);
+          }
+          return;
+        }
         const rawText = await res.text().catch(() => "");
         let errMsg = "Failed to save trades to server. Please try again.";
         try {
@@ -2934,6 +2957,15 @@ export function LogTradeModal({
       );
 
       if (!res.ok) {
+        if (res.status === 401) {
+          setIsSaving(false);
+          setSaveButtonState("idle");
+          toast.error("Your session has expired. Please log in again.");
+          if (typeof window !== "undefined") {
+            setTimeout(() => window.location.replace("/auth/login"), 1200);
+          }
+          return;
+        }
         const rawText = await res.text().catch(() => "");
         let errMsg =
           res.status === 409
@@ -2989,6 +3021,11 @@ export function LogTradeModal({
       playSound("success_trade_added");
 
       setTimeout(() => {
+        if (activeDraftId) {
+          deleteTradeDraft(activeDraftId);
+          setActiveDraftId(null);
+        }
+        resetNewTradeForm();
         setIsOpen(false);
         setIsSaving(false);
         setSaveButtonState("idle");
@@ -3028,6 +3065,160 @@ export function LogTradeModal({
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [isMobileSheet, setIsMobileSheet] = useState(false);
   const sheetDragControls = useDragControls();
+  const tradeSheetRef = useRef<HTMLDivElement>(null);
+
+  const buildCurrentDraft = useCallback((): TradeDraft => {
+    return {
+      id: activeDraftId || `draft-${Date.now()}`,
+      savedAt: Date.now(),
+      targetAccount,
+      tradeMode,
+      tradeCurrency,
+      symbol,
+      timeframe,
+      setup,
+      notes,
+      positiveNotes,
+      negativeNotes,
+      selectedPositiveTags,
+      selectedNegativeTags,
+      activeNoteTab,
+      entryTime,
+      exitTime,
+      fees,
+      emotion,
+      grade,
+      followedPlan,
+      multiplier,
+      expiryDuration,
+      side,
+      entryPrice,
+      exitPrice,
+      size,
+      stopLoss,
+      target,
+      riskAmount,
+      plannedReward,
+      riskReward,
+      marketType,
+      othersPnlMode,
+      manualGrossPnl,
+      manualNetPnl,
+      stakeAmount,
+      payoutPercent,
+      optionType,
+      binaryResult,
+      screenshotUrl,
+    };
+  }, [
+    activeDraftId, targetAccount, tradeMode, tradeCurrency, symbol, timeframe, setup,
+    notes, positiveNotes, negativeNotes, selectedPositiveTags, selectedNegativeTags,
+    activeNoteTab, entryTime, exitTime, fees, emotion, grade, followedPlan,
+    multiplier, expiryDuration, side, entryPrice, exitPrice, size, stopLoss, target,
+    riskAmount, plannedReward, riskReward, marketType, othersPnlMode, manualGrossPnl,
+    manualNetPnl, stakeAmount, payoutPercent, optionType, binaryResult, screenshotUrl,
+  ]);
+
+  const applyDraft = useCallback((d: TradeDraft) => {
+    setActiveDraftId(d.id);
+    if (d.targetAccount) setTargetAccount(d.targetAccount);
+    if (d.tradeMode) setTradeMode(d.tradeMode);
+    if (d.tradeCurrency) setTradeCurrency(d.tradeCurrency);
+    setSymbol(d.symbol || "");
+    setTimeframe(d.timeframe || "");
+    setSetup(d.setup || "");
+    setNotes(d.notes || "");
+    setPositiveNotes(d.positiveNotes || "");
+    setNegativeNotes(d.negativeNotes || "");
+    setSelectedPositiveTags(Array.isArray(d.selectedPositiveTags) ? d.selectedPositiveTags : []);
+    setSelectedNegativeTags(Array.isArray(d.selectedNegativeTags) ? d.selectedNegativeTags : []);
+    if (d.activeNoteTab) setActiveNoteTab(d.activeNoteTab);
+    if (d.entryTime) setEntryTime(d.entryTime);
+    setExitTime(d.exitTime || "");
+    setFees(d.fees ?? "0");
+    if (d.emotion) setEmotion(d.emotion);
+    if (d.grade) setGrade(d.grade);
+    setFollowedPlan(d.followedPlan ?? true);
+    setMultiplier(d.multiplier || "1");
+    setExpiryDuration(d.expiryDuration || "");
+    if (d.side) setSide(d.side);
+    setEntryPrice(d.entryPrice || "");
+    setExitPrice(d.exitPrice || "");
+    setSize(d.size || "1");
+    setStopLoss(d.stopLoss || "");
+    setTarget(d.target || "");
+    setRiskAmount(d.riskAmount || "");
+    setPlannedReward(d.plannedReward || "");
+    setRiskReward(d.riskReward || "");
+    if (d.marketType) setMarketType(normalizeMarketType(d.marketType));
+    if (d.othersPnlMode) setOthersPnlMode(d.othersPnlMode);
+    setManualGrossPnl(d.manualGrossPnl || "");
+    setManualNetPnl(d.manualNetPnl || "");
+    setStakeAmount(d.stakeAmount || "");
+    setPayoutPercent(d.payoutPercent || "");
+    if (d.optionType) setOptionType(d.optionType);
+    if (d.binaryResult) setBinaryResult(d.binaryResult);
+    setScreenshotUrl(d.screenshotUrl || "");
+  }, []);
+
+  const resetNewTradeForm = useCallback(() => {
+    setActiveDraftId(null);
+    setSymbol("");
+    setTimeframe("");
+    setSetup("");
+    setNotes("");
+    setPositiveNotes("");
+    setNegativeNotes("");
+    setSelectedPositiveTags([]);
+    setSelectedNegativeTags([]);
+    setEntryTime(formatForDateTimeInput(new Date()));
+    setExitTime("");
+    setFees("0");
+    setEntryPrice("");
+    setExitPrice("");
+    setSize("1");
+    setStopLoss("");
+    setTarget("");
+    setRiskAmount("");
+    setPlannedReward("");
+    setRiskReward("");
+    setManualGrossPnl("");
+    setManualNetPnl("");
+    setStakeAmount("");
+    setPayoutPercent("");
+    setScreenshotUrl("");
+    setExtraScreenshotUrl("");
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setDrafts(getTradeDrafts());
+    const onDraftsUpdated = (e: any) => {
+      if (Array.isArray(e?.detail)) setDrafts(e.detail);
+      else setDrafts(getTradeDrafts());
+    };
+    window.addEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
+    return () => window.removeEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && initialDraft && !existingTrade) {
+      applyDraft(initialDraft);
+    } else if (isOpen && initialDraft === null && !existingTrade && activeDraftId) {
+      resetNewTradeForm();
+    }
+  }, [isOpen, initialDraft, existingTrade, applyDraft, resetNewTradeForm, activeDraftId]);
+
+  useEffect(() => {
+    if (!showDraftPicker) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (draftPickerRef.current && !draftPickerRef.current.contains(e.target as Node)) {
+        setShowDraftPicker(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [showDraftPicker]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 639px)");
@@ -3068,7 +3259,10 @@ export function LogTradeModal({
 
   const handleSheetDragEnd = (_: any, info: PanInfo) => {
     if (!isMobileSheet) return;
-    if (info.offset.y > 90 || info.velocity.y > 320) {
+    const sheetH =
+      tradeSheetRef.current?.offsetHeight ||
+      (typeof window !== "undefined" ? window.innerHeight * 0.9 : 650);
+    if (info.offset.y > sheetH * 0.88 || (info.velocity.y > 1100 && info.offset.y > sheetH * 0.42)) {
       handleSafeClose();
     }
   };
@@ -3077,28 +3271,112 @@ export function LogTradeModal({
     if (e.target === e.currentTarget) handleSafeClose();
   };
 
+  const openTriggerWithDraftCheck = () => {
+    const latestDrafts = getTradeDrafts();
+    setDrafts(latestDrafts);
+    if (!existingTrade && latestDrafts.length > 0 && externalIsOpen === undefined) {
+      setShowDraftPicker((prev) => !prev);
+      return;
+    }
+    setIsOpen(true);
+  };
+
   const triggerElement = customTrigger ? (
     React.isValidElement(customTrigger) ? (
       React.cloneElement(customTrigger as React.ReactElement<any>, {
         onClick: (e: React.MouseEvent) => {
           const existingOnClick = (customTrigger.props as any)?.onClick;
           existingOnClick?.(e);
-          setIsOpen(true);
+          openTriggerWithDraftCheck();
         },
       })
     ) : (
-      <div onClick={() => setIsOpen(true)} className="cursor-pointer">
+      <div onClick={openTriggerWithDraftCheck} className="cursor-pointer">
         {customTrigger}
       </div>
     )
   ) : (
-    <button
-      onClick={() => setIsOpen(true)}
-      className="w-full flex items-center justify-center gap-2 py-2.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#2E5D9F] dark:hover:bg-[#5B8DEF] text-white rounded-lg text-sm font-semibold transition-all shadow-sm"
-    >
-      <Plus size={16} />
-      <span>Log Trade</span>
-    </button>
+    <div ref={draftPickerRef} className="relative w-full">
+      <button
+        type="button"
+        onClick={openTriggerWithDraftCheck}
+        className="w-full flex items-center justify-center gap-2 py-2.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-[#2E5D9F] dark:hover:bg-[#5B8DEF] text-white rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
+      >
+        <Plus size={16} />
+        <span>Log Trade</span>
+        {drafts.length > 0 && !existingTrade && (
+          <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-400/30">
+            {drafts.length}
+          </span>
+        )}
+      </button>
+
+      <AnimatePresence>
+        {showDraftPicker && drafts.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="absolute bottom-full left-0 right-0 mb-2 z-[900] rounded-xl border border-border bg-card shadow-2xl overflow-hidden"
+          >
+            <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between bg-muted/40">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Saved Drafts ({drafts.length})
+              </span>
+            </div>
+            <div className="max-h-48 overflow-y-auto divide-y divide-border/50">
+              {drafts.map((d) => (
+                <div
+                  key={d.id}
+                  onClick={() => {
+                    applyDraft(d);
+                    setShowDraftPicker(false);
+                    setIsOpen(true);
+                  }}
+                  className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {d.symbol?.trim() || "Untitled Trade"}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
+                      {new Date(d.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const next = deleteTradeDraft(d.id);
+                      setDrafts(next);
+                      if (next.length === 0) setShowDraftPicker(false);
+                    }}
+                    className="p-1 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    aria-label="Delete draft"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetNewTradeForm();
+                setShowDraftPicker(false);
+                setIsOpen(true);
+              }}
+              className="w-full px-3 py-2.5 border-t border-border bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>New Trade</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 
   return (
@@ -3127,10 +3405,11 @@ export function LogTradeModal({
                 />
 
                 <motion.div
+                  ref={tradeSheetRef}
                   key={isMobileSheet ? "trade-mobile-sheet" : "trade-desktop-modal"}
                   initial={
                     isMobileSheet
-                      ? { y: "100%", opacity: 0.9 }
+                      ? { y: "100%", opacity: 0.96 }
                       : { y: 18, scale: 0.97, opacity: 0 }
                   }
                   animate={
@@ -3140,20 +3419,21 @@ export function LogTradeModal({
                   }
                   exit={
                     isMobileSheet
-                      ? { y: "100%", opacity: 0.9 }
+                      ? { y: "100%", opacity: 0.96 }
                       : { y: 12, scale: 0.97, opacity: 0 }
                   }
                   transition={{
                     type: "spring",
-                    stiffness: 380,
-                    damping: 34,
-                    mass: 0.85,
+                    stiffness: 480,
+                    damping: 36,
+                    mass: 0.65,
                   }}
                   drag={isMobileSheet ? "y" : false}
                   dragControls={sheetDragControls}
                   dragListener={false}
-                  dragConstraints={{ top: 0, bottom: 500 }}
-                  dragElastic={{ top: 0, bottom: 0.2 }}
+                  dragConstraints={{ top: 0 }}
+                  dragElastic={{ top: 0.03, bottom: 0.08 }}
+                  dragMomentum={false}
                   onDragEnd={handleSheetDragEnd}
                   onClick={(e) => e.stopPropagation()}
                   onPointerDown={(e) => e.stopPropagation()}
@@ -5899,19 +6179,81 @@ export function LogTradeModal({
           document.body
         )}
 
-      <SiteConfirmModal
-        open={showDiscardConfirm}
-        title="Discard Unsaved Trade?"
-        description="You have unsaved trade details entered. Are you sure you want to discard them and close this form?"
-        confirmLabel="Discard Changes"
-        cancelLabel="Keep Editing"
-        tone="warning"
-        onConfirm={() => {
-          setShowDiscardConfirm(false);
-          setIsOpen(false);
-        }}
-        onCancel={() => setShowDiscardConfirm(false)}
-      />
+      {mounted && showDiscardConfirm && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-150"
+          onClick={() => setShowDiscardConfirm(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border bg-amber-500/10 border-amber-500/25 text-amber-500">
+                  <FileEdit size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground leading-snug">
+                    Save Trade as Draft?
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    You have an incomplete trade log. Save it to drafts or delete it.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeDraftId) {
+                    deleteTradeDraft(activeDraftId);
+                    setActiveDraftId(null);
+                  }
+                  resetNewTradeForm();
+                  setShowDiscardConfirm(false);
+                  setIsOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Trash2 size={13} />
+                <span>Delete</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const draft = buildCurrentDraft();
+                  saveTradeDraft(draft);
+                  setShowDiscardConfirm(false);
+                  setIsOpen(false);
+                  toast.success("Trade saved to drafts");
+                }}
+                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <FileEdit size={13} />
+                <span>Save Draft</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </>
   );
 }

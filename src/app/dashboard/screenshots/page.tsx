@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, PanInfo, useDragControls } from 'framer-motion';
 import { LazyViewportSection } from '@/components/ui/lazy-viewport-section';
 import {
   Search,
@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
   AlertCircle,
@@ -734,6 +735,28 @@ export default function ScreenshotsPage() {
     setSelectedIndex((selectedIndex - 1 + filteredTrades.length) % filteredTrades.length);
   };
 
+  const [isMobileView, setIsMobileView] = useState(false);
+  const viewerDragControls = useDragControls();
+  const mobileViewerSheetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobileView(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  const handleMobileViewerDragEnd = (_: any, info: PanInfo) => {
+    if (!isMobileView) return;
+    const sheetH =
+      mobileViewerSheetRef.current?.offsetHeight ||
+      (typeof window !== "undefined" ? window.innerHeight * 0.92 : 650);
+    if (info.offset.y > sheetH * 0.88 || (info.velocity.y > 1100 && info.offset.y > sheetH * 0.42)) {
+      setSelectedIndex(null);
+    }
+  };
+
   const handleSelectTrade = useCallback((index: number) => {
     setSelectedIndex(index);
     setZoomLevel(1);
@@ -756,6 +779,381 @@ export default function ScreenshotsPage() {
     const d = new Date(isoString);
     return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }, []);
+
+  const renderViewerInner = (inlineDesktop: boolean) => {
+    if (!selectedTrade) return null;
+    const shots = getTradeScreenshots(selectedTrade);
+    const safeIdx = activeShotIndex < shots.length ? activeShotIndex : 0;
+    const activeUrl = shots[safeIdx] || selectedTrade.screenshotUrl;
+
+    return (
+      <>
+        {/* Header */}
+        <div
+          onPointerDown={(e) => {
+            if (inlineDesktop || !isMobileView) return;
+            if ((e.target as HTMLElement)?.closest("button, a, input, select")) return;
+            viewerDragControls.start(e);
+          }}
+          className="flex flex-wrap items-center justify-between px-4 sm:px-5 py-3 border-b border-border bg-card/95 backdrop-blur-md gap-2.5 shrink-0 select-none"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {inlineDesktop && (
+              <button
+                type="button"
+                onClick={() => setSelectedIndex(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft size={14} />
+                <span>Back</span>
+              </button>
+            )}
+            {selectedTrade.itemType === "study" ? (
+              <>
+                <span className="text-sm sm:text-base font-bold text-foreground truncate">
+                  {selectedTrade.title}
+                </span>
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 capitalize shrink-0">
+                  {selectedTrade.category || "Study"}
+                </span>
+                <span className="text-xs text-muted-foreground hidden sm:inline font-mono shrink-0">
+                  {selectedTrade.date || formatDate(selectedTrade.openedAt)}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-sm sm:text-base font-bold text-foreground font-mono shrink-0">
+                  {selectedTrade.symbol}
+                </span>
+                <span
+                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${
+                    selectedTrade.side === "LONG"
+                      ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
+                      : "text-rose-500 bg-rose-500/10 border-rose-500/20"
+                  }`}
+                >
+                  {selectedTrade.side}
+                </span>
+                <span className="text-xs text-muted-foreground hidden sm:inline shrink-0">
+                  {formatDate(selectedTrade.openedAt)}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeUrl && (
+              <a
+                href={activeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
+                title="Open original screenshot in full resolution"
+              >
+                <span className="hidden sm:inline">Open Original Screenshot</span>
+                <span className="sm:hidden">Original</span>
+                <ExternalLink size={13} />
+              </a>
+            )}
+
+            <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border">
+              <button
+                type="button"
+                onClick={handlePrev}
+                className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
+                title="Previous (Left Arrow)"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="text-xs font-mono text-muted-foreground px-1">
+                {(selectedIndex ?? 0) + 1} / {filteredTrades.length}
+              </span>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
+                title="Next (Right Arrow)"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            {!inlineDesktop && (
+              <button
+                type="button"
+                onClick={() => setSelectedIndex(null)}
+                className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-xl transition-colors cursor-pointer"
+                title="Close viewer (Escape)"
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Body: Side-by-Side Split Viewport on Desktop, Stacked Inside Sheet on Mobile */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          {/* Left Pane: Image Viewer */}
+          <div className="lg:col-span-7 flex flex-col min-h-[220px] sm:min-h-[280px] lg:min-h-0 bg-zinc-950 relative overflow-hidden">
+            <div className="relative flex-1 min-h-0 w-full flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeUrl}
+                alt={selectedTrade.title || selectedTrade.symbol || "Screenshot"}
+                style={{
+                  transform: `scale(${zoomLevel})`,
+                  transition: "transform 0.15s ease-out",
+                }}
+                className="max-w-full max-h-full object-contain select-none"
+              />
+
+              {shots.length > 1 && (
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-xs font-mono text-white">
+                  <Layers size={12} className="text-emerald-400" />
+                  <span>Chart {safeIdx + 1} of {shots.length}</span>
+                </div>
+              )}
+
+              <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-xs text-zinc-300">
+                <button
+                  onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
+                  className="p-1 hover:text-white rounded cursor-pointer"
+                  title="Zoom out"
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <span className="px-1.5 font-mono text-[11px]">
+                  {Math.round(zoomLevel * 100)}%
+                </span>
+                <button
+                  onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
+                  className="p-1 hover:text-white rounded cursor-pointer"
+                  title="Zoom in"
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button
+                  onClick={() => setZoomLevel(1)}
+                  className="p-1 hover:text-white rounded ml-1 cursor-pointer"
+                  title="Reset zoom"
+                >
+                  <RotateCcw size={13} />
+                </button>
+              </div>
+            </div>
+
+            {shots.length > 1 && (
+              <div className="flex items-center gap-2 px-3 py-2 border-t border-zinc-800/80 bg-zinc-950/95 overflow-x-auto">
+                {shots.map((url, idx) => (
+                  <button
+                    key={`${url}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveShotIndex(idx);
+                      setZoomLevel(1);
+                    }}
+                    className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                      safeIdx === idx
+                        ? "bg-white text-zinc-950 border-white shadow-xs"
+                        : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt={`Chart ${idx + 1}`}
+                      className="w-7 h-5 rounded object-cover border border-zinc-700"
+                    />
+                    <span>Chart {idx + 1}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right Pane: Notes & Details */}
+          <div className="lg:col-span-5 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 border-t lg:border-t-0 lg:border-l border-border bg-card/40 space-y-4">
+            {selectedTrade.itemType === "study" ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
+                      {selectedTrade.category || "Study"}
+                    </span>
+                    <span className="text-xs text-muted-foreground font-mono">
+                      {selectedTrade.date || selectedTrade.openedAt?.split("T")[0]}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStudyScreenshot(selectedTrade.id)}
+                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-rose-500/20 cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                    Study Notes & Observations
+                  </span>
+                  <div className="p-4 rounded-xl border border-border bg-card text-xs sm:text-sm text-foreground leading-relaxed whitespace-pre-wrap min-h-[140px]">
+                    {selectedTrade.notes || "No notes recorded for this study screenshot."}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
+                    <span
+                      className={`text-sm font-bold font-mono whitespace-nowrap ${
+                        Number(selectedTrade.realizedPnl ?? 0) >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      <span className="inline-block whitespace-nowrap">{formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}</span>
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Realized R:R</span>
+                    <span className="text-sm font-bold font-mono text-foreground">
+                      {selectedTrade.riskReward
+                        ? Number(selectedTrade.riskReward) >= 0
+                          ? `1 : ${Number(selectedTrade.riskReward).toFixed(2)}`
+                          : `${Number(selectedTrade.riskReward).toFixed(2)}R`
+                        : "-"}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Entry Price</span>
+                    <span className="text-sm font-bold font-mono text-foreground">
+                      {selectedTrade.currency === "INR" ? "₹" : "$"}
+                      {Number(selectedTrade.entryPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Exit Price</span>
+                    <span className="text-sm font-bold font-mono text-foreground">
+                      {selectedTrade.currency === "INR" ? "₹" : "$"}
+                      {Number(selectedTrade.exitPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Position Size</span>
+                    <span className="text-sm font-bold font-mono text-foreground">
+                      {selectedTrade.size}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-secondary/45 border border-border">
+                    <span className="text-[11px] text-muted-foreground block">Hold Duration</span>
+                    <span className="text-sm font-bold font-mono text-foreground">
+                      {selectedTrade.holdMinutes ? `${selectedTrade.holdMinutes}m` : "-"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div className="p-3.5 rounded-xl border border-border bg-card space-y-2">
+                    <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                      <span className="font-semibold text-foreground">Strategy & Thesis</span>
+                      <span className="font-mono text-muted-foreground">
+                        {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                      {selectedTrade.entryReason || "No entry notes recorded for this execution."}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl border border-border bg-card space-y-2">
+                    <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                      <span className="font-semibold text-foreground">Execution & Discipline</span>
+                      {selectedTrade.followedPlan ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                          <CheckCircle2 size={13} /> Followed Plan
+                        </span>
+                      ) : (
+                        <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
+                          <AlertCircle size={13} /> Off-Plan Action
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                      {selectedTrade.exitReason || "Trade closed according to parameters."}
+                    </p>
+                    {selectedTrade.lessonLearned && (
+                      <p className="text-foreground pt-2 border-t border-border/40 font-medium whitespace-pre-wrap">
+                        Takeaway: {selectedTrade.lessonLearned}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 sm:px-5 py-2.5 border-t border-border bg-card flex items-center justify-between shrink-0">
+          <span className="text-xs text-muted-foreground truncate">
+            {selectedTrade.itemType === "study" ? (
+              <span>Study ID: <code className="font-mono">{selectedTrade.id}</code></span>
+            ) : (
+              <span>Trade ID: <code className="font-mono">{selectedTrade.id}</code></span>
+            )}
+          </span>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {selectedTrade.itemType === "study" ? (
+              <button
+                type="button"
+                onClick={() => setSelectedIndex(null)}
+                className="px-3.5 py-1.5 rounded-lg bg-secondary text-foreground font-semibold text-xs hover:bg-secondary/80 transition-colors cursor-pointer"
+              >
+                {inlineDesktop ? "Back to Gallery" : "Close Viewer"}
+              </button>
+            ) : (
+              <Link
+                href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountId || activeAccountId}`}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors"
+              >
+                <span>View in Trade Logs</span>
+                <ArrowUpRight size={13} />
+              </Link>
+            )}
+          </div>
+        </div>
+      </>
+    );
+  };
+
+  if (!isMobileView && selectedTrade) {
+    return (
+      <div className="w-full pb-6 animate-in fade-in duration-150">
+        <div className="w-full bg-card border border-border rounded-2xl shadow-sm overflow-hidden flex flex-col h-[calc(100vh-9.5rem)] min-h-[540px] max-h-[820px]">
+          {renderViewerInner(true)}
+        </div>
+
+        <SiteConfirmModal
+          open={Boolean(pendingDeleteStudyId)}
+          title="Delete Study Screenshot?"
+          description="This personal study screenshot will be permanently removed from your gallery."
+          confirmLabel="Delete Screenshot"
+          tone="danger"
+          onConfirm={confirmDeleteStudyScreenshot}
+          onCancel={() => setPendingDeleteStudyId(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="w-full space-y-2.5 pb-16 animate-in fade-in duration-200">
@@ -1084,11 +1482,15 @@ export default function ScreenshotsPage() {
             <h3 className="text-sm font-bold text-foreground">
               {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all"
                 ? "No matching screenshots"
+                : activeTab === "STUDY"
+                ? "No Personal Study Screenshots"
                 : "No Chart Screenshots Attached"}
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
               {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all"
                 ? "No trade screenshots match your current filter criteria."
+                : activeTab === "STUDY"
+                ? "Upload chart analysis, pattern studies, or research to build your personal study gallery."
                 : "Attach screenshots when logging trades to view them here in your visual gallery."}
             </p>
           </div>
@@ -1104,6 +1506,28 @@ export default function ScreenshotsPage() {
               className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
               Clear filters
+            </button>
+          ) : activeTab === "STUDY" ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (isMonthlyScreenshotLimitReached) {
+                  toast.error("Monthly study screenshot limit reached. Upgrade to unlock more.", {
+                    action: {
+                      label: "Upgrade",
+                      onClick: () => {
+                        window.location.href = "/dashboard/settings?tab=subscription";
+                      },
+                    },
+                  });
+                  return;
+                }
+                setIsStudyModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
+            >
+              <Plus size={14} />
+              <span>Add Personal Study Screenshot</span>
             </button>
           ) : (
             <LogTradeModal
@@ -1141,366 +1565,61 @@ export default function ScreenshotsPage() {
         </LazyViewportSection>
       )}
 
-      {/* Structured, Premium Lightbox Modal Overview with Deep Blur */}
-      {mounted && typeof document !== "undefined" && createPortal(
+      {/* Mobile Bottom Sheet Screenshot Viewer (slides smoothly from bottom, drag-to-play) */}
+      {mounted && isMobileView && typeof document !== "undefined" && createPortal(
         <AnimatePresence>
           {selectedTrade && (
             <div
-              className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-3xl animate-in fade-in duration-200"
+              className="fixed inset-0 z-[9999] flex flex-col justify-end"
               data-lenis-prevent="true"
             >
-              {/* Deep Backdrop */}
-              <div
-                className="absolute inset-0"
+              {/* Scrim */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                className="fixed inset-0 bg-black/70 backdrop-blur-[2px]"
                 onClick={() => setSelectedIndex(null)}
               />
 
               <motion.div
-                initial={{ opacity: 0, scale: 0.98, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.98, y: 8 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
+                ref={mobileViewerSheetRef}
+                initial={{ y: "100%", opacity: 0.96 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: "100%", opacity: 0.96 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 480,
+                  damping: 36,
+                  mass: 0.65,
+                }}
+                drag="y"
+                dragControls={viewerDragControls}
+                dragListener={false}
+                dragConstraints={{ top: 0 }}
+                dragElastic={{ top: 0.03, bottom: 0.08 }}
+                dragMomentum={false}
+                onDragEnd={handleMobileViewerDragEnd}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-10 w-full max-w-5xl max-h-[92vh] bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+                style={{ willChange: "transform" }}
+                className="relative z-10 w-full h-[92dvh] bg-card border-t border-border rounded-t-2xl shadow-2xl overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom,0px)]"
               >
-                {/* Modal Header */}
-                <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-border bg-card/95 backdrop-blur-md gap-3">
-                  <div className="flex items-center gap-2.5">
-                    {selectedTrade.itemType === "study" ? (
-                      <>
-                        <span className="text-base font-bold text-foreground">
-                          {selectedTrade.title}
-                        </span>
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 capitalize">
-                          {selectedTrade.category || "Study"}
-                        </span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline font-mono">
-                          {selectedTrade.date || formatDate(selectedTrade.openedAt)}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-base font-bold text-foreground font-mono">
-                          {selectedTrade.symbol}
-                        </span>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                            selectedTrade.side === "LONG"
-                              ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
-                              : "text-rose-500 bg-rose-500/10 border-rose-500/20"
-                          }`}
-                        >
-                          {selectedTrade.side}
-                        </span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">
-                          {formatDate(selectedTrade.openedAt)}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {/* The Prominent 'Open Original Screenshot' Button Requested by the User */}
-                    {(() => {
-                      const shots = getTradeScreenshots(selectedTrade);
-                      const activeUrl = shots[activeShotIndex] || selectedTrade.screenshotUrl;
-                      return activeUrl ? (
-                      <a
-                        href={activeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition-all shadow-sm cursor-pointer shrink-0"
-                        title="Open original screenshot in full resolution"
-                      >
-                        <span>Open Original Screenshot</span>
-                        <ExternalLink size={13} />
-                      </a>
-                      ) : null;
-                    })()}
-
-                    <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border">
-                      <button
-                        type="button"
-                        onClick={handlePrev}
-                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                        title="Previous trade (Left Arrow)"
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      <span className="text-xs font-mono text-muted-foreground px-1">
-                        {(selectedIndex ?? 0) + 1} / {filteredTrades.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="p-1 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors cursor-pointer"
-                        title="Next trade (Right Arrow)"
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIndex(null)}
-                      className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-xl transition-colors cursor-pointer ml-1"
-                      title="Close viewer (Escape)"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
+                {/* Interactive Drag Handle */}
+                <div
+                  onPointerDown={(e) => viewerDragControls.start(e)}
+                  className="w-full flex items-center justify-center pt-2.5 pb-1 shrink-0 cursor-grab active:cursor-grabbing touch-none select-none bg-card"
+                >
+                  <div className="w-12 h-1 bg-muted-foreground/30 rounded-full" />
                 </div>
 
-              {/* Modal Body */}
-              <div className="flex-1 overflow-y-auto space-y-4 p-5">
-                {/* Screenshot Lightbox with Zoom & Multi-Chart Switcher */}
-                {(() => {
-                  const shots = getTradeScreenshots(selectedTrade);
-                  const safeIdx = activeShotIndex < shots.length ? activeShotIndex : 0;
-                  const activeUrl = shots[safeIdx] || selectedTrade.screenshotUrl;
-                  return (
-                <div className="space-y-2">
-                  <div className="relative aspect-video w-full bg-zinc-950 rounded-xl overflow-hidden border border-border flex items-center justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activeUrl}
-                      alt={selectedTrade.title || selectedTrade.symbol || "Screenshot"}
-                      style={{
-                        transform: `scale(${zoomLevel})`,
-                        transition: "transform 0.15s ease-out",
-                      }}
-                      className="max-w-full max-h-[460px] object-contain select-none"
-                    />
-
-                    {shots.length > 1 && (
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-700 text-xs font-mono text-white">
-                        <Layers size={12} className="text-emerald-400" />
-                        <span>Chart {safeIdx + 1} of {shots.length}</span>
-                      </div>
-                    )}
-
-                    {/* Minimal Zoom Controls */}
-                    <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-xs text-zinc-300">
-                      <button
-                        onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
-                        className="p-1 hover:text-white rounded cursor-pointer"
-                        title="Zoom out"
-                      >
-                        <ZoomOut size={14} />
-                      </button>
-                      <span className="px-1.5 font-mono text-[11px]">
-                        {Math.round(zoomLevel * 100)}%
-                      </span>
-                      <button
-                        onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
-                        className="p-1 hover:text-white rounded cursor-pointer"
-                        title="Zoom in"
-                      >
-                        <ZoomIn size={14} />
-                      </button>
-                      <button
-                        onClick={() => setZoomLevel(1)}
-                        className="p-1 hover:text-white rounded ml-1 cursor-pointer"
-                        title="Reset zoom"
-                      >
-                        <RotateCcw size={13} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {shots.length > 1 && (
-                    <div className="flex items-center gap-2 pt-1">
-                      {shots.map((url, idx) => (
-                        <button
-                          key={`${url}-${idx}`}
-                          type="button"
-                          onClick={() => {
-                            setActiveShotIndex(idx);
-                            setZoomLevel(1);
-                          }}
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                            safeIdx === idx
-                              ? "bg-foreground text-background border-foreground shadow-xs"
-                              : "bg-secondary/60 text-muted-foreground border-border hover:text-foreground"
-                          }`}
-                        >
-                          <img
-                            src={url}
-                            alt={`Chart ${idx + 1}`}
-                            className="w-7 h-5 rounded object-cover border border-border/50"
-                          />
-                          <span>Chart {idx + 1}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                  );
-                })()}
-
-                {selectedTrade.itemType === "study" ? (
-                  /* Personal Study Screenshot Details */
-                  <div className="space-y-4">
-                    <div className="p-4 rounded-xl border border-border bg-card space-y-3">
-                      <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                            {selectedTrade.category || "Study"}
-                          </span>
-                          <span className="text-xs text-muted-foreground font-mono">
-                            {selectedTrade.date || selectedTrade.openedAt?.split("T")[0]}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteStudyScreenshot(selectedTrade.id)}
-                          className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-rose-500/20 cursor-pointer"
-                        >
-                          <Trash2 size={13} />
-                          <span>Delete Screenshot</span>
-                        </button>
-                      </div>
-                      <div className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
-                        {selectedTrade.notes || "No notes recorded for this study screenshot."}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* Telemetry Metrics Bar */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
-                        <span
-                          className={`text-sm font-bold font-mono whitespace-nowrap ${
-                            Number(selectedTrade.realizedPnl ?? 0) >= 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-rose-600 dark:text-rose-400"
-                          }`}
-                        >
-                          <span className="inline-block whitespace-nowrap">{formatMoney(Number(selectedTrade.realizedPnl ?? 0), selectedTrade.currency)}</span>
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Entry Price</span>
-                        <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.currency === "INR" ? "₹" : "$"}
-                          {Number(selectedTrade.entryPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Exit Price</span>
-                        <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.currency === "INR" ? "₹" : "$"}
-                          {Number(selectedTrade.exitPrice).toLocaleString(selectedTrade.currency === "INR" ? "en-IN" : "en-US")}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Position Size</span>
-                        <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.size}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Realized R:R</span>
-                        <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.riskReward
-                            ? Number(selectedTrade.riskReward) >= 0
-                              ? `1 : ${Number(selectedTrade.riskReward).toFixed(2)}`
-                              : `${Number(selectedTrade.riskReward).toFixed(2)}R`
-                            : "-"}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-secondary/50 border border-border">
-                        <span className="text-[11px] text-muted-foreground block">Hold Duration</span>
-                        <span className="text-sm font-bold font-mono text-foreground">
-                          {selectedTrade.holdMinutes ? `${selectedTrade.holdMinutes}m` : "-"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Structured Notes & Setup Details */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                      <div className="p-4 rounded-xl border border-border bg-card space-y-2">
-                        <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                          <span className="font-semibold text-foreground">Strategy & Thesis</span>
-                          <span className="font-mono text-muted-foreground">
-                            {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
-                          </span>
-                        </div>
-                        <p className="text-muted-foreground leading-relaxed">
-                          {selectedTrade.entryReason || "No entry notes recorded for this execution."}
-                        </p>
-                      </div>
-
-                      <div className="p-4 rounded-xl border border-border bg-card space-y-2">
-                        <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                          <span className="font-semibold text-foreground">Execution & Discipline</span>
-                          {selectedTrade.followedPlan ? (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                              <CheckCircle2 size={13} /> Followed Plan
-                            </span>
-                          ) : (
-                            <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
-                              <AlertCircle size={13} /> Off-Plan Action
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-muted-foreground leading-relaxed">
-                          {selectedTrade.exitReason || "Trade closed according to parameters."}
-                        </p>
-                        {selectedTrade.lessonLearned && (
-                          <p className="text-foreground pt-1 border-t border-border/40 font-medium">
-                            Takeaway: {selectedTrade.lessonLearned}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Modal Footer */}
-              <div className="px-5 py-3 border-t border-border bg-card flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">
-                  {selectedTrade.itemType === "study" ? (
-                    <span>Study ID: <code className="font-mono">{selectedTrade.id}</code></span>
-                  ) : (
-                    <span>Trade ID: <code className="font-mono">{selectedTrade.id}</code></span>
-                  )}
-                </span>
-
-                <div className="flex items-center gap-2">
-                  {selectedTrade.itemType === "study" ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIndex(null)}
-                      className="px-3.5 py-1.5 rounded-lg bg-secondary text-foreground font-semibold text-xs hover:bg-secondary/80 transition-colors cursor-pointer"
-                    >
-                      Close Viewer
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountId || activeAccountId}`}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors"
-                    >
-                      <span>View in Trade Logs</span>
-                      <ArrowUpRight size={13} />
-                    </Link>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>,
-      document.body
-    )}
+                {renderViewerInner(false)}
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
 
     {/* Study Screenshot Upload / Add Modal */}
     {mounted && createPortal(

@@ -181,7 +181,7 @@ export function ComparisonSection() {
   return (
     <section
       id="matrix"
-      className="w-full px-2 sm:px-3 md:px-5 py-6 sm:py-10 font-sans"
+      className="w-full max-w-full overflow-x-hidden px-2 sm:px-3 md:px-5 py-6 sm:py-10 font-sans"
     >
       {/* Pure Frosted Glass Outer Container */}
       <div className="relative w-full mx-auto rounded-2xl border border-white/55 dark:border-white/15 bg-white/35 dark:bg-zinc-950/35 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.06)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.45)] overflow-hidden">
@@ -226,8 +226,8 @@ export function ComparisonSection() {
             </div>
 
             {/* RIGHT COLUMN: Comparison Table with Bold Raised Emerald TradingLekha Column */}
-            <div className="lg:col-span-8 min-w-0">
-              <div className="overflow-x-auto no-scrollbar -mx-2 sm:mx-0 px-2 sm:px-0 py-4">
+            <div className="lg:col-span-8 min-w-0 max-w-full">
+              <div className="w-full overflow-x-auto no-scrollbar py-4">
                 <div className="min-w-[640px] relative">
                   <table className="w-full text-left border-separate border-spacing-0 table-fixed">
                     <thead>

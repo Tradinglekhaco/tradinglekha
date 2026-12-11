@@ -48,7 +48,7 @@ export function TextMorph({
       {prefix !== null && prefix !== undefined && prefix !== "" ? (
         <span>{prefix}</span>
       ) : null}
-      <AnimatePresence mode="popLayout">
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={index}
           className="inline-flex flex-nowrap items-baseline justify-center whitespace-nowrap py-1 px-1"

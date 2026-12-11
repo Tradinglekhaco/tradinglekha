@@ -36,7 +36,7 @@ export function AnimatedNavLinks({
 
   return (
     <nav
-      className={`hidden md:flex items-center gap-1 relative ${className}`}
+      className={`hidden xl:flex items-center gap-1 relative ${className}`}
       onMouseLeave={() => setHoveredIndex(null)}
       aria-label="Desktop Primary Navigation"
     >

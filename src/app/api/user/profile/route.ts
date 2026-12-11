@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getSession, getUser, invalidateUserSessionCache } from "@/lib/auth";
+import { getSession, getUser, invalidateUserSessionCache, refreshSessionIfNeeded } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = await getUser();
+    const [session, user] = await Promise.all([getSession(), getUser()]);
     if (!user) {
       return NextResponse.json(
         { error: "Unauthorized" },
@@ -19,6 +19,10 @@ export async function GET() {
           },
         }
       );
+    }
+
+    if (session) {
+      await refreshSessionIfNeeded(session).catch(() => {});
     }
 
     return NextResponse.json(
@@ -45,7 +49,19 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { fullName, username: rawUsername, publicProfileConfig, phoneNumber, bio, mailingAddress, avatarUrl, leaderboardPrivacy } = body;
+    const {
+      fullName,
+      username: rawUsername,
+      publicProfileConfig,
+      phoneNumber,
+      bio,
+      mailingAddress,
+      avatarUrl,
+      leaderboardPrivacy,
+      uiTheme,
+      moodCheckinDate,
+      moodCheckinLabel,
+    } = body;
 
     let cleanUsername: string | null | undefined = undefined;
     if (rawUsername !== undefined) {
@@ -90,12 +106,50 @@ export async function PATCH(req: Request) {
       }
     }
 
+    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel) into publicProfileConfig
+    let mergedPublicProfileConfig: Record<string, any> | undefined = undefined;
+    const hasPreferenceUpdates =
+      uiTheme !== undefined || moodCheckinDate !== undefined || moodCheckinLabel !== undefined;
+
+    if (publicProfileConfig !== undefined || hasPreferenceUpdates) {
+      const existingUser = await prisma.user.findUnique({
+        where: { id: session.userId as string },
+        select: { publicProfileConfig: true },
+      });
+      const existingCfg =
+        existingUser?.publicProfileConfig && typeof existingUser.publicProfileConfig === "object"
+          ? (existingUser.publicProfileConfig as Record<string, any>)
+          : {};
+
+      const baseCfg =
+        publicProfileConfig !== undefined && typeof publicProfileConfig === "object" && publicProfileConfig !== null
+          ? {
+              ...(existingCfg.uiTheme !== undefined ? { uiTheme: existingCfg.uiTheme } : {}),
+              ...(existingCfg.moodCheckinDate !== undefined ? { moodCheckinDate: existingCfg.moodCheckinDate } : {}),
+              ...(existingCfg.moodCheckinLabel !== undefined ? { moodCheckinLabel: existingCfg.moodCheckinLabel } : {}),
+              ...publicProfileConfig,
+            }
+          : { ...existingCfg };
+
+      if (uiTheme === "light" || uiTheme === "dark" || uiTheme === "system") {
+        baseCfg.uiTheme = uiTheme;
+      }
+      if (typeof moodCheckinDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(moodCheckinDate)) {
+        baseCfg.moodCheckinDate = moodCheckinDate;
+      }
+      if (typeof moodCheckinLabel === "string") {
+        baseCfg.moodCheckinLabel = moodCheckinLabel.slice(0, 40);
+      }
+
+      mergedPublicProfileConfig = baseCfg;
+    }
+
     const user = await prisma.user.update({
       where: { id: session.userId as string },
       data: {
         ...(fullName !== undefined ? { fullName: fullName ? String(fullName).slice(0, 255) : null } : {}),
         ...(cleanUsername !== undefined ? { username: cleanUsername } : {}),
-        ...(publicProfileConfig !== undefined ? { publicProfileConfig } : {}),
+        ...(mergedPublicProfileConfig !== undefined ? { publicProfileConfig: mergedPublicProfileConfig } : {}),
         ...(phoneNumber !== undefined ? { phoneNumber: phoneNumber ? String(phoneNumber).slice(0, 20) : null } : {}),
         ...(bio !== undefined ? { bio: bio ? String(bio) : null } : {}),
         ...(mailingAddress !== undefined ? { mailingAddress: mailingAddress ? String(mailingAddress) : null } : {}),
