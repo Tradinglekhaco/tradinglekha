@@ -82,7 +82,10 @@ export default function AdminUsersPage() {
       params.set("page", String(page));
       params.set("limit", String(limit));
       
-      const res = await fetch(`/api/admin/users?${params.toString()}`);
+      const res = await fetch(`/api/admin/users?${params.toString()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
       if (!res.ok) {
         throw new Error("Failed to load registered users");
       }
@@ -224,6 +227,7 @@ export default function AdminUsersPage() {
         cycle ? `Updated plan to ${newTier} (${cycle})` : `Updated plan to ${newTier}`
       );
       setEditingUser(null);
+      await fetchUsers();
     } catch (err: any) {
       toast.error(err.message || "Failed to update plan");
     } finally {

@@ -368,7 +368,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
   const loadSubscriptionStatus = async () => {
     try {
-      const res = await fetch("/api/subscription");
+      const res = await fetch("/api/subscription", {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success) {

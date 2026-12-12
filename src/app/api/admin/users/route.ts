@@ -3,6 +3,14 @@ import { getOpsActor } from "@/lib/admin-auth";
 import { invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, no-cache, must-revalidate",
+  Pragma: "no-cache",
+  Vary: "Cookie",
+};
+
 export async function GET(req: NextRequest) {
   try {
     const actor = await getOpsActor();
@@ -249,24 +257,27 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({
-      success: true,
-      users: formattedUsers,
-      summary: {
-        totalUsers: totalAllUsers,
-        totalTraders: Math.max(0, totalAllUsers - totalAdmins),
-        totalEssential: Math.max(0, totalAllUsers - totalPro - totalPremium),
-        totalProMonthly,
-        totalProYearly,
-        totalPremium,
+    return NextResponse.json(
+      {
+        success: true,
+        users: formattedUsers,
+        summary: {
+          totalUsers: totalAllUsers,
+          totalTraders: Math.max(0, totalAllUsers - totalAdmins),
+          totalEssential: Math.max(0, totalAllUsers - totalPro - totalPremium),
+          totalProMonthly,
+          totalProYearly,
+          totalPremium,
+        },
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
       },
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
-      },
-    });
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: any) {
     console.error("Admin Users GET Error:", err);
     return NextResponse.json({ error: "Failed to fetch users", details: err?.message }, { status: 500 });
@@ -326,23 +337,23 @@ export async function PATCH(req: NextRequest) {
           ? 365
           : 30;
 
-      const periodEnd = new Date();
+      const now = new Date();
+      const periodEnd = new Date(now);
       periodEnd.setDate(periodEnd.getDate() + days);
 
-      await prisma.$transaction([
-        prisma.userSubscription.updateMany({
-          where: { userId: targetUserId, status: "active" },
-          data: { status: "cancelled", cancelledAt: new Date() },
-        }),
-        prisma.userSubscription.create({
-          data: {
-            userId: targetUserId,
-            planType: normalizedTier,
-            status: "active",
-            currentPeriodEnd: periodEnd,
-          },
-        }),
-      ]);
+      await prisma.userSubscription.updateMany({
+        where: { userId: targetUserId, status: "active" },
+        data: { status: "cancelled", cancelledAt: now },
+      });
+      await prisma.userSubscription.create({
+        data: {
+          userId: targetUserId,
+          planType: normalizedTier,
+          status: "active",
+          createdAt: now,
+          currentPeriodEnd: periodEnd,
+        },
+      });
       invalidateUserSessionCache(targetUserId);
       return NextResponse.json({
         success: true,
