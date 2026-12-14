@@ -241,6 +241,21 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         }, 150);
       }
     }
+    const editParam = searchParams.get("edit");
+    if (editParam === "username" || editParam === "profile") {
+      setActiveTab("profile");
+      setIsEditingProfile(true);
+      if (editParam === "username") {
+        setTimeout(() => {
+          const el = document.getElementById("settings-username-field");
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            const inputEl = el.querySelector("input");
+            if (inputEl) inputEl.focus();
+          }
+        }, 220);
+      }
+    }
   }, [searchParams]);
 
   const handleTabChange = (newTab: string) => {
@@ -751,6 +766,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           }
         }
         setIsSaved(true);
+        setIsEditingProfile(false);
         toast.success("Profile and avatar updated successfully!");
         // Dispatch live event to update top header avatar instantaneously
         window.dispatchEvent(new CustomEvent("userProfileUpdated", { detail: { avatarUrl } }));
@@ -1319,7 +1335,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       initialVerified={user?.emailVerified === true}
                       variant="card"
                     />
-                    <div className="sm:col-span-2">
+                    <div id="settings-username-field" className="sm:col-span-2">
                       <Input 
                         label="Unique Username (tradinglekha.com/@username)" 
                         type="text" 
@@ -2963,6 +2979,56 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
         </HorizontalTabSlide>
       )}
+
+      {/* Sticky Bottom Save / Done Bar when editing profile with unsaved changes */}
+      {(() => {
+        if (!isEditingProfile || activeTab !== "profile") return null;
+        const baseFullName = user?.fullName || "";
+        const baseUsername = user?.username || "";
+        const basePhone = user?.phoneNumber || "";
+        const baseBio = user?.bio || "";
+        const baseSeedMatch = user?.avatarUrl?.match(/seed=([^&]+)/);
+        const baseSeed = baseSeedMatch ? decodeURIComponent(baseSeedMatch[1]) : "Vivek";
+        const baseBgMatch = user?.avatarUrl?.match(/backgroundColor=([^&]+)/);
+        const baseBg = baseBgMatch ? baseBgMatch[1] : "transparent";
+
+        const hasProfileChanges =
+          fullName !== baseFullName ||
+          username !== baseUsername ||
+          phoneNumber !== basePhone ||
+          bio !== baseBio ||
+          avatarSeed !== baseSeed ||
+          avatarBgColor !== baseBg;
+
+        if (!hasProfileChanges) return null;
+
+        return (
+          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground truncate">Unsaved changes</p>
+              <p className="text-[11px] text-muted-foreground truncate">Save your updated profile details</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsEditingProfile(false)}
+                className="px-3 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={isLoading}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+              >
+                <Check size={14} />
+                <span>{isLoading ? "Saving..." : "Save Changes"}</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ============================================================ */}
       {/* 1-CLICK CANCEL SUBSCRIPTION CONFIRMATION MODAL */}

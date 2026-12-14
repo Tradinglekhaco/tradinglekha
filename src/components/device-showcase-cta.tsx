@@ -44,10 +44,10 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
               ))}
             </ul>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 href="/about"
-                className="w-full sm:w-auto rounded-full px-7 py-3.5 sm:py-4 font-semibold tracking-tight text-[15px] border border-border/80 bg-background/60 backdrop-blur-md text-foreground hover:bg-muted/60 transition-all inline-flex items-center justify-center"
+                className="rounded-full px-7 py-3.5 sm:py-4 font-semibold tracking-tight text-[15px] border border-border/80 bg-background/60 backdrop-blur-md text-foreground hover:bg-muted/60 transition-all inline-flex items-center justify-center"
               >
                 Learn more
               </Link>
@@ -56,7 +56,7 @@ export function DeviceShowcaseCta({ isLoggedIn = false }: { isLoggedIn?: boolean
                 onClick={() => {
                   if (isLoggedIn) markLandingDashboardEntry();
                 }}
-                className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgba(16,185,129,0.25)] inline-flex items-center justify-center gap-2"
+                className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-8 py-3.5 sm:py-4 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgba(16,185,129,0.25)] inline-flex items-center justify-center gap-2"
               >
                 <span>{isLoggedIn ? "Go to Dashboard" : "Get Started"}</span>
                 <ArrowRight className="w-4 h-4" />

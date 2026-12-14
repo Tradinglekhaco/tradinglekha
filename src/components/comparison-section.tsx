@@ -152,12 +152,17 @@ export function ComparisonSection() {
   const [dynamicPricing, setDynamicPricing] = useState<DynamicPricingConfig>(DEFAULT_PRICING_CONFIG);
 
   useEffect(() => {
-    fetch("/api/pricing")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.config) setDynamicPricing(data.config);
-      })
-      .catch(() => {});
+    const syncPricing = () => {
+      fetch("/api/pricing", { cache: "no-store", headers: { "Cache-Control": "no-cache" } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.config) setDynamicPricing(data.config);
+        })
+        .catch(() => {});
+    };
+    syncPricing();
+    window.addEventListener("pricingUpdated", syncPricing);
+    return () => window.removeEventListener("pricingUpdated", syncPricing);
 
     const onBilling = (e: any) => {
       const next = e?.detail?.billing;

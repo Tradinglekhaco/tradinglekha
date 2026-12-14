@@ -52,7 +52,6 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
     more: [
       "1 Trading Profile",
       "Journal Trades Across All Markets",
-      "Manual Trade Entry",
       "Total P&L & Win Rate Tracking",
       "Payoff Ratio & Profit Factor",
       "Best & Worst Trade Analysis",
@@ -82,7 +81,6 @@ export const PLAN_FEATURES: Record<"basic" | "pro" | "premium", PlanFeatureGroup
       "Trading Playbook: Strategy Report Cards",
     ],
     more: [
-      "Manual Trade Entry & Bulk CSV Import",
       "2 Trading Profiles",
       "Switch Between Trading Profiles",
       "Detailed Performance Analysis",
@@ -210,7 +208,7 @@ export function PlanCheckoutModal({
   useEffect(() => {
     if (!isOpen) return;
     router.prefetch("/pricing/checkout");
-    fetch("/api/pricing")
+    fetch("/api/pricing", { cache: "no-store", headers: { "Cache-Control": "no-cache" } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.config) setDynamicPricing(data.config);

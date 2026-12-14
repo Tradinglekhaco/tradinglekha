@@ -30,6 +30,7 @@ import { playSound } from "@/lib/sound";
 import { scrimVariants } from "@/lib/motion";
 import { FeedbackType } from "@/components/feedback-modal";
 import { formatRelativeTime } from "@/lib/notifications";
+import { toast } from "sonner";
 
 interface MobileAccountSheetProps {
   isOpen: boolean;
@@ -244,8 +245,25 @@ export function MobileAccountSheet({
                       />
                     </button>
 
-                    {/* Category 1: Profile & Inbox */}
+                    {/* Category 1: Persona, Appearance & Inbox */}
                     <div className="space-y-1">
+                      <SheetRow
+                        icon={<UserIcon size={18} strokeWidth={1.8} />}
+                        title="Persona"
+                        subtitle={
+                          user?.username
+                            ? `/@${user.username} · Public trader card`
+                            : "Choose a username to unlock Persona"
+                        }
+                        onClick={() => {
+                          if (user?.username) {
+                            navigateTo(`/@${user.username}`);
+                          } else {
+                            toast.info("Choose a unique username and save to unlock your Persona page.");
+                            navigateTo("/dashboard/settings?edit=username");
+                          }
+                        }}
+                      />
                       <SheetRow
                         icon={<Palette size={18} strokeWidth={1.8} />}
                         title="Appearance"

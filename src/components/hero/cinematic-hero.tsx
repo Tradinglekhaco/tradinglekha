@@ -95,14 +95,14 @@ export function CinematicHero({ user }: { user: any }) {
 
           <div
             style={{ animationDelay: '180ms' }}
-            className="hero-animate-in flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
+            className="hero-animate-in flex flex-wrap items-center justify-center gap-3 sm:gap-4"
           >
-            <MagneticButton className="w-full sm:w-auto">
+            <MagneticButton>
               {isLoggedIn ? (
                 <Link
                   href="/dashboard"
                   onClick={() => markLandingDashboardEntry()}
-                  className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-7 py-3.5 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center gap-2.5"
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-7 py-3.5 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center gap-2.5"
                 >
                   <span>Open the journal</span>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20">
@@ -112,7 +112,7 @@ export function CinematicHero({ user }: { user: any }) {
               ) : (
                 <Link
                   href="/auth/signup"
-                  className="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-7 py-3.5 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center gap-2.5"
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-full px-7 py-3.5 font-bold tracking-tight text-[15px] hover:scale-105 transition-all shadow-[0_8px_30px_rgb(16,185,129,0.3)] inline-flex items-center justify-center gap-2.5"
                 >
                   <span>Get Started</span>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/20">
@@ -121,7 +121,7 @@ export function CinematicHero({ user }: { user: any }) {
                 </Link>
               )}
             </MagneticButton>
-            <MagneticButton className="w-full sm:w-auto">
+            <MagneticButton>
               <Link
                 href="/#features"
                 onClick={(e) => {
@@ -132,7 +132,7 @@ export function CinematicHero({ user }: { user: any }) {
                     window.history.replaceState(null, '', '/#features');
                   }
                 }}
-                className="w-full sm:w-auto bg-white/80 dark:bg-zinc-900/70 backdrop-blur-md text-zinc-900 dark:text-white rounded-full px-7 py-3.5 font-semibold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 transition-all inline-flex items-center justify-center shadow-xs cursor-pointer"
+                className="bg-white/80 dark:bg-zinc-900/70 backdrop-blur-md text-zinc-900 dark:text-white rounded-full px-7 py-3.5 font-semibold tracking-tight text-[15px] border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 transition-all inline-flex items-center justify-center shadow-xs cursor-pointer"
               >
                 See it work
               </Link>

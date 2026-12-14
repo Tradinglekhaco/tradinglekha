@@ -42,12 +42,46 @@ export function PricingSection({
   const { rate } = useExchangeRate();
 
   useEffect(() => {
-    fetch("/api/pricing")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.config) setDynamicPricing(data.config);
-      })
-      .catch(() => {});
+    let active = true;
+    const syncPricing = () => {
+      fetch("/api/pricing", { cache: "no-store", headers: { "Cache-Control": "no-cache" } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data?.config) return;
+          setDynamicPricing((prev) => {
+            if (prev?.updatedAt && data.config.updatedAt && prev.updatedAt === data.config.updatedAt) {
+              return prev;
+            }
+            return data.config;
+          });
+        })
+        .catch(() => {});
+    };
+
+    syncPricing();
+    const onFocus = () => syncPricing();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncPricing();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "tradinglekha_pricing_updated_at") syncPricing();
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pricingUpdated", onFocus);
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") syncPricing();
+    }, 15000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pricingUpdated", onFocus);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   const handleBillingSwitch = (nextBilling: "monthly" | "yearly") => {
@@ -187,14 +221,19 @@ export function PricingSection({
   const yearlyMonthlyUsd = Number((yearlyUsd / 12).toFixed(2));
   const yearlySaveInr = Math.max(0, (dynamicPricing.proMonthly.inrAmount || 299) * 12 - (dynamicPricing.proYearly.inrAmount || 2499));
   const yearlySaveUsd = Math.max(0, Number((monthlyUsd * 12 - yearlyUsd).toFixed(2)));
+  const originalProPriceText =
+    proBilling === "monthly"
+      ? formatPlanPrice(599)
+      : formatPlanPrice(5999);
 
   const plans = [
     {
       name: dynamicPricing.basic.name || "Essential",
       desc: dynamicPricing.basic.description,
       priceText: formatPlanPrice(dynamicPricing.basic.inrAmount, dynamicPricing.basic.usdAmount),
+      originalPriceText: null as string | null,
       period: "/ month",
-      billingNote: "Free forever. No card needed.",
+      billingNote: "Free forever — starting our new trading journal together.",
       badge: dynamicPricing.basic.badge || "Free Forever",
       badgeStyle: "bg-secondary text-foreground border border-border",
       features: dynamicPricing.basic.features.map((label) => ({ label, included: true })),
@@ -206,11 +245,12 @@ export function PricingSection({
       name: activeProCfg.name || (proBilling === "monthly" ? "Pro Monthly" : "Pro Yearly"),
       desc: activeProCfg.description,
       priceText: formatPlanPrice(activeProCfg.inrAmount, activeProCfg.usdAmount),
+      originalPriceText: originalProPriceText,
       period: proBilling === "monthly" ? "/ month" : "/ year",
       billingNote:
         proBilling === "monthly"
-          ? "Billed monthly. Cancel anytime."
-          : `Just ${formatPlanPrice(yearlyMonthlyInr, yearlyMonthlyUsd)}/month. Save ${formatPlanPrice(yearlySaveInr, yearlySaveUsd)} vs monthly.`,
+          ? "Launch offer with LAUNCH50 — starting our new trading journal."
+          : `Just ${formatPlanPrice(yearlyMonthlyInr, yearlyMonthlyUsd)}/month with LAUNCH50 (Save ${formatPlanPrice(yearlySaveInr, yearlySaveUsd)} vs monthly).`,
       badge: activeProCfg.badge || (proBilling === "monthly" ? "FLEXIBLE" : "BEST VALUE"),
       badgeStyle: "bg-white/20 text-white border border-white/30 backdrop-blur-xs",
       features: activeProCfg.features.map((label) => ({ label, included: true })),
@@ -222,6 +262,7 @@ export function PricingSection({
       name: dynamicPricing.premium.name || "Premium",
       desc: dynamicPricing.premium.description,
       priceText: "Coming Soon",
+      originalPriceText: null as string | null,
       period: "",
       billingNote: "Launching soon.",
       badge: dynamicPricing.premium.badge || "COMING SOON",
@@ -361,7 +402,7 @@ export function PricingSection({
           </div>
 
           <div className="mb-3.5">
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-2">
               <div className="relative overflow-hidden inline-flex items-baseline">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
@@ -378,6 +419,11 @@ export function PricingSection({
                   </motion.span>
                 </AnimatePresence>
               </div>
+              {plan.originalPriceText && (
+                <span className="text-lg sm:text-xl font-bold text-muted-foreground/70 line-through tabular-nums whitespace-nowrap">
+                  {plan.originalPriceText}
+                </span>
+              )}
               {plan.period && (
                 <div className="relative overflow-hidden inline-flex items-baseline">
                   <AnimatePresence mode="popLayout" initial={false}>
@@ -412,7 +458,30 @@ export function PricingSection({
           </div>
 
           {(() => {
-            const featureGroup = PLAN_FEATURES[plan.planKey];
+            const fallbackGroup = PLAN_FEATURES[plan.planKey];
+            const rawDynamicFeatures = Array.isArray(plan.features)
+              ? plan.features.map((f) => f.label.trim()).filter(Boolean)
+              : [];
+            const seenLabels = new Set<string>();
+            const dedupedDynamic = rawDynamicFeatures.filter((label) => {
+              const key = label.toLowerCase();
+              if (seenLabels.has(key)) return false;
+              seenLabels.add(key);
+              return true;
+            });
+
+            let featureGroup = fallbackGroup;
+            if (dedupedDynamic.length > 0) {
+              const inheritedIdx = dedupedDynamic.findIndex((l) => /^everything in\b/i.test(l));
+              const inheritedFrom = inheritedIdx >= 0 ? dedupedDynamic[inheritedIdx] : undefined;
+              const remaining = dedupedDynamic.filter((_, idx) => idx !== inheritedIdx);
+              featureGroup = {
+                inheritedFrom,
+                highlighted: remaining.slice(0, 6),
+                more: remaining.slice(6),
+              };
+            }
+
             const isExpanded = isDesktopMode
               ? desktopExpanded
               : Boolean(expandedCards[plan.planKey]);

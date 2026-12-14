@@ -191,11 +191,12 @@ const CalendarDayCell = React.memo(function CalendarDayCell({
                 {info.accountCategories.map((cat: string, ci: number) => {
                   const isP2 = cat === "profile_2" || cat === "secondary" || cat === "binary";
                   const isP3 = cat === "profile_3" || cat === "additional" || cat === "other";
+                  const primaryDotColor = t === "loss" ? "bg-rose-500" : "bg-emerald-500";
                   return (
                     <span
                       key={ci}
                       className={`w-1.5 h-1.5 rounded-full ${
-                        isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : "bg-emerald-500"
+                        isP2 ? "bg-blue-500" : isP3 ? "bg-amber-500" : primaryDotColor
                       }`}
                     />
                   );
@@ -847,7 +848,7 @@ export function CalendarClient({
                 const inPastOrToday = d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
                 const showDot = demoMode
                   ? !weekend && !hasTrades && inPastOrToday
-                  : !weekend && !(info && info.note) && inPastOrToday;
+                  : !weekend && !hasTrades && !(info && info.note) && inPastOrToday;
 
                 return (
                   <CalendarDayCell

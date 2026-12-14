@@ -122,6 +122,12 @@ export default function AdminPricingPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to save");
       if (data?.config) setConfig(data.config);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("tradinglekha_pricing_updated_at", String(Date.now()));
+          window.dispatchEvent(new Event("pricingUpdated"));
+        } catch {}
+      }
       toast.success("Pricing & plan content saved live!");
     } catch (err: any) {
       toast.error(err?.message || "Could not save pricing changes.");
