@@ -6,6 +6,7 @@ export interface UserProfileAccount {
   slotNumber: 1 | 2 | 3;
   requiredTier: ProfileTier;
   tier?: ProfileTier;
+  isReadOnly?: boolean;
   shortName?: string;
   marketType?: string;
   currency?: 'INR' | 'USD';
@@ -15,6 +16,25 @@ export interface UserProfileAccount {
   daysRemaining?: number;
   lastRenamedAt?: string | null;
   nextAllowedDate?: string | null;
+}
+
+export function getAccountLimitForTier(tier?: string | null): number {
+  const normalized = String(tier || 'basic').toLowerCase().trim();
+  if (normalized === 'premium') return 3;
+  if (normalized === 'pro') return 2;
+  return 1;
+}
+
+export function getSlotNumberForAccountId(accountId?: string | null): 1 | 2 | 3 {
+  const raw = String(accountId || 'profile_1').toLowerCase().trim();
+  if (raw === 'profile_2' || raw === 'secondary') return 2;
+  if (raw === 'profile_3' || raw === 'additional' || raw === 'other') return 3;
+  return 1;
+}
+
+export function isAccountReadOnlyForTier(accountId?: string | null, tier?: string | null): boolean {
+  const slot = getSlotNumberForAccountId(accountId);
+  return slot > getAccountLimitForTier(tier);
 }
 
 export type AccountOption = {
@@ -163,14 +183,17 @@ function readStoredProfiles(): { profiles: UserProfileAccount[]; fromCache: bool
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length >= 1) {
-        const profiles = DEFAULT_USER_PROFILES.slice(0, tierLimit).map((def, idx) => {
+        const baseProfiles = DEFAULT_USER_PROFILES.slice(0, Math.max(tierLimit, parsed.length));
+        const profiles = baseProfiles.map((def, idx) => {
           const match = parsed.find((p: any) => p.slotNumber === def.slotNumber || p.id === def.id) || parsed[idx];
+          const isReadOnly = typeof match?.isReadOnly === 'boolean' ? match.isReadOnly : def.slotNumber > tierLimit;
           return {
             ...def,
             name: match?.name || def.name,
             shortName: match?.shortName || match?.name || def.shortName,
             currency: match?.currency || def.currency,
-            canRename: match?.canRename ?? true,
+            isReadOnly,
+            canRename: isReadOnly ? false : (match?.canRename ?? true),
             daysRemaining: match?.daysRemaining ?? 0,
             lastRenamedAt: match?.lastRenamedAt ?? null,
             nextAllowedDate: match?.nextAllowedDate ?? null,
@@ -225,17 +248,20 @@ export async function syncUserProfilesFromApi(force = false): Promise<UserProfil
     if (data.success && Array.isArray(data.accounts)) {
       lastAuthFailureAt = 0;
       lastFailedSyncAt = 0;
-      const allowedCount = data.tierLimit || data.accounts.length;
-      const current = DEFAULT_USER_PROFILES.slice(0, allowedCount);
+      const allowedCount = data.tierLimit || 1;
+      const totalCount = Math.max(allowedCount, data.accounts.length);
+      const current = DEFAULT_USER_PROFILES.slice(0, totalCount);
       const updated = current.map((def, idx) => {
         const dbAcc = data.accounts[idx];
-        if (!dbAcc) return def;
+        if (!dbAcc) return { ...def, isReadOnly: def.slotNumber > allowedCount };
+        const isReadOnly = typeof dbAcc.isReadOnly === 'boolean' ? dbAcc.isReadOnly : def.slotNumber > allowedCount;
         return {
           ...def,
           name: dbAcc.name || def.name,
           shortName: dbAcc.name || def.shortName,
           currency: dbAcc.currency || def.currency,
-          canRename: dbAcc.canRename ?? true,
+          isReadOnly,
+          canRename: isReadOnly ? false : (dbAcc.canRename ?? true),
           daysRemaining: dbAcc.daysRemaining ?? 0,
           lastRenamedAt: dbAcc.lastRenamedAt ?? null,
           nextAllowedDate: dbAcc.nextAllowedDate ?? null,

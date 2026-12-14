@@ -5,6 +5,7 @@ import { waitUntil } from "@/lib/cloudflare";
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
+import { getAccountLimitForTier, getSlotNumberForAccountId } from "@/lib/trade-accounts";
 
 // Force recompile 1
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +27,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     if (!trade || trade.userId !== user.id) {
       return NextResponse.json({ error: "Trade not found" }, { status: 404 });
+    }
+
+    const accountLimit = getAccountLimitForTier((user as any).tier);
+    const existingIdx = trade.accountId ? userAccounts.findIndex((a) => a.id === trade.accountId) : -1;
+    const existingSlot = existingIdx >= 0
+      ? existingIdx + 1
+      : getSlotNumberForAccountId((trade.tradeMetadata as any)?.accountCategory || (trade.tradeMetadata as any)?.accountId);
+    if (existingSlot > accountLimit) {
+      return NextResponse.json(
+        { error: "This account is read-only on your current plan. Upgrade to edit trades." },
+        { status: 403 }
+      );
     }
 
     const parseNum = (val: any) => (val === null || val === undefined || val === '') ? null : parseFloat(val);
@@ -127,6 +140,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       targetAccountName = userAccounts[idx]?.name || (idx === 1 ? "Secondary Account" : idx === 2 ? "Additional Account" : "Primary Account");
     }
 
+    const targetSlot = getSlotNumberForAccountId(targetCategory);
+    if (targetSlot > accountLimit) {
+      return NextResponse.json(
+        { error: "Target account is read-only on your current plan. Upgrade to move trades there." },
+        { status: 403 }
+      );
+    }
+
     const rawPrimaryScreenshot = body.screenshotUrl !== undefined
       ? (body.screenshotUrl && String(body.screenshotUrl).trim().length > 0 ? String(body.screenshotUrl).trim() : null)
       : trade.screenshotUrl;
@@ -220,7 +241,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   }
 
   try {
-    const trade = await prisma.trade.findUnique({ where: { id } });
+    const [trade, userAccounts] = await Promise.all([
+      prisma.trade.findUnique({ where: { id } }),
+      prisma.account.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      }),
+    ]);
 
     if (!trade) {
       // Already absent from DB, return 200 so client successfully finishes local removal
@@ -229,6 +257,18 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     if (trade.userId !== user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const accountLimit = getAccountLimitForTier((user as any).tier);
+    const existingIdx = trade.accountId ? userAccounts.findIndex((a) => a.id === trade.accountId) : -1;
+    const existingSlot = existingIdx >= 0
+      ? existingIdx + 1
+      : getSlotNumberForAccountId((trade.tradeMetadata as any)?.accountCategory || (trade.tradeMetadata as any)?.accountId);
+    if (existingSlot > accountLimit) {
+      return NextResponse.json(
+        { error: "This account is read-only on your current plan. Upgrade to delete trades." },
+        { status: 403 }
+      );
     }
 
     await prisma.trade.delete({ where: { id } });

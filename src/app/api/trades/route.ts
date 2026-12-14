@@ -10,6 +10,8 @@ import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
+import { getTierRetentionCutoff } from "@/lib/data-retention";
+import { getAccountLimitForTier, getSlotNumberForAccountId } from "@/lib/trade-accounts";
 
 const historicalFxCache = new Map<string, number>();
 
@@ -99,20 +101,26 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const ifNoneMatch = req.headers.get("if-none-match");
+  const userTier = String((user as any).tier || "basic").toLowerCase();
+  const retentionCutoff = getTierRetentionCutoff(userTier);
+  const tradeWhere: any = {
+    userId: user.id,
+    ...(retentionCutoff ? { openedAt: { gte: retentionCutoff } } : {}),
+  };
 
   // Ultra-fast conditional check if browser provided ETag
   if (ifNoneMatch) {
     const [tradeCount, latestTrade] = await Promise.all([
-      prisma.trade.count({ where: { userId: user.id } }),
+      prisma.trade.count({ where: tradeWhere }),
       prisma.trade.findFirst({
-        where: { userId: user.id },
+        where: tradeWhere,
         orderBy: { createdAt: "desc" },
         select: { id: true, createdAt: true },
       }),
     ]);
 
     const latestTime = latestTrade?.createdAt ? latestTrade.createdAt.getTime() : 0;
-    const etag = `W/"trades_${user.id}_${tradeCount}_${latestTrade?.id || 'none'}_${latestTime}"`;
+    const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestTrade?.id || 'none'}_${latestTime}"`;
 
     if (ifNoneMatch === etag) {
       return new NextResponse(null, {
@@ -128,7 +136,7 @@ export async function GET(req: NextRequest) {
   // Pre-sorted fetch using compound index (userId, openedAt DESC) and user accounts in parallel
   const [trades, userAccounts] = await Promise.all([
     prisma.trade.findMany({
-      where: { userId: user.id },
+      where: tradeWhere,
       include: {
         account: { select: { id: true, name: true } },
         setup: { select: { id: true, name: true } },
@@ -152,7 +160,7 @@ export async function GET(req: NextRequest) {
       latestId = t.id;
     }
   }
-  const etag = `W/"trades_${user.id}_${tradeCount}_${latestId}_${maxCreatedAt}"`;
+  const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestId}_${maxCreatedAt}"`;
 
   const mappedTrades = trades.map((t) => {
     let cat = "profile_1";
@@ -1054,14 +1062,37 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "No valid database trade IDs provided" }, { status: 400 });
     }
 
-    // Verify ownership: only delete trades owned by this user
-    const existingTrades = await prisma.trade.findMany({
-      where: {
-        id: { in: validIds },
-        userId: user.id,
-      },
-      select: { id: true },
+    // Verify ownership & read-only account guard: only delete trades in permitted accounts
+    const [existingTrades, userAccounts] = await Promise.all([
+      prisma.trade.findMany({
+        where: {
+          id: { in: validIds },
+          userId: user.id,
+        },
+        select: { id: true, accountId: true, tradeMetadata: true },
+      }),
+      prisma.account.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      }),
+    ]);
+
+    const accountLimit = getAccountLimitForTier((user as any).tier);
+    const hasReadOnlyTrade = existingTrades.some((t) => {
+      const idx = t.accountId ? userAccounts.findIndex((a) => a.id === t.accountId) : -1;
+      const slot = idx >= 0
+        ? idx + 1
+        : getSlotNumberForAccountId((t.tradeMetadata as any)?.accountCategory || (t.tradeMetadata as any)?.accountId);
+      return slot > accountLimit;
     });
+
+    if (hasReadOnlyTrade) {
+      return NextResponse.json(
+        { error: "This account is read-only on your current plan. Upgrade to delete trades from it." },
+        { status: 403 }
+      );
+    }
 
     const authorizedIds = existingTrades.map((t) => t.id);
 

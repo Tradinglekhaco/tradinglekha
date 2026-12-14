@@ -126,14 +126,16 @@ export async function GET(req: Request) {
       }
     }
 
-    // 3. Attach 90-day cooldown metadata and restrict to permitted tier limit
-    const permittedAccounts = accounts.slice(0, accountLimit);
-    const mappedAccounts = permittedAccounts.map((acc, idx) => {
+    // 3. Attach 90-day cooldown metadata and mark downgraded accounts (> accountLimit) as read-only
+    const mappedAccounts = accounts.map((acc, idx) => {
+      const slotNumber = (idx + 1) as 1 | 2 | 3;
+      const isReadOnly = slotNumber > accountLimit;
       const cooldown = parseRenameStatus(acc.accountStatus, acc.createdAt);
       return {
         ...acc,
-        slotNumber: (idx + 1) as 1 | 2 | 3,
-        canRename: cooldown.canRename,
+        slotNumber,
+        isReadOnly,
+        canRename: isReadOnly ? false : cooldown.canRename,
         daysRemaining: cooldown.daysRemaining,
         lastRenamedAt: cooldown.lastRenamedAt,
         nextAllowedDate: cooldown.nextAllowedDate,
@@ -142,9 +144,10 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      accounts: mappedAccounts.slice(0, accountLimit),
+      accounts: mappedAccounts,
       totalAvailable: mappedAccounts.length,
       tierLimit: accountLimit,
+      hasReadOnlyAccounts: mappedAccounts.some((a) => a.isReadOnly),
     });
   } catch (error: any) {
     console.error("Get Accounts Error:", error);

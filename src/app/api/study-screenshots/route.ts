@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveUserImageUrl } from "@/lib/screenshots/upload-service";
+import { getTierRetentionCutoff, getTierRetentionDays } from "@/lib/data-retention";
+import { isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 
 const SCREENSHOTS_SENTINEL_DATE = new Date("1970-01-02T00:00:00.000Z");
 
@@ -38,10 +40,33 @@ export async function GET(req: NextRequest) {
     });
 
     const store = parseStore(record?.notes);
-    const items = store.byAccount[accountId];
+    const items = Array.isArray(store.byAccount[accountId]) ? store.byAccount[accountId] : [];
+    const userTier = String((user as any).tier || "basic").toLowerCase();
+    const cutoffDate = getTierRetentionCutoff(userTier);
+    const retentionDays = getTierRetentionDays(userTier);
+
+    let lockedCount = 0;
+    const visibleItems = cutoffDate
+      ? items.filter((item: any) => {
+          const rawDate = item?.openedAt || item?.date || item?.createdAt;
+          if (!rawDate) return true;
+          const d = new Date(rawDate);
+          if (Number.isNaN(d.getTime())) return true;
+          if (d < cutoffDate) {
+            lockedCount++;
+            return false;
+          }
+          return true;
+        })
+      : items;
 
     return NextResponse.json(
-      { screenshots: Array.isArray(items) ? items : [] },
+      {
+        screenshots: visibleItems,
+        lockedCount,
+        retentionDays,
+        tier: userTier,
+      },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );
   } catch (err) {
@@ -57,6 +82,13 @@ export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
     const accountId = String(body.accountId || "profile_1");
+    const userTier = String((user as any).tier || "basic").toLowerCase();
+    if (isAccountReadOnlyForTier(accountId, userTier)) {
+      return NextResponse.json(
+        { error: "This account is read-only on your current plan. Upgrade to upload or modify screenshots." },
+        { status: 403 }
+      );
+    }
 
     const existing = await prisma.dailyJournal.findUnique({
       where: {

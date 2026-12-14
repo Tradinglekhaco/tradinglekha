@@ -67,13 +67,11 @@ export function AccountSwitcher({
 
     const cachedAcc = localStorage.getItem('tradinglekha_active_account');
     if (cachedAcc) {
-      if (
-        cachedAcc === 'profile_1' ||
-        cachedAcc === 'main' ||
-        (cachedAcc === 'profile_2' && maxAllowedSlots >= 2) ||
-        (cachedAcc === 'profile_3' && maxAllowedSlots >= 3)
-      ) {
-        setActiveAccountId(cachedAcc === 'main' ? 'profile_1' : cachedAcc);
+      const normalizedAcc = cachedAcc === 'main' ? 'profile_1' : cachedAcc;
+      const existsInProfiles =
+        normalizedAcc === 'profile_1' || userProfs.some((p) => p.id === normalizedAcc);
+      if (existsInProfiles) {
+        setActiveAccountId(normalizedAcc);
       } else {
         setActiveAccountId('profile_1');
         localStorage.setItem('tradinglekha_active_account', 'profile_1');
@@ -194,22 +192,16 @@ export function AccountSwitcher({
 
   const handleSelectAccount = (acc: UserProfileAccount) => {
     const slotIndex = profiles.findIndex((p) => p.id === acc.id);
-    if (slotIndex >= maxAllowedSlots) {
-      setIsMenuOpen(false);
-      setUpgradeFeature(
-        slotIndex === 1
-          ? 'Secondary Account (Available on Pro & Premium Plans)'
-          : 'Additional Account (Available on Premium Plan)'
-      );
-      setShowUpgradeModal(true);
-      return;
-    }
+    const isReadOnly = Boolean(acc.isReadOnly) || slotIndex >= maxAllowedSlots;
 
     setActiveAccountId(acc.id);
     setIsMenuOpen(false);
     if (typeof window !== 'undefined') {
       localStorage.setItem('tradinglekha_active_account', acc.id);
-      window.dispatchEvent(new CustomEvent('accountChanged', { detail: acc }));
+      window.dispatchEvent(new CustomEvent('accountChanged', { detail: { ...acc, isReadOnly } }));
+    }
+    if (isReadOnly) {
+      toast.info(`${acc.name} is in Read-Only mode on your current plan. Upgrade to add or edit trades.`);
     }
   };
 
@@ -298,6 +290,12 @@ export function AccountSwitcher({
               <span className="text-xs font-bold text-foreground leading-none truncate max-w-[120px]">
                 {activeProfile.name}
               </span>
+              {(activeProfile.isReadOnly || activeProfile.slotNumber > maxAllowedSlots) && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider leading-none">
+                  <Lock size={8} />
+                  Read-Only
+                </span>
+              )}
               <span className={`text-[10px] font-bold leading-none ${activePnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                 {formatPnl(activePnl)}
               </span>
@@ -324,10 +322,11 @@ export function AccountSwitcher({
           </div>
 
           <div className="space-y-1 py-1">
-            {profiles.slice(0, maxAllowedSlots).map((prof) => {
+            {profiles.map((prof, profIdx) => {
               const isSelected = prof.id === activeAccountId;
+              const isReadOnly = Boolean(prof.isReadOnly) || profIdx >= maxAllowedSlots;
               const pnl = accountPnls[prof.id] ?? 0;
-              const isEditing = editingSlot === prof.slotNumber;
+              const isEditing = !isReadOnly && editingSlot === prof.slotNumber;
 
               if (isEditing) {
                 return (
@@ -389,6 +388,12 @@ export function AccountSwitcher({
                   <div className="min-w-0 pr-2 flex-1">
                     <div className="text-xs font-bold text-foreground truncate flex items-center gap-1.5">
                       {prof.name}
+                      {isReadOnly && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                          <Lock size={8} />
+                          Read-Only
+                        </span>
+                      )}
                       {isSelected && <Check size={13} className="text-emerald-500 shrink-0" />}
                     </div>
                   </div>
@@ -398,8 +403,8 @@ export function AccountSwitcher({
                       {formatPnl(pnl)}
                     </span>
 
-                    {/* Pencil rename button or 90-day cooldown indicator */}
-                    {isCooldownActive ? (
+                    {/* Pencil rename button or 90-day cooldown indicator (disabled on read-only accounts) */}
+                    {isReadOnly ? null : isCooldownActive ? (
                       <button
                         type="button"
                         onClick={(e) => handleStartRename(e, prof)}

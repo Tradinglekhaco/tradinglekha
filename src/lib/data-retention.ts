@@ -7,6 +7,19 @@ export const RETENTION_DAYS = {
   gracePeriodDays: 14,
 } as const;
 
+export function getTierRetentionDays(tier?: string | null): number {
+  const normalized = String(tier || "basic").toLowerCase().trim();
+  if (normalized === "premium") return RETENTION_DAYS.premium;
+  if (normalized === "pro") return RETENTION_DAYS.pro;
+  return RETENTION_DAYS.basic;
+}
+
+export function getTierRetentionCutoff(tier?: string | null, now: Date = new Date()): Date | null {
+  const days = getTierRetentionDays(tier);
+  if (days === -1) return null;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+}
+
 export interface RetentionStatus {
   tier: "basic" | "pro" | "premium";
   retentionDays: number;
@@ -19,6 +32,8 @@ export interface RetentionStatus {
   cutoffDate: Date;
   oldestTradeDate: Date | null;
   tradesAtRiskCount: number;
+  lockedTradesCount: number;
+  lockedScreenshotsCount: number;
 }
 
 /**
@@ -91,49 +106,101 @@ export async function getUserRetentionStatus(userId: string): Promise<RetentionS
   
   let oldestTradeDate: Date | null = null;
   let tradesAtRiskCount = 0;
+  let lockedTradesCount = 0;
+  let lockedScreenshotsCount = 0;
+
+  const activeTierCutoff = getTierRetentionCutoff(
+    status === "active" && (!currentPeriodEnd || currentPeriodEnd >= now)
+      ? tier
+      : "basic",
+    now
+  );
 
   try {
     const oldestTrade = await prisma.trade.findFirst({
       where: { userId },
-      orderBy: { entryTime: "asc" },
-      select: { entryTime: true },
+      orderBy: { openedAt: "asc" },
+      select: { openedAt: true },
     });
 
-    if (oldestTrade?.entryTime) {
-      oldestTradeDate = new Date(oldestTrade.entryTime);
+    if (oldestTrade?.openedAt) {
+      oldestTradeDate = new Date(oldestTrade.openedAt);
     }
 
     if (isGracePeriod || renewalUrgent) {
       tradesAtRiskCount = await prisma.trade.count({
         where: {
           userId,
-          entryTime: { lt: basic90DayCutoff },
+          openedAt: { lt: basic90DayCutoff },
         },
       });
+    }
+
+    if (activeTierCutoff) {
+      lockedTradesCount = await prisma.trade.count({
+        where: {
+          userId,
+          openedAt: { lt: activeTierCutoff },
+        },
+      });
+
+      const ssRecord = await prisma.dailyJournal.findUnique({
+        where: {
+          userId_date: {
+            userId,
+            date: new Date("1970-01-02T00:00:00.000Z"),
+          },
+        },
+        select: { notes: true },
+      });
+      if (ssRecord?.notes) {
+        const parsed = JSON.parse(ssRecord.notes);
+        const byAccount = parsed?.byAccount;
+        if (byAccount && typeof byAccount === "object") {
+          for (const items of Object.values(byAccount)) {
+            if (!Array.isArray(items)) continue;
+            for (const item of items as any[]) {
+              const rawDate = item?.openedAt || item?.date || item?.createdAt;
+              if (!rawDate) continue;
+              const d = new Date(rawDate);
+              if (!Number.isNaN(d.getTime()) && d < activeTierCutoff) {
+                lockedScreenshotsCount++;
+              }
+            }
+          }
+        }
+      }
     }
   } catch (err) {
     console.error("Error inspecting trades for retention:", err);
   }
 
+  const activeRetentionDays =
+    status === "active" && (!currentPeriodEnd || currentPeriodEnd >= now)
+      ? getTierRetentionDays(tier)
+      : RETENTION_DAYS.basic;
+
   const retentionWindowText = 
-    effectiveRetentionDays === -1
+    activeRetentionDays === -1
       ? "Lifetime Storage"
-      : effectiveRetentionDays >= 365
+      : activeRetentionDays >= 365
       ? "2 Years (730 Days)"
       : "90 Days Rolling";
 
   return {
-    tier,
-    retentionDays: effectiveRetentionDays,
+    tier: status === "active" && (!currentPeriodEnd || currentPeriodEnd >= now) ? tier : "basic",
+    retentionDays: activeRetentionDays,
     isGracePeriod,
     graceDaysRemaining,
     retentionWindowText,
     planExpired,
     renewalUrgent,
     daysUntilExpiry,
-    cutoffDate,
+    cutoffDate: activeTierCutoff ?? new Date(0),
     oldestTradeDate,
     tradesAtRiskCount,
+    lockedTradesCount,
+    lockedScreenshotsCount,
   };
 }
 

@@ -1432,8 +1432,8 @@ export default function AnalyticsPage() {
 
     const radarData = [
       { metric: "Win %", value: wrScore, rawText: `${winRate.toFixed(1)}%` },
-      { metric: "Profit Factor", value: pfScore, rawText: profitFactor.toFixed(2) },
-      { metric: "Avg Win/Loss", value: winLossScore, rawText: `${winLossRatio.toFixed(2)}x` },
+      { metric: "Profit Factor", value: pfScore, rawText: grossLoss === 0 && grossProfit > 0 ? "∞" : profitFactor.toFixed(2) },
+      { metric: "Avg Win/Loss", value: winLossScore, rawText: avgLoss === 0 && avgWin > 0 ? "All Wins" : avgWin === 0 && avgLoss > 0 ? "All Losses" : `${winLossRatio.toFixed(2)}x` },
       { metric: "Recovery", value: recoveryScore, rawText: `${Math.max(0, recoveryFactor).toFixed(2)}` },
       { metric: "DD Control", value: ddContainment, rawText: `${ddContainment}%` },
       { metric: "Consistency", value: consistencyScore, rawText: `${consistencyScore}%` },

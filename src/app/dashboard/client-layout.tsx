@@ -40,6 +40,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoLink } from "@/components/logo";
 import { LogTradeModal } from "@/components/log-trade-modal";
 import { AccountSwitcher } from "@/components/account-switcher";
+import { isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, ProDiamondIcon } from "@/components/plan-identifier";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
@@ -139,7 +140,32 @@ function DashboardClientLayoutInner({
     return () => window.removeEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
   }, [user?.id]);
 
+  const [activeAccountReadOnly, setActiveAccountReadOnly] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const evaluateReadOnly = (accId?: string | null) => {
+      const targetId = accId || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      const tier = user?.tier || localStorage.getItem("tradinglekha_tier") || "basic";
+      setActiveAccountReadOnly(isAccountReadOnlyForTier(targetId, tier));
+    };
+    evaluateReadOnly();
+    const onAccountChanged = (e: any) => {
+      evaluateReadOnly(e?.detail?.id);
+    };
+    window.addEventListener("accountChanged", onAccountChanged);
+    window.addEventListener("accountProfilesUpdated", () => evaluateReadOnly());
+    return () => {
+      window.removeEventListener("accountChanged", onAccountChanged);
+      window.removeEventListener("accountProfilesUpdated", () => evaluateReadOnly());
+    };
+  }, [user?.tier]);
+
   const handleOpenTradeLogger = useCallback(() => {
+    if (activeAccountReadOnly) {
+      toast.error("This account is in Read-Only mode on your current plan. Switch to Primary Account or upgrade to log trades.");
+      return;
+    }
     const latest = getTradeDrafts(user?.id);
     setTradeDrafts(latest);
     if (latest.length > 0) {
@@ -148,7 +174,7 @@ function DashboardClientLayoutInner({
     }
     setSelectedTradeDraft(null);
     setIsLogTradeModalOpen(true);
-  }, [user?.id]);
+  }, [user?.id, activeAccountReadOnly]);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [greeting, setGreeting] = useState("Welcome");
   const [currentAvatar, setCurrentAvatar] = useState(user?.avatarUrl);
@@ -1061,6 +1087,22 @@ function DashboardClientLayoutInner({
               style={{ willChange: "transform, opacity" }}
               className="max-w-[1400px] w-full min-w-0 mx-auto"
             >
+              {activeAccountReadOnly && (
+                <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+                    <Lock size={16} className="text-amber-500 shrink-0" />
+                    <span className="text-foreground font-medium">
+                      <strong className="text-amber-500">Read-Only Account:</strong> You can view historical trades and analytics in this downgraded account, but adding, editing, or deleting is disabled on your current plan.
+                    </span>
+                  </div>
+                  <Link
+                    href="/pricing"
+                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 self-start sm:self-center transition-colors"
+                  >
+                    Upgrade to Unlock
+                  </Link>
+                </div>
+              )}
               {children}
             </motion.div>
           </main>

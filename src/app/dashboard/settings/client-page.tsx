@@ -811,12 +811,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       badgeColor: "",
       specs: [
         { label: "Profile", val: "1 Isolated" },
-        { label: "AI Scans", val: "10 / mo" },
         { label: "Retention", val: "90 Days" },
       ],
       features: [
         "1 trading profile (Forex, Crypto, Gold, Indian markets)",
-        "10 AI Vision Scans / month",
         "Lekha Alert",
         "90-Day rolling trade history",
         "Dashboard: net P&L, win %, profit factor",
@@ -839,12 +837,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       badgeColor: "bg-sky-600 text-white",
       specs: [
         { label: "Profiles", val: "2 Dual" },
-        { label: "AI Scans", val: "100 / mo" },
         { label: "Retention", val: "2 Years" },
       ],
       features: [
         "2 trading profiles (Primary + Secondary)",
-        "100 AI Vision Scans / month",
         "2-Year trade history retention + 14-day grace",
         "Advanced analytics: Performance, Time, Habits, Insights & Risk",
         "Full Discipline Tracker with Execution Quality Dial",
@@ -866,11 +862,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
       badgeColor: "bg-emerald-500 text-white",
       specs: [
         { label: "Profiles", val: "3 Multi" },
-        { label: "AI Scans", val: "Unlimited*" },
         { label: "Retention", val: "Lifetime" },
       ],
       features: [
-        "3 trading profiles & Unlimited* AI Vision Scans / month",
+        "3 trading profiles (Primary, Secondary & Additional)",
         "Lifetime trade history retention (Never pruned)",
         "Trade Replay & Coach platform",
         "P&L card & consolidated cross-profile dashboard",
@@ -903,7 +898,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           </button>
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-          Configure your public trader identity, AI OCR extraction quotas, connected accounts, and permanent data retention.
+          Configure your public trader identity, connected accounts, and data retention.
         </p>
       </div>
 
@@ -1836,10 +1831,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </h2>
                   <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                     {user?.tier === "premium"
-                      ? 'Your account includes Permanent Lifetime Data Storage, 1,000 AI vision scans every month, Trade Replay Engine, and 3 Isolated Portfolios.'
+                      ? 'Your account includes Permanent Lifetime Data Storage, Trade Replay Engine, and 3 Isolated Portfolios.'
                       : user?.isPro 
-                      ? 'Your account includes 2-Year historical data storage, 150 AI vision scans every month, Clean CSV exports, and 2 Dual Trading Profiles.'
-                      : 'Your account is on the Essential 90-day rolling retention plan with 10 AI scans/month. Upgrade to Pro or Premium to protect your historical edge.'}
+                      ? 'Your account includes 2-Year historical data storage, Clean CSV exports, and 2 Dual Trading Profiles.'
+                      : 'Your account is on the Essential 90-day rolling retention plan. Upgrade to Pro or Premium to protect your historical edge.'}
                   </p>
                   {subscriptionInfo?.subscription?.expiresAt && user?.isPro && (
                     <div className="text-xs font-mono text-muted-foreground flex items-center gap-2 pt-1">
@@ -2876,7 +2871,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
               <div>
                 <h3 className="text-xl font-bold text-foreground">Help Desk & Knowledge Base</h3>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-xl">
-                  Access documentation on data retention, AI OCR scan quotas, broker synchronization, or open a technical ticket.
+                  Access documentation on data retention, broker synchronization, or open a technical ticket.
                 </p>
               </div>
               <Link
@@ -3009,7 +3004,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     <span>No Instant Loss of Access</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Your Pro/Premium features, multi-profile isolation, and AI scans will remain fully accessible until the conclusion of your billing period ({subscriptionInfo?.subscription?.expiresAt ? new Date(subscriptionInfo.subscription.expiresAt).toLocaleDateString() : "the end of the term"}).
+                    Your Pro/Premium features and multi-profile isolation will remain fully accessible until the conclusion of your billing period ({subscriptionInfo?.subscription?.expiresAt ? new Date(subscriptionInfo.subscription.expiresAt).toLocaleDateString() : "the end of the term"}).
                   </p>
                 </div>
                 <p className="text-[11px]">

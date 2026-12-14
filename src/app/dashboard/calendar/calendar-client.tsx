@@ -129,6 +129,7 @@ interface CalendarDayCellProps {
   onKeyDown: (e: React.KeyboardEvent) => void;
   onClick: () => void;
   showDot: boolean;
+  dotTitle?: string;
 }
 
 const CalendarDayCell = React.memo(function CalendarDayCell({
@@ -148,6 +149,7 @@ const CalendarDayCell = React.memo(function CalendarDayCell({
   onKeyDown,
   onClick,
   showDot,
+  dotTitle = "No journal entry",
 }: CalendarDayCellProps) {
   return (
     <button
@@ -206,7 +208,7 @@ const CalendarDayCell = React.memo(function CalendarDayCell({
         </>
       )}
       {showDot && (
-        <span className="tc-dot" title="No journal entry" />
+        <span className="tc-dot" title={dotTitle} />
       )}
     </button>
   );
@@ -841,7 +843,11 @@ export function CalendarClient({
                 const isHot = selected == null && i === hover;
                 const isSelected = selected === d;
                 const isToday = isTodayDate(d);
-                const showDot = !weekend && !(info && info.note) && d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
+                const hasTrades = Boolean(info && info.n > 0);
+                const inPastOrToday = d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
+                const showDot = demoMode
+                  ? !weekend && !hasTrades && inPastOrToday
+                  : !weekend && !(info && info.note) && inPastOrToday;
 
                 return (
                   <CalendarDayCell
@@ -867,6 +873,7 @@ export function CalendarClient({
                       if (selected === d) setHover(null);
                     }}
                     showDot={showDot}
+                    dotTitle={demoMode ? "No trades on this day" : "No journal entry"}
                   />
                 );
               })}

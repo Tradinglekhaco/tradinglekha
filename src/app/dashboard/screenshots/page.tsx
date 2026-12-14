@@ -38,7 +38,7 @@ import { LogTradeModal } from '@/components/log-trade-modal';
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
 import { SiteConfirmModal } from '@/components/ui/site-confirm-modal';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades, getCacheUserId } from '@/lib/client-cache';
-import { filterTradesByAccount, getAccountName, getUserProfiles } from '@/lib/trade-accounts';
+import { filterTradesByAccount, getAccountName, getUserProfiles, isAccountReadOnlyForTier } from '@/lib/trade-accounts';
 import { toast } from 'sonner';
 
 export interface StudyScreenshot {
@@ -285,6 +285,8 @@ export default function ScreenshotsPage() {
   // Study Screenshots Category & Upload State
   const [activeTab, setActiveTab] = useState<"ALL" | "TRADES" | "STUDY">("ALL");
   const [studyScreenshots, setStudyScreenshots] = useState<StudyScreenshot[]>([]);
+  const [lockedScreenshotsCount, setLockedScreenshotsCount] = useState<number>(0);
+  const [retentionDays, setRetentionDays] = useState<number>(90);
   const [isStudyModalOpen, setIsStudyModalOpen] = useState(false);
   const [studyTitle, setStudyTitle] = useState("");
   const [studyCategory, setStudyCategory] = useState<"study" | "setup" | "backtest" | "general">("study");
@@ -361,6 +363,12 @@ export default function ScreenshotsPage() {
       return;
     }
 
+    const activeTier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
+    if (isAccountReadOnlyForTier(activeAccountId, activeTier)) {
+      toast.error("This account is Read-Only on your current plan. Upgrade to upload screenshots.");
+      return;
+    }
+
     setIsSavingStudy(true);
     try {
       let resolvedImageUrl = studyImageUrl.trim();
@@ -423,6 +431,12 @@ export default function ScreenshotsPage() {
 
   const confirmDeleteStudyScreenshot = async () => {
     if (!pendingDeleteStudyId) return;
+    const tier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
+    if (isAccountReadOnlyForTier(activeAccountId, tier)) {
+      toast.error("This account is Read-Only on your current plan. Upgrade to delete screenshots.");
+      setPendingDeleteStudyId(null);
+      return;
+    }
     const updated = studyScreenshots.filter((s) => s.id !== pendingDeleteStudyId);
     saveLocalStudyScreenshots(updated, activeAccountId);
     setStudyScreenshots(updated);
@@ -500,7 +514,14 @@ export default function ScreenshotsPage() {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (cancelled || !data || !Array.isArray(data.screenshots)) return;
-          if (data.screenshots.length > 0) {
+          const locked = Number(data.lockedCount || 0);
+          setLockedScreenshotsCount(locked);
+          if (typeof data.retentionDays === "number") setRetentionDays(data.retentionDays);
+
+          const tier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
+          const isReadOnly = isAccountReadOnlyForTier(activeAccountId, tier);
+
+          if (data.screenshots.length > 0 || locked > 0 || isReadOnly) {
             saveLocalStudyScreenshots(data.screenshots, activeAccountId);
             setStudyScreenshots(data.screenshots);
           } else if (localStudy.length > 0) {
@@ -1447,6 +1468,25 @@ export default function ScreenshotsPage() {
           </div>
         </div>
       </div>
+
+      {/* Locked Historical Screenshots Banner */}
+      {lockedScreenshotsCount > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <Lock size={16} className="text-amber-500 shrink-0" />
+            <span className="text-foreground font-medium">
+              Showing screenshots from the last {retentionDays} days.{" "}
+              <strong className="text-amber-500">{lockedScreenshotsCount} older study {lockedScreenshotsCount === 1 ? "screenshot is" : "screenshots are"} locked</strong> on your current plan.
+            </span>
+          </div>
+          <Link
+            href="/pricing"
+            className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 self-start sm:self-center transition-colors"
+          >
+            Unlock Older Screenshots
+          </Link>
+        </div>
+      )}
 
       {/* Grid of Clean Screenshot Cards or Skeleton */}
       {(loading && trades.length === 0) || isRefreshing ? (

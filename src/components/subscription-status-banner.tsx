@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { AlertTriangle, Clock, ShieldAlert, Sparkles, X, ChevronRight, Database } from "lucide-react";
+import { AlertTriangle, Clock, ShieldAlert, Sparkles, X, ChevronRight, Database, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { dedupedFetch } from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
@@ -16,6 +16,8 @@ interface RetentionData {
   renewalUrgent: boolean;
   daysUntilExpiry: number | null;
   tradesAtRiskCount: number;
+  lockedTradesCount?: number;
+  lockedScreenshotsCount?: number;
 }
 
 export function SubscriptionStatusBanner() {
@@ -148,6 +150,64 @@ export function SubscriptionStatusBanner() {
                 className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm active:scale-95 touch-manipulation"
               >
                 Renew Plan
+              </Link>
+              <button
+                onClick={() => {
+                  playSound("click");
+                  setDismissed(true);
+                }}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-manipulation"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
+  // 3. Historical Data Locked Banner (when user downgraded or exceeded retention window)
+  const lockedTrades = data.lockedTradesCount ?? 0;
+  const lockedShots = data.lockedScreenshotsCount ?? 0;
+  if (lockedTrades > 0 || lockedShots > 0) {
+    const parts: string[] = [];
+    if (lockedTrades > 0) parts.push(`${lockedTrades} ${lockedTrades === 1 ? "trade" : "trades"}`);
+    if (lockedShots > 0) parts.push(`${lockedShots} ${lockedShots === 1 ? "screenshot" : "screenshots"}`);
+
+    return (
+      <AnimatePresence>
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, height: 0 }}
+          className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 shadow-sm mb-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-amber-500/20 text-amber-500 shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-amber-500 uppercase tracking-wide">
+                  Historical Data Locked • {data.retentionWindowText}
+                </p>
+                <p className="text-sm font-medium text-foreground">
+                  Showing your recent {data.retentionDays} days of data.{" "}
+                  <span className="font-bold text-amber-500">{parts.join(" and ")}</span>{" "}
+                  from earlier dates are safely stored and locked.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/pricing"
+                onClick={() => playSound("click")}
+                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm active:scale-95 touch-manipulation flex items-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Unlock Data
               </Link>
               <button
                 onClick={() => {

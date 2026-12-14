@@ -74,9 +74,15 @@ export async function POST(req: NextRequest) {
       normalizedOwner && normalizedOwner !== "unassigned"
         ? existing.find((c) => c.assignedTo.trim().toLowerCase() === normalizedOwner)
         : undefined;
-    const sharedPartnerId = existingPartnerCode
+    const existingPartnerIds = new Set(existing.map((c) => resolvePartnerId(c).toLowerCase()).filter(Boolean));
+    let sharedPartnerId = existingPartnerCode
       ? resolvePartnerId(existingPartnerCode)
-      : generatePartnerId();
+      : generatePartnerId(assignedTo);
+    if (!existingPartnerCode) {
+      while (existingPartnerIds.has(sharedPartnerId.toLowerCase())) {
+        sharedPartnerId = generatePartnerId(assignedTo);
+      }
+    }
 
     const newRecord: PromoCodeRecord = {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -134,7 +140,11 @@ export async function PATCH(req: NextRequest) {
     // sharing the old one, so the previously shared link immediately stops working.
     if (body.action === "regenerateLink") {
       const oldPid = resolvePartnerId(codes[idx]);
-      const newPid = generatePartnerId();
+      const existingPartnerIds = new Set(codes.map((c) => resolvePartnerId(c).toLowerCase()).filter(Boolean));
+      let newPid = generatePartnerId(codes[idx].assignedTo);
+      while (existingPartnerIds.has(newPid.toLowerCase())) {
+        newPid = generatePartnerId(codes[idx].assignedTo);
+      }
       for (let i = 0; i < codes.length; i++) {
         if (resolvePartnerId(codes[i]) === oldPid) codes[i] = { ...codes[i], partnerId: newPid };
       }

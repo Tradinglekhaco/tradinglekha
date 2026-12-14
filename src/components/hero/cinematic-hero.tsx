@@ -97,7 +97,7 @@ export function CinematicHero({ user }: { user: any }) {
             style={{ animationDelay: '180ms' }}
             className="hero-animate-in flex flex-col sm:flex-row items-center gap-3 sm:gap-4 w-full sm:w-auto"
           >
-            <MagneticButton>
+            <MagneticButton className="w-full sm:w-auto">
               {isLoggedIn ? (
                 <Link
                   href="/dashboard"
@@ -121,7 +121,7 @@ export function CinematicHero({ user }: { user: any }) {
                 </Link>
               )}
             </MagneticButton>
-            <MagneticButton>
+            <MagneticButton className="w-full sm:w-auto">
               <Link
                 href="/#features"
                 onClick={(e) => {

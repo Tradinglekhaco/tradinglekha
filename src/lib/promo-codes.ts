@@ -66,14 +66,23 @@ export interface PromoCodeRecord {
   referralSignups?: PromoReferralEntry[];
 }
 
-const PARTNER_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no ambiguous chars
-
-/** Opaque, random partner ID. Contains NO personal data (email/name). */
-export function generatePartnerId(): string {
-  const bytes = randomBytes(12);
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) out += PARTNER_ID_ALPHABET[bytes[i] % PARTNER_ID_ALPHABET.length];
-  return `PRT-${out}`;
+/**
+ * Generates a partner/affiliate ID from the assignee's first name + random digits
+ * (e.g., "Vivek Sharma" -> "vivek4829"). Falls back to "partner" if unassigned.
+ */
+export function generatePartnerId(assignedTo?: string): string {
+  const raw = String(assignedTo || "").trim();
+  const isUnassigned = !raw || raw.toLowerCase() === "unassigned";
+  let firstName = "partner";
+  if (!isUnassigned) {
+    const beforeAt = raw.includes("@") ? raw.split("@")[0] : raw;
+    const token = beforeAt.split(/[\s._-]+/).find((t) => /[a-zA-Z0-9]/.test(t)) || "";
+    const cleaned = token.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 16);
+    if (cleaned) firstName = cleaned;
+  }
+  const bytes = randomBytes(4);
+  const num = 1000 + (bytes.readUInt32BE(0) % 9000);
+  return `${firstName}${num}`;
 }
 
 /** Legacy IDs were derived from the assignee (often an email) or the code — insecure. */

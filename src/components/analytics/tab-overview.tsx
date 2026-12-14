@@ -233,10 +233,12 @@ export function TabOverview({
     const planAdherence = trades.length > 0 ? (compliantCount / trades.length) * 100 : 0;
     const consistencyScore = Math.min(100, Math.max(0, Math.round(planAdherence || (stats.winRate * 0.7 + 20))));
 
+    const isAllWins = stats.winCount > 0 && stats.lossCount === 0;
+    const isAllLosses = stats.winCount === 0 && stats.lossCount > 0;
     const radarData = [
       { metric: "Win %", value: wrScore, rawText: `${stats.winRate.toFixed(1)}%` },
-      { metric: "Profit Factor", value: pfScore, rawText: stats.profitFactor.toFixed(2) },
-      { metric: "Avg Win/Loss", value: winLossScore, rawText: `${winLossRatio.toFixed(2)}x` },
+      { metric: "Profit Factor", value: pfScore, rawText: isAllWins ? "∞" : isAllLosses ? "0.00" : stats.profitFactor.toFixed(2) },
+      { metric: "Avg Win/Loss", value: winLossScore, rawText: isAllWins ? "All Wins" : isAllLosses ? "All Losses" : `${winLossRatio.toFixed(2)}x` },
       { metric: "Recovery", value: recoveryScore, rawText: `${Math.max(0, recoveryFactor).toFixed(2)}` },
       { metric: "DD Control", value: ddContainment, rawText: `${ddContainment}%` },
       { metric: "Consistency", value: consistencyScore, rawText: `${consistencyScore}%` },
@@ -397,13 +399,13 @@ export function TabOverview({
             {stats.totalTrades === 0 ? (
               "—"
             ) : stats.winCount === 0 && stats.lossCount > 0 ? (
-              <span className="text-rose-500">∞</span>
+              <span className="text-rose-500">All Losses</span>
             ) : stats.lossCount > 0 ? (
               <>
                 <AnimatedCounter value={stats.payoffRatio} decimals={2} suffix="x" />
               </>
             ) : stats.winCount > 0 ? (
-              <span className="text-emerald-500">∞</span>
+              <span className="text-emerald-500">All Wins</span>
             ) : (
               "—"
             )}
@@ -755,8 +757,20 @@ export function TabOverview({
               <span className="text-[9px] uppercase tracking-wider text-muted-foreground block font-sans">
                 Win/Loss
               </span>
-              <span className="text-[11px] sm:text-xs font-bold text-foreground whitespace-nowrap block">
-                {radarMetrics.winLossRatio.toFixed(2)}x
+              <span className={`text-[11px] sm:text-xs font-bold whitespace-nowrap block ${
+                stats.winCount > 0 && stats.lossCount === 0
+                  ? "text-emerald-500"
+                  : stats.winCount === 0 && stats.lossCount > 0
+                  ? "text-rose-500"
+                  : "text-foreground"
+              }`}>
+                {stats.totalTrades === 0
+                  ? "—"
+                  : stats.winCount > 0 && stats.lossCount === 0
+                  ? "All Wins"
+                  : stats.winCount === 0 && stats.lossCount > 0
+                  ? "All Losses"
+                  : `${radarMetrics.winLossRatio.toFixed(2)}x`}
               </span>
             </div>
           </div>

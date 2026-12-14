@@ -163,6 +163,29 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const [mindsetNote, setMindsetNote] = useState<string>("Normal trading day");
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [internalTrades, setInternalTrades] = useState<PsychologyTrade[]>([]);
+  const [dailyTradeLimit, setDailyTradeLimit] = useState<number>(3);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = Number(localStorage.getItem(`tradinglekha_daily_limit_${activeAcc || "profile_1"}`));
+      if (Number.isFinite(saved) && saved >= 1 && saved <= 50) {
+        setDailyTradeLimit(Math.round(saved));
+      } else {
+        setDailyTradeLimit(3);
+      }
+    } catch {}
+  }, [activeAcc]);
+
+  const handleDailyLimitChange = (nextVal: number) => {
+    const clamped = Math.max(1, Math.min(50, Math.round(nextVal || 1)));
+    setDailyTradeLimit(clamped);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`tradinglekha_daily_limit_${activeAcc || "profile_1"}`, String(clamped));
+      } catch {}
+    }
+  };
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -320,16 +343,16 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const telemetry = useMemo(() => {
     if (relevantTrades.length === 0) {
       return {
-        cognitiveState: "CALM & OBJECTIVE",
-        stateColor: "emerald" as const,
-        score: 100,
+        cognitiveState: "NO DATA YET",
+        stateColor: "slate" as const,
+        score: null as number | null,
         revengeCount: 0,
         rapidTradeCount: 0,
         sizingDriftCount: 0,
         unprotectedCount: 0,
-        compliancePct: 100,
+        compliancePct: null as number | null,
         avgIntervalMinutes: 0,
-        description: "Zero trades logged yet. Telemetry initialized in optimal calm baseline state.",
+        description: "No closed trades logged yet. Log trades to calculate your live psychology score.",
       };
     }
 
@@ -393,7 +416,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     const avgIntervalMinutes = intervalCount > 0 ? Math.round(totalIntervals / intervalCount) : 0;
 
     let cognitiveState = "CALM & OBJECTIVE";
-    let stateColor: "emerald" | "amber" | "rose" = "emerald";
+    let stateColor: "emerald" | "amber" | "rose" | "slate" = "emerald";
     let description = "Execution cadence and trade intervals reflect disciplined emotional detachment. Zero compulsive revenge patterns detected.";
 
     if (revengeCount > 0) {
@@ -781,7 +804,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
         const em = String(t.emotion || "").toLowerCase();
         return em.includes("calm") || em.includes("focused") || em.includes("patient") || em.includes("disciplined");
       });
-      const isPaced = count <= 3; // Paced execution without overtrading
+      const isPaced = count <= dailyTradeLimit; // User-configurable daily trade limit
 
       return {
         dateKey,
@@ -800,7 +823,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
       return [
         { name: "Followed written plan", withPnl: 0, withoutPnl: 0, days: "0/0" },
         { name: "Hard stop-loss defined", withPnl: 0, withoutPnl: 0, days: "0/0" },
-        { name: "Paced execution (≤3/day)", withPnl: 0, withoutPnl: 0, days: "0/0" },
+        { name: `Paced execution (≤${dailyTradeLimit}/day)`, withPnl: 0, withoutPnl: 0, days: "0/0" },
         { name: "Documented trade notes", withPnl: 0, withoutPnl: 0, days: "0/0" },
         { name: "Morning session focus", withPnl: 0, withoutPnl: 0, days: "0/0" },
         { name: "Focused & calm mindset", withPnl: 0, withoutPnl: 0, days: "0/0" },
@@ -829,12 +852,12 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     return [
       calcHabit("Followed written plan", (d) => d.hasPlan),
       calcHabit("Hard stop-loss defined", (d) => d.hasStop),
-      calcHabit("Paced execution (≤3/day)", (d) => d.isPaced),
+      calcHabit(`Paced execution (≤${dailyTradeLimit}/day)`, (d) => d.isPaced),
       calcHabit("Documented trade notes", (d) => d.hasNotes),
       calcHabit("Morning session focus", (d) => d.isMorning),
       calcHabit("Focused & calm mindset", (d) => d.hasCalmMood),
     ];
-  }, [relevantTrades, currency]);
+  }, [relevantTrades, currency, dailyTradeLimit]);
 
   const sym = currency === "USD" ? "$" : "₹";
 
@@ -862,12 +885,12 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
                 )}
               </div>
               <div className="text-base sm:text-lg font-bold text-foreground truncate">
-                {bestEmo ? bestEmo.name : "Calm & Focused"}
+                {bestEmo ? bestEmo.name : "No mood data"}
               </div>
               <p className="text-[11px] text-muted-foreground truncate">
                 {bestEmo
                   ? `${bestEmo.trades} trades vs ${bestEmo.withoutWr}% otherwise`
-                  : "Tag Calm or Focused to track peak state"}
+                  : "Tag emotions on trades to identify peak state"}
               </p>
             </div>
 
@@ -883,11 +906,13 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
                 )}
               </div>
               <div className="text-base sm:text-lg font-bold text-foreground truncate">
-                {worstEmo ? worstEmo.name : "No Tilt"}
+                {worstEmo ? worstEmo.name : totalTradesCount === 0 ? "No data" : "No Tilt"}
               </div>
               <p className="text-[11px] text-muted-foreground truncate">
                 {worstEmo
                   ? `Avoid trading when ${worstEmo.name.toLowerCase()} (${worstEmo.trades}t)`
+                  : totalTradesCount === 0
+                  ? "Log and tag trades to detect tilt patterns"
                   : "No FOMO or Revenge trades logged"}
               </p>
             </div>
@@ -1090,13 +1115,27 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
               Average daily P&amp;L on days with each habit vs days without it
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-xs bg-emerald-500" /> With habit
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-xs bg-muted-foreground/40" /> Without
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground bg-secondary/70 border border-border rounded-lg px-2.5 py-1">
+              <span>Max trades/day:</span>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={dailyTradeLimit}
+                onChange={(e) => handleDailyLimitChange(Number(e.target.value))}
+                className="w-11 bg-card border border-border rounded px-1.5 py-0.5 text-center font-mono font-bold text-foreground text-[11px] outline-none focus:border-primary"
+                aria-label="Healthy daily trade limit"
+              />
+            </label>
+            <div className="flex items-center gap-3 text-[10px] font-mono text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-xs bg-emerald-500" /> With habit
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-xs bg-muted-foreground/40" /> Without
+              </span>
+            </div>
           </div>
         </div>
 
@@ -1191,26 +1230,29 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
                 ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
                 : telemetry.stateColor === "amber"
                 ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                : telemetry.stateColor === "slate"
+                ? "bg-secondary/80 border-border text-muted-foreground"
                 : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
             }`}>
               <span className={`w-2 h-2 rounded-full ${
-                telemetry.stateColor === "rose" ? "bg-rose-500" : telemetry.stateColor === "amber" ? "bg-amber-500" : "bg-emerald-500"
+                telemetry.stateColor === "rose" ? "bg-rose-500" : telemetry.stateColor === "amber" ? "bg-amber-500" : telemetry.stateColor === "slate" ? "bg-muted-foreground" : "bg-emerald-500"
               }`} />
               <span>{telemetry.cognitiveState}</span>
             </div>
             <span className="text-xs font-mono px-2.5 py-1 rounded-xl bg-secondary/80 border border-border text-foreground font-bold">
-              {telemetry.score}/100
+              {telemetry.score !== null ? `${telemetry.score}/100` : "— / 100"}
             </span>
           </div>
         </div>
 
         {/* Visual Cognitive Radar Chart + Simplified Progress Bars */}
         {(() => {
-          const revengeScore = Math.max(0, 100 - telemetry.revengeCount * 22);
-          const sizingScore = Math.max(0, 100 - telemetry.sizingDriftCount * 20);
-          const slScore = Math.max(0, Math.min(100, telemetry.compliancePct));
-          const cadenceScore = Math.max(0, 100 - telemetry.rapidTradeCount * 18);
-          const composureScore = Math.max(0, Math.min(100, telemetry.score));
+          const hasTrades = totalTradesCount > 0;
+          const revengeScore = hasTrades ? Math.max(0, 100 - telemetry.revengeCount * 22) : 0;
+          const sizingScore = hasTrades ? Math.max(0, 100 - telemetry.sizingDriftCount * 20) : 0;
+          const slScore = hasTrades && telemetry.compliancePct !== null ? Math.max(0, Math.min(100, telemetry.compliancePct)) : 0;
+          const cadenceScore = hasTrades ? Math.max(0, 100 - telemetry.rapidTradeCount * 18) : 0;
+          const composureScore = hasTrades && telemetry.score !== null ? Math.max(0, Math.min(100, telemetry.score)) : 0;
 
           const radarData = [
             { axis: "Calmness", value: composureScore },
@@ -1224,26 +1266,26 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
             {
               label: "No Revenge Trading",
               score: revengeScore,
-              detail: telemetry.revengeCount === 0 ? "No revenge entries" : `${telemetry.revengeCount} quick re-entries`,
-              color: revengeScore >= 75 ? "bg-emerald-500" : "bg-rose-500",
+              detail: !hasTrades ? "No trades logged" : telemetry.revengeCount === 0 ? "No revenge entries" : `${telemetry.revengeCount} quick re-entries`,
+              color: !hasTrades ? "bg-muted-foreground/30" : revengeScore >= 75 ? "bg-emerald-500" : "bg-rose-500",
             },
             {
               label: "Consistent Position Size",
               score: sizingScore,
-              detail: telemetry.sizingDriftCount === 0 ? "Steady lot size" : `${telemetry.sizingDriftCount} oversized trades`,
-              color: sizingScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
+              detail: !hasTrades ? "No trades logged" : telemetry.sizingDriftCount === 0 ? "Steady lot size" : `${telemetry.sizingDriftCount} oversized trades`,
+              color: !hasTrades ? "bg-muted-foreground/30" : sizingScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
             },
             {
               label: "Stop-Loss Protection",
               score: slScore,
-              detail: `${telemetry.compliancePct}% trades had a stop`,
-              color: slScore >= 85 ? "bg-emerald-500" : "bg-rose-500",
+              detail: !hasTrades ? "No trades logged" : `${telemetry.compliancePct}% trades had a stop`,
+              color: !hasTrades ? "bg-muted-foreground/30" : slScore >= 85 ? "bg-emerald-500" : "bg-rose-500",
             },
             {
               label: "Healthy Trading Pace",
               score: cadenceScore,
-              detail: telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m between trades` : "Steady pace",
-              color: cadenceScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
+              detail: !hasTrades ? "No trades logged" : telemetry.avgIntervalMinutes > 0 ? `~${telemetry.avgIntervalMinutes}m between trades` : "Steady pace",
+              color: !hasTrades ? "bg-muted-foreground/30" : cadenceScore >= 75 ? "bg-emerald-500" : "bg-amber-500",
             },
           ];
 
@@ -1281,7 +1323,7 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-foreground">{bar.label}</span>
                       <span className="font-mono text-muted-foreground">
-                        {bar.detail} • <strong className="text-foreground">{bar.score}/100</strong>
+                        {bar.detail} • <strong className="text-foreground">{totalTradesCount > 0 ? `${bar.score}/100` : "—"}</strong>
                       </span>
                     </div>
                     <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden">
