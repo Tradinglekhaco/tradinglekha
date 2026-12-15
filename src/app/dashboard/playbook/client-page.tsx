@@ -84,13 +84,52 @@ const getMissedTradesStorageKey = (accId: string) => `tradinglekha_missed_trades
 
 export type SetupColor = "emerald" | "sky" | "purple" | "amber" | "rose" | "indigo";
 
+export type SetupIconKey =
+  | "crosshair"
+  | "trending-up"
+  | "trending-down"
+  | "zap"
+  | "target"
+  | "layers"
+  | "refresh"
+  | "git-commit"
+  | "sliders"
+  | "bar-chart";
+
+const STRATEGY_ICONS: Array<{ key: SetupIconKey; label: string }> = [
+  { key: "crosshair", label: "Precision" },
+  { key: "trending-up", label: "Breakout" },
+  { key: "trending-down", label: "Breakdown" },
+  { key: "zap", label: "Scalp / ORB" },
+  { key: "target", label: "Target" },
+  { key: "layers", label: "VWAP / Gap" },
+  { key: "refresh", label: "Reversal" },
+  { key: "git-commit", label: "Pullback" },
+  { key: "sliders", label: "Range" },
+  { key: "bar-chart", label: "Momentum" },
+];
+
 export interface PlaybookRuleGroup {
   id: string;
   title: string;
   rules: string[];
 }
 
-function renderStrategyIcon(name: string, id?: string, size = 16) {
+function renderStrategyIcon(name: string, id?: string, size = 16, iconKey?: SetupIconKey | string) {
+  if (iconKey) {
+    switch (iconKey) {
+      case "trending-up": return <TrendingUp size={size} strokeWidth={1.75} />;
+      case "trending-down": return <TrendingDown size={size} strokeWidth={1.75} />;
+      case "zap": return <Zap size={size} strokeWidth={1.75} />;
+      case "target": return <Target size={size} strokeWidth={1.75} />;
+      case "layers": return <Layers size={size} strokeWidth={1.75} />;
+      case "refresh": return <RefreshCw size={size} strokeWidth={1.75} />;
+      case "git-commit": return <GitCommitHorizontal size={size} strokeWidth={1.75} />;
+      case "sliders": return <Sliders size={size} strokeWidth={1.75} />;
+      case "bar-chart": return <BarChart3 size={size} strokeWidth={1.75} />;
+      case "crosshair": return <Crosshair size={size} strokeWidth={1.75} />;
+    }
+  }
   const key = `${id || ""} ${name || ""}`.toLowerCase();
   if (key.includes("breakdown") || key.includes("short")) return <TrendingDown size={size} strokeWidth={1.75} />;
   if (key.includes("breakout")) return <TrendingUp size={size} strokeWidth={1.75} />;
@@ -107,6 +146,7 @@ export interface PlaybookStrategy {
   name: string;
   avatarInitial: string;
   avatarColor: SetupColor;
+  avatarIcon?: SetupIconKey;
   description: string;
   category: string;
   status: "active" | "paused" | "archived";
@@ -475,9 +515,13 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   const [formName, setFormName] = useState("");
   const [formInitial, setFormInitial] = useState("");
   const [formColor, setFormColor] = useState<SetupColor>("emerald");
+  const [formIcon, setFormIcon] = useState<SetupIconKey>("crosshair");
   const [formDescription, setFormDescription] = useState("");
   const [formCategory, setFormCategory] = useState("Breakout • Session");
   const [formTimeframe, setFormTimeframe] = useState("15m");
+  const [formRiskReward, setFormRiskReward] = useState("1 : 2.0");
+  const [formStopLossMark, setFormStopLossMark] = useState("");
+  const [formTargetMark, setFormTargetMark] = useState("");
   const [formRuleGroups, setFormRuleGroups] = useState<PlaybookRuleGroup[]>([
     { id: "entry", title: "Entry criteria", rules: [""] },
     { id: "exit", title: "Exit rules", rules: [""] },
@@ -866,9 +910,13 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     setFormName("");
     setFormInitial("N");
     setFormColor("emerald");
+    setFormIcon("crosshair");
     setFormDescription("");
     setFormCategory("Breakout • Session");
     setFormTimeframe("15m");
+    setFormRiskReward("1 : 2.0");
+    setFormStopLossMark("");
+    setFormTargetMark("");
     setFormRuleGroups([
       {
         id: "entry",
@@ -895,9 +943,13 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     setFormName(strat.name);
     setFormInitial(strat.avatarInitial || strat.name.charAt(0).toUpperCase());
     setFormColor(strat.avatarColor || "emerald");
+    setFormIcon(strat.avatarIcon || "crosshair");
     setFormDescription(strat.description || "");
     setFormCategory(strat.category || "General Strategy");
     setFormTimeframe(strat.timeframe || "15m");
+    setFormRiskReward(strat.riskRewardRatio || "1 : 2.0");
+    setFormStopLossMark(strat.stopLossMark || "");
+    setFormTargetMark(strat.targetMark || "");
     setFormRuleGroups(
       strat.ruleGroups && strat.ruleGroups.length > 0
         ? JSON.parse(JSON.stringify(strat.ruleGroups))
@@ -915,9 +967,13 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     setFormName(tmpl.name);
     setFormInitial(tmpl.initial);
     setFormColor(tmpl.color);
+    setFormIcon("trending-up");
     setFormDescription(tmpl.description);
     setFormCategory(tmpl.category);
     setFormTimeframe(tmpl.timeframe);
+    setFormRiskReward("1 : 2.0");
+    setFormStopLossMark("");
+    setFormTargetMark("");
     setFormRuleGroups(JSON.parse(JSON.stringify(tmpl.ruleGroups)));
     setIsTemplateModalOpen(false);
     toast.success(`Template "${tmpl.name}" applied!`);
@@ -980,9 +1036,13 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
             name: formName.trim(),
             avatarInitial: formInitial.trim() || formName.trim().charAt(0).toUpperCase(),
             avatarColor: formColor,
+            avatarIcon: formIcon,
             description: formDescription.trim(),
             category: formCategory.trim() || "General Strategy",
             timeframe: formTimeframe.trim() || "15m",
+            riskRewardRatio: formRiskReward.trim() || "1 : 2.0",
+            stopLossMark: formStopLossMark.trim() || undefined,
+            targetMark: formTargetMark.trim() || undefined,
             ruleGroups: cleanedGroups,
             checklist: cleanedGroups.flatMap((g) => g.rules),
           };
@@ -1010,6 +1070,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
         name: formName.trim(),
         avatarInitial: formInitial.trim() || formName.trim().charAt(0).toUpperCase(),
         avatarColor: formColor,
+        avatarIcon: formIcon,
         description: formDescription.trim(),
         category: formCategory.trim() || "General Strategy",
         status: "active",
@@ -1024,6 +1085,9 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
         avgWin: 0,
         avgLoss: 0,
         timeframe: formTimeframe.trim() || "15m",
+        riskRewardRatio: formRiskReward.trim() || "1 : 2.0",
+        stopLossMark: formStopLossMark.trim() || undefined,
+        targetMark: formTargetMark.trim() || undefined,
         ruleGroups: cleanedGroups,
         checklist: cleanedGroups.flatMap((g) => g.rules),
         recentTrades: [],
@@ -1255,7 +1319,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
               <div
                 className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
               >
-                {renderStrategyIcon(strat.name, strat.id, 16)}
+                {renderStrategyIcon(strat.name, strat.id, 16, strat.avatarIcon)}
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -1811,29 +1875,12 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                     <List size={14} />
                   </button>
                 </div>
-
-                {/* Missed Trades Pill (Desktop inline, Mobile compact) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMissedSetupId(strategies[0]?.id || "");
-                    setIsMissedModalOpen(true);
-                  }}
-                  title="Missed trades"
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shadow-xs"
-                >
-                  <Clock size={13} className="text-amber-500" />
-                  <span>Missed trades</span>
-                  <span className="font-mono text-[10px] bg-secondary px-1.5 py-0.2 rounded border border-border">
-                    {counts.totalMissed}
-                  </span>
-                </button>
               </div>
             </div>
 
             {/* Filter Controls Row (Below Heading) */}
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
-              {/* Status Tabs: All, Active, Paused, Archived + Mobile Missed Trades */}
+              {/* Status Tabs: All, Active, Paused, Archived */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
                 {[
                   { id: "all", label: `All setups ${counts.all}` },
@@ -1857,20 +1904,6 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                     </button>
                   );
                 })}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMissedSetupId(strategies[0]?.id || "");
-                    setIsMissedModalOpen(true);
-                  }}
-                  className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold transition-all cursor-pointer shrink-0"
-                >
-                  <Clock size={12} className="text-amber-500" />
-                  <span>Missed</span>
-                  <span className="font-mono text-[10px] bg-secondary px-1 rounded border border-border">
-                    {counts.totalMissed}
-                  </span>
-                </button>
               </div>
 
               {/* Search Bar, Compact Sort Dropdown & Icon-Only + Button */}
@@ -1961,7 +1994,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                           <div
                             className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
                           >
-                            {renderStrategyIcon(strat.name, strat.id, 16)}
+                            {renderStrategyIcon(strat.name, strat.id, 16, strat.avatarIcon)}
                           </div>
 
                           <div className="min-w-0">
@@ -1981,7 +2014,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                               )}
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              {strat.executedCount} executed, {strat.missedTradesCount} missed
+                              {strat.executedCount} {strat.executedCount === 1 ? "trade" : "trades"} logged
                             </p>
                           </div>
                         </div>
@@ -2209,7 +2242,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                           <div
                             className={`w-7 h-7 rounded-lg flex items-center justify-center border shrink-0 ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`}
                           >
-                            {renderStrategyIcon(strat.name, strat.id, 14)}
+                            {renderStrategyIcon(strat.name, strat.id, 14, strat.avatarIcon)}
                           </div>
                           <div>
                             <span className="font-bold text-foreground text-xs block group-hover:underline">
@@ -2372,46 +2405,72 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
 
               {/* Drawer Scrollable Body */}
               <form onSubmit={handleSaveSetup} className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
-                {/* SETUP NAME */}
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
-                    SETUP NAME
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Mother candle breakout"
-                    value={formName}
-                    onChange={(e) => {
-                      setFormName(e.target.value);
-                      if (!formInitial || formInitial === formName.charAt(0).toUpperCase()) {
-                        setFormInitial(e.target.value.charAt(0).toUpperCase());
-                      }
-                    }}
-                    required
-                    className="w-full bg-secondary/40 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground outline-none focus:border-foreground transition-colors font-medium"
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    Name it anything. You will pick it when you log a trade.
-                  </p>
-                </div>
-
-                {/* ICON AND COLOR PALETTE */}
-                <div className="space-y-2">
-                  <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
-                    ICON AND COLOR
-                  </label>
-                  <div className="flex items-center gap-3">
-                    {/* Live Preview Avatar */}
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold font-mono text-base border shrink-0 ${
-                        COLOR_MAP[formColor].bg
-                      } ${COLOR_MAP[formColor].text} ${COLOR_MAP[formColor].border}`}
-                    >
-                      {renderStrategyIcon(formName, undefined, 16)}
+                {/* SETUP IDENTITY CARD */}
+                <div className="p-4 rounded-2xl border border-border/80 bg-secondary/20 space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                      Setup Name
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold font-mono text-base border shrink-0 transition-colors ${
+                          COLOR_MAP[formColor].bg
+                        } ${COLOR_MAP[formColor].text} ${COLOR_MAP[formColor].border}`}
+                      >
+                        {renderStrategyIcon(formName, undefined, 18, formIcon)}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. Mother candle breakout"
+                        value={formName}
+                        onChange={(e) => {
+                          setFormName(e.target.value);
+                          if (!formInitial || formInitial === formName.charAt(0).toUpperCase()) {
+                            setFormInitial(e.target.value.charAt(0).toUpperCase());
+                          }
+                        }}
+                        required
+                        className="flex-1 bg-card border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground outline-none focus:border-primary transition-colors font-semibold"
+                      />
                     </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Pick a clear name—you can select it whenever logging or importing trades.
+                    </p>
+                  </div>
 
-                    {/* Color Swatches */}
-                    <div className="flex items-center gap-2">
+                  {/* ICON PICKER */}
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                      Strategy Icon
+                    </label>
+                    <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                      {STRATEGY_ICONS.map((ic) => {
+                        const active = formIcon === ic.key;
+                        return (
+                          <button
+                            key={ic.key}
+                            type="button"
+                            onClick={() => setFormIcon(ic.key)}
+                            title={ic.label}
+                            className={`h-9 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                              active
+                                ? `${COLOR_MAP[formColor].bg} ${COLOR_MAP[formColor].text} ${COLOR_MAP[formColor].border} ring-1 ring-foreground/30 scale-105 shadow-xs`
+                                : "bg-card/80 border-border/70 text-muted-foreground hover:text-foreground hover:bg-card"
+                            }`}
+                          >
+                            {renderStrategyIcon("", undefined, 15, ic.key)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* COLOR PALETTE */}
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
+                      Accent Color
+                    </label>
+                    <div className="flex items-center gap-2.5">
                       {(["emerald", "sky", "purple", "amber", "rose", "indigo"] as SetupColor[]).map((c) => {
                         const isSelected = formColor === c;
                         return (
@@ -2419,8 +2478,8 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                             key={c}
                             type="button"
                             onClick={() => setFormColor(c)}
-                            className={`w-7 h-7 rounded-full transition-all cursor-pointer border-2 ${
-                              isSelected ? "ring-2 ring-foreground ring-offset-2 scale-110" : "opacity-80 hover:opacity-100"
+                            className={`w-7 h-7 rounded-full transition-all cursor-pointer border-2 border-card ${
+                              isSelected ? "ring-2 ring-foreground ring-offset-2 ring-offset-background scale-110" : "opacity-75 hover:opacity-100"
                             }`}
                             style={{ backgroundColor: COLOR_MAP[c].ring }}
                             title={COLOR_MAP[c].label}
@@ -2434,14 +2493,14 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                 {/* DESCRIPTION */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider block">
-                    DESCRIPTION
+                    Description
                   </label>
                   <textarea
                     rows={2}
                     placeholder="Trade the break of the first 15-minute candle high or low..."
                     value={formDescription}
                     onChange={(e) => setFormDescription(e.target.value)}
-                    className="w-full bg-secondary/40 border border-border rounded-xl p-3 text-xs text-foreground outline-none focus:border-foreground transition-colors resize-none"
+                    className="w-full bg-secondary/40 border border-border rounded-xl p-3 text-xs text-foreground outline-none focus:border-primary transition-colors resize-none"
                   />
                 </div>
 
@@ -2456,7 +2515,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                       placeholder="e.g. 15m, 5m, 1h"
                       value={formTimeframe}
                       onChange={(e) => setFormTimeframe(e.target.value)}
-                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
+                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-primary font-mono font-semibold"
                     />
                   </div>
                   <div className="space-y-1">
@@ -2468,8 +2527,74 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                       placeholder="e.g. Breakout, Reversal"
                       value={formCategory}
                       onChange={(e) => setFormCategory(e.target.value)}
-                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-foreground"
+                      className="w-full bg-secondary/40 border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-primary font-medium"
                     />
+                  </div>
+                </div>
+
+                {/* RISK : REWARD, INVALIDATION & TARGET LEVEL */}
+                <div className="p-4 rounded-2xl border border-border/80 bg-secondary/20 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase font-bold text-muted-foreground tracking-wider">
+                      Risk : Reward &amp; Execution Marks
+                    </span>
+                    <span className="text-[10px] font-mono text-muted-foreground">Optional</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-mono uppercase font-bold text-muted-foreground block">
+                      Target Risk : Reward Ratio
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {["1 : 1.5", "1 : 2.0", "1 : 2.5", "1 : 3.0", "1 : 4.0"].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setFormRiskReward(preset)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-all cursor-pointer ${
+                            formRiskReward.trim() === preset
+                              ? "bg-primary/15 text-primary border-primary/40 shadow-xs"
+                              : "bg-card border-border/70 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                      <input
+                        type="text"
+                        placeholder="Custom (e.g. 1 : 2.5)"
+                        value={formRiskReward}
+                        onChange={(e) => setFormRiskReward(e.target.value)}
+                        className="flex-1 min-w-[110px] bg-card border border-border rounded-lg px-2.5 py-1 text-[11px] font-mono font-semibold text-foreground outline-none focus:border-primary"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-mono uppercase font-bold text-rose-500 block">
+                        Invalidation / Stop Loss
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Below signal candle low"
+                        value={formStopLossMark}
+                        onChange={(e) => setFormStopLossMark(e.target.value)}
+                        className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-rose-500/60"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-mono uppercase font-bold text-emerald-500 block">
+                        Target Level
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Next liquidity high / 2.5R"
+                        value={formTargetMark}
+                        onChange={(e) => setFormTargetMark(e.target.value)}
+                        className="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs text-foreground outline-none focus:border-emerald-500/60"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2787,7 +2912,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                       COLOR_MAP[currentStrategy.avatarColor]?.border
                     }`}
                   >
-                    {renderStrategyIcon(currentStrategy.name, currentStrategy.id, 16)}
+                    {renderStrategyIcon(currentStrategy.name, currentStrategy.id, 16, currentStrategy.avatarIcon)}
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-foreground">

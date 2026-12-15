@@ -664,9 +664,10 @@ export default function Home() {
 
     // Unambiguous YYYY-MM-DD date aggregation for calendar linking and daily PnL
     const dailyPnlData = displayTrades.reduce((acc: any, trade: any) => {
-      const timestamp = trade.closedAt || trade.openedAt;
+      const timestamp = trade.closedAt || trade.exitTime || trade.openedAt || trade.entryTime;
       if (!timestamp) return acc;
       const d = new Date(timestamp);
+      if (isNaN(d.getTime())) return acc;
       const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const existing = acc.find((item: any) => item.date === dateStr);
       if (existing) {

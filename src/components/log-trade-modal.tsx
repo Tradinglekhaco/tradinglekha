@@ -80,6 +80,7 @@ import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-ded
 import {
   MARKET_TYPE_OPTIONS,
   MarketTypeOption,
+  TradeGrade,
   normalizeMarketType,
   resolveMarketMultiplier,
   computeGrossPnl,
@@ -88,6 +89,8 @@ import {
   computePlannedReward,
   computePlannedRr,
   computeRealizedR,
+  computeAutoTradeGrade,
+  deriveTradeTypeFromHold,
 } from "@/lib/trade-math";
 import { addNotification } from "@/lib/notifications";
 import { playSound } from "@/lib/sound";
@@ -99,6 +102,7 @@ export interface ParsedCsvTrade {
   symbol: string;
   side: "LONG" | "SHORT";
   size: number;
+  multiplier?: number | null;
   entryPrice: number | null;
   exitPrice: number | null;
   entryTime: string;
@@ -112,7 +116,12 @@ export interface ParsedCsvTrade {
   target: number | null;
   realizedPnl: number | null;
   riskAmount: number | null;
+  plannedReward?: number | null;
+  plannedRr?: number | null;
+  rMultiple?: number | null;
   riskReward: number | null;
+  grade?: TradeGrade | string | null;
+  tradeType?: "Scalp" | "Day" | "Swing" | "Positional" | string | null;
   timeframe: string;
   assetClass: string;
   currency: "USD" | "INR";
@@ -493,13 +502,13 @@ export function LogTradeModal({
     if (!dateInput) return "";
     try {
       if (typeof dateInput === "string") {
-        // Direct match for ISO string "YYYY-MM-DDTHH:mm" to preserve exact extracted terminal time
-        const isoMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-        if (isoMatch) return isoMatch[1];
-
-        // Match "YYYY-MM-DD HH:mm" or "YYYY-MM-DD HH:mm:ss"
-        const spaceMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/);
-        if (spaceMatch) return `${spaceMatch[1]}T${spaceMatch[2]}`;
+        const trimmed = dateInput.trim();
+        const hasExplicitTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+        if (!hasExplicitTz) {
+          // Wall-clock local string without timezone offset: preserve exact literal HH:mm
+          const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})[T\s]+(\d{2}:\d{2})/);
+          if (isoMatch) return `${isoMatch[1]}T${isoMatch[2]}`;
+        }
       }
 
       const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
@@ -801,6 +810,9 @@ export function LogTradeModal({
     } catch {}
   }, [existingTrade, isOpen]);
   const [grade, setGrade] = useState<string>(existingTrade?.grade || "B");
+  const [gradeSelectedManually, setGradeSelectedManually] = useState<boolean>(
+    Boolean(existingTrade?.grade)
+  );
   const [followedPlan, setFollowedPlan] = useState(existingTrade?.followedPlan ?? true);
   const [multiplier, setMultiplier] = useState(
     existingTrade?.multiplier ? String(existingTrade.multiplier) : "1"
@@ -981,7 +993,8 @@ export function LogTradeModal({
     marketType === "Futures" ||
     marketType === "Options" ||
     marketType === "Commodities" ||
-    marketType === "Index";
+    marketType === "Index" ||
+    marketType === "Others";
 
   const handleMarketTypeChange = (nextMarket: MarketTypeOption) => {
     setMarketType(nextMarket);
@@ -1081,7 +1094,15 @@ export function LogTradeModal({
     : null;
 
   const plannedRrVal = canUseProMetrics
-    ? computePlannedRr(effectiveRiskAmount, effectivePlannedReward)
+    ? computePlannedRr(effectiveRiskAmount, effectivePlannedReward, {
+        side,
+        entryPrice: parseFloat(entryPrice),
+        stopLoss: parseFloat(stopLoss),
+        target: parseFloat(target),
+      }) ??
+      (riskReward && parseFloat(riskReward) > 0 && effectiveRiskAmount === null
+        ? Number(parseFloat(riskReward).toFixed(2))
+        : null)
     : null;
 
   const realizedRVal = canUseProMetrics
@@ -1132,6 +1153,67 @@ export function LogTradeModal({
     }
     return null;
   })();
+
+  const autoComputedGrade = useMemo(() => {
+    const isBin = tradeMode === "BINARY" || marketType === "Binary";
+    return computeAutoTradeGrade({
+      realizedPnl: isBin ? calcBinaryPnl : calcNormalPnl,
+      grossPnl: isBin ? calcBinaryPnl : effectiveGrossPnl,
+      fees: parseFloat(fees) || 0,
+      riskAmount: isBin ? (parseFloat(stakeAmount) || null) : effectiveRiskAmount,
+      plannedRr: isBin
+        ? (parseFloat(payoutPercent) > 0 ? Number((parseFloat(payoutPercent) / 100).toFixed(2)) : null)
+        : plannedRrVal,
+      realizedR: isBin
+        ? (calcBinaryPnl !== null && parseFloat(stakeAmount) > 0
+            ? Number((calcBinaryPnl / parseFloat(stakeAmount)).toFixed(2))
+            : null)
+        : realizedRVal,
+      riskReward: riskReward ? parseFloat(riskReward) : null,
+      stopLoss: stopLoss ? parseFloat(stopLoss) : null,
+      target: target ? parseFloat(target) : null,
+      followedPlan,
+      brokenRulesCount: brokenRuleIds.length,
+      mistakesCount: selectedNegativeTags.length,
+      emotion,
+      entryPrice: parseFloat(entryPrice),
+      exitPrice: parseFloat(exitPrice),
+      size: parseFloat(size) || 1,
+      multiplier: parseFloat(multiplier) || 1,
+      marketType,
+      tradeMode,
+      payoutPercent: parseFloat(payoutPercent) || null,
+    });
+  }, [
+    tradeMode,
+    marketType,
+    calcBinaryPnl,
+    calcNormalPnl,
+    effectiveGrossPnl,
+    fees,
+    stakeAmount,
+    effectiveRiskAmount,
+    payoutPercent,
+    plannedRrVal,
+    realizedRVal,
+    riskReward,
+    stopLoss,
+    target,
+    followedPlan,
+    brokenRuleIds.length,
+    selectedNegativeTags.length,
+    emotion,
+    entryPrice,
+    exitPrice,
+    size,
+    multiplier,
+  ]);
+
+  useEffect(() => {
+    if (!existingTrade && !gradeSelectedManually) {
+      setGrade(autoComputedGrade);
+    }
+  }, [autoComputedGrade, existingTrade, gradeSelectedManually]);
 
   // Close CSV dropdown on outside click
   useEffect(() => {
@@ -1229,6 +1311,7 @@ export function LogTradeModal({
         setFees(existingTrade.fees !== undefined && existingTrade.fees !== null ? String(existingTrade.fees) : "0");
         setEmotion(existingTrade.emotion || "Calm");
         setGrade(existingTrade.grade || "B");
+        setGradeSelectedManually(Boolean(existingTrade.grade));
         setFollowedPlan(existingTrade.followedPlan ?? true);
         if (Array.isArray(existingTrade.brokenRuleIds)) {
           setBrokenRuleIds(existingTrade.brokenRuleIds);
@@ -1676,8 +1759,20 @@ export function LogTradeModal({
       if (!cleaned) return fallbackIso || new Date().toISOString();
       const parsedDt = parseDT(cleaned, effectiveOrder);
       if (parsedDt.ok && parsedDt.s) {
-        const dt = new Date(parsedDt.s.replace(" ", "T"));
-        if (!isNaN(dt.getTime())) return dt.toISOString();
+        const m = parsedDt.s.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})$/);
+        if (m) {
+          const dt = new Date(
+            parseInt(m[1], 10),
+            parseInt(m[2], 10) - 1,
+            parseInt(m[3], 10),
+            parseInt(m[4], 10),
+            parseInt(m[5], 10),
+            parseInt(m[6], 10)
+          );
+          if (!isNaN(dt.getTime())) return dt.toISOString();
+        }
+        const dtFallback = new Date(parsedDt.s.replace(" ", "T"));
+        if (!isNaN(dtFallback.getTime())) return dtFallback.toISOString();
       }
       return safeParseDateToIso(cleaned, fallbackIso);
     };
@@ -1897,12 +1992,16 @@ export function LogTradeModal({
         }
       }
 
-      let symbol = cleanCell(rawSymbol).toUpperCase();
+      const rawSymbolClean = cleanCell(rawSymbol);
+      let symbol = rawSymbolClean.toUpperCase();
       if (symbol.startsWith("NSE:") || symbol.startsWith("BSE:")) {
         symbol = symbol.slice(4);
       }
-      if (symbol.endsWith("-EQ") || symbol.endsWith("-BE") || symbol.endsWith("-SM") || symbol.endsWith("-BL") || symbol.endsWith(".M") || symbol.endsWith("M")) {
-        symbol = symbol.replace(/-EQ$|-BE$|-SM$|-BL$|\.M$|M$/, "").trim();
+      if (symbol.endsWith("-EQ") || symbol.endsWith("-BE") || symbol.endsWith("-SM") || symbol.endsWith("-BL") || symbol.endsWith(".M")) {
+        symbol = symbol.replace(/-EQ$|-BE$|-SM$|-BL$|\.M$/, "").trim();
+      } else if (/^[A-Z]{6}m$/.test(rawSymbolClean)) {
+        // Exness / MT4 micro suffix (lowercase 'm' on 6-letter FX/metal pair, e.g. XAUUSDm -> XAUUSD)
+        symbol = symbol.slice(0, -1);
       }
       if (symbol.includes(":") && symbol.length > 5) {
         symbol = symbol.split(":").pop()?.trim() || symbol;
@@ -2011,11 +2110,23 @@ export function LogTradeModal({
       const extractedIncome = cleanNum(getVal("income"));
       const rawProfit = getVal("profitOrPnl");
       const rawNet = getVal("netPnl");
+      const rawRowMarket = getVal("assetClass");
+      const rawRowPayout = getVal("payoutRate");
+      const rawRowResult = getVal("result");
+      const rawRowBroker = getVal("broker");
+      const csvExplicitMult = cleanNum(getVal("multiplier"));
+
+      const rowIsBinary =
+        isBinaryMode ||
+        (rawRowMarket !== "" && normalizeMarketType(rawRowMarket) === "Binary") ||
+        rawRowPayout !== "" ||
+        sideVal === "CALL" ||
+        sideVal === "PUT";
 
       let finalSize = 1;
       let finalStake: number | null = null;
 
-      if (isBinaryMode) {
+      if (rowIsBinary) {
         finalSize = 1;
         finalStake = rawStake ?? rawSize ?? null;
       } else {
@@ -2097,9 +2208,67 @@ export function LogTradeModal({
         rowWarnings.push(`Row ${r + 1}: negative fees (${extractedFees}) in source`);
       }
 
-      const extractedStopLoss = cleanNum(getVal("stopLoss"));
-      const extractedTarget = cleanNum(getVal("target"));
+      const resolvedRowAssetClass = rowIsBinary
+        ? "Binary"
+        : rawRowMarket
+        ? normalizeMarketType(rawRowMarket)
+        : /^(XAU|GOLD)/i.test(symbol) || /\bgold\b|\bxau\b/i.test(fileName)
+        ? "Gold"
+        : /^(XAG|SILVER)/i.test(symbol) || /\bsilver\b|\bxag\b/i.test(fileName)
+        ? "Silver"
+        : /^(USOIL|UKOIL|XTI|XBR|WTI|BRENT|NATGAS|CRUDEOIL|COPPER)/i.test(symbol) ||
+          /metal|commod|oil|crude|mcx/i.test(fileName)
+        ? "Commodities"
+        : /^(BTC|ETH|SOL|XRP|DOGE|BNB|ADA)|USDT$/i.test(symbol) ||
+          /crypto|binance|bybit|coinbase|coindcx|coinswitch|okx|btc|eth/i.test(fileName)
+        ? "Crypto"
+        : /\b(CE|PE)\b|\b\d{4}-\d{2}-\d{2}\s+\d+(?:\.\d+)?\s+[CP]\b/i.test(symbol) || /option/i.test(fileName)
+        ? "Options"
+        : /\bFUT\b|^(MES|MNQ|ES|NQ|YM|RTY|CL|GC|SI)[FGHJKMNQUVXZ]\d{2}$/i.test(symbol) ||
+          /future|ninjatrader|tradovate/i.test(fileName)
+        ? "Futures"
+        : /^(NAS100|SPX500|US30|US500|GER40|UK100|JP225|NDX|SPX|DJI)/i.test(symbol) ||
+          /index|indices|spx|nasdaq|us30/i.test(fileName)
+        ? "Index"
+        : isIndianSymbol ||
+          detectedCurrency === "INR" ||
+          /nifty|banknifty|india|zerodha|groww|upstox|dhan|angel/i.test(fileName)
+        ? "Stocks"
+        : /^[A-Z]{6}$/.test(symbol) || /forex|\bfx\b/i.test(fileName)
+        ? "Forex"
+        : /stock|equity|equities|share/i.test(fileName)
+        ? "Stocks"
+        : "Forex";
+
+      let finalMultiplier = 1;
+      if (!rowIsBinary) {
+        if (csvExplicitMult !== null && csvExplicitMult > 0) {
+          finalMultiplier = csvExplicitMult;
+        } else {
+          const candidateMult = resolveMarketMultiplier(normalizeMarketType(resolvedRowAssetClass), symbol);
+          if (
+            candidateMult !== 1 &&
+            extractedEntryPrice !== null &&
+            extractedExitPrice !== null &&
+            extractedGrossPnl !== null &&
+            finalSize > 0
+          ) {
+            const rawDiff = Math.abs(extractedExitPrice - extractedEntryPrice) * finalSize;
+            const errWithMult = Math.abs(rawDiff * candidateMult - Math.abs(extractedGrossPnl));
+            const errWithOne = Math.abs(rawDiff - Math.abs(extractedGrossPnl));
+            finalMultiplier = errWithMult <= errWithOne ? candidateMult : 1;
+          } else {
+            finalMultiplier = candidateMult;
+          }
+        }
+      }
+
+      const rawSl = cleanNum(getVal("stopLoss"));
+      const rawTp = cleanNum(getVal("target"));
+      const extractedStopLoss = rawSl !== null && rawSl > 0 ? rawSl : null;
+      const extractedTarget = rawTp !== null && rawTp > 0 ? rawTp : null;
       const csvExplicitRisk = cleanNum(getVal("riskAmount"));
+      const csvExplicitPlannedReward = cleanNum(getVal("plannedReward"));
       const rawCsvRr = getVal("riskReward");
       let csvExplicitRr: number | null = null;
       if (rawCsvRr) {
@@ -2107,20 +2276,27 @@ export function LogTradeModal({
         csvExplicitRr = colonMatch ? cleanNum(colonMatch[1]) : cleanNum(rawCsvRr.replace(/R$/i, ""));
       }
 
-      let extractedRisk = isBinaryMode ? finalStake : null;
-      if (!isBinaryMode) {
-        if (csvExplicitRisk !== null && csvExplicitRisk !== 0) {
-          extractedRisk = Number(Math.abs(csvExplicitRisk).toFixed(2));
-        } else if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedEntryPrice !== extractedStopLoss) {
-          extractedRisk = Number((Math.abs(extractedEntryPrice - extractedStopLoss) * finalSize).toFixed(2));
-        }
-      }
-
       const tradeId = getVal("brokerTradeId") || null;
-      const payoutPct = isBinaryMode && rawProfit ? cleanNum(rawProfit) : null;
-      const optionType = isBinaryMode ? (detectedSide === "SHORT" ? "Put" : "Call") : null;
-      const binaryResult = isBinaryMode
-        ? extractedPnl !== null
+      const rawPayoutNum = cleanNum(rawRowPayout);
+      const payoutPct = rowIsBinary
+        ? rawPayoutNum !== null && rawPayoutNum > 0
+          ? rawPayoutNum <= 1.5
+            ? Number((rawPayoutNum * 100).toFixed(2))
+            : Number(rawPayoutNum.toFixed(2))
+          : rawProfit && !rawNet
+          ? cleanNum(rawProfit)
+          : null
+        : null;
+      const optionType = rowIsBinary ? (detectedSide === "SHORT" ? "Put" : "Call") : null;
+      const normResUpper = rawRowResult.toUpperCase();
+      const binaryResult: "Win" | "Loss" | "Tie" | null = rowIsBinary
+        ? normResUpper === "WIN" || normResUpper === "WON" || normResUpper === "ITM"
+          ? "Win"
+          : normResUpper === "LOSS" || normResUpper === "LOSE" || normResUpper === "LOST" || normResUpper === "OTM"
+          ? "Loss"
+          : normResUpper === "TIE" || normResUpper === "DRAW" || normResUpper === "BE"
+          ? "Tie"
+          : extractedPnl !== null
           ? extractedPnl > 0
             ? "Win"
             : extractedPnl < 0
@@ -2129,41 +2305,91 @@ export function LogTradeModal({
           : null
         : null;
 
-      let extractedRr: number | null = null;
-      if (isBinaryMode && payoutPct !== null && payoutPct > 0) {
-        extractedRr = Number((payoutPct / 100).toFixed(2));
-      } else if (csvExplicitRr !== null) {
-        extractedRr = Number(csvExplicitRr.toFixed(2));
-      } else if (extractedRisk !== null && extractedRisk > 0 && extractedPnl !== null) {
-        extractedRr = Number((extractedPnl / extractedRisk).toFixed(2));
-      } else if (extractedEntryPrice !== null && extractedStopLoss !== null && extractedTarget !== null) {
-        const rad = detectedSide === "LONG" ? extractedEntryPrice - extractedStopLoss : extractedStopLoss - extractedEntryPrice;
-        const rew = detectedSide === "LONG" ? extractedTarget - extractedEntryPrice : extractedEntryPrice - extractedTarget;
-        if (rad > 0 && rew > 0) extractedRr = Number((rew / rad).toFixed(2));
+      let extractedRisk: number | null = null;
+      let extractedPlannedReward: number | null = null;
+      let extractedPlannedRr: number | null = null;
+      let extractedRealizedR: number | null = null;
+
+      if (rowIsBinary) {
+        extractedRisk = finalStake;
+        extractedPlannedReward =
+          finalStake !== null && payoutPct !== null && payoutPct > 0
+            ? Number((finalStake * (payoutPct / 100)).toFixed(2))
+            : null;
+        extractedPlannedRr =
+          payoutPct !== null && payoutPct > 0 ? Number((payoutPct / 100).toFixed(2)) : null;
+        extractedRealizedR =
+          finalStake !== null && finalStake > 0 && extractedPnl !== null
+            ? Number((extractedPnl / finalStake).toFixed(2))
+            : null;
+      } else {
+        extractedRisk = computeRiskAmount({
+          side: detectedSide,
+          entryPrice: extractedEntryPrice,
+          stopLoss: extractedStopLoss,
+          size: finalSize,
+          multiplier: finalMultiplier,
+          explicitRiskAmount: csvExplicitRisk,
+        });
+        extractedPlannedReward = computePlannedReward({
+          side: detectedSide,
+          entryPrice: extractedEntryPrice,
+          target: extractedTarget,
+          size: finalSize,
+          multiplier: finalMultiplier,
+          explicitPlannedReward: csvExplicitPlannedReward,
+        });
+        extractedPlannedRr =
+          computePlannedRr(extractedRisk, extractedPlannedReward, {
+            side: detectedSide,
+            entryPrice: extractedEntryPrice,
+            stopLoss: extractedStopLoss,
+            target: extractedTarget,
+          }) ?? (csvExplicitRr !== null && csvExplicitRr > 0 ? Number(csvExplicitRr.toFixed(2)) : null);
+        extractedRealizedR = computeRealizedR(extractedPnl, extractedRisk);
       }
 
-      // Timestamp assembly with split Date and Time support (FundingPips, Quotex, MT4/MT5, cTrader)
+      const extractedRr: number | null =
+        extractedPlannedRr ??
+        extractedRealizedR ??
+        (csvExplicitRr !== null ? Number(csvExplicitRr.toFixed(2)) : null);
+
+      // Timestamp assembly with split Date and Time support (FundingPips, Quotex, MT4/MT5, cTrader, custom CSVs)
       let rawEntryTime = getVal("entryTime");
       let rawExitTime = getVal("exitTime");
-      let timeVal = "";
+      let entryTimeOnlyVal = "";
+      let exitTimeOnlyVal = "";
       for (let c = 0; c < row.length; c++) {
-        if (c === colMap.entryTime || c === colMap.symbol || c === colMap.entryPrice || c === colMap.size) continue;
+        if (c === colMap.entryTime || c === colMap.exitTime || c === colMap.symbol || c === colMap.entryPrice || c === colMap.size) continue;
         const h = compactHeaders[c] || "";
         if (
-          h === "tradetime" ||
-          h === "time" ||
-          h === "ordertime" ||
-          h === "filltime" ||
-          h === "executiontime" ||
-          h === "opentime" ||
-          h === "entrytime"
+          !entryTimeOnlyVal &&
+          (h === "tradetime" ||
+            h === "time" ||
+            h === "ordertime" ||
+            h === "filltime" ||
+            h === "executiontime" ||
+            h === "opentime" ||
+            h === "entrytime" ||
+            h === "entrytimeonly")
         ) {
-          timeVal = cleanCell(row[c]);
-          break;
+          entryTimeOnlyVal = cleanCell(row[c]);
+        } else if (
+          !exitTimeOnlyVal &&
+          (h === "exittime" ||
+            h === "closetime" ||
+            h === "closingtime" ||
+            h === "exittimeonly" ||
+            h === "closetimeonly")
+        ) {
+          exitTimeOnlyVal = cleanCell(row[c]);
         }
       }
-      if (rawEntryTime && timeVal && !rawEntryTime.includes(":")) {
-        rawEntryTime = `${rawEntryTime} ${timeVal}`;
+      if (rawEntryTime && entryTimeOnlyVal && !rawEntryTime.includes(":")) {
+        rawEntryTime = `${rawEntryTime} ${entryTimeOnlyVal}`;
+      }
+      if (rawExitTime && exitTimeOnlyVal && !rawExitTime.includes(":")) {
+        rawExitTime = `${rawExitTime} ${exitTimeOnlyVal}`;
       }
 
       const isTimeOnly = (v: string) => /^\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\s*(?:AM|PM|am|pm))?$/.test(v.trim());
@@ -2183,17 +2409,41 @@ export function LogTradeModal({
       }
       const finalExitTime = normalizedExitTime || normalizedEntryTime;
 
+      const autoGrade = computeAutoTradeGrade({
+        realizedPnl: extractedPnl,
+        grossPnl: extractedGrossPnl,
+        fees: extractedFees,
+        riskAmount: extractedRisk,
+        plannedRr: extractedPlannedRr,
+        realizedR: extractedRealizedR,
+        riskReward: extractedRr,
+        stopLoss: extractedStopLoss,
+        target: extractedTarget,
+        followedPlan: true,
+        entryPrice: extractedEntryPrice,
+        exitPrice: extractedExitPrice,
+        size: finalSize,
+        multiplier: finalMultiplier,
+        marketType: resolvedRowAssetClass,
+        tradeMode: rowIsBinary ? "BINARY" : "NORMAL",
+        payoutPercent: payoutPct,
+      });
+
+      const derivedTradeType = deriveTradeTypeFromHold(normalizedEntryTime, finalExitTime, fileName);
+
       parsedTrades.push({
         id: `csv-trade-${r}-${Date.now()}`,
         rowNumber: r,
         symbol: symbol || `TRADE-${r}`,
         brokerTradeId: tradeId,
-        tradeMode: isBinaryMode ? "BINARY" : "NORMAL",
+        brokerName: rawRowBroker || null,
+        tradeMode: rowIsBinary ? "BINARY" : "NORMAL",
         optionType,
         binaryResult,
         payoutPercent: payoutPct,
         side: detectedSide,
         size: finalSize,
+        multiplier: finalMultiplier,
         stake: finalStake,
         income: extractedIncome,
         entryPrice: extractedEntryPrice,
@@ -2209,32 +2459,17 @@ export function LogTradeModal({
         target: extractedTarget,
         realizedPnl: extractedPnl,
         riskAmount: extractedRisk,
+        plannedReward: extractedPlannedReward,
+        plannedRr: extractedPlannedRr,
+        rMultiple: extractedRealizedR,
         riskReward: extractedRr,
+        grade: autoGrade,
+        tradeType: derivedTradeType,
         timeframe:
           normalizeTimeframe(getVal("timeframe")) ||
           deriveTimeframeFromTiming(normalizedEntryTime, finalExitTime) ||
           "",
-        assetClass: isBinaryMode
-          ? "Binary"
-          : getVal("assetClass") ||
-            (/^(XAU|XAG|GOLD|SILVER|USOIL|UKOIL|XTI|XBR|WTI|BRENT|NATGAS|CRUDEOIL|COPPER)/i.test(symbol) ||
-            /gold|silver|metal|commod|oil|crude|mcx/i.test(fileName)
-              ? "Commodities"
-              : /^(BTC|ETH|SOL|XRP|DOGE|BNB|ADA)|USDT$/i.test(symbol) ||
-                /crypto|binance|bybit|coinbase|btc|eth/i.test(fileName)
-              ? "Crypto"
-              : /^(NAS100|SPX500|US30|US500|GER40|UK100|JP225|NDX|SPX|DJI)/i.test(symbol) ||
-                /index|indices|spx|nasdaq|us30/i.test(fileName)
-              ? "Indices"
-              : isIndianSymbol ||
-                detectedCurrency === "INR" ||
-                /nifty|banknifty|india|zerodha|groww|upstox|dhan|angel/i.test(fileName)
-              ? "Indian Equities"
-              : /^[A-Z]{6}$/.test(symbol) || /forex|\bfx\b/i.test(fileName)
-              ? "Forex"
-              : /stock|equity|equities|share/i.test(fileName)
-              ? "Stocks"
-              : "Forex/CFD"),
+        assetClass: resolvedRowAssetClass,
         setup: inferredSetupFromFile,
         currency: detectedCurrency,
         selected: true,
@@ -2248,9 +2483,12 @@ export function LogTradeModal({
     }
 
     const finalSymbols = parsedTrades.slice(0, 15).map((t) => t.symbol);
-    const finalBroker = detectBrokerFromHeadersAndSymbols(rawHeaders, finalSymbols, isBinaryMode);
+    const anyBinaryTrades = parsedTrades.some((t) => t.tradeMode === "BINARY");
+    const finalBroker = detectBrokerFromHeadersAndSymbols(rawHeaders, finalSymbols, anyBinaryTrades, fileName);
     for (const trade of parsedTrades) {
-      trade.brokerName = finalBroker;
+      if (!trade.brokerName) {
+        trade.brokerName = finalBroker;
+      }
     }
 
     // Intra-CSV Duplicate Detection
@@ -2269,13 +2507,25 @@ export function LogTradeModal({
   // Helper to load a selected CSV trade into form state
   const loadCsvTradeIntoForm = (trade: ParsedCsvTrade) => {
     if (!trade) return;
-    const isBinary = trade.tradeMode === "BINARY" || trade.assetClass === "Binary";
+    const normMarket = normalizeMarketType(trade.assetClass);
+    const isBinary = trade.tradeMode === "BINARY" || normMarket === "Binary";
     setSymbol(trade.symbol.toUpperCase());
     setSide(trade.side);
     setSize(String(isBinary ? 1 : trade.size));
-    if (trade.entryPrice !== null) setEntryPrice(String(trade.entryPrice));
-    if (trade.exitPrice !== null) setExitPrice(String(trade.exitPrice));
-    
+    const resolvedMult = isBinary
+      ? 1
+      : trade.multiplier && trade.multiplier > 0
+      ? trade.multiplier
+      : resolveMarketMultiplier(normMarket, trade.symbol);
+    setMultiplier(String(resolvedMult));
+    setEntryPrice(trade.entryPrice !== null ? String(trade.entryPrice) : "");
+    setExitPrice(trade.exitPrice !== null ? String(trade.exitPrice) : "");
+    setManualGrossPnl("");
+    setManualNetPnl("");
+    if (normMarket === "Others" && trade.entryPrice !== null && trade.exitPrice !== null) {
+      setOthersPnlMode("linear");
+    }
+
     if (trade.entryTime) {
       const formatted = formatForDateTimeInput(trade.entryTime);
       if (formatted) setEntryTime(formatted);
@@ -2284,16 +2534,17 @@ export function LogTradeModal({
       const formatted = formatForDateTimeInput(trade.exitTime);
       if (formatted) setExitTime(formatted);
     }
-    
+
     setFees(String(trade.fees ?? 0));
-    if (trade.stopLoss !== null) {
-      setStopLoss(String(trade.stopLoss));
-    } else {
-      setStopLoss("");
-    }
-    if (trade.target !== null) setTarget(String(trade.target));
+    setStopLoss(trade.stopLoss !== null ? String(trade.stopLoss) : "");
+    setTarget(trade.target !== null ? String(trade.target) : "");
+    setPlannedReward(
+      trade.plannedReward !== undefined && trade.plannedReward !== null
+        ? String(trade.plannedReward)
+        : ""
+    );
     if (isBinary) {
-      const bStake = trade.stake || trade.riskAmount;
+      const bStake = trade.stake ?? trade.riskAmount;
       if (bStake !== undefined && bStake !== null) {
         setStakeAmount(String(bStake));
         setRiskAmount(String(bStake));
@@ -2312,10 +2563,15 @@ export function LogTradeModal({
     } else {
       setRiskAmount("");
     }
-    if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
+    setRiskReward(trade.riskReward !== null ? String(trade.riskReward) : "");
     if (trade.timeframe) setTimeframe(trade.timeframe);
+    if (trade.tradeType) setTradeType(String(trade.tradeType));
     if (trade.currency) setTradeCurrency(trade.currency);
-    if (trade.assetClass) setMarketType(normalizeMarketType(trade.assetClass));
+    if (trade.assetClass) setMarketType(normMarket);
+    if (trade.grade) {
+      setGrade(String(trade.grade));
+      setGradeSelectedManually(false);
+    }
     if (trade.setup) {
       setSetup(typeof trade.setup === "object" && trade.setup !== null ? (trade.setup as any).name || "" : trade.setup);
     }
@@ -2535,29 +2791,146 @@ export function LogTradeModal({
     const payloads = validTradesToSave.map((t) => {
       const isCurrentTrade = t.id === currentCsvTrade?.id || t.rowNumber === currentCsvTrade?.rowNumber;
       const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
-      const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice || null);
+      const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice ?? null);
 
-      const isBinaryTrade = t.tradeMode === "BINARY" || t.assetClass === "Binary";
+      const normAsset = normalizeMarketType(t.assetClass);
+      const isBinaryTrade = t.tradeMode === "BINARY" || normAsset === "Binary";
       const s = isBinaryTrade ? 1 : (isCurrentTrade && size ? parseFloat(size) : (t.size || 1));
+      const m = isBinaryTrade
+        ? 1
+        : isCurrentTrade && multiplier && parseFloat(multiplier) > 0
+        ? parseFloat(multiplier)
+        : t.multiplier && t.multiplier > 0
+        ? t.multiplier
+        : resolveMarketMultiplier(normAsset, t.symbol);
       const f = isCurrentTrade && fees ? parseFloat(fees) : (t.fees || 0);
       const sym = isCurrentTrade && symbol ? symbol.toUpperCase() : t.symbol.toUpperCase();
       const currentSide = isCurrentTrade ? side : t.side;
       const currentSl = isCurrentTrade && stopLoss ? parseFloat(stopLoss) : t.stopLoss;
       const currentTp = isCurrentTrade && target ? parseFloat(target) : t.target;
 
-      const parsedClosedAt = t.exitTime ? safeParseDateToIso(t.exitTime) : null;
-      const parsedOpenedAt = t.entryTime
+      // Preserve exact second-level CSV timestamps unless the user explicitly changed the datetime input on the active row
+      const exitEdited =
+        isCurrentTrade &&
+        exitTime &&
+        (!t.exitTime || exitTime !== formatForDateTimeInput(t.exitTime));
+      const entryEdited =
+        isCurrentTrade &&
+        entryTime &&
+        (!t.entryTime || entryTime !== formatForDateTimeInput(t.entryTime));
+
+      const parsedClosedAt = exitEdited
+        ? safeParseDateToIso(exitTime)
+        : t.exitTime
+        ? safeParseDateToIso(t.exitTime)
+        : null;
+      const parsedOpenedAt = entryEdited
+        ? safeParseDateToIso(entryTime, parsedClosedAt || undefined)
+        : t.entryTime
         ? safeParseDateToIso(t.entryTime, parsedClosedAt || undefined)
         : (parsedClosedAt || safeParseDateToIso(""));
       const finalClosedAt = parsedClosedAt || parsedOpenedAt;
 
-      const resolvedAssetClass = isBinaryTrade ? "Binary" : (matchedProf?.marketType || t.assetClass || "Equity");
+      const resolvedAssetClass = isBinaryTrade
+        ? "Binary"
+        : t.assetClass
+        ? normAsset
+        : (matchedProf?.marketType || "Stocks");
       // Use the account chosen by the user in the CSV selector for all trades in this batch
       const resolvedAccount = targetAccount;
       const resolvedAccountName = matchedProf?.name || "Primary Profile";
-      const effectiveStake = isBinaryTrade 
-        ? (t.stake || t.riskAmount || (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : null))
-        : t.riskAmount;
+      const effectiveStake = isBinaryTrade
+        ? (t.stake ?? t.riskAmount ?? (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : null))
+        : (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : t.riskAmount);
+
+      const finalRealizedPnl =
+        t.realizedPnl !== null
+          ? t.realizedPnl
+          : isBinaryTrade
+          ? 0
+          : currentSide === "LONG"
+          ? exit !== null
+            ? Number(((exit - entry) * s * m - f).toFixed(2))
+            : 0
+          : exit !== null
+          ? Number(((entry - exit) * s * m - f).toFixed(2))
+          : 0;
+
+      const finalGrossPnl =
+        t.grossPnl !== undefined && t.grossPnl !== null
+          ? t.grossPnl
+          : Number((finalRealizedPnl + f).toFixed(2));
+
+      const finalPlannedReward = isBinaryTrade
+        ? (t.plannedReward ??
+            (effectiveStake && t.payoutPercent
+              ? Number((effectiveStake * (t.payoutPercent / 100)).toFixed(2))
+              : null))
+        : (isCurrentTrade && plannedReward
+            ? parseFloat(plannedReward)
+            : (t.plannedReward ??
+                computePlannedReward({
+                  side: currentSide,
+                  entryPrice: entry,
+                  target: currentTp,
+                  size: s,
+                  multiplier: m,
+                })));
+
+      const finalRiskAmt = isBinaryTrade
+        ? effectiveStake
+        : computeRiskAmount({
+            side: currentSide,
+            entryPrice: entry,
+            stopLoss: currentSl,
+            size: s,
+            multiplier: m,
+            explicitRiskAmount: effectiveStake ?? undefined,
+          });
+
+      const finalPlannedRr = isBinaryTrade
+        ? (t.payoutPercent && t.payoutPercent > 0 ? Number((t.payoutPercent / 100).toFixed(2)) : (t.plannedRr ?? null))
+        : (computePlannedRr(finalRiskAmt, finalPlannedReward, {
+            side: currentSide,
+            entryPrice: entry,
+            stopLoss: currentSl,
+            target: currentTp,
+          }) ?? t.plannedRr ?? null);
+
+      const finalRMultiple = computeRealizedR(finalRealizedPnl, finalRiskAmt) ?? t.rMultiple ?? null;
+      const finalFollowedPlan = isCurrentTrade ? followedPlan : true;
+      const finalEmotion = isCurrentTrade && emotion ? emotion : (t.emotion || "Disciplined");
+      const finalBrokenRules = isCurrentTrade ? brokenRuleIds : [];
+
+      const finalGrade =
+        isCurrentTrade && gradeSelectedManually
+          ? grade
+          : (t.grade ||
+              computeAutoTradeGrade({
+                realizedPnl: finalRealizedPnl,
+                grossPnl: finalGrossPnl,
+                fees: f,
+                riskAmount: finalRiskAmt,
+                plannedRr: finalPlannedRr,
+                realizedR: finalRMultiple,
+                riskReward: t.riskReward,
+                stopLoss: currentSl,
+                target: currentTp,
+                followedPlan: finalFollowedPlan,
+                brokenRulesCount: finalBrokenRules.length,
+                emotion: finalEmotion,
+                entryPrice: entry,
+                exitPrice: exit,
+                size: s,
+                multiplier: m,
+                marketType: resolvedAssetClass,
+                tradeMode: isBinaryTrade ? "BINARY" : "NORMAL",
+                payoutPercent: t.payoutPercent,
+              }));
+
+      const resolvedTradeType =
+        (isCurrentTrade && tradeType ? tradeType : t.tradeType) ||
+        deriveTradeTypeFromHold(parsedOpenedAt, finalClosedAt, csvFileName);
 
       return {
         symbol: sym,
@@ -2566,33 +2939,27 @@ export function LogTradeModal({
         entryPrice: entry,
         exitPrice: exit,
         size: s,
-        multiplier: 1,
+        multiplier: m,
         fees: f,
         stopLoss: currentSl,
         target: currentTp,
-        riskAmount: effectiveStake,
-        riskReward: t.riskReward,
-        realizedPnl:
-          t.realizedPnl !== null
-            ? t.realizedPnl
-            : isBinaryTrade
-            ? 0
-            : currentSide === "LONG"
-            ? exit
-              ? (exit - entry) * s - f
-              : 0
-            : exit
-            ? (entry - exit) * s - f
-            : 0,
+        riskAmount: finalRiskAmt,
+        plannedReward: finalPlannedReward,
+        plannedRr: finalPlannedRr,
+        rMultiple: finalRMultiple,
+        riskReward: finalPlannedRr ?? t.riskReward ?? finalRMultiple,
+        grossPnl: finalGrossPnl,
+        realizedPnl: finalRealizedPnl,
+        grade: finalGrade,
         timeframe:
           normalizeTimeframe(t.timeframe) ||
           deriveTimeframeFromTiming(parsedOpenedAt, finalClosedAt) ||
           null,
         setup: isCurrentTrade && setup.trim() ? setup.trim() : (typeof t.setup === "object" && t.setup !== null ? (t.setup as any).name : (t.setup || null)),
         entryReason: isCurrentTrade && (notes.trim() || selectedBehavioralTag) ? (notes.trim() || selectedBehavioralTag) : (t.notes || null),
-        emotion: isCurrentTrade && emotion ? emotion : (t.emotion || "Disciplined"),
-        followedPlan: isCurrentTrade ? followedPlan : true,
-        brokenRuleIds: isCurrentTrade ? brokenRuleIds : [],
+        emotion: finalEmotion,
+        followedPlan: finalFollowedPlan,
+        brokenRuleIds: finalBrokenRules,
         entryTime: parsedOpenedAt,
         exitTime: finalClosedAt,
         openedAt: parsedOpenedAt,
@@ -2609,6 +2976,10 @@ export function LogTradeModal({
           accountCategory: resolvedAccount,
           accountId: resolvedAccount,
           accountName: resolvedAccountName,
+          marketType: resolvedAssetClass,
+          tradeType: resolvedTradeType,
+          grossPnl: finalGrossPnl,
+          plannedReward: finalPlannedReward,
           csvFileName,
           csvRowNumber: t.rowNumber,
           brokerTradeId: t.brokerTradeId || null,
@@ -3491,6 +3862,7 @@ export function LogTradeModal({
 
   const resetNewTradeForm = useCallback(() => {
     setActiveDraftId(null);
+    setGradeSelectedManually(false);
     setSymbol("");
     setTimeframe("");
     setSetup("");
@@ -5298,16 +5670,15 @@ export function LogTradeModal({
                           ) : (
                             <div className="pt-1 max-w-xs">
                               <label className="block text-[10px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                                Contract Size / Multiplier (Fixed)
+                                Contract Size / Multiplier
                               </label>
                               <input
                                 value={multiplier}
-                                readOnly
-                                disabled
+                                onChange={(e) => setMultiplier(e.target.value)}
                                 type="number"
                                 step="any"
                                 placeholder="1"
-                                className="w-full px-3 py-1.5 bg-secondary/60 border border-border rounded-lg text-sm outline-none text-muted-foreground font-mono cursor-not-allowed opacity-80"
+                                className="w-full px-3 py-1.5 bg-secondary/30 border border-border rounded-lg text-sm outline-none focus:border-primary text-foreground font-mono"
                               />
                             </div>
                           )}
@@ -5785,14 +6156,34 @@ export function LogTradeModal({
                     <span className="text-[11px] text-muted-foreground">Self-Reflection</span>
                   </div>
 
-                  {/* Trade Grade Selector (Syncs with Analytics P&L by Trade Grade) */}
+                  {/* Trade Grade Selector (Auto-calculated from R:R & Discipline, with Manual Override) */}
                   <div className="rounded-2xl border border-border/80 bg-secondary/25 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <span className="block text-[11px] font-bold text-foreground uppercase tracking-wider">
-                        Trade Grade
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-foreground uppercase tracking-wider">
+                          Trade Grade
+                        </span>
+                        {!gradeSelectedManually ? (
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                            Auto-rated
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound("click");
+                              setGradeSelectedManually(false);
+                              setGrade(autoComputedGrade);
+                            }}
+                            className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-secondary text-muted-foreground hover:text-foreground border border-border cursor-pointer transition-colors"
+                            title="Reset to automatic R:R & discipline grade"
+                          >
+                            Reset to Auto ({autoComputedGrade})
+                          </button>
+                        )}
+                      </div>
                       <span className="text-[11px] text-muted-foreground">
-                        Rate execution quality — listed in Analytics Performance
+                        Auto-scored by R:R, plan adherence &amp; discipline — click to override
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 bg-secondary/70 p-1 rounded-xl border border-border/70">
@@ -5813,6 +6204,7 @@ export function LogTradeModal({
                             onClick={() => {
                               playSound("click");
                               setGrade(g);
+                              setGradeSelectedManually(true);
                             }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
                               selected

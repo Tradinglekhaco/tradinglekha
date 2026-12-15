@@ -598,7 +598,7 @@ export function CalendarClient({
     if (!filteredTrades) return out;
 
     filteredTrades.forEach((t) => {
-      const parts = parseCalendarDateParts(t.entryTime || t.openedAt || t.closedAt || t.createdAt);
+      const parts = parseCalendarDateParts(t.closedAt || t.exitTime || t.entryTime || t.openedAt || t.createdAt);
       if (parts && parts.year === y && parts.month === m) {
         const d = parts.day;
         if (!out[d]) {
@@ -653,7 +653,7 @@ export function CalendarClient({
         const isBroker = Boolean(t.brokerTradeId) || source.startsWith("broker_") || Boolean(brokerName);
         const isCsv = source === "csv_import" || source === "csv" || Boolean(meta.csvFileName);
 
-        const tradeDate = new Date(t.entryTime || t.openedAt || t.closedAt || t.createdAt || 0);
+        const tradeDate = new Date(t.closedAt || t.exitTime || t.entryTime || t.openedAt || t.createdAt || 0);
         const tradeMinutes = !isNaN(tradeDate.getTime()) ? tradeDate.getHours() * 60 + tradeDate.getMinutes() : 0;
 
         out[d].trades.push({

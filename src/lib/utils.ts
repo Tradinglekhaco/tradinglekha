@@ -240,6 +240,15 @@ export function safeParseDateToIso(val: unknown, fallbackIso?: string): string {
     return defaultFallback;
   }
 
+  // 0. If input is ALREADY an ISO 8601 datetime with an explicit timezone (Z or ±HH:MM),
+  // parse natively and return immediately so UTC timestamps are NEVER re-interpreted as local time.
+  if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const isoInstant = new Date(trimmed.replace(" ", "T"));
+    if (!isNaN(isoInstant.getTime())) {
+      return isoInstant.toISOString();
+    }
+  }
+
   // 1. Check if input is ONLY a time (e.g. "10:54:57" or "10:54:57 AM" or "13:21:23")
   const timeOnlyMatch = trimmed.match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\s*(AM|PM|am|pm))?$/);
   if (timeOnlyMatch) {

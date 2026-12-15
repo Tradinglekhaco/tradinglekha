@@ -17,6 +17,16 @@ import {
   isBadNum,
 } from "../tl-parser";
 import { deriveTimeframeFromTiming } from "../../timeframe";
+import { classifyCsvHeaders } from "../header-intelligence";
+import { safeParseDateToIso } from "../../utils";
+import {
+  normalizeMarketType,
+  computeRiskAmount,
+  computePlannedReward,
+  computePlannedRr,
+  computeRealizedR,
+  computeAutoTradeGrade,
+} from "../../trade-math";
 
 function run() {
   // 1. Exact BigInt decimal parsing & arithmetic (no float drift)
@@ -132,6 +142,120 @@ function run() {
   assert.equal(mt5Res.rows[0].entry, "2026-10-01 09:52:00");
   assert.equal(mt5Res.rows[0].exit, "2026-10-01 11:05:00");
   assert.equal(mt5Res.rows[0].currency, "USD");
+
+  // 8. 18-column multi-broker CSV schema disambiguation (symbol vs market, entry_datetime, exit_datetime, multiplier, payout_rate, broker)
+  const multiHeaders = [
+    "trade_id", "market", "symbol", "side", "entry_datetime", "exit_datetime",
+    "entry_price", "exit_price", "quantity", "multiplier", "fees", "gross_pnl",
+    "net_pnl", "currency", "result", "stake", "payout_rate", "broker",
+  ];
+  const sampleMultiRows = [
+    [
+      "ZER-0001", "Options", "NIFTY 2026-12-29 26000 CE", "BUY",
+      "2026-11-16 09:25:00", "2026-11-16 10:15:00", "150.00", "195.00",
+      "2", "65", "65.00", "5850.00", "5785.00", "INR", "WIN", "", "", "Zerodha",
+    ],
+  ];
+  const classified = classifyCsvHeaders(multiHeaders, sampleMultiRows);
+  assert.equal(classified.colMap.brokerTradeId, 0);
+  assert.equal(classified.colMap.assetClass, 1); // market -> assetClass
+  assert.equal(classified.colMap.symbol, 2); // symbol -> symbol (NEVER market!)
+  assert.equal(classified.colMap.side, 3);
+  assert.equal(classified.colMap.entryTime, 4); // entry_datetime
+  assert.equal(classified.colMap.exitTime, 5); // exit_datetime
+  assert.equal(classified.colMap.entryPrice, 6);
+  assert.equal(classified.colMap.exitPrice, 7);
+  assert.equal(classified.colMap.size, 8);
+  assert.equal(classified.colMap.multiplier, 9);
+  assert.equal(classified.colMap.fees, 10);
+  assert.equal(classified.colMap.profitOrPnl, 11);
+  assert.equal(classified.colMap.netPnl, 12);
+  assert.equal(classified.colMap.currency, 13);
+  assert.equal(classified.colMap.result, 14);
+  assert.equal(classified.colMap.stake, 15);
+  assert.equal(classified.colMap.payoutRate, 16);
+  assert.equal(classified.colMap.broker, 17);
+
+  // 9. Timezone-safe ISO round-trip (zero double-timezone shift)
+  const firstIso = safeParseDateToIso("2026-11-16 09:25:00");
+  const secondIso = safeParseDateToIso(firstIso);
+  assert.equal(secondIso, firstIso);
+  const roundTripDate = new Date(secondIso);
+  assert.equal(roundTripDate.getFullYear(), 2026);
+  assert.equal(roundTripDate.getMonth(), 10); // November (0-indexed)
+  assert.equal(roundTripDate.getDate(), 16);
+  assert.equal(roundTripDate.getHours(), 9);
+  assert.equal(roundTripDate.getMinutes(), 25);
+  assert.equal(roundTripDate.getSeconds(), 0);
+
+  // 10. Multiplier-aware Planned R & Automatic Trade Grade Engine
+  const fxRisk = computeRiskAmount({
+    side: "LONG",
+    entryPrice: 1.085,
+    stopLoss: 1.082,
+    size: 0.1,
+    multiplier: 100000,
+  });
+  const fxReward = computePlannedReward({
+    side: "LONG",
+    entryPrice: 1.085,
+    target: 1.0925,
+    size: 0.1,
+    multiplier: 100000,
+  });
+  assert.equal(fxRisk, 30);
+  assert.equal(fxReward, 75);
+  assert.equal(computePlannedRr(fxRisk, fxReward), 2.5);
+  assert.equal(computeRealizedR(66, fxRisk), 2.2);
+
+  // A+: 2.2R winner following plan
+  assert.equal(
+    computeAutoTradeGrade({
+      realizedPnl: 66,
+      riskAmount: 30,
+      plannedRr: 2.5,
+      realizedR: 2.2,
+      followedPlan: true,
+      marketType: normalizeMarketType("Forex (FX)"),
+    }),
+    "A+"
+  );
+  // B: Disciplined -1R stop-out following plan with 1:2.5 setup
+  assert.equal(
+    computeAutoTradeGrade({
+      realizedPnl: -30,
+      riskAmount: 30,
+      plannedRr: 2.5,
+      realizedR: -1.0,
+      followedPlan: true,
+      marketType: "Forex",
+    }),
+    "B"
+  );
+  // C: Lucky +2R winner that broke the trading plan
+  assert.equal(
+    computeAutoTradeGrade({
+      realizedPnl: 60,
+      riskAmount: 30,
+      plannedRr: 2.0,
+      realizedR: 2.0,
+      followedPlan: false,
+      marketType: "Forex",
+    }),
+    "C"
+  );
+  // F: Revenge/FOMO rule-breaking loss
+  assert.equal(
+    computeAutoTradeGrade({
+      realizedPnl: -60,
+      riskAmount: 30,
+      realizedR: -2.0,
+      followedPlan: false,
+      emotion: "Angry/Revenge",
+      marketType: "Forex",
+    }),
+    "F"
+  );
 
   console.log("All TLParser tests passed!");
 }

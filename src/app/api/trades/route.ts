@@ -9,6 +9,7 @@ import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
+import { computeAutoTradeGrade } from "@/lib/trade-math";
 import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
 import { getTierRetentionCutoff } from "@/lib/data-retention";
 import { getAccountLimitForTier, getSlotNumberForAccountId } from "@/lib/trade-accounts";
@@ -421,7 +422,30 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
     }
   }
   
-  const hasStop = sl !== null;
+  const resolvedGrade =
+    data.grade ||
+    computeAutoTradeGrade({
+      realizedPnl: pnl,
+      grossPnl: grossPnlVal,
+      fees,
+      riskAmount,
+      plannedRr,
+      realizedR: rMultiple,
+      riskReward: data.riskReward,
+      stopLoss: sl,
+      target: tp,
+      followedPlan: data.followedPlan,
+      brokenRulesCount: data.brokenRuleIds?.length ?? 0,
+      mistakesCount: data.mistakes?.length ?? 0,
+      emotion: data.emotion,
+      entryPrice: entry,
+      exitPrice: exit,
+      size: qty,
+      multiplier: mult,
+      marketType: data.assetClass,
+      tradeMode: data.assetClass === "Binary" || json.tradeMode === "BINARY" ? "BINARY" : "NORMAL",
+      payoutPercent: parseNum(data.tradeMetadata?.payoutPercent),
+    });
   const hasTarget = tp !== null;
   
   const entryTime = data.entryTime ? new Date(data.entryTime) : (json.openedAt ? new Date(json.openedAt) : new Date());
@@ -596,7 +620,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       pnl: pnl,
       rMultiple: rMultiple,
       plannedRr: plannedRr,
-      hasStop: hasStop,
+      hasStop: sl !== null,
       hasTarget: hasTarget,
       holdMinutes: holdMinutes,
       prevTradeResult: prevTradeResult,
@@ -604,7 +628,7 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       multiplier: mult,
       fees: fees,
       emotion: data.emotion ?? null,
-      grade: data.grade ?? null,
+      grade: resolvedGrade,
       followedPlan: data.followedPlan ?? null,
       brokenRuleIds: data.brokenRuleIds || [],
       entryTime: entryTime,
@@ -775,16 +799,69 @@ async function processBatchTrades(user: any, items: any[]) {
     let rMultiple: number | null = null;
     if (pnl !== null && riskAmount !== null && riskAmount > 0) {
       rMultiple = Number((pnl / riskAmount).toFixed(2));
+    } else if (parseNum(item.rMultiple) !== null) {
+      rMultiple = Number(parseNum(item.rMultiple)!.toFixed(2));
     }
 
-    let plannedRr: number | null = null;
-    if (tp !== null && sl !== null && entry !== sl) {
-      const riskDist = side === "LONG" ? entry - sl : sl - entry;
-      const rewardDist = side === "LONG" ? tp - entry : entry - tp;
-      if (riskDist > 0 && rewardDist > 0) {
-        plannedRr = rewardDist / riskDist;
+    const plannedRewardVal =
+      parseNum(item.plannedReward ?? item.tradeMetadata?.plannedReward) ??
+      (isBinaryItem
+        ? (riskAmount && parseNum(item.payoutPercent ?? item.tradeMetadata?.payoutPercent)
+            ? Number((riskAmount * (parseNum(item.payoutPercent ?? item.tradeMetadata?.payoutPercent)! / 100)).toFixed(2))
+            : null)
+        : tp !== null && tp > 0 && entry > 0
+        ? (() => {
+            const tpDist = side === "LONG" ? tp - entry : entry - tp;
+            return tpDist > 0 ? Number((tpDist * qty * mult).toFixed(2)) : null;
+          })()
+        : null);
+
+    const grossPnlVal =
+      parseNum(item.grossPnl ?? item.tradeMetadata?.grossPnl) ??
+      (pnl !== null ? Number((pnl + fees).toFixed(2)) : null);
+
+    let plannedRr: number | null = parseNum(item.plannedRr);
+    if (plannedRr === null || plannedRr <= 0) {
+      if (isBinaryItem) {
+        const po = parseNum(item.payoutPercent ?? item.tradeMetadata?.payoutPercent);
+        plannedRr = po !== null && po > 0 ? Number((po / 100).toFixed(2)) : null;
+      } else if (plannedRewardVal !== null && riskAmount !== null && riskAmount > 0 && plannedRewardVal > 0) {
+        plannedRr = Number((plannedRewardVal / riskAmount).toFixed(2));
+      } else if (tp !== null && sl !== null && tp > 0 && sl > 0 && entry !== sl) {
+        const riskDist = side === "LONG" ? entry - sl : sl - entry;
+        const rewardDist = side === "LONG" ? tp - entry : entry - tp;
+        if (riskDist > 0 && rewardDist > 0) {
+          plannedRr = Number((rewardDist / riskDist).toFixed(2));
+        }
+      } else {
+        plannedRr = null;
       }
     }
+
+    const resolvedBatchGrade =
+      item.grade ||
+      computeAutoTradeGrade({
+        realizedPnl: pnl,
+        grossPnl: grossPnlVal,
+        fees,
+        riskAmount,
+        plannedRr,
+        realizedR: rMultiple,
+        riskReward: parseNum(item.riskReward),
+        stopLoss: sl,
+        target: tp,
+        followedPlan: item.followedPlan !== false,
+        brokenRulesCount: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds.length : 0,
+        mistakesCount: Array.isArray(item.mistakes) ? item.mistakes.length : 0,
+        emotion: item.emotion,
+        entryPrice: entry,
+        exitPrice: exit,
+        size: qty,
+        multiplier: mult,
+        marketType: resolvedAsset,
+        tradeMode: isBinaryItem ? "BINARY" : "NORMAL",
+        payoutPercent: parseNum(item.payoutPercent ?? item.tradeMetadata?.payoutPercent),
+      });
 
     const entryTime = item.entryTime ? new Date(item.entryTime) : (item.openedAt ? new Date(item.openedAt) : new Date());
     const exitTime = item.exitTime ? new Date(item.exitTime) : (item.closedAt ? new Date(item.closedAt) : (exit !== null ? entryTime : null));
@@ -870,11 +947,11 @@ async function processBatchTrades(user: any, items: any[]) {
       stopLoss: sl,
       target: tp,
       riskAmount: riskAmount,
-      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) ?? rMultiple),
-      plannedRr: plannedRr ? Number(plannedRr.toFixed(2)) : null,
-      rMultiple: rMultiple ? Number(rMultiple.toFixed(2)) : null,
-      hasStop: sl !== null,
-      hasTarget: tp !== null,
+      riskReward: plannedRr !== null ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) ?? rMultiple),
+      plannedRr: plannedRr !== null ? Number(plannedRr.toFixed(2)) : null,
+      rMultiple: rMultiple !== null ? Number(rMultiple.toFixed(2)) : null,
+      hasStop: sl !== null && sl > 0,
+      hasTarget: tp !== null && tp > 0,
       timeframe: normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null,
       entryTime,
       exitTime,
@@ -884,7 +961,7 @@ async function processBatchTrades(user: any, items: any[]) {
       setupId,
       setupLegacy: item.setup || null,
       emotion: item.emotion || null,
-      grade: item.grade || null,
+      grade: resolvedBatchGrade,
       followedPlan: item.followedPlan !== false,
       brokenRuleIds: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds : [],
       entryReason: item.entryReason || item.notes || null,
@@ -909,6 +986,8 @@ async function processBatchTrades(user: any, items: any[]) {
         brokerName: item.brokerName || null,
         integrityCheck,
         verificationStatus: integrityCheck.status,
+        ...(grossPnlVal !== null ? { grossPnl: grossPnlVal } : {}),
+        ...(plannedRewardVal !== null ? { plannedReward: plannedRewardVal } : {}),
       },
     });
   }
