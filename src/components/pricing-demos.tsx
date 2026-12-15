@@ -193,7 +193,7 @@ export function PricingDemos() {
             ) : (
               <>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground">NIFTY 24500 CE</span>
+                  <span className="text-xs font-semibold text-foreground">XAU/USD</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500">
                     Premium
                   </span>

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { cache } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -19,6 +19,51 @@ function parseHandle(raw: string): string | null {
   if (!/^[a-z0-9_.-]{2,32}$/.test(clean)) return null;
   return clean;
 }
+
+const getPersonaUserByUsername = cache(async (username: string) => {
+  return prisma.user.findFirst({
+    where: { username: { equals: username, mode: "insensitive" } },
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      bio: true,
+      avatarUrl: true,
+      disciplineScore: true,
+      defaultCurrency: true,
+      isVerifiedTrader: true,
+      publicProfileConfig: true,
+      createdAt: true,
+      subscriptions: {
+        where: { status: { in: ["active", "trialing"] } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+      accounts: {
+        select: {
+          id: true,
+          name: true,
+          currency: true,
+        },
+        orderBy: { createdAt: "asc" },
+      },
+      trades: {
+        select: {
+          accountId: true,
+          realizedPnl: true,
+          currency: true,
+          symbol: true,
+          openedAt: true,
+          closedAt: true,
+          entryTime: true,
+          exitTime: true,
+          createdAt: true,
+          followedPlan: true,
+        },
+      },
+    },
+  });
+});
 
 export async function generateMetadata({
   params,
@@ -63,10 +108,7 @@ export async function generateMetadata({
     };
   }
 
-  const user = await prisma.user.findFirst({
-    where: { username: { equals: username, mode: "insensitive" } },
-    select: { fullName: true, username: true, bio: true },
-  });
+  const user = await getPersonaUserByUsername(username);
 
   if (!user) return { title: `@${username} | TradingLekha` };
 
@@ -109,52 +151,9 @@ export default async function PublicTraderProfilePage({
   const currentHost = reqHeaders.get("x-forwarded-host") || reqHeaders.get("host") || "tradinglekha.com";
 
   const isDemo = username === "demo_trader";
-  const viewer = isDemo ? null : await getUser();
-
-  const user = isDemo
-    ? null
-    : await prisma.user.findFirst({
-        where: { username: { equals: username, mode: "insensitive" } },
-        select: {
-          id: true,
-          username: true,
-          fullName: true,
-          bio: true,
-          avatarUrl: true,
-          disciplineScore: true,
-          defaultCurrency: true,
-          isVerifiedTrader: true,
-          publicProfileConfig: true,
-          createdAt: true,
-          subscriptions: {
-            where: { status: { in: ["active", "trialing"] } },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          accounts: {
-            select: {
-              id: true,
-              name: true,
-              currency: true,
-            },
-            orderBy: { createdAt: "asc" },
-          },
-          trades: {
-            select: {
-              accountId: true,
-              realizedPnl: true,
-              currency: true,
-              symbol: true,
-              openedAt: true,
-              closedAt: true,
-              entryTime: true,
-              exitTime: true,
-              createdAt: true,
-              followedPlan: true,
-            },
-          },
-        },
-      });
+  const [viewer, user] = isDemo
+    ? [null, null]
+    : await Promise.all([getUser(), getPersonaUserByUsername(username)]);
 
   if (!isDemo && !user) {
     // If a logged-in user visits a handle that hasn't been claimed yet, guide them instead of 404
@@ -209,7 +208,7 @@ export default async function PublicTraderProfilePage({
     };
   };
 
-  if (!isDemo && (!hasProOrPremium || (cfg.enabled === false && !isOwner))) {
+  if (!isDemo && cfg.enabled === false && !isOwner) {
     return (
       <div className="min-h-screen bg-[#0b0b0e] text-zinc-100 flex items-center justify-center p-6 relative overflow-hidden">
         <LivePersonaBackground theme="aurora-silk" />
@@ -219,7 +218,7 @@ export default async function PublicTraderProfilePage({
           </div>
           <h1 className="text-xl font-bold">@{username}&apos;s Persona Is Private</h1>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            Public Trader Persona pages are exclusive to Pro &amp; Premium members who have enabled their public profile.
+            This trader has set their public Persona page to private.
           </p>
           <div className="pt-2 flex items-center justify-center gap-3">
             <Link
@@ -244,10 +243,15 @@ export default async function PublicTraderProfilePage({
   const disciplineScore = isDemo ? 89 : user?.disciplineScore ?? 50;
 
   let usdToInr = 95.0;
-  if (!isDemo && user && user.trades.length > 0) {
+  const needsFx =
+    !isDemo &&
+    user &&
+    user.trades.some((t) => (t.currency || "USD").toUpperCase() !== currency);
+  if (needsFx) {
     try {
       const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", {
         next: { revalidate: 300 },
+        signal: AbortSignal.timeout(1200),
       });
       if (rateRes.ok) {
         const rateData = await rateRes.json();

@@ -30,7 +30,11 @@ export type SemanticTargetField =
   | "fees"
   | "currency"
   | "timeframe"
-  | "assetClass";
+  | "assetClass"
+  | "multiplier"
+  | "payoutRate"
+  | "result"
+  | "broker";
 
 export interface HeaderDefinition {
   targetField: SemanticTargetField;
@@ -183,6 +187,60 @@ export const HEADER_CONTENT_DICTIONARY: Record<string, HeaderDefinition> = {
   rollover: { targetField: "swap", contentType: "AMOUNT_NUMERIC", description: "Financing rollover charge", knownBrokers: ["Forex Brokers"] },
   brokerage: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Brokerage fees", knownBrokers: ["Zerodha", "Angel One"] },
   taxes: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Exchange transaction taxes (STT/GST)", knownBrokers: ["Zerodha", "Angel One"] },
+  charges: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Total exchange & broker charges", knownBrokers: ["Generic", "Zerodha"] },
+  totalcharges: { targetField: "fees", contentType: "AMOUNT_NUMERIC", description: "Total charges", knownBrokers: ["Generic"] },
+
+  // 11. Extended Aliases from TLParser v2
+  pair: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Trading pair", knownBrokers: ["Forex", "Crypto"] },
+  contract: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Contract symbol", knownBrokers: ["Deriv", "Futures"] },
+  asset: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Asset symbol", knownBrokers: ["Generic"] },
+  product: { targetField: "symbol", contentType: "TICKER_SYMBOL", description: "Product / contract", knownBrokers: ["Generic"] },
+  position: { targetField: "side", contentType: "DIRECTION_ACTION", description: "Position side", knownBrokers: ["Generic"] },
+  entrydatetime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Entry date and time", knownBrokers: ["Generic"] },
+  opendatetime: { targetField: "entryTime", contentType: "DATE_TIME", description: "Open date and time", knownBrokers: ["Generic"] },
+  timestamp: { targetField: "entryTime", contentType: "DATE_TIME", description: "Trade timestamp", knownBrokers: ["Generic"] },
+  date: { targetField: "entryTime", contentType: "DATE_TIME", description: "Trade date", knownBrokers: ["Generic"] },
+  entrydate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Entry date", knownBrokers: ["Generic"] },
+  opendate: { targetField: "entryTime", contentType: "DATE_TIME", description: "Open date", knownBrokers: ["Generic"] },
+  time: { targetField: "entryTime", contentType: "DATE_TIME", description: "Trade time", knownBrokers: ["Generic"] },
+  entrytimeonly: { targetField: "entryTime", contentType: "DATE_TIME", description: "Entry time of day", knownBrokers: ["Generic"] },
+  exitdatetime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Exit date and time", knownBrokers: ["Generic"] },
+  closedatetime: { targetField: "exitTime", contentType: "DATE_TIME", description: "Close date and time", knownBrokers: ["Generic"] },
+  closedate: { targetField: "exitTime", contentType: "DATE_TIME", description: "Close date", knownBrokers: ["Generic"] },
+  exittimeonly: { targetField: "exitTime", contentType: "DATE_TIME", description: "Exit time of day", knownBrokers: ["Generic"] },
+  closetimeonly: { targetField: "exitTime", contentType: "DATE_TIME", description: "Close time of day", knownBrokers: ["Generic"] },
+  avgentryprice: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Average entry price", knownBrokers: ["Generic"] },
+  entry: { targetField: "entryPrice", contentType: "PRICE_NUMERIC", description: "Entry price", knownBrokers: ["Generic"] },
+  avgexitprice: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Average exit price", knownBrokers: ["Generic"] },
+  exit: { targetField: "exitPrice", contentType: "PRICE_NUMERIC", description: "Exit price", knownBrokers: ["Generic"] },
+  lotsize: { targetField: "size", contentType: "AMOUNT_NUMERIC", description: "Lot size", knownBrokers: ["Generic"] },
+  multiplier: { targetField: "multiplier", contentType: "AMOUNT_NUMERIC", description: "Contract multiplier", knownBrokers: ["Futures", "CFD"] },
+  contractsize: { targetField: "multiplier", contentType: "AMOUNT_NUMERIC", description: "Contract size", knownBrokers: ["Futures", "CFD"] },
+  lotmultiplier: { targetField: "multiplier", contentType: "AMOUNT_NUMERIC", description: "Lot multiplier", knownBrokers: ["Generic"] },
+  gross: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Gross profit/loss", knownBrokers: ["Generic"] },
+  profitloss: { targetField: "profitOrPnl", contentType: "AMOUNT_NUMERIC", description: "Profit/loss", knownBrokers: ["Generic"] },
+  netresult: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Net result", knownBrokers: ["Generic"] },
+  realisedpnl: { targetField: "netPnl", contentType: "AMOUNT_NUMERIC", description: "Realised PnL", knownBrokers: ["Generic"] },
+  currency: { targetField: "currency", contentType: "IDENTIFIER_STRING", description: "Trade currency", knownBrokers: ["Generic"] },
+  ccy: { targetField: "currency", contentType: "IDENTIFIER_STRING", description: "Currency code", knownBrokers: ["Generic"] },
+  invested: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Invested stake", knownBrokers: ["Binary"] },
+  tradeamount: { targetField: "stake", contentType: "AMOUNT_NUMERIC", description: "Trade amount", knownBrokers: ["Binary"] },
+  payoutrate: { targetField: "payoutRate", contentType: "PERCENTAGE_OR_PNL", description: "Payout rate", knownBrokers: ["Binary"] },
+  payoutpercent: { targetField: "payoutRate", contentType: "PERCENTAGE_OR_PNL", description: "Payout percentage", knownBrokers: ["Binary"] },
+  result: { targetField: "result", contentType: "IDENTIFIER_STRING", description: "Trade outcome", knownBrokers: ["Binary", "Generic"] },
+  outcome: { targetField: "result", contentType: "IDENTIFIER_STRING", description: "Trade outcome", knownBrokers: ["Generic"] },
+  status: { targetField: "result", contentType: "IDENTIFIER_STRING", description: "Trade status", knownBrokers: ["Generic"] },
+  winloss: { targetField: "result", contentType: "IDENTIFIER_STRING", description: "Win/loss label", knownBrokers: ["Generic"] },
+  broker: { targetField: "broker", contentType: "IDENTIFIER_STRING", description: "Broker name", knownBrokers: ["Generic"] },
+  brokername: { targetField: "broker", contentType: "IDENTIFIER_STRING", description: "Broker name", knownBrokers: ["Generic"] },
+  platform: { targetField: "broker", contentType: "IDENTIFIER_STRING", description: "Trading platform", knownBrokers: ["Generic"] },
+  positionid: { targetField: "brokerTradeId", contentType: "IDENTIFIER_STRING", description: "Position ID", knownBrokers: ["cTrader", "MT5"] },
+  tradeno: { targetField: "brokerTradeId", contentType: "IDENTIFIER_STRING", description: "Trade number", knownBrokers: ["Generic"] },
+  tradenumber: { targetField: "brokerTradeId", contentType: "IDENTIFIER_STRING", description: "Trade number", knownBrokers: ["Generic"] },
+  assetclass: { targetField: "assetClass", contentType: "IDENTIFIER_STRING", description: "Asset class", knownBrokers: ["Generic"] },
+  segment: { targetField: "assetClass", contentType: "IDENTIFIER_STRING", description: "Market segment", knownBrokers: ["Zerodha", "Indian Brokers"] },
+  category: { targetField: "assetClass", contentType: "IDENTIFIER_STRING", description: "Instrument category", knownBrokers: ["Generic"] },
+  instrumenttype: { targetField: "assetClass", contentType: "IDENTIFIER_STRING", description: "Instrument type", knownBrokers: ["Generic"] },
 };
 
 /**
@@ -709,6 +767,32 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     timeframe: pickBest(scores.timeframe),
     assetClass: pickBest(scores.assetClass),
   };
+
+  // MT4 / MT5 duplicate column disambiguation:
+  // 1) Two "Price" columns -> first is entryPrice, second is exitPrice
+  if (colMap.exitPrice === -1) {
+    const priceCols = compactHeaders
+      .map((h, i) => (h === "price" ? i : -1))
+      .filter((i) => i !== -1);
+    if (priceCols.length >= 2) {
+      colMap.entryPrice = priceCols[0];
+      colMap.exitPrice = priceCols[1];
+    }
+  }
+  // 2) Two "Time" columns (MT5) -> first is entryTime, second is exitTime
+  if (colMap.exitTime === -1) {
+    const timeCols = compactHeaders
+      .map((h, i) => (h === "time" ? i : -1))
+      .filter((i) => i !== -1);
+    if (timeCols.length >= 2) {
+      colMap.entryTime = timeCols[0];
+      colMap.exitTime = timeCols[1];
+    }
+  }
+  // 3) MT5 "Position" column alongside "Type" -> "Position" is brokerTradeId, not side
+  if (colMap.brokerTradeId === -1 && compactHeaders.includes("position") && compactHeaders.includes("type")) {
+    colMap.brokerTradeId = compactHeaders.indexOf("position");
+  }
 
   return { colMap, compactHeaders };
 }

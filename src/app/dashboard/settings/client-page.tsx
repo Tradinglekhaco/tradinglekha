@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -1242,8 +1243,42 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
             {/* Full Interactive Persona View & Customizer when switched to Persona */}
             {!isEditingProfile && previewAsPersona && (
               <div className="space-y-4">
-                <div className="bg-card rounded-2xl border border-border/80 p-4 flex items-center justify-between gap-4">
-                  <div>
+                {!user?.username && (
+                  <div className="bg-card rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs sm:text-sm font-bold text-foreground">
+                          Choose Your Username
+                        </h4>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Pick a unique username to activate your free public Persona page.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                      <div className="flex-1">
+                        <Input
+                          label="Username (tradinglekha.com/@username)"
+                          type="text"
+                          value={username}
+                          onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))}
+                          placeholder="demo_trader"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={isLoading || username.trim().length < 3}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 shrink-0"
+                      >
+                        {isLoading ? "Saving..." : "Save Username"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-card rounded-2xl border border-border/80 p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0">
                     <p className="text-xs font-bold text-foreground">
                       Persona Visibility ({privacySettings.isPublic ? "Public" : "Private"})
                     </p>
@@ -1251,23 +1286,36 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       Control whether your /@{username || "username"} Persona page is publicly accessible.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={privacySettings.isPublic}
-                    onClick={() =>
-                      setPrivacySettings((prev) => ({ ...prev, isPublic: !prev.isPublic }))
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                      privacySettings.isPublic ? "bg-foreground" : "bg-secondary border-border"
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-sm transition duration-200 ${
-                        privacySettings.isPublic ? "translate-x-5" : "translate-x-0"
+                  <div className="flex items-center gap-3 shrink-0">
+                    {Boolean(user?.username || username) && (
+                      <a
+                        href={`/@${user?.username || username}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
+                      >
+                        <span>Open Persona</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={privacySettings.isPublic}
+                      onClick={() =>
+                        setPrivacySettings((prev) => ({ ...prev, isPublic: !prev.isPublic }))
+                      }
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                        privacySettings.isPublic ? "bg-foreground" : "bg-secondary border-border"
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow-sm transition duration-200 ${
+                          privacySettings.isPublic ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="rounded-3xl border border-border/80 overflow-hidden bg-card">
@@ -1315,6 +1363,197 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden space-y-4"
                     >
+                {/* 1. Avatar Persona & Selection Grid (Above Name & Contact Fields) */}
+                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
+                    <div>
+                      <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                        <UserCheck size={15} className="text-primary" />
+                        <span>Avatar Persona</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Shuffle or pick your avatar character below.
+                      </p>
+                    </div>
+                    <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border/80 self-start sm:self-auto relative">
+                      {[
+                        { id: "all", label: `All (${AVATAR_PERSONAS.length})` },
+                        { id: "male", label: `Male (${AVATAR_PERSONAS.filter(p => p.gender === "male").length})` },
+                        { id: "female", label: `Female (${AVATAR_PERSONAS.filter(p => p.gender === "female").length})` },
+                      ].map((tab) => {
+                        const isActive = genderFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setGenderFilter(tab.id as any);
+                              const list = tab.id === "all" ? AVATAR_PERSONAS : AVATAR_PERSONAS.filter(p => p.gender === tab.id);
+                              if (!list.some(p => p.seed.toLowerCase() === avatarSeed.toLowerCase()) && list.length > 0) {
+                                setAvatarSeed(list[0].seed);
+                              }
+                            }}
+                            className={`relative px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
+                              isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {isActive && (
+                              <motion.div
+                                layoutId="settings-avatar-gender-pill"
+                                className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/60"
+                                transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                              />
+                            )}
+                            <span className="relative z-10">{tab.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Active Preview + Shuffle Button */}
+                  <div className="p-3 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div 
+                        className="w-12 h-12 rounded-xl overflow-hidden border border-border shadow-xs flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: resolvedAvatarBgHex }}
+                      >
+                        <img 
+                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
+                          alt="Avatar persona"
+                          className="w-full h-full object-cover scale-105"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {activePersonaObj?.style || "Custom Style"}
+                        </p>
+                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-secondary border border-border text-muted-foreground inline-block mt-1">
+                          {activePersonaObj?.gender ? activePersonaObj.gender : "custom"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleShuffleAvatar}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-foreground text-background hover:opacity-90 cursor-pointer transition-all text-xs font-bold shrink-0 active:scale-95"
+                      aria-label="Shuffle Persona"
+                    >
+                      <Shuffle size={13} />
+                      <span>Shuffle</span>
+                    </button>
+                  </div>
+
+                  {/* Direct Avatar Selection Grid */}
+                  <div className="grid grid-cols-5 sm:grid-cols-8 gap-2 max-h-44 overflow-y-auto p-1.5 custom-scrollbar">
+                    {displayedPersonas.map((p) => {
+                      const isSelected = p.seed.toLowerCase() === avatarSeed.toLowerCase();
+                      return (
+                        <button
+                          key={p.seed}
+                          type="button"
+                          onClick={() => setAvatarSeed(p.seed)}
+                          title={p.style}
+                          className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer flex items-center justify-center p-0.5 ${
+                            isSelected
+                              ? "border-emerald-500 ring-2 ring-inset ring-emerald-500/40 bg-emerald-500/10"
+                              : "border-border bg-secondary/40 hover:border-foreground/40"
+                          }`}
+                          style={{ backgroundColor: resolvedAvatarBgHex }}
+                        >
+                          <img
+                            src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(p.seed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${p.gender === "female" ? "&beardProbability=0" : ""}`}
+                            alt={p.style}
+                            className="w-full h-full object-cover rounded-lg"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Custom Seed Input Option */}
+                  <div className="pt-2 flex items-center gap-2 border-t border-border/50 text-xs">
+                    <input 
+                      type="text"
+                      placeholder="Custom seed (e.g. TraderX)..."
+                      value={customSeedInput}
+                      onChange={(e) => setCustomSeedInput(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-secondary/30 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (customSeedInput.trim()) {
+                          setAvatarSeed(customSeedInput.trim());
+                          toast.success(`Custom seed "${customSeedInput.trim()}" applied!`);
+                        }
+                      }}
+                      className="px-3 py-1.5 text-xs font-bold rounded-xl bg-secondary hover:bg-secondary/80 text-foreground border border-border shrink-0 cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                  </div>
+
+                  {/* Mobile-only Avatar Background inside the same Avatar Persona card */}
+                  <div className="lg:hidden pt-3 border-t border-border/50 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                        <Palette size={13} className="text-primary" />
+                        <span>Avatar Background</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        {avatarBgColor === "transparent" ? "None" : resolvedAvatarBgHex}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {AVATAR_BG_PALETTES.map((color) => {
+                        const isSelected = avatarBgColor === color.id;
+                        return (
+                          <button
+                            key={color.id}
+                            type="button"
+                            onClick={() => setAvatarBgColor(color.id)}
+                            aria-label={color.label}
+                            className={`w-7 h-7 rounded-full border transition-all cursor-pointer flex items-center justify-center active:scale-90 ${
+                              isSelected
+                                ? "ring-2 ring-foreground ring-offset-2 ring-offset-card scale-105"
+                                : "border-border hover:scale-105"
+                            }`}
+                            style={{
+                              backgroundColor:
+                                color.hex === "transparent"
+                                  ? "rgba(150,150,150,0.18)"
+                                  : color.hex,
+                            }}
+                          >
+                            {isSelected && <Check size={11} className="text-foreground stroke-[3]" />}
+                          </button>
+                        );
+                      })}
+                      <label
+                        className="w-7 h-7 rounded-full border border-dashed border-border hover:border-foreground/60 flex items-center justify-center cursor-pointer transition-all hover:scale-105 overflow-hidden relative"
+                        title="Pick custom color"
+                      >
+                        <input
+                          type="color"
+                          value={resolvedAvatarBgHex === "transparent" ? "#2563eb" : resolvedAvatarBgHex}
+                          onChange={(e) => setAvatarBgColor(e.target.value.replace(/^#/, ""))}
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          aria-label="Custom background color"
+                        />
+                        <span
+                          className="w-4 h-4 rounded-full border border-black/15"
+                          style={{
+                            background:
+                              "conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #3b82f6, #a855f7, #ef4444)",
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Personal & Contact Inputs (No redundant heading) */}
                 <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -1341,7 +1580,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         type="text" 
                         value={username}
                         onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
-                        placeholder="e.g. vivektrades"
+                        placeholder="demo_trader"
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -1350,7 +1589,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         type="tel" 
                         value={phoneNumber}
                         onChange={setPhoneNumber} 
-                        placeholder="+91 98765 43210"
+                        placeholder="9999999999"
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -1369,273 +1608,6 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </div>
                 </div>
 
-                {/* 1B. Clean Public Trader Persona Link (Edit directly on /@username) */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Globe size={15} className="text-emerald-500" />
-                      {username ? (
-                        <a
-                          href={`/@${username}`}
-                          className="text-sm font-bold text-foreground hover:text-emerald-500 underline underline-offset-4 transition-colors"
-                        >
-                          Persona (@{username})
-                        </a>
-                      ) : (
-                        <span className="text-sm font-bold text-foreground">Persona</span>
-                      )}
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/25">
-                        PRO / PREMIUM
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {username
-                        ? "View and customize your live public Persona page directly on your link."
-                        : "Enter a unique username above and click Save Profile to unlock your Persona page."}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium" ? (
-                      username ? (
-                        <a
-                          href={`/@${username}`}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
-                        >
-                          <span>Open Persona</span>
-                          <ExternalLink size={12} />
-                        </a>
-                      ) : (
-                        <span className="text-xs font-mono text-amber-500 font-semibold">
-                          Set @username above
-                        </span>
-                      )
-                    ) : (
-                      <>
-                        <a
-                          href="/@demo_trader"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors"
-                        >
-                          <span>Demo</span>
-                          <ExternalLink size={12} />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCheckoutModalPlan("pro");
-                            setIsCheckoutModalOpen(true);
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Upgrade
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. Avatar Background Swatches + Custom Color Picker (No color names) */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4 space-y-2.5">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Palette size={13} className="text-primary" />
-                      <span>2. Avatar Background</span>
-                    </h3>
-                    <span className="text-[10px] font-mono text-muted-foreground">
-                      {avatarBgColor === "transparent" ? "None" : resolvedAvatarBgHex}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {AVATAR_BG_PALETTES.map((color) => {
-                      const isSelected = avatarBgColor === color.id;
-                      return (
-                        <button
-                          key={color.id}
-                          type="button"
-                          onClick={() => setAvatarBgColor(color.id)}
-                          aria-label={color.label}
-                          className={`w-7 h-7 rounded-full border transition-all cursor-pointer flex items-center justify-center active:scale-90 ${
-                            isSelected
-                              ? "ring-2 ring-foreground ring-offset-2 ring-offset-card scale-105"
-                              : "border-border hover:scale-105"
-                          }`}
-                          style={{
-                            backgroundColor:
-                              color.hex === "transparent"
-                                ? "rgba(150,150,150,0.18)"
-                                : color.hex,
-                          }}
-                        >
-                          {isSelected && <Check size={11} className="text-foreground stroke-[3]" />}
-                        </button>
-                      );
-                    })}
-
-                    <label
-                      className="w-7 h-7 rounded-full border border-dashed border-border hover:border-foreground/60 flex items-center justify-center cursor-pointer transition-all hover:scale-105 overflow-hidden relative"
-                      title="Pick custom color"
-                    >
-                      <input
-                        type="color"
-                        value={resolvedAvatarBgHex === "transparent" ? "#2563eb" : resolvedAvatarBgHex}
-                        onChange={(e) => setAvatarBgColor(e.target.value.replace(/^#/, ""))}
-                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                        aria-label="Custom background color"
-                      />
-                      <span
-                        className="w-4 h-4 rounded-full border border-black/15"
-                        style={{
-                          background:
-                            "conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #3b82f6, #a855f7, #ef4444)",
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {/* 3. Choose Avatar Persona */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                        <UserCheck size={16} className="text-primary" />
-                        <span>3. Avatar Persona</span>
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Cycle through verified male and female personas or shuffle with one click.
-                      </p>
-                    </div>
-
-                    {/* Gender Filter Tabs with Magnetic Pill */}
-                    <div className="flex items-center bg-secondary/80 p-1 rounded-xl border border-border/80 self-start sm:self-auto relative">
-                      {[
-                        { id: "all", label: `All (${AVATAR_PERSONAS.length})` },
-                        { id: "male", label: `Male (${AVATAR_PERSONAS.filter(p => p.gender === "male").length})` },
-                        { id: "female", label: `Female (${AVATAR_PERSONAS.filter(p => p.gender === "female").length})` },
-                      ].map((tab) => {
-                        const isActive = genderFilter === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => {
-                              setGenderFilter(tab.id as any);
-                              const list = tab.id === "all" ? AVATAR_PERSONAS : AVATAR_PERSONAS.filter(p => p.gender === tab.id);
-                              if (!list.some(p => p.seed.toLowerCase() === avatarSeed.toLowerCase()) && list.length > 0) {
-                                setAvatarSeed(list[0].seed);
-                              }
-                            }}
-                            className={`relative px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                              isActive ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {isActive && (
-                              <motion.div
-                                layoutId="settings-avatar-gender-pill"
-                                className="absolute inset-0 bg-card rounded-lg shadow-xs border border-border/60"
-                                transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                              />
-                            )}
-                            <span className="relative z-10">{tab.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Compact Persona Showcase Card (Tags only, no names; Shuffle icon only) */}
-                  <div className="p-3 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div 
-                        className="w-12 h-12 rounded-xl overflow-hidden border border-border shadow-xs flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: resolvedAvatarBgHex }}
-                      >
-                        <img 
-                          src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${activePersonaObj?.gender === "female" ? "&beardProbability=0" : ""}`}
-                          alt="Avatar persona"
-                          className="w-full h-full object-cover scale-105"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-foreground truncate">
-                          {activePersonaObj?.style || "Custom Style"}
-                        </p>
-                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-secondary border border-border text-muted-foreground inline-block mt-1">
-                          {activePersonaObj?.gender ? activePersonaObj.gender : "custom"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Compact Navigation & Icon-Only Shuffle Controls */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const list = genderFilter === "all" ? AVATAR_PERSONAS : AVATAR_PERSONAS.filter(p => p.gender === genderFilter);
-                          const idx = list.findIndex(p => p.seed.toLowerCase() === avatarSeed.toLowerCase());
-                          const prevIdx = idx <= 0 ? list.length - 1 : idx - 1;
-                          setAvatarSeed(list[prevIdx].seed);
-                        }}
-                        className="p-2 rounded-lg border border-border bg-card hover:bg-secondary text-foreground cursor-pointer transition-all flex items-center justify-center active:scale-95"
-                        aria-label="Previous Persona"
-                      >
-                        <ChevronLeft size={14} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleShuffleAvatar}
-                        className="p-2 rounded-lg border border-border bg-foreground text-background hover:opacity-90 cursor-pointer transition-all flex items-center justify-center active:scale-95"
-                        aria-label="Shuffle Persona"
-                      >
-                        <Shuffle size={14} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const list = genderFilter === "all" ? AVATAR_PERSONAS : AVATAR_PERSONAS.filter(p => p.gender === genderFilter);
-                          const idx = list.findIndex(p => p.seed.toLowerCase() === avatarSeed.toLowerCase());
-                          const nextIdx = idx < 0 || idx >= list.length - 1 ? 0 : idx + 1;
-                          setAvatarSeed(list[nextIdx].seed);
-                        }}
-                        className="p-2 rounded-lg border border-border bg-card hover:bg-secondary text-foreground cursor-pointer transition-all flex items-center justify-center active:scale-95"
-                        aria-label="Next Persona"
-                      >
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Custom Seed Input Option */}
-                  <div className="pt-2 flex flex-col sm:flex-row items-center gap-2 border-t border-border/50 text-xs">
-                    <span className="text-muted-foreground text-[11px] shrink-0 font-mono">Custom Seed:</span>
-                    <div className="flex items-center gap-2 w-full">
-                      <input 
-                        type="text"
-                        placeholder="Type custom name or keyword (e.g. Satoshi, TraderX)..."
-                        value={customSeedInput}
-                        onChange={(e) => setCustomSeedInput(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs rounded-xl border border-border bg-secondary/30 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (customSeedInput.trim()) {
-                            setAvatarSeed(customSeedInput.trim());
-                            toast.success(`Custom seed "${customSeedInput.trim()}" applied!`);
-                          }
-                        }}
-                        className="px-3 py-1.5 text-xs font-bold rounded-xl bg-secondary hover:bg-secondary/80 text-foreground border border-border shrink-0 cursor-pointer"
-                      >
-                        Apply
-                      </button>
-                    </div>
-                  </div>
-                </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1779,27 +1751,118 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
               </div>
 
-              {/* RIGHT COLUMN: Sticky Save Action & Membership Card (lg:col-span-5 xl:col-span-4) */}
+              {/* RIGHT COLUMN: Persona Link, Avatar Background (desktop), & Membership Card */}
               <div className="lg:col-span-5 xl:col-span-4 sticky top-6 space-y-6">
-                {/* Primary Save Action Card */}
-                <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-5 space-y-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground">Save Settings</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Apply your profile, avatar, and privacy preferences.
-                    </p>
+                {isEditingProfile && (
+                  <>
+                    {/* Public Trader Persona Link Card */}
+                    <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-4 space-y-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Globe size={15} className="text-emerald-500" />
+                          {username ? (
+                            <a
+                              href={`/@${username}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sm font-bold text-foreground hover:text-emerald-500 underline underline-offset-4 transition-colors"
+                            >
+                              Persona (@{username})
+                            </a>
+                          ) : (
+                            <span className="text-sm font-bold text-foreground">Persona</span>
+                          )}
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/25">
+                            FREE FOR EVERYONE
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {username
+                            ? "View and customize your live public Persona page directly on your link."
+                            : "Enter a unique username on the left and click Save to unlock your free Persona page."}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {username ? (
+                          <a
+                            href={`/@${username}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
+                          >
+                            <span>Open Persona</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        ) : (
+                          <span className="text-xs font-mono text-amber-500 font-semibold">
+                            Set @username to unlock
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Desktop Avatar Background Card (above Membership Card) */}
+                    <div className="hidden lg:block bg-card rounded-2xl border border-border/80 shadow-xs p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                        <Palette size={13} className="text-primary" />
+                        <span>Avatar Background</span>
+                      </h3>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        {avatarBgColor === "transparent" ? "None" : resolvedAvatarBgHex}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {AVATAR_BG_PALETTES.map((color) => {
+                        const isSelected = avatarBgColor === color.id;
+                        return (
+                          <button
+                            key={color.id}
+                            type="button"
+                            onClick={() => setAvatarBgColor(color.id)}
+                            aria-label={color.label}
+                            className={`w-7 h-7 rounded-full border transition-all cursor-pointer flex items-center justify-center active:scale-90 ${
+                              isSelected
+                                ? "ring-2 ring-foreground ring-offset-2 ring-offset-card scale-105"
+                                : "border-border hover:scale-105"
+                            }`}
+                            style={{
+                              backgroundColor:
+                                color.hex === "transparent"
+                                  ? "rgba(150,150,150,0.18)"
+                                  : color.hex,
+                            }}
+                          >
+                            {isSelected && <Check size={11} className="text-foreground stroke-[3]" />}
+                          </button>
+                        );
+                      })}
+
+                      <label
+                        className="w-7 h-7 rounded-full border border-dashed border-border hover:border-foreground/60 flex items-center justify-center cursor-pointer transition-all hover:scale-105 overflow-hidden relative"
+                        title="Pick custom color"
+                      >
+                        <input
+                          type="color"
+                          value={resolvedAvatarBgHex === "transparent" ? "#2563eb" : resolvedAvatarBgHex}
+                          onChange={(e) => setAvatarBgColor(e.target.value.replace(/^#/, ""))}
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          aria-label="Custom background color"
+                        />
+                        <span
+                          className="w-4 h-4 rounded-full border border-black/15"
+                          style={{
+                            background:
+                              "conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #3b82f6, #a855f7, #ef4444)",
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
-                  <button 
-                    onClick={handleSave}
-                    disabled={isLoading}
-                    className={`w-full py-3 px-5 rounded-xl text-sm font-bold transition-all shrink-0 cursor-pointer shadow-md active:scale-95 flex items-center justify-center gap-2 ${
-                      isSaved ? "bg-emerald-500 text-white" : "bg-primary text-primary-foreground hover:opacity-90"
-                    }`}
-                  >
-                    {isSaved ? <Check size={16} /> : <CheckCircle2 size={16} />}
-                    <span>{isSaved ? "Saved Successfully!" : (isLoading ? "Saving Changes..." : "Save Profile & Preferences")}</span>
-                  </button>
-                </div>
+                  </>
+                )}
 
                 {/* Membership Card HUD Showcase */}
                 <div className="bg-card rounded-2xl border border-border/80 shadow-xs p-5">
@@ -2980,8 +3043,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         </HorizontalTabSlide>
       )}
 
-      {/* Sticky Bottom Save / Done Bar when editing profile with unsaved changes */}
-      {(() => {
+      {/* Viewport-Sticky Bottom Save / Done Bar via Portal (sticks to viewport on all screens) */}
+      {typeof document !== "undefined" && (() => {
         if (!isEditingProfile || activeTab !== "profile") return null;
         const baseFullName = user?.fullName || "";
         const baseUsername = user?.username || "";
@@ -3002,17 +3065,17 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
         if (!hasProfileChanges) return null;
 
-        return (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+        return createPortal(
+          <div className="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-[9990] w-[calc(100%-1.5rem)] max-w-sm sm:max-w-md rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-2xl px-3 py-2 sm:px-4 sm:py-3 flex items-center justify-between gap-2 sm:gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-foreground truncate">Unsaved changes</p>
-              <p className="text-[11px] text-muted-foreground truncate">Save your updated profile details</p>
+              <p className="text-[11px] sm:text-xs font-bold text-foreground truncate">Unsaved changes</p>
+              <p className="hidden sm:block text-[11px] text-muted-foreground truncate">Save your updated profile details</p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsEditingProfile(false)}
-                className="px-3 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-border text-[11px] sm:text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
               >
                 Done
               </button>
@@ -3020,13 +3083,14 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 type="button"
                 onClick={handleSave}
                 disabled={isLoading}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1 sm:gap-1.5 shadow-sm"
               >
-                <Check size={14} />
-                <span>{isLoading ? "Saving..." : "Save Changes"}</span>
+                <Check size={13} />
+                <span>{isLoading ? "Saving..." : "Save"}</span>
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
 

@@ -1273,18 +1273,13 @@ export default function LeaderboardPage() {
                     {/* Full Persona Ocean Blue Grainient Backdrop */}
                     <div className="pointer-events-none absolute inset-0 z-0 rounded-3xl overflow-hidden">
                       <Grainient
-                        color1="#bfdbfe"
-                        color2="#60a5fa"
-                        color3="#2563eb"
-                        timeSpeed={0.22}
-                        warpStrength={0.75}
-                        warpFrequency={4.0}
-                        warpSpeed={1.2}
-                        warpAmplitude={40}
+                        colors={["#bfdbfe", "#60a5fa", "#2563eb"]}
+                        speed={0.45}
+                        flow={0.8}
+                        scale={1}
                         grainAmount={0.07}
                         contrast={1.15}
                         saturation={1.0}
-                        zoom={0.95}
                         dpr={undefined}
                         style={{ width: "100%", height: "100%" }}
                         className="w-full h-full"

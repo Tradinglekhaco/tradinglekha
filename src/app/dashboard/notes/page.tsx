@@ -1196,6 +1196,11 @@ export default function NotesPage() {
         /* MINIMAL LIST VIEW MATCHING media_1795437781294_5b050635.png */
         <div className="bg-card rounded-2xl border border-border divide-y divide-border/60 overflow-hidden shadow-xs">
           {filteredNotes.map((note) => {
+            const folderName =
+              note.folderId && note.folderId !== "general"
+                ? folders.find((f) => f.id === note.folderId)?.name || note.folderId
+                : null;
+            const noteTags = note.tags || [];
             return (
               <div
                 key={note.id}
@@ -1203,36 +1208,72 @@ export default function NotesPage() {
                   const original = personalNotes.find((p) => p.id === note.id);
                   if (original) handleOpenEditNote(original);
                 }}
-                className="group flex items-center justify-between p-3.5 sm:px-5 hover:bg-secondary/40 transition-colors cursor-pointer"
+                className="group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-4 px-3 py-2 sm:px-5 sm:py-3.5 hover:bg-secondary/40 transition-colors cursor-pointer"
               >
-                <div className="flex items-start gap-3.5 min-w-0 flex-1 pr-4">
-                  {/* Blue document icon matching screenshot */}
-                  <div className="w-9 h-9 rounded-xl bg-secondary/80 dark:bg-zinc-800/80 border border-border text-foreground flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
-                    <FileText size={17} strokeWidth={2.2} />
+                <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 sm:pr-4">
+                  {/* Document icon */}
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-secondary/80 dark:bg-zinc-800/80 border border-border text-foreground flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <FileText size={15} strokeWidth={2.2} className="sm:w-[17px] sm:h-[17px]" />
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors truncate">
-                        {note.title}
-                      </h4>
-                      {note.folderId && note.folderId !== "general" && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
-                          {folders.find((f) => f.id === note.folderId)?.name || note.folderId}
-                        </span>
+                    {/* Row 1: Title (truncated with ...) + Tags aligned with title on mobile */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <h4 className="text-[13px] sm:text-sm font-bold text-foreground group-hover:text-primary transition-colors truncate">
+                          {note.title}
+                        </h4>
+                        {folderName && (
+                          <span className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.2 rounded bg-secondary text-muted-foreground border border-border shrink-0">
+                            {folderName}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Mobile Top-Right Tags aligned with title */}
+                      {(noteTags.length > 0 || folderName) && (
+                        <div className="flex sm:hidden items-center justify-end gap-1 shrink-0 max-w-[44%]">
+                          {noteTags.slice(0, 2).map((tag, tIdx) => (
+                            <span
+                              key={tIdx}
+                              className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/90 text-muted-foreground border border-border truncate max-w-[68px]"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                          {noteTags.length > 2 && (
+                            <span className="text-[9px] font-mono text-muted-foreground shrink-0">
+                              +{noteTags.length - 2}
+                            </span>
+                          )}
+                          {noteTags.length === 0 && folderName && (
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/90 text-muted-foreground border border-border truncate max-w-[84px]">
+                              {folderName}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground line-clamp-1 font-normal">
-                      {note.content}
-                    </p>
+
+                    {/* Row 2: Description (truncated with ...) + Date & Words aligned with description on mobile */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <p className="text-[11px] sm:text-xs text-muted-foreground truncate font-normal min-w-0 flex-1">
+                        {note.content}
+                      </p>
+                      <div className="flex sm:hidden items-center gap-2 shrink-0 text-[10px] text-muted-foreground/80 font-mono">
+                        <span className="whitespace-nowrap">{formatStudyDate(note.date)}</span>
+                        <span className="whitespace-nowrap">{countWords(note.content)}w</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-5 sm:gap-7 shrink-0 text-xs text-muted-foreground font-mono">
+                {/* Desktop right-aligned Date, Word count & Hover Actions */}
+                <div className="hidden sm:flex items-center gap-7 shrink-0 text-xs text-muted-foreground font-mono">
                   <span className="whitespace-nowrap">{formatStudyDate(note.date)}</span>
                   <span className="w-20 text-right whitespace-nowrap">{countWords(note.content)} words</span>
 
-                  {/* Actions on hover */}
+                  {/* Actions on hover (desktop) */}
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
                       type="button"

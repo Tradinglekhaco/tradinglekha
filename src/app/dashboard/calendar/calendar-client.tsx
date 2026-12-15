@@ -844,7 +844,7 @@ export function CalendarClient({
                 const isHot = selected == null && i === hover;
                 const isSelected = selected === d;
                 const isToday = isTodayDate(d);
-                const hasTrades = Boolean(info && info.n > 0);
+                const hasTrades = Boolean(info && Array.isArray(info.trades) && info.trades.length > 0);
                 const inPastOrToday = d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
                 const showDot = demoMode
                   ? !weekend && !hasTrades && inPastOrToday

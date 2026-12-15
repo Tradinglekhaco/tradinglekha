@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { toPng } from "html-to-image";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ShieldCheck,
   TrendingUp,
@@ -33,6 +35,8 @@ import {
   Share2,
   Download,
   ExternalLink,
+  LayoutDashboard,
+  ChevronDown,
 } from "lucide-react";
 import Grainient from "@/components/Grainient";
 import { formatSmartCompactPnl } from "@/lib/utils";
@@ -220,10 +224,12 @@ export function PersonaCardClient({
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [showShareCaption, setShowShareCaption] = useState(false);
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null);
   const [generatingShot, setGeneratingShot] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const grainientWrapRef = useRef<HTMLDivElement>(null);
+  const shareBlobRef = useRef<Blob | null>(null);
   const [selectedStat, setSelectedStat] = useState<StatBlockKey | null>(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [avatarGenderTab, setAvatarGenderTab] = useState<"male" | "female">("male");
@@ -456,11 +462,12 @@ export function PersonaCardClient({
     const cardEl = cardRef.current;
     if (!cardEl) return null;
 
-    const scale = 2;
     const rect = cardEl.getBoundingClientRect();
+    // Ultra-HD pixel ratio: 4x on mobile (~1400px+ card width), 3x on desktop (~2700px+)
+    const scale = Math.min(4, Math.max(3, Math.ceil(1600 / Math.max(rect.width, 320))));
     const cardW = Math.round(rect.width * scale);
     const cardH = Math.round(rect.height * scale);
-    const pad = 48 * scale;
+    const pad = Math.round(24 * scale);
     const W = cardW + pad * 2;
     const H = cardH + pad * 2;
 
@@ -508,6 +515,8 @@ export function PersonaCardClient({
     canvas.height = H;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     // 3. Draw Grainient background (cover fit) or fallback to selected preset gradient
     if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
@@ -537,8 +546,35 @@ export function PersonaCardClient({
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 4. Draw exact captured card centered at 1:1 proportions
+    // 4. Draw exact frosted-glass card: blurred Grainient behind + exact captured card on top (no extra tint overlays)
+    const radius = Math.round(28 * scale);
+    ctx.save();
+    ctx.shadowColor = isDark ? "rgba(0, 0, 0, 0.5)" : "rgba(15, 23, 42, 0.18)";
+    ctx.shadowBlur = Math.round(24 * scale);
+    ctx.shadowOffsetY = Math.round(12 * scale);
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, cardW, cardH, radius);
+    ctx.fillStyle = isDark ? "rgba(15, 15, 20, 0.25)" : "rgba(255, 255, 255, 0.25)";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, cardW, cardH, radius);
+    ctx.clip();
+    if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
+      const imgRatio = bgImg.width / bgImg.height;
+      const canvasRatio = W / H;
+      const dw = imgRatio > canvasRatio ? H * imgRatio : W;
+      const dh = imgRatio > canvasRatio ? H : W / imgRatio;
+      const dx = imgRatio > canvasRatio ? (W - dw) / 2 : 0;
+      const dy = imgRatio > canvasRatio ? 0 : (H - dh) / 2;
+      ctx.filter = `blur(${Math.round(24 * scale)}px) saturate(1.8)`;
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
+      ctx.filter = "none";
+    }
     ctx.drawImage(cardImg, pad, pad, cardW, cardH);
+    ctx.restore();
 
     return new Promise<Blob | null>((resolve) => {
       canvas.toBlob((blob) => resolve(blob), "image/png");
@@ -550,9 +586,11 @@ export function PersonaCardClient({
     let active = true;
     let objectUrl: string | null = null;
     setGeneratingShot(true);
+    shareBlobRef.current = null;
     generatePersonaScreenshotBlob()
       .then((blob) => {
         if (!active || !blob) return;
+        shareBlobRef.current = blob;
         objectUrl = URL.createObjectURL(blob);
         setSharePreviewUrl(objectUrl);
       })
@@ -594,7 +632,7 @@ export function PersonaCardClient({
   };
 
   const handleShareToPlatform = async (
-    platform: "x" | "whatsapp" | "linkedin" | "telegram" | "copy"
+    platform: "x" | "whatsapp" | "linkedin" | "telegram" | "copy" | "native"
   ) => {
     const shareUrl = getShareUrl();
     const caption = buildShareMetadataText();
@@ -609,8 +647,52 @@ export function PersonaCardClient({
       return;
     }
 
-    // Use single-message rich link sharing (like Spotify):
-    // platforms automatically unfurl the og:image card + title + description in the same message.
+    const blob = shareBlobRef.current || (await generatePersonaScreenshotBlob());
+    const imageFile = blob
+      ? new File([blob], `tradinglekha-${username}-persona.png`, { type: "image/png" })
+      : null;
+
+    // 1. Native Web Share API with attached PNG image + metadata + site URL (mobile & supported desktop browsers)
+    if (
+      imageFile &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      navigator.canShare?.({ files: [imageFile] })
+    ) {
+      try {
+        await navigator.share({
+          files: [imageFile],
+          title: `${fullName || `@${username}`} · TradingLekha Persona`,
+          text: caption,
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return; // User dismissed native share sheet
+      }
+    } else if (platform === "native" && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${fullName || `@${username}`} · TradingLekha Persona`,
+          text: caption,
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+
+    // 2. Desktop / non-file-share fallback: copy PNG image to clipboard so user can paste directly, then open platform URL
+    if (blob && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        toast.success("Card image copied! Paste (Ctrl+V) to attach it with your link.");
+      } catch {}
+    }
+
+    if (platform === "native") return;
+
     const encoded = encodeURIComponent(caption);
     const urlEncoded = encodeURIComponent(shareUrl);
     let targetUrl = "";
@@ -741,7 +823,7 @@ export function PersonaCardClient({
             setSelectedStat(isSelected ? null : key);
           }
         }}
-        className={`group relative rounded-2xl border p-3.5 sm:p-4 transition-all select-none ${
+        className={`group relative rounded-2xl border p-2.5 sm:p-4 transition-all select-none ${
           idx === 0 ? "lg:col-span-2" : ""
         } ${
           editing
@@ -759,18 +841,18 @@ export function PersonaCardClient({
             : "bg-white border-slate-200 hover:border-slate-300 shadow-2xs"
         }`}
       >
-        <div className="flex items-center justify-between gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1 min-w-0">
           <span
-            className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1 ${
+            className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1 min-w-0 ${
               isDark ? "text-zinc-400" : "text-slate-500"
             }`}
           >
-            {icon}
-            {label}
+            <span className="shrink-0">{icon}</span>
+            <span className="truncate">{label}</span>
           </span>
 
           {editing && (
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 title="Move Left"
@@ -822,7 +904,7 @@ export function PersonaCardClient({
           )}
         </div>
 
-        <div className={`text-lg sm:text-xl font-extrabold font-mono mt-1.5 tabular-nums truncate ${valueColor}`}>
+        <div className={`text-base sm:text-xl font-extrabold font-mono mt-1 sm:mt-1.5 tabular-nums truncate ${valueColor}`}>
           {valueDisplay}
         </div>
 
@@ -869,33 +951,33 @@ export function PersonaCardClient({
         />
       </div>
 
-      <div className={`relative z-10 w-full max-w-5xl mx-auto ${embedded ? "px-3 sm:px-5 py-4" : "px-4 sm:px-6 py-5 sm:py-8"} flex-1 flex flex-col`}>
+      <div className={`relative z-10 w-full max-w-5xl mx-auto ${embedded ? "px-2.5 sm:px-5 py-3 sm:py-4" : "px-3 sm:px-6 py-2.5 sm:py-8"} flex-1 flex flex-col`}>
         {/* Top Navigation & Controls */}
-        <div className={`flex flex-wrap items-center ${embedded ? "justify-end" : "justify-between"} gap-2 sm:gap-3 ${embedded ? "mb-3" : "mb-5 sm:mb-7"}`}>
+        <div className={`flex flex-nowrap items-center ${embedded ? "justify-end" : "justify-between"} gap-1.5 sm:gap-3 ${embedded ? "mb-2.5 sm:mb-3" : "mb-2.5 sm:mb-7"}`}>
           {!embedded && (
-            <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.15] origin-left ml-1">
+            <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.2] sm:scale-[1.15] origin-left ml-1.5 sm:ml-1 shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
                 alt="TradingLekha"
-                className="h-8 md:h-9 w-auto object-contain"
+                className="h-11 sm:h-10 md:h-11 w-auto object-contain"
               />
             </Link>
           )}
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
             {/* Light / Dark Mode Toggle */}
             <button
               type="button"
               onClick={() => setColorMode((m) => (m === "dark" ? "light" : "dark"))}
               title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                 isDark
                   ? "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
               }`}
             >
-              {isDark ? <Sun size={13} /> : <Moon size={13} />}
+              {isDark ? <Sun size={14} className="sm:w-[13px] sm:h-[13px]" /> : <Moon size={14} className="sm:w-[13px] sm:h-[13px]" />}
               <span className="hidden sm:inline">{isDark ? "Light" : "Dark"}</span>
             </button>
 
@@ -903,14 +985,15 @@ export function PersonaCardClient({
             <button
               type="button"
               onClick={() => setShareModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              title="Share Persona"
+              className={`inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                 isDark
                   ? "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
               }`}
             >
-              <Share2 size={13} />
-              <span>Share</span>
+              <Share2 size={14} className="sm:w-[13px] sm:h-[13px]" />
+              <span className="hidden sm:inline">Share</span>
             </button>
 
             {isOwner ? (
@@ -918,46 +1001,51 @@ export function PersonaCardClient({
                 {!embedded && (
                   <Link
                     href="/dashboard?welcome=1"
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    title="Dashboard"
+                    className={`inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                       isDark
                         ? "border-white/15 text-zinc-200 hover:bg-white/10"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs"
                     }`}
                   >
-                    Dashboard
+                    <LayoutDashboard size={14} className="sm:hidden" />
+                    <span className="hidden sm:inline">Dashboard</span>
                   </Link>
                 )}
                 {!editing ? (
                   <button
                     type="button"
                     onClick={() => setEditing(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    title="Edit Persona"
+                    className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3.5 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                   >
-                    <Edit3 size={13} />
-                    <span>Edit Persona</span>
+                    <Edit3 size={14} className="sm:w-[13px] sm:h-[13px]" />
+                    <span className="hidden sm:inline">Edit Persona</span>
                   </button>
                 ) : (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={handleCancelEdit}
-                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                      title="Cancel"
+                      className={`inline-flex items-center justify-center gap-1 p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                         isDark
                           ? "border-white/15 text-zinc-300 hover:bg-white/10"
                           : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                       }`}
                     >
-                      <X size={13} />
-                      <span>Cancel</span>
+                      <X size={14} className="sm:w-[13px] sm:h-[13px]" />
+                      <span className="hidden sm:inline">Cancel</span>
                     </button>
                     <button
                       type="button"
                       disabled={saving}
                       onClick={handleSave}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      title={saving ? "Saving..." : "Save Changes"}
+                      className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3.5 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                     >
-                      <Save size={13} />
-                      <span>{saving ? "Saving..." : "Save Changes"}</span>
+                      <Save size={14} className="sm:w-[13px] sm:h-[13px]" />
+                      <span className="hidden sm:inline">{saving ? "Saving..." : "Save Changes"}</span>
                     </button>
                   </div>
                 )}
@@ -965,7 +1053,7 @@ export function PersonaCardClient({
             ) : (
               <Link
                 href="/auth/signup"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-colors ${
                   isDark
                     ? "bg-white text-zinc-950 border-white hover:bg-zinc-200"
                     : "bg-slate-900 text-white border-slate-900 hover:bg-slate-800"
@@ -1068,7 +1156,7 @@ export function PersonaCardClient({
           <div
             ref={cardRef}
             className={`relative isolate w-full max-w-[440px] ${forceMobile ? "" : "lg:max-w-[880px]"} rounded-[28px] overflow-hidden transition-colors duration-300 ${
-              isDark ? "text-zinc-100" : "text-slate-900"
+              isDark ? "dark text-zinc-100" : "text-slate-900"
             }`}
             style={{
               background: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.68)",
@@ -1101,7 +1189,7 @@ export function PersonaCardClient({
 
             {/* Card Top Bar: Logo (enlarged & flush-left) + Timeline + Share + Copy Link */}
             <div
-              className="relative z-10 flex items-center justify-between gap-2 pl-1.5 sm:pl-2.5 pr-5 sm:pr-7 py-3"
+              className="relative z-10 flex items-center justify-between gap-2 pl-2 sm:pl-2.5 pr-3 sm:pr-7 py-2 sm:py-3"
               style={{
                 borderBottom: isDark
                   ? "1px solid rgba(255, 255, 255, 0.07)"
@@ -1115,26 +1203,26 @@ export function PersonaCardClient({
                 className="-ml-1 h-12 sm:h-14 md:h-16 w-auto object-contain object-left shrink-0"
               />
 
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+              <div className="flex items-center gap-1 sm:gap-2 flex-nowrap sm:flex-wrap justify-end min-w-0">
                 {activeAccount && (
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium border truncate max-w-[92px] sm:max-w-none ${
                       isDark
                         ? "bg-white/[0.06] border-white/15 text-zinc-200"
                         : "bg-white/80 border-slate-200 text-slate-700"
                     }`}
                   >
-                    <span>{activeAccount.name}</span>
+                    <span className="truncate">{activeAccount.name}</span>
                   </span>
                 )}
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium border shrink-0 ${
                     isDark
                       ? "bg-white/[0.06] border-white/15 text-zinc-200"
                       : "bg-white/80 border-slate-200 text-slate-700"
                   }`}
                 >
-                  <Calendar size={11} />
+                  <Calendar size={10} className="sm:w-[11px] sm:h-[11px]" />
                   <span>{formatTimelineLabel(config.timeline)}</span>
                 </span>
 
@@ -1142,14 +1230,15 @@ export function PersonaCardClient({
                   type="button"
                   data-capture-ignore="true"
                   onClick={() => setShareModalOpen(true)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  title="Share"
+                  className={`inline-flex items-center justify-center gap-1 p-1.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
                     isDark
                       ? "bg-white/[0.06] border-white/15 text-white hover:bg-white/15"
                       : "bg-white/85 border-slate-200 text-slate-900 hover:bg-white"
                   }`}
                 >
                   <Share2 size={11} />
-                  <span>Share</span>
+                  <span className="hidden sm:inline">Share</span>
                 </button>
 
                 <button
@@ -1169,15 +1258,15 @@ export function PersonaCardClient({
             </div>
 
             {/* Card Body: Mobile (vertical stack) vs Desktop (2-col split) */}
-            <div className={`relative z-10 p-4 sm:p-7 flex flex-col ${forceMobile ? "" : "lg:grid lg:grid-cols-12 lg:gap-7"} gap-5 items-stretch min-w-0`}>
+            <div className={`relative z-10 p-3.5 sm:p-7 flex flex-col ${forceMobile ? "" : "lg:grid lg:grid-cols-12 lg:gap-7"} gap-3 sm:gap-5 items-stretch min-w-0`}>
               {/* LEFT / TOP: Avatar, Name, Handle, Bio, Socials */}
-              <div className="lg:col-span-5 flex flex-col justify-between space-y-4 min-w-0">
-                <div className="space-y-4">
-                  {/* Avatar + Score Segmented Bar */}
-                  <div className="flex items-end justify-between gap-3">
+              <div className="lg:col-span-5 flex flex-col justify-between space-y-2.5 sm:space-y-4 min-w-0">
+                <div className="space-y-2.5 sm:space-y-4">
+                  {/* Avatar + (Mobile View Mode: Name & Handle beside Avatar) */}
+                  <div className={`flex items-center sm:items-end justify-between gap-3 ${!editing ? "flex-row" : ""}`}>
                     <div className="relative group shrink-0">
                       <div
-                        className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full p-[3px] ${
+                        className={`${editing ? "w-16 h-16 sm:w-24 sm:h-24" : "w-14 h-14 sm:w-24 sm:h-24"} rounded-full p-[3px] ${
                           isVerifiedTrader
                             ? "bg-gradient-to-tr from-emerald-500 via-sky-500 to-violet-500"
                             : isDark
@@ -1209,6 +1298,26 @@ export function PersonaCardClient({
                         </button>
                       )}
                     </div>
+
+                    {/* Mobile-only compact Name & @handle beside Avatar in view mode */}
+                    {!editing && (
+                      <div className="sm:hidden min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h1 className="text-lg font-bold tracking-tight truncate">
+                            {fullName || `@${username}`}
+                          </h1>
+                          {isVerifiedTrader && (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 shrink-0">
+                              <ShieldCheck size={10} />
+                              <span>Verified</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className={`text-[11px] font-mono truncate ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                          @{username} · {isDemo && !isOwner ? "PRO DEMO" : subPlan.toUpperCase()}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Inline Avatar Picker */}
@@ -1298,7 +1407,7 @@ export function PersonaCardClient({
                         }`}
                       />
                     ) : (
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="hidden sm:flex items-center gap-2 flex-wrap">
                         <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
                           {fullName || `@${username}`}
                         </h1>
@@ -1311,7 +1420,7 @@ export function PersonaCardClient({
                       </div>
                     )}
 
-                    <div className={`text-xs font-mono ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    <div className={`${!editing ? "hidden sm:block" : ""} text-xs font-mono ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
                       @{username} · {isDemo && !isOwner ? "PRO DEMO" : subPlan.toUpperCase()}
                     </div>
 
@@ -1341,7 +1450,7 @@ export function PersonaCardClient({
                         />
                       </div>
                     ) : (
-                      <p className={`text-xs sm:text-sm leading-relaxed pt-1 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+                      <p className={`text-xs sm:text-sm leading-snug sm:leading-relaxed pt-0.5 sm:pt-1 line-clamp-2 sm:line-clamp-none ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
                         {bio || config.headline || "Disciplined execution & risk telemetry."}
                       </p>
                     )}
@@ -1460,7 +1569,7 @@ export function PersonaCardClient({
 
               {/* RIGHT / MIDDLE: Opaque Stat Tiles */}
               <div className={forceMobile ? "flex flex-col justify-center" : "lg:col-span-7 flex flex-col justify-center"}>
-                <div className={`grid grid-cols-2 ${forceMobile ? "" : "sm:grid-cols-3 lg:grid-cols-2"} gap-2.5 sm:gap-3`}>
+                <div className={`grid grid-cols-2 ${forceMobile ? "" : "sm:grid-cols-3 lg:grid-cols-2"} gap-2 sm:gap-3`}>
                   {orderedStats.map((key, idx) => renderStatCard(key, idx))}
                 </div>
               </div>
@@ -1475,7 +1584,7 @@ export function PersonaCardClient({
                     if (activeSocials.length === 0) return null;
                     return (
                       <div
-                        className={`flex items-center justify-center gap-3 pt-3 border-t ${
+                        className={`flex items-center justify-center gap-2 sm:gap-3 pt-2.5 sm:pt-3 border-t ${
                           isDark ? "border-white/10" : "border-black/5"
                         }`}
                       >
@@ -1486,7 +1595,7 @@ export function PersonaCardClient({
                             target="_blank"
                             rel="noopener noreferrer"
                             title={SOCIAL_META[s.key].short}
-                            className={`inline-flex items-center justify-center p-2 rounded-xl border transition-colors ${
+                            className={`inline-flex items-center justify-center p-1.5 sm:p-2 rounded-xl border transition-colors ${
                               isDark
                                 ? "bg-[#121216] border-white/10 text-zinc-300 hover:text-white"
                                 : "bg-white border-slate-200 text-slate-600 hover:text-slate-950"
@@ -1574,7 +1683,7 @@ export function PersonaCardClient({
                 editing) && (
                 <div className="lg:col-span-12">
                   <div
-                    className={`rounded-2xl p-4 border grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+                    className={`rounded-2xl p-3 sm:p-4 border grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 ${
                       isDark
                         ? "bg-[#121216] border-white/10"
                         : "bg-white border-slate-200"
@@ -1729,41 +1838,56 @@ export function PersonaCardClient({
         </div>
       </div>
 
-      {/* Share Persona Window / Mobile Bottom Sheet */}
-      {shareModalOpen && (
-        <div
-          data-lenis-prevent="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 backdrop-blur-sm overscroll-contain"
-          onClick={() => setShareModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            data-lenis-prevent="true"
-            className={`w-full max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 ${
-              isDark
-                ? "bg-zinc-950 border-white/15 text-white"
-                : "bg-white border-slate-200 text-slate-900"
-            }`}
-          >
+      {/* Share Persona Window / Mobile Bottom Sheet (Portaled to document.body for full-page viewport) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {shareModalOpen && (
+              <motion.div
+                key="persona-share-backdrop"
+                data-lenis-prevent="true"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: "easeOut" }}
+                className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 backdrop-blur-sm overscroll-contain"
+                onClick={() => setShareModalOpen(false)}
+              >
+                <motion.div
+                  key="persona-share-sheet"
+                  initial={{ y: "100%", opacity: 0.6 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: "100%", opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.85 }}
+                  onClick={(e) => e.stopPropagation()}
+                  data-lenis-prevent="true"
+                  className={`w-full max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border shadow-2xl overflow-hidden ${
+                    isDark
+                      ? "bg-zinc-950 border-white/15 text-white"
+                      : "bg-white border-slate-200 text-slate-900"
+                  }`}
+                >
             <div className="w-10 h-1 rounded-full bg-zinc-400/40 mx-auto mt-2.5 sm:hidden shrink-0" />
             <div
-              className={`shrink-0 flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 border-b ${
+              className={`shrink-0 flex items-center justify-between px-4 sm:px-6 py-2.5 sm:py-4 border-b ${
                 isDark ? "border-white/10" : "border-slate-200"
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <Share2 size={18} className="text-orange-500" />
-                <div>
-                  <h3 className="text-sm font-bold">Share TradingLekha Persona</h3>
-                  <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                    Includes card screenshot ({activeGrainient.label}) &amp; platform metadata
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
+                  <Share2 size={15} className="sm:w-[17px] sm:h-[17px]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">Share Persona</h3>
+                  <p className={`text-[10px] sm:text-[11px] truncate ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    {activeGrainient.label} card &amp; live stats
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShareModalOpen(false)}
-                className={`p-1.5 rounded-xl cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-xl cursor-pointer transition-colors shrink-0 ${
                   isDark ? "hover:bg-white/10 text-zinc-400" : "hover:bg-slate-100 text-slate-500"
                 }`}
               >
@@ -1773,17 +1897,17 @@ export function PersonaCardClient({
 
             <div
               data-lenis-prevent="true"
-              className="flex-1 min-h-0 p-5 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] sm:pb-6 space-y-5 overflow-y-auto overscroll-contain"
+              className="flex-1 min-h-0 p-3.5 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+14px)] sm:pb-6 space-y-3 sm:space-y-5 overflow-y-auto overscroll-contain"
               style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-y" }}
             >
               {/* Card Screenshot Preview */}
               <div
-                className={`rounded-2xl border overflow-hidden ${
+                className={`rounded-2xl border overflow-hidden p-1.5 sm:p-0 ${
                   isDark ? "border-white/10 bg-zinc-900" : "border-slate-200 bg-slate-50"
                 }`}
               >
                 {generatingShot || !sharePreviewUrl ? (
-                  <div className="h-52 flex items-center justify-center text-xs text-muted-foreground">
+                  <div className="h-36 sm:h-52 flex items-center justify-center text-xs text-muted-foreground">
                     Generating persona screenshot...
                   </div>
                 ) : (
@@ -1791,23 +1915,138 @@ export function PersonaCardClient({
                   <img
                     src={sharePreviewUrl}
                     alt="Persona Screenshot Preview"
-                    className="max-h-[360px] w-auto mx-auto block rounded-xl object-contain"
+                    className="max-h-[200px] sm:max-h-[340px] w-auto mx-auto block rounded-xl object-contain"
                   />
                 )}
               </div>
 
-              {/* Metadata Caption Preview */}
+              {/* Quick Actions Row on Mobile (Copy Link / Copy Image / Save PNG) */}
+              <div className="grid grid-cols-3 sm:hidden gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className={`flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    isDark
+                      ? "border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  {copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                  <span>{copied ? "Copied" : "Copy Link"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyScreenshot}
+                  className={`flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    isDark
+                      ? "border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  <Copy size={14} />
+                  <span>Copy Image</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadScreenshot}
+                  className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                >
+                  <Download size={14} />
+                  <span>Save PNG</span>
+                </button>
+              </div>
+
+              {/* Social Platform Share Buttons */}
+              <div className="space-y-1.5 sm:space-y-2.5">
+                {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+                  <button
+                    type="button"
+                    disabled={generatingShot}
+                    onClick={() => handleShareToPlatform("native")}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Share2 size={14} />
+                    <span>{generatingShot ? "Preparing Card Image..." : "Share Card Image + Link"}</span>
+                  </button>
+                )}
+                <p className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  Share directly to
+                </p>
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("x")}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span className="truncate">X</span>
+                    <ExternalLink size={11} className="hidden sm:inline shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("whatsapp")}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span className="truncate">WhatsApp</span>
+                    <ExternalLink size={11} className="hidden sm:inline shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("linkedin")}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span className="truncate">LinkedIn</span>
+                    <ExternalLink size={11} className="hidden sm:inline shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareToPlatform("telegram")}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-xs font-semibold cursor-pointer transition-colors ${
+                      isDark
+                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
+                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span className="truncate">Telegram</span>
+                    <ExternalLink size={11} className="hidden sm:inline shrink-0" />
+                  </button>
+                </div>
+                <p className={`hidden sm:block text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  Shares as a single rich card message (like Spotify) — the platform automatically attaches your Persona card image and metadata together.
+                </p>
+              </div>
+
+              {/* Metadata Caption Preview (hidden by default; click to reveal) */}
               <div
-                className={`p-3.5 rounded-2xl border text-xs leading-relaxed whitespace-pre-line ${
+                className={`rounded-2xl border text-[11px] sm:text-xs leading-relaxed overflow-hidden ${
                   isDark
                     ? "bg-white/[0.03] border-white/10 text-zinc-300"
                     : "bg-slate-50 border-slate-200 text-slate-700"
                 }`}
               >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-orange-500">
-                    Share Metadata &amp; Caption
-                  </span>
+                <div className="flex items-center justify-between px-3 sm:px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowShareCaption((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-orange-500 cursor-pointer"
+                  >
+                    <span>Share Caption &amp; Metadata</span>
+                    <ChevronDown
+                      size={13}
+                      className={`transition-transform duration-200 ${showShareCaption ? "rotate-180" : ""}`}
+                    />
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleShareToPlatform("copy")}
@@ -1817,71 +2056,15 @@ export function PersonaCardClient({
                     Copy text
                   </button>
                 </div>
-                {buildShareMetadataText()}
+                {showShareCaption && (
+                  <p className="px-3 sm:px-3.5 pb-3 pt-0.5 whitespace-pre-line border-t border-border/30">
+                    {buildShareMetadataText()}
+                  </p>
+                )}
               </div>
 
-              {/* Social Platform Share Buttons */}
-              <div className="space-y-2.5">
-                <p className={`text-[11px] font-semibold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                  Share directly to
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleShareToPlatform("x")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                      isDark
-                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
-                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
-                    }`}
-                  >
-                    <span>X / Twitter</span>
-                    <ExternalLink size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareToPlatform("whatsapp")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                      isDark
-                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
-                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
-                    }`}
-                  >
-                    <span>WhatsApp</span>
-                    <ExternalLink size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareToPlatform("linkedin")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                      isDark
-                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
-                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
-                    }`}
-                  >
-                    <span>LinkedIn</span>
-                    <ExternalLink size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareToPlatform("telegram")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                      isDark
-                        ? "border-white/15 bg-white/5 hover:bg-white/10 text-white"
-                        : "border-slate-200 bg-white hover:bg-slate-50 text-slate-900"
-                    }`}
-                  >
-                    <span>Telegram</span>
-                    <ExternalLink size={12} />
-                  </button>
-                </div>
-                <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                  Shares as a single rich card message (like Spotify) — the platform automatically attaches your Persona card image and metadata together.
-                </p>
-              </div>
-
-              {/* Screenshot Actions */}
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/40">
+              {/* Desktop Screenshot Actions */}
+              <div className="hidden sm:flex flex-wrap items-center gap-2 pt-2 border-t border-border/40">
                 <button
                   type="button"
                   onClick={handleCopyScreenshot}
@@ -1907,10 +2090,13 @@ export function PersonaCardClient({
                   Download PNG
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+                </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }

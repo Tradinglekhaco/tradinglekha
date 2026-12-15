@@ -31,7 +31,9 @@ import {
   Folder,
   Filter,
   Lock,
-  Layers
+  Layers,
+  Crown,
+  Tag
 } from 'lucide-react';
 import { getTradeScreenshots } from '@/lib/screenshots/trade-screenshots';
 import { LogTradeModal } from '@/components/log-trade-modal';
@@ -41,12 +43,31 @@ import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, 
 import { filterTradesByAccount, getAccountName, getUserProfiles, isAccountReadOnlyForTier } from '@/lib/trade-accounts';
 import { toast } from 'sonner';
 
+export interface ScreenshotFolder {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+}
+
+export const FOLDER_COLORS: Array<{ id: string; label: string; dot: string; icon: string; border: string; bg: string }> = [
+  { id: "amber", label: "Amber", dot: "bg-amber-500", icon: "text-amber-500", border: "border-amber-500/40", bg: "bg-amber-500/10" },
+  { id: "blue", label: "Blue", dot: "bg-blue-500", icon: "text-blue-500", border: "border-blue-500/40", bg: "bg-blue-500/10" },
+  { id: "rose", label: "Red", dot: "bg-rose-500", icon: "text-rose-500", border: "border-rose-500/40", bg: "bg-rose-500/10" },
+  { id: "purple", label: "Purple", dot: "bg-purple-500", icon: "text-purple-500", border: "border-purple-500/40", bg: "bg-purple-500/10" },
+  { id: "emerald", label: "Green", dot: "bg-emerald-500", icon: "text-emerald-500", border: "border-emerald-500/40", bg: "bg-emerald-500/10" },
+  { id: "cyan", label: "Cyan", dot: "bg-cyan-500", icon: "text-cyan-500", border: "border-cyan-500/40", bg: "bg-cyan-500/10" },
+  { id: "slate", label: "Slate", dot: "bg-slate-500", icon: "text-slate-500", border: "border-slate-500/40", bg: "bg-slate-500/10" },
+];
+
 export interface StudyScreenshot {
   id: string;
   itemType: "study";
   title: string;
   category: "study" | "setup" | "backtest" | "general";
+  folderId?: string;
   notes?: string;
+  tags?: string[];
   screenshotUrl: string;
   date: string;
   openedAt?: string;
@@ -87,6 +108,25 @@ async function syncStudyScreenshotsToDb(accountId: string, screenshots: StudyScr
   } catch (err) {
     console.warn("Screenshot sync failed:", err);
     return false;
+  }
+}
+
+async function syncStudyFoldersToDb(accountId: string, folders: ScreenshotFolder[]): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window === "undefined") return { ok: false };
+  try {
+    const res = await fetch("/api/study-screenshots", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountId, folders }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      return { ok: false, error: data?.error || "Failed to save folders" };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.warn("Folder sync failed:", err);
+    return { ok: false, error: "Network error saving folders" };
   }
 }
 
@@ -290,7 +330,18 @@ export default function ScreenshotsPage() {
   const [isStudyModalOpen, setIsStudyModalOpen] = useState(false);
   const [studyTitle, setStudyTitle] = useState("");
   const [studyCategory, setStudyCategory] = useState<"study" | "setup" | "backtest" | "general">("study");
+  const [studyFolderId, setStudyFolderId] = useState<string>("");
   const [studyNotes, setStudyNotes] = useState("");
+  const [studyTags, setStudyTags] = useState<string[]>([]);
+  const [studyTagInput, setStudyTagInput] = useState("");
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string>("ALL");
+  const [folders, setFolders] = useState<ScreenshotFolder[]>([]);
+  const [folderLimit, setFolderLimit] = useState<number>(1);
+  const [lockedFoldersCount, setLockedFoldersCount] = useState<number>(0);
+  const [selectedFolderId, setSelectedFolderId] = useState<string>("ALL");
+  const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
+  const [folderNameInput, setFolderNameInput] = useState("");
+  const [folderColorInput, setFolderColorInput] = useState("amber");
   const [studyImageUrl, setStudyImageUrl] = useState("");
   const [studyDate, setStudyDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [isSavingStudy, setIsSavingStudy] = useState(false);
@@ -390,12 +441,20 @@ export default function ScreenshotsPage() {
         }
       }
 
+      const pendingTags = studyTagInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const finalTags = Array.from(new Set([...studyTags, ...pendingTags]));
+
       const newStudy: StudyScreenshot = {
         id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         itemType: "study",
         title: studyTitle.trim(),
         category: studyCategory,
+        ...(studyFolderId ? { folderId: studyFolderId } : {}),
         notes: studyNotes.trim(),
+        tags: finalTags,
         screenshotUrl: resolvedImageUrl,
         date: studyDate,
         openedAt: studyDate,
@@ -409,6 +468,9 @@ export default function ScreenshotsPage() {
       setIsStudyModalOpen(false);
       setStudyTitle("");
       setStudyNotes("");
+      setStudyTags([]);
+      setStudyTagInput("");
+      setStudyFolderId("");
       setStudyImageUrl("");
       setActiveTab("ALL");
 
@@ -517,6 +579,9 @@ export default function ScreenshotsPage() {
           const locked = Number(data.lockedCount || 0);
           setLockedScreenshotsCount(locked);
           if (typeof data.retentionDays === "number") setRetentionDays(data.retentionDays);
+          if (Array.isArray(data.folders)) setFolders(data.folders);
+          if (typeof data.folderLimit === "number") setFolderLimit(data.folderLimit);
+          if (typeof data.lockedFoldersCount === "number") setLockedFoldersCount(data.lockedFoldersCount);
 
           const tier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
           const isReadOnly = isAccountReadOnlyForTier(activeAccountId, tier);
@@ -670,6 +735,20 @@ export default function ScreenshotsPage() {
     };
   }, [accountTrades.length, studyScreenshots.length]);
 
+  const availableTags = useMemo(() => {
+    const tagSet = new Map<string, string>();
+    for (const item of allScreenshots as any[]) {
+      const itemTags = Array.isArray(item?.tags) ? item.tags : [];
+      for (const raw of itemTags) {
+        const clean = String(raw || "").trim();
+        if (clean && !tagSet.has(clean.toLowerCase())) {
+          tagSet.set(clean.toLowerCase(), clean);
+        }
+      }
+    }
+    return Array.from(tagSet.values()).sort((a, b) => a.localeCompare(b));
+  }, [allScreenshots]);
+
   const filteredTrades = useMemo(() => {
     return allScreenshots.filter((t: any) => {
       // Date filter
@@ -701,7 +780,21 @@ export default function ScreenshotsPage() {
         const sName = (typeof t.setup === "object" && t.setup !== null ? t.setup.name : t.setup) || "";
         const matchSetup = typeof sName === "string" && sName.toLowerCase().includes(q);
         const matchNotes = (t.entryReason || t.notes || "").toLowerCase().includes(q);
-        if (!matchTitle && !matchSymbol && !matchSetup && !matchNotes) return false;
+        const matchTags = Array.isArray(t.tags) && t.tags.some((tg: string) => String(tg).toLowerCase().includes(q));
+        if (!matchTitle && !matchSymbol && !matchSetup && !matchNotes && !matchTags) return false;
+      }
+
+      // Folder filter
+      if (selectedFolderId === "TRADES") {
+        if (t.itemType !== "trade") return false;
+      } else if (selectedFolderId !== "ALL") {
+        if (t.itemType !== "study" || t.folderId !== selectedFolderId) return false;
+      }
+
+      // Tag filter
+      if (selectedTagFilter !== "ALL") {
+        const itemTags = Array.isArray(t.tags) ? t.tags.map((tg: string) => String(tg).toLowerCase()) : [];
+        if (!itemTags.includes(selectedTagFilter.toLowerCase())) return false;
       }
 
       // Outcome filter for trade items
@@ -720,7 +813,7 @@ export default function ScreenshotsPage() {
 
       return true;
     });
-  }, [allScreenshots, searchQuery, selectedDate, quickDateRange, activeOutcome, displayCurrency]);
+  }, [allScreenshots, searchQuery, selectedDate, quickDateRange, activeOutcome, displayCurrency, selectedTagFilter, selectedFolderId]);
 
   const selectedTrade = selectedIndex !== null ? filteredTrades[selectedIndex] : null;
 
@@ -1014,6 +1107,19 @@ export default function ScreenshotsPage() {
                   </button>
                 </div>
 
+                {Array.isArray(selectedTrade.tags) && selectedTrade.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedTrade.tags.map((tg: string) => (
+                      <span
+                        key={tg}
+                        className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/25 text-primary text-[11px] font-semibold"
+                      >
+                        #{tg}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
                     Study Notes & Observations
@@ -1025,6 +1131,36 @@ export default function ScreenshotsPage() {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Linked Trade Header Card with direct Open in Trade Log link */}
+                <div className="p-3.5 rounded-xl border border-border bg-card flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground truncate">
+                        {selectedTrade.symbol}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                          selectedTrade.side === "LONG"
+                            ? "bg-emerald-500/15 text-emerald-500"
+                            : "bg-rose-500/15 text-rose-500"
+                        }`}
+                      >
+                        {selectedTrade.side}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                      {formatDate(selectedTrade.openedAt)} · {(typeof selectedTrade.setup === "object" && selectedTrade.setup !== null ? selectedTrade.setup.name : selectedTrade.setup) || "Discretionary"}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/dashboard/journal?trade=${selectedTrade.id}&account=${selectedTrade.accountCategory || selectedTrade.accountId || activeAccountId}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-[11px] font-semibold hover:bg-primary/90 transition-colors shrink-0"
+                  >
+                    <span>Open in Trade Log</span>
+                    <ArrowUpRight size={12} />
+                  </Link>
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
                   <div className="p-3 rounded-xl bg-secondary/45 border border-border">
                     <span className="text-[11px] text-muted-foreground block">Net Outcome</span>
@@ -1166,7 +1302,7 @@ export default function ScreenshotsPage() {
         <SiteConfirmModal
           open={Boolean(pendingDeleteStudyId)}
           title="Delete Study Screenshot?"
-          description="This personal study screenshot will be permanently removed from your gallery."
+          description="This study screenshot will be permanently removed from your gallery."
           confirmLabel="Delete Screenshot"
           tone="danger"
           onConfirm={confirmDeleteStudyScreenshot}
@@ -1244,8 +1380,8 @@ export default function ScreenshotsPage() {
                 {
                   id: "study",
                   label: isMonthlyScreenshotLimitReached
-                    ? "Personal Study (Limit Reached — Upgrade)"
-                    : "Personal Study Screenshots",
+                    ? "Study (Limit Reached — Upgrade)"
+                    : "Study",
                   icon: isMonthlyScreenshotLimitReached ? (
                     <Lock size={14} className="text-amber-500" />
                   ) : (
@@ -1283,7 +1419,7 @@ export default function ScreenshotsPage() {
         {[
           { id: "ALL", mobileLabel: `All (${tabCounts.all})`, label: `All Screenshots (${tabCounts.all})` },
           { id: "TRADES", mobileLabel: `Trades (${tabCounts.trades})`, label: `Trades Screenshots (${tabCounts.trades})` },
-          { id: "STUDY", mobileLabel: `Study (${tabCounts.study})`, label: `Personal Study Screenshots (${tabCounts.study})` },
+          { id: "STUDY", mobileLabel: `Study (${tabCounts.study})`, label: `Study (${tabCounts.study})` },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -1467,6 +1603,198 @@ export default function ScreenshotsPage() {
             })}
           </div>
         </div>
+        {/* Compact My Folders Strip (Single-row pills: All, Trades, Custom Folders, + New Folder) */}
+        <div className="pt-2 border-t border-border/60 flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <span className="text-[11px] font-semibold text-muted-foreground shrink-0 mr-0.5">
+            Folders ({folders.length + 1}/{folderLimit + 1}):
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedFolderId("ALL")}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+              selectedFolderId === "ALL"
+                ? "border-primary bg-primary/10 text-foreground"
+                : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Layers size={12} className="text-primary" />
+            <span>All</span>
+            <span className="font-mono text-[10px] opacity-75">{tabCounts.all}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedFolderId(selectedFolderId === "TRADES" ? "ALL" : "TRADES")}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+              selectedFolderId === "TRADES"
+                ? "border-emerald-500/50 bg-emerald-500/10 text-foreground"
+                : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Folder size={12} className="text-emerald-500" />
+            <span>Trades</span>
+            <span className="font-mono text-[10px] opacity-75">{tabCounts.trades}</span>
+          </button>
+
+          {folders.map((folder) => {
+            const colorObj = FOLDER_COLORS.find((c) => c.id === folder.color) || FOLDER_COLORS[0];
+            const count = studyScreenshots.filter((s) => s.folderId === folder.id).length;
+            const isSelected = selectedFolderId === folder.id;
+            return (
+              <div
+                key={folder.id}
+                onClick={() => setSelectedFolderId(isSelected ? "ALL" : folder.id)}
+                className={`group shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                  isSelected
+                    ? `${colorObj.border} ${colorObj.bg} text-foreground`
+                    : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Folder size={12} className={colorObj.icon} />
+                <span className="max-w-[110px] truncate">{folder.name}</span>
+                <span className="font-mono text-[10px] opacity-75">{count}</span>
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    const nextFolders = folders.filter((f) => f.id !== folder.id);
+                    const nextStudies = studyScreenshots.map((s) =>
+                      s.folderId === folder.id ? { ...s, folderId: undefined } : s
+                    );
+                    setFolders(nextFolders);
+                    setStudyScreenshots(nextStudies);
+                    saveLocalStudyScreenshots(nextStudies, activeAccountId);
+                    if (selectedFolderId === folder.id) setSelectedFolderId("ALL");
+                    await syncStudyFoldersToDb(activeAccountId, nextFolders);
+                    await syncStudyScreenshotsToDb(activeAccountId, nextStudies);
+                    toast.info(`Deleted folder "${folder.name}"`);
+                  }}
+                  title="Delete folder"
+                  className="p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            );
+          })}
+
+          {folders.length < folderLimit ? (
+            <button
+              type="button"
+              onClick={() => {
+                const activeTier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
+                if (isAccountReadOnlyForTier(activeAccountId, activeTier)) {
+                  toast.error("This account is Read-Only on your current plan. Upgrade to create folders.");
+                  return;
+                }
+                setFolderNameInput("");
+                setFolderColorInput("amber");
+                setIsFolderModalOpen(true);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-emerald-500/40 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+            >
+              <Plus size={12} />
+              <span>New Folder</span>
+            </button>
+          ) : (
+            <Link
+              href="/pricing"
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] font-semibold text-amber-500 hover:bg-amber-500/15"
+            >
+              <Lock size={11} />
+              <span>More Folders</span>
+            </Link>
+          )}
+
+          {lockedFoldersCount > 0 && (
+            <Link
+              href="/pricing"
+              className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[10px] font-bold"
+            >
+              <Lock size={10} />
+              <span>{lockedFoldersCount} locked</span>
+            </Link>
+          )}
+        </div>
+
+        {/* Compact Upgrade Strip: Essential sees Pro upgrade; Pro sees Premium upgrade ONLY when all 10 folders (incl. Trades) are used */}
+        {userTier === "basic" && (
+          <Link
+            href="/pricing"
+            className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-1.5 hover:bg-emerald-500/[0.1] transition-colors text-[11px]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Crown size={14} className="text-emerald-500 shrink-0" />
+              <span className="font-semibold text-foreground truncate">
+                Upgrade to Pro for Advanced Study Tools
+              </span>
+            </div>
+            <div className="flex items-center gap-3 shrink-0 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <Folder size={12} className="text-emerald-500" />
+                <span>More Folders</span>
+              </span>
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <Tag size={12} className="text-emerald-500" />
+                <span>Tags</span>
+              </span>
+            </div>
+          </Link>
+        )}
+
+        {userTier === "pro" && folders.length >= folderLimit && (
+          <Link
+            href="/pricing"
+            className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-3 py-1.5 hover:bg-amber-500/[0.12] transition-colors text-[11px]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Crown size={14} className="text-amber-500 shrink-0" />
+              <span className="font-semibold text-foreground truncate">
+                All 10 folders used — Upgrade to Premium for up to 40 folders
+              </span>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shrink-0">
+              Upgrade to Premium
+            </span>
+          </Link>
+        )}
+
+        {/* Tag Filter Bar (shown when any screenshot has tags) */}
+        {availableTags.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/60">
+            <span className="text-[11px] font-semibold text-muted-foreground mr-1">Tags:</span>
+            <button
+              type="button"
+              onClick={() => setSelectedTagFilter("ALL")}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                selectedTagFilter === "ALL"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-secondary/70 text-muted-foreground border-border hover:text-foreground"
+              }`}
+            >
+              All Tags
+            </button>
+            {availableTags.map((tag, idx) => {
+              const isSelected = selectedTagFilter.toLowerCase() === tag.toLowerCase();
+              const dotColor = FOLDER_COLORS[idx % FOLDER_COLORS.length].dot;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setSelectedTagFilter(isSelected ? "ALL" : tag)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                    isSelected
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-secondary/70 text-muted-foreground border-border hover:text-foreground"
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? "bg-primary-foreground" : dotColor}`} />
+                  <span>{tag}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Locked Historical Screenshots Banner */}
@@ -1523,7 +1851,7 @@ export default function ScreenshotsPage() {
               {searchQuery || activeOutcome !== "ALL" || displayCurrency !== "NATIVE" || selectedDate || quickDateRange !== "all"
                 ? "No matching screenshots"
                 : activeTab === "STUDY"
-                ? "No Personal Study Screenshots"
+                ? "No Study Screenshots"
                 : "No Chart Screenshots Attached"}
             </h3>
             <p className="text-xs text-muted-foreground leading-relaxed">
@@ -1567,7 +1895,7 @@ export default function ScreenshotsPage() {
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
             >
               <Plus size={14} />
-              <span>Add Personal Study Screenshot</span>
+              <span>Add Study</span>
             </button>
           ) : (
             <LogTradeModal
@@ -1678,7 +2006,7 @@ export default function ScreenshotsPage() {
                     <BookOpen size={16} />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-sm text-foreground">Add Study Screenshot</h3>
+                    <h3 className="font-semibold text-sm text-foreground">Add Study</h3>
                     <p className="text-[11px] text-muted-foreground">Upload chart analysis, pattern studies, or research</p>
                   </div>
                 </div>
@@ -1730,6 +2058,24 @@ export default function ScreenshotsPage() {
                   </div>
                 </div>
 
+                {folders.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground">Study Folder (Optional)</label>
+                    <select
+                      value={studyFolderId}
+                      onChange={(e) => setStudyFolderId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="">No specific folder</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">Chart Image *</label>
                   <div className="space-y-2">
@@ -1762,6 +2108,87 @@ export default function ScreenshotsPage() {
                 </div>
 
                 <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Tags</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="Add tag (e.g. Breakout, Liquidity) and press Enter"
+                      value={studyTagInput}
+                      onChange={(e) => setStudyTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === ",") {
+                          e.preventDefault();
+                          const clean = studyTagInput.replace(/,/g, "").trim();
+                          if (clean && !studyTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+                            setStudyTags((prev) => [...prev, clean]);
+                          }
+                          setStudyTagInput("");
+                        }
+                      }}
+                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = studyTagInput.replace(/,/g, "").trim();
+                        if (clean && !studyTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+                          setStudyTags((prev) => [...prev, clean]);
+                        }
+                        setStudyTagInput("");
+                      }}
+                      className="px-3 py-2 text-xs font-semibold rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {["Breakout", "Liquidity", "Price Action", "Orderflow", "Reversal"].map((preset) => {
+                      const active = studyTags.some((t) => t.toLowerCase() === preset.toLowerCase());
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            setStudyTags((prev) =>
+                              active
+                                ? prev.filter((t) => t.toLowerCase() !== preset.toLowerCase())
+                                : [...prev, preset]
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                            active
+                              ? "bg-primary/15 border-primary/40 text-primary"
+                              : "bg-secondary/60 border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          #{preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {studyTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {studyTags.map((tg) => (
+                        <span
+                          key={tg}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 border border-primary/30 text-primary text-[11px] font-semibold"
+                        >
+                          #{tg}
+                          <button
+                            type="button"
+                            onClick={() => setStudyTags((prev) => prev.filter((t) => t !== tg))}
+                            className="hover:text-foreground cursor-pointer"
+                            aria-label={`Remove ${tg}`}
+                          >
+                            <X size={10} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">Observations & Learning Notes</label>
                   <textarea
                     rows={3}
@@ -1785,7 +2212,120 @@ export default function ScreenshotsPage() {
                     disabled={isSavingStudy}
                     className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer disabled:opacity-50"
                   >
-                    {isSavingStudy ? "Saving..." : "Save Study Screenshot"}
+                    {isSavingStudy ? "Saving..." : "Save Study"}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>,
+      document.body
+    )}
+
+    {/* Create Study Folder Modal */}
+    {mounted && createPortal(
+      <AnimatePresence>
+        {isFolderModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm bg-card border border-border rounded-2xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Folder size={16} className="text-primary" />
+                  <h3 className="font-semibold text-sm text-foreground">New Study Folder</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsFolderModalOpen(false)}
+                  className="text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const cleanName = folderNameInput.trim();
+                  if (!cleanName) {
+                    toast.error("Please enter a folder name");
+                    return;
+                  }
+                  if (folders.length >= folderLimit) {
+                    toast.error(`Your current plan allows up to ${folderLimit} custom folders. Upgrade to add more.`);
+                    return;
+                  }
+                  const newFolder: ScreenshotFolder = {
+                    id: `fld_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    name: cleanName,
+                    color: folderColorInput,
+                    createdAt: Date.now(),
+                  };
+                  const nextFolders = [...folders, newFolder];
+                  setFolders(nextFolders);
+                  setIsFolderModalOpen(false);
+                  const res = await syncStudyFoldersToDb(activeAccountId, nextFolders);
+                  if (res.ok) {
+                    toast.success(`Folder "${cleanName}" created`);
+                  } else {
+                    setFolders(folders);
+                    toast.error(res.error || "Failed to save folder");
+                  }
+                }}
+                className="p-5 space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Folder Name *</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={32}
+                    placeholder="e.g. Trading Setups, Backtesting"
+                    value={folderNameInput}
+                    onChange={(e) => setFolderNameInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-foreground">Folder Color</label>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {FOLDER_COLORS.map((c) => {
+                      const active = folderColorInput === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setFolderColorInput(c.id)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-all ${
+                            active
+                              ? `${c.border} ${c.bg} text-foreground`
+                              : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <span className={`w-2.5 h-2.5 rounded-full ${c.dot}`} />
+                          <span>{c.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setIsFolderModalOpen(false)}
+                    className="px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                  >
+                    Create Folder
                   </button>
                 </div>
               </form>

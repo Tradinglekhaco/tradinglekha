@@ -50,6 +50,31 @@ import { invalidateClientCache, getStoredTrades, setStoredTrades } from "@/lib/c
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
+import JSZip from "jszip";
+import {
+  decodeBuffer,
+  detectDelim,
+  parseCSV,
+  isHtmlStatement,
+  extractHtmlTableRows,
+  cleanCell as tlCleanCell,
+  num as tlNum,
+  isExactDecimal,
+  add as tlAdd,
+  sub as tlSub,
+  mul as tlMul,
+  within as tlWithin,
+  ZERO as TL_ZERO,
+  mk as tlMk,
+  TOL as TL_TOL,
+  splitDT,
+  detectOrder,
+  parseDT,
+  normHeader,
+  TL_ALIAS,
+  type DateOrder,
+  type ExactDecimal,
+} from "@/lib/csv/tl-parser";
 import { getTradeScreenshots } from "@/lib/screenshots/trade-screenshots";
 import { detectIntraBatchDuplicates, DuplicateStatus } from "@/lib/csv/trade-deduplication";
 import {
@@ -105,6 +130,7 @@ export interface ParsedCsvTrade {
   binaryResult?: "Win" | "Loss" | "Tie" | null;
   payoutPercent?: number | null;
   duplicateInfo?: DuplicateStatus;
+  rowWarnings?: string[];
 }
 
 interface CsvTradeRowProps {
@@ -133,7 +159,8 @@ const CsvTradeRow = React.memo(function CsvTradeRow({
   const isDup = Boolean(t.duplicateInfo?.isDuplicate);
   return (
     <tr
-      className={`hover:bg-secondary/20 transition-colors ${
+      style={{ contentVisibility: "auto", containIntrinsicSize: "37px" }}
+      className={`hover:bg-secondary/20 ${
         isSelected ? "bg-secondary/40 font-semibold" : ""
       } ${isDup ? "opacity-75 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}
     >
@@ -867,9 +894,17 @@ export function LogTradeModal({
   const [selectedCsvIndex, setSelectedCsvIndex] = useState<number>(0);
   const [isCsvDropdownOpen, setIsCsvDropdownOpen] = useState<boolean>(false);
   const [isCsvTableExpanded, setIsCsvTableExpanded] = useState<boolean>(false);
+  const [csvTableRenderLimit, setCsvTableRenderLimit] = useState<number>(50);
   const [csvFileName, setCsvFileName] = useState<string>("");
   const [csvSearchFilter, setCsvSearchFilter] = useState<string>("");
   const [isBatchSaving, setIsBatchSaving] = useState<boolean>(false);
+  const [csvDateOrder, setCsvDateOrder] = useState<DateOrder | "">("");
+  const [csvDateOrderAmbiguous, setCsvDateOrderAmbiguous] = useState<boolean>(false);
+  const [csvDateFormatNote, setCsvDateFormatNote] = useState<string>("");
+  const [csvParserWarnings, setCsvParserWarnings] = useState<string[]>([]);
+  const [isCsvDragging, setIsCsvDragging] = useState<boolean>(false);
+  const csvRawBufferRef = useRef<ArrayBuffer | null>(null);
+  const csvBatchBuffersRef = useRef<Array<{ name: string; buf: ArrayBuffer }>>([]);
   const csvDropdownRef = useRef<HTMLDivElement | null>(null);
 
   // Computed CSV Metrics & Filtered Views
@@ -1436,96 +1471,77 @@ export function LogTradeModal({
 
   const handleFileChange = handleOcrFileChange;
 
-  // 2. Intelligent Multi-Row CSV Parser with Semantic Header Intelligence & Deduplication
+  // 2. Intelligent Multi-Row CSV Parser with TLParser BigInt Exact Math, Wall-Clock Dates & Deduplication
   const parseCSVText = (
-    text: string,
+    input: ArrayBuffer | string,
     fileName: string = "statement.csv",
-    defaultCurrency: "USD" | "INR" = tradeCurrency
-  ): { trades: ParsedCsvTrade[]; totalRows: number; fileName: string } => {
-    let content = text;
-    // Strip UTF-16 null bytes & UTF-8 BOM
-    if (content.includes("\0")) {
-      content = content.replace(/\0/g, "");
-    }
-    if (content.charCodeAt(0) === 0xFEFF) {
-      content = content.slice(1);
+    defaultCurrency: "USD" | "INR" = tradeCurrency,
+    ambiguousOrder: DateOrder | "" = ""
+  ): {
+    trades: ParsedCsvTrade[];
+    totalRows: number;
+    fileName: string;
+    dateOrderAmbiguous: boolean;
+    dateFormatNote: string;
+    parserWarnings: string[];
+  } => {
+    const content = typeof input === "string" ? input.replace(/\0/g, "").replace(/^\uFEFF/, "") : decodeBuffer(input);
+    if (!content.trim()) throw new Error("File is empty. No trades found.");
+
+    const htmlMode = isHtmlStatement(content);
+    const delimiter = htmlMode ? "\t" : detectDelim(content);
+    const allRows = htmlMode ? extractHtmlTableRows(content) : parseCSV(content, delimiter);
+    if (allRows.length === 0) throw new Error("File is empty. No trades found.");
+
+    // Build TLParser normalized alias lookup for header discovery up to row 40
+    const tlLook: Record<string, string> = {};
+    for (const f in TL_ALIAS) {
+      TL_ALIAS[f].forEach((a) => {
+        if (!(a in tlLook)) tlLook[a] = f;
+      });
     }
 
-    const rawLines = content
-      .split(/\r\n|\n|\r/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (rawLines.length === 0) throw new Error("File is empty. No trades found.");
-
-    // Dynamic header discovery: scan up to line 10 to skip broker preambles (e.g. Coinbase metadata)
     let headerIndex = 0;
-    const TRADE_HEADER_KEYWORDS = [
-      "symbol", "asset", "pair", "instrument", "security", "scrip", "item", "ticker", "contract",
-      "action", "side", "type", "direction", "b/s", "trans code",
-      "price", "rate", "open", "close", "nav", "average price",
-      "qty", "quantity", "shares", "lots", "units", "volume", "size", "filled", "amount", "exec qty",
-      "date", "time", "timestamp", "tradedate", "opentime", "closetime",
-      "profit", "pnl", "gain", "loss", "net", "commission", "fee", "charges", "brokerage"
-    ];
-
-    for (let i = 0; i < Math.min(rawLines.length, 10); i++) {
-      const lineLower = rawLines[i].toLowerCase();
-      const colCount = Math.max(
-        lineLower.split(",").length,
-        lineLower.split(";").length,
-        lineLower.split("\t").length
-      );
-      if (colCount >= 4) {
-        let matchCount = 0;
-        for (const kw of TRADE_HEADER_KEYWORDS) {
-          if (lineLower.includes(kw)) matchCount++;
-        }
-        if (matchCount >= 2) {
-          headerIndex = i;
-          break;
-        }
+    let bestScore = 0;
+    for (let i = 0; i < Math.min(allRows.length, 40); i++) {
+      const row = allRows[i];
+      const tlScore = new Set(row.map((c) => tlLook[normHeader(c)]).filter(Boolean)).size;
+      const hiResult = classifyCsvHeaders(row, allRows.slice(i + 1, i + 6));
+      const hiScore = Object.values(hiResult.colMap).filter((idx) => idx !== -1).length;
+      const score = Math.max(tlScore, hiScore);
+      if (score > bestScore && row.length >= 3) {
+        bestScore = score;
+        headerIndex = i;
       }
     }
 
-    const headerLine = rawLines[headerIndex];
-    const semicolonCount = (headerLine.match(/;/g) || []).length;
-    const commaCount = (headerLine.match(/,/g) || []).length;
-    const tabCount = (headerLine.match(/\t/g) || []).length;
-    const delimiter = semicolonCount > commaCount && semicolonCount > tabCount ? ";" : tabCount > commaCount ? "\t" : ",";
+    const cleanCell = (raw: string): string => tlCleanCell(raw).replace(/^["']|["']$/g, "").trim();
 
-    const cleanCell = (raw: string): string => {
-      return (raw || "")
-        .trim()
-        .replace(/^=/, "") // Strip Excel formulas like ="RELIANCE"
-        .replace(/^["']|["']$/g, "")
-        .replace(/^\t+|\t+$/g, "")
-        .trim();
-    };
+    const rawHeaders = allRows[headerIndex].map((h) => cleanCell(h));
+    const bodyRows = allRows.slice(headerIndex + 1);
+    const sampleRows = bodyRows.slice(0, 14).map((r) => r.map((c) => cleanCell(c)));
 
-    const parseLine = (line: string): string[] => {
-      const result: string[] = [];
-      let cur = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (char === '"' || char === "'") {
-          inQuotes = !inQuotes;
-        } else if (char === delimiter && !inQuotes) {
-          result.push(cleanCell(cur));
-          cur = "";
-        } else {
-          cur += char;
-        }
-      }
-      result.push(cleanCell(cur));
-      return result;
-    };
+    // Extract account currency from MT4/MT5 statement preamble (e.g. "Currency: USD" or "(USD, Exness-MT5Real, ...)")
+    const preambleText = allRows.slice(0, headerIndex).flat().join(" ");
+    const preambleCurrMatch =
+      preambleText.match(/Currency:\s*(USD|INR|EUR|GBP)/i) ||
+      preambleText.match(/\((USD|INR|EUR|GBP)\s*,/i);
+    const preambleCurrency: "USD" | "INR" | null = preambleCurrMatch
+      ? preambleCurrMatch[1].toUpperCase() === "INR"
+        ? "INR"
+        : "USD"
+      : null;
 
-    const rawHeaders = parseLine(rawLines[headerIndex]);
-    const sampleRows: string[][] = [];
-    for (let i = headerIndex + 1; i < Math.min(rawLines.length, headerIndex + 15); i++) {
-      sampleRows.push(parseLine(rawLines[i]));
-    }
+    // Infer trade setup/style from filename when present (e.g. MT4_Statement_Forex_Scalping.htm -> Scalping)
+    const inferredSetupFromFile = /scalp/i.test(fileName)
+      ? "Scalping"
+      : /swing/i.test(fileName)
+      ? "Swing"
+      : /intraday/i.test(fileName)
+      ? "Intraday"
+      : /breakout/i.test(fileName)
+      ? "Breakout"
+      : undefined;
 
     const { colMap, compactHeaders } = classifyCsvHeaders(rawHeaders, sampleRows);
 
@@ -1540,48 +1556,75 @@ export function LogTradeModal({
       compactHeaders.includes("contract") ||
       compactHeaders.includes("invest");
 
+    const cleanDec = (val: string): ExactDecimal | null => {
+      const n = tlNum(val);
+      return isExactDecimal(n) ? n : null;
+    };
+
     const cleanNum = (val: string): number | null => {
-      if (!val) return null;
-      let v = val.trim();
-      if (v.startsWith("'")) v = v.slice(1).trim();
-      const isParenNeg = /^\s*\(.*?\)\s*$/.test(v);
-      v = v.replace(/\s+/g, "");
-      if (/^\s*-?\d+,\d+\s*$/.test(v)) {
-        v = v.replace(",", ".");
-      } else {
-        v = v.replace(/,/g, "");
+      const n = cleanDec(val);
+      return n ? n.v : null;
+    };
+
+    // Whole-file date order detection (DMY vs MDY vs ISO) from tl-parser
+    const dateSamples: string[] = [];
+    for (const r of bodyRows) {
+      if (colMap.entryTime !== -1 && r[colMap.entryTime]) {
+        dateSamples.push(splitDT(cleanCell(r[colMap.entryTime])).date);
       }
-      const numMatch = v.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/);
-      if (!numMatch) return null;
-      let n = parseFloat(numMatch[0]);
-      if (isNaN(n)) return null;
-      if (isParenNeg && n > 0) n = -n;
-      return n;
+      if (colMap.exitTime !== -1 && r[colMap.exitTime]) {
+        dateSamples.push(splitDT(cleanCell(r[colMap.exitTime])).date);
+      }
+    }
+    const detOrder = detectOrder(dateSamples);
+    const effectiveOrder: DateOrder = detOrder.order || (ambiguousOrder as DateOrder) || "dmy";
+    const dateOrderAmbiguous = !detOrder.order;
+    const dateFormatNote = detOrder.order
+      ? detOrder.note
+      : ambiguousOrder
+      ? `Ambiguous (${ambiguousOrder === "dmy" ? "DD/MM" : "MM/DD"} selected)`
+      : "Ambiguous (defaulted to DD/MM)";
+
+    const fileWarnings: string[] = [];
+    if (detOrder.note === "conflicting day/month evidence") {
+      fileWarnings.push("Conflicting DD/MM and MM/DD dates detected in file.");
+    } else if (dateOrderAmbiguous && !ambiguousOrder) {
+      fileWarnings.push("Day/month order is ambiguous (all dates <= 12); defaulted to DD/MM.");
+    }
+
+    const parseWallClockDateToIso = (rawVal: string, fallbackIso?: string): string => {
+      const cleaned = cleanCell(rawVal);
+      if (!cleaned) return fallbackIso || new Date().toISOString();
+      const parsedDt = parseDT(cleaned, effectiveOrder);
+      if (parsedDt.ok && parsedDt.s) {
+        const dt = new Date(parsedDt.s.replace(" ", "T"));
+        if (!isNaN(dt.getTime())) return dt.toISOString();
+      }
+      return safeParseDateToIso(cleaned, fallbackIso);
     };
 
     // Special Deriv Statement handler: 2-row pairing by Reference ID
     if (compactHeaders.includes("referenceid") && compactHeaders.includes("contract")) {
       const pairedTrades: ParsedCsvTrade[] = [];
       const refGroups = new Map<string, string[][]>();
-      for (let r = headerIndex + 1; r < rawLines.length; r++) {
-        const row = parseLine(rawLines[r]);
-        const refId = cleanCell(row[0]);
-        const trans = cleanCell(row[2]).toLowerCase();
+      for (const row of bodyRows) {
+        const refId = cleanCell(row[0] || "");
+        const trans = cleanCell(row[2] || "").toLowerCase();
         if (trans === "deposit" || trans === "withdrawal") continue;
         if (!refGroups.has(refId)) refGroups.set(refId, []);
         refGroups.get(refId)!.push(row);
       }
       let derivIdx = 1;
       for (const [refId, rows] of refGroups.entries()) {
-        const buyRow = rows.find((r) => cleanCell(r[2]).toLowerCase() === "buy");
-        const sellRow = rows.find((r) => cleanCell(r[2]).toLowerCase() === "sell");
+        const buyRow = rows.find((r) => cleanCell(r[2] || "").toLowerCase() === "buy");
+        const sellRow = rows.find((r) => cleanCell(r[2] || "").toLowerCase() === "sell");
         if (buyRow) {
-          const stake = cleanNum(cleanCell(buyRow[4])) ?? 0;
-          const pnl = sellRow ? cleanNum(cleanCell(sellRow[6])) ?? 0 : 0;
-          const desc = cleanCell(buyRow[3]);
+          const stake = cleanNum(cleanCell(buyRow[4] || "")) ?? 0;
+          const pnl = sellRow ? cleanNum(cleanCell(sellRow[6] || "")) ?? 0 : 0;
+          const desc = cleanCell(buyRow[3] || "");
           const isShort = desc.includes("(Fall)");
-          const entryTime = buyRow[1] ? safeParseDateToIso(buyRow[1]) : "";
-          const exitTime = sellRow && sellRow[1] ? safeParseDateToIso(sellRow[1], entryTime) : entryTime;
+          const entryTime = buyRow[1] ? parseWallClockDateToIso(buyRow[1]) : "";
+          const exitTime = sellRow && sellRow[1] ? parseWallClockDateToIso(sellRow[1], entryTime) : entryTime;
           pairedTrades.push({
             id: `deriv-${refId}-${derivIdx++}`,
             rowNumber: derivIdx,
@@ -1589,8 +1632,8 @@ export function LogTradeModal({
             side: isShort ? "SHORT" : "LONG",
             size: 1,
             stake,
-            entryPrice: cleanNum(cleanCell(buyRow[4])),
-            exitPrice: sellRow ? cleanNum(cleanCell(sellRow[5])) : null,
+            entryPrice: cleanNum(cleanCell(buyRow[4] || "")),
+            exitPrice: sellRow ? cleanNum(cleanCell(sellRow[5] || "")) : null,
             entryTime,
             exitTime,
             stopLoss: null,
@@ -1611,23 +1654,47 @@ export function LogTradeModal({
         }
       }
       const { trades: deduplicatedDeriv } = detectIntraBatchDuplicates(pairedTrades);
-      return { trades: deduplicatedDeriv, totalRows: rawLines.length - 1, fileName };
+      return {
+        trades: deduplicatedDeriv,
+        totalRows: bodyRows.length,
+        fileName,
+        dateOrderAmbiguous,
+        dateFormatNote,
+        parserWarnings: fileWarnings,
+      };
     }
 
     const parsedTrades: ParsedCsvTrade[] = [];
 
-    for (let r = headerIndex + 1; r < rawLines.length; r++) {
-      const row = parseLine(rawLines[r]);
+    for (let idx = 0; idx < bodyRows.length; idx++) {
+      const r = headerIndex + 1 + idx;
+      const row = bodyRows[idx].map((c) => cleanCell(c));
       if (row.length === 0 || row.every((c) => !c.trim())) continue;
 
-      // Skip repeated header rows if user pasted multiple CSV files concatenated
+      // Stop at MT4 / MT5 statement summary & open-orders sections
+      const firstNonEmpty = (row.find((c) => c.trim() !== "") || "").toLowerCase().trim();
+      if (
+        firstNonEmpty === "open trades:" ||
+        firstNonEmpty === "working orders:" ||
+        firstNonEmpty === "summary:" ||
+        firstNonEmpty === "results" ||
+        firstNonEmpty === "details:"
+      ) {
+        break;
+      }
+
+      // Skip repeated header rows & summary/footer rows
       const firstCell = (row[0] || "").toLowerCase().trim();
       const secondCell = (row[1] || "").toLowerCase().trim();
       if (
+        firstNonEmpty === "closed p/l:" ||
+        firstNonEmpty === "no transactions" ||
+        firstCell === "" ||
         firstCell === "account" ||
         firstCell === "ticket" ||
         secondCell === "ticket" ||
         firstCell === "symbol" ||
+        /^(sub)?total|^grand total|^sum$/i.test(firstCell) ||
         firstCell.startsWith("total") ||
         firstCell.startsWith("summary") ||
         firstCell.startsWith("grand") ||
@@ -1779,7 +1846,7 @@ export function LogTradeModal({
         symbol.includes("MCX") ||
         INDIAN_INSTRUMENTS.some((ind) => symbol.includes(ind));
 
-      let detectedCurrency: "USD" | "INR" = defaultCurrency;
+      let detectedCurrency: "USD" | "INR" = preambleCurrency || defaultCurrency;
       const rawCurr = getVal("currency").toUpperCase();
       if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
         detectedCurrency = "INR";
@@ -1890,9 +1957,13 @@ export function LogTradeModal({
         }
       }
 
-      // Net PnL calculation
+      // Exact BigInt Net / Gross PnL calculation & cross-checks
+      const rowWarnings: string[] = [];
       let extractedPnl: number | null = null;
       let extractedGrossPnl: number | null = cleanNum(rawProfit);
+
+      const decFees = tlMk(BigInt(Math.round(extractedFees * 1000000)), 6);
+      const decSwap = tlMk(BigInt(Math.round(extractedSwap * 1000000)), 6);
 
       if (compactHeaders.includes("realizedprofit")) {
         extractedPnl = cleanNum(row[compactHeaders.indexOf("realizedprofit")]);
@@ -1900,30 +1971,51 @@ export function LogTradeModal({
         extractedPnl = cleanNum(row[compactHeaders.indexOf("netprofit")]);
       } else if (compactHeaders.includes("profit") && compactHeaders.includes("amount") && compactHeaders.includes("result")) {
         // Pocket Option calculation
-        const amt = cleanNum(row[compactHeaders.indexOf("amount")]) ?? 0;
-        const pft = cleanNum(row[compactHeaders.indexOf("profit")]) ?? 0;
+        const amtDec = cleanDec(row[compactHeaders.indexOf("amount")]) ?? TL_ZERO;
+        const pftDec = cleanDec(row[compactHeaders.indexOf("profit")]) ?? TL_ZERO;
         const res = (row[compactHeaders.indexOf("result")] || "").toLowerCase();
         if (res === "lose" || res === "loss") {
-          extractedPnl = -amt;
-        } else if (res === "draw" || res === "equal" || pft === amt) {
+          extractedPnl = -amtDec.v;
+        } else if (res === "draw" || res === "equal" || tlWithin(pftDec, amtDec, tlMk(BigInt(1), 6))) {
           extractedPnl = 0;
         } else {
-          extractedPnl = Number((pft - amt).toFixed(2));
+          extractedPnl = tlSub(pftDec, amtDec).v;
         }
       } else if (rawNet) {
-        extractedPnl = cleanNum(rawNet);
+        const netDec = cleanDec(rawNet);
+        extractedPnl = netDec ? netDec.v : null;
+        if (netDec && rawProfit) {
+          const grossDec = cleanDec(rawProfit);
+          if (grossDec) {
+            extractedGrossPnl = grossDec.v;
+            if (!tlWithin(tlSub(grossDec, decFees), netDec, TL_TOL)) {
+              rowWarnings.push(`Row ${r + 1}: net_pnl (${netDec.s}) != gross (${grossDec.s}) - fees (${extractedFees})`);
+            }
+          }
+        } else if (netDec && !rawProfit) {
+          extractedGrossPnl = tlAdd(netDec, decFees).v;
+        }
       } else if (rawProfit) {
-        const grossVal = cleanNum(rawProfit);
-        extractedGrossPnl = grossVal;
-        if (grossVal !== null) {
-          extractedPnl = Number((grossVal - extractedFees + extractedSwap).toFixed(2));
+        const grossDec = cleanDec(rawProfit);
+        extractedGrossPnl = grossDec ? grossDec.v : null;
+        if (grossDec) {
+          extractedPnl = tlAdd(tlSub(grossDec, decFees), decSwap).v;
         }
       } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
-        const grossCalc = detectedSide === "LONG"
-          ? (extractedExitPrice - extractedEntryPrice) * finalSize
-          : (extractedEntryPrice - extractedExitPrice) * finalSize;
-        extractedGrossPnl = Number(grossCalc.toFixed(2));
-        extractedPnl = Number((grossCalc - extractedFees + extractedSwap).toFixed(2));
+        const entryDec = cleanDec(getVal("entryPrice")) ?? (compactHeaders.includes("avgprice") ? cleanDec(row[compactHeaders.indexOf("avgprice")]) : null);
+        const exitDec = cleanDec(getVal("exitPrice"));
+        const sizeDec = tlMk(BigInt(Math.round(finalSize * 1000000)), 6);
+        const multDec = cleanDec(getVal("multiplier" as any)) ?? tlMk(BigInt(1), 0);
+        if (entryDec && exitDec) {
+          const diffDec = detectedSide === "LONG" ? tlSub(exitDec, entryDec) : tlSub(entryDec, exitDec);
+          const grossCalcDec = tlMul(tlMul(diffDec, sizeDec), multDec);
+          extractedGrossPnl = grossCalcDec.v;
+          extractedPnl = tlAdd(tlSub(grossCalcDec, decFees), decSwap).v;
+        }
+      }
+
+      if (extractedFees < 0) {
+        rowWarnings.push(`Row ${r + 1}: negative fees (${extractedFees}) in source`);
       }
 
       const extractedStopLoss = cleanNum(getVal("stopLoss"));
@@ -2000,14 +2092,14 @@ export function LogTradeModal({
       let normalizedExitTime = "";
 
       if (rawEntryTime && !isTimeOnly(rawEntryTime)) {
-        normalizedEntryTime = safeParseDateToIso(rawEntryTime);
+        normalizedEntryTime = parseWallClockDateToIso(rawEntryTime);
         normalizedExitTime = rawExitTime
-          ? safeParseDateToIso(rawExitTime, normalizedEntryTime)
+          ? parseWallClockDateToIso(rawExitTime, normalizedEntryTime)
           : "";
       } else {
-        normalizedExitTime = rawExitTime ? safeParseDateToIso(rawExitTime) : "";
+        normalizedExitTime = rawExitTime ? parseWallClockDateToIso(rawExitTime) : "";
         normalizedEntryTime = rawEntryTime
-          ? safeParseDateToIso(rawEntryTime, normalizedExitTime || undefined)
+          ? parseWallClockDateToIso(rawEntryTime, normalizedExitTime || undefined)
           : (normalizedExitTime || "");
       }
       const finalExitTime = normalizedExitTime || normalizedEntryTime;
@@ -2043,10 +2135,33 @@ export function LogTradeModal({
           normalizeTimeframe(getVal("timeframe")) ||
           deriveTimeframeFromTiming(normalizedEntryTime, finalExitTime) ||
           "",
-        assetClass: isBinaryMode ? "Binary" : (getVal("assetClass") || (detectedCurrency === "INR" ? "Indian Equities" : "Forex/CFD")),
+        assetClass: isBinaryMode
+          ? "Binary"
+          : getVal("assetClass") ||
+            (/^(XAU|XAG|GOLD|SILVER|USOIL|UKOIL|XTI|XBR|WTI|BRENT|NATGAS|CRUDEOIL|COPPER)/i.test(symbol) ||
+            /gold|silver|metal|commod|oil|crude|mcx/i.test(fileName)
+              ? "Commodities"
+              : /^(BTC|ETH|SOL|XRP|DOGE|BNB|ADA)|USDT$/i.test(symbol) ||
+                /crypto|binance|bybit|coinbase|btc|eth/i.test(fileName)
+              ? "Crypto"
+              : /^(NAS100|SPX500|US30|US500|GER40|UK100|JP225|NDX|SPX|DJI)/i.test(symbol) ||
+                /index|indices|spx|nasdaq|us30/i.test(fileName)
+              ? "Indices"
+              : isIndianSymbol ||
+                detectedCurrency === "INR" ||
+                /nifty|banknifty|india|zerodha|groww|upstox|dhan|angel/i.test(fileName)
+              ? "Indian Equities"
+              : /^[A-Z]{6}$/.test(symbol) || /forex|\bfx\b/i.test(fileName)
+              ? "Forex"
+              : /stock|equity|equities|share/i.test(fileName)
+              ? "Stocks"
+              : "Forex/CFD"),
+        setup: inferredSetupFromFile,
         currency: detectedCurrency,
         selected: true,
+        rowWarnings: rowWarnings.length > 0 ? rowWarnings : undefined,
       });
+      if (rowWarnings.length > 0) fileWarnings.push(...rowWarnings);
     }
 
     if (parsedTrades.length === 0) {
@@ -2064,8 +2179,11 @@ export function LogTradeModal({
 
     return {
       trades: deduplicatedTrades,
-      totalRows: rawLines.length - 1,
+      totalRows: bodyRows.length,
       fileName,
+      dateOrderAmbiguous,
+      dateFormatNote,
+      parserWarnings: fileWarnings,
     };
   };
 
@@ -2118,6 +2236,7 @@ export function LogTradeModal({
     if (trade.riskReward !== null) setRiskReward(String(trade.riskReward));
     if (trade.timeframe) setTimeframe(trade.timeframe);
     if (trade.currency) setTradeCurrency(trade.currency);
+    if (trade.assetClass) setMarketType(normalizeMarketType(trade.assetClass));
     if (trade.setup) {
       setSetup(typeof trade.setup === "object" && trade.setup !== null ? (trade.setup as any).name || "" : trade.setup);
     }
@@ -2234,8 +2353,74 @@ export function LogTradeModal({
     setSelectedCsvIndex(0);
     setIsCsvDropdownOpen(false);
     setIsCsvTableExpanded(false);
+    setCsvDateOrder("");
+    setCsvDateOrderAmbiguous(false);
+    setCsvDateFormatNote("");
+    setCsvParserWarnings([]);
+    csvRawBufferRef.current = null;
+    csvBatchBuffersRef.current = [];
     if (csvInputRef.current) csvInputRef.current.value = "";
     toast.info("CSV cleared from modal");
+  };
+
+  const parseBatchEntries = (
+    entries: Array<{ name: string; buf: ArrayBuffer }>,
+    displayFileName: string,
+    order: DateOrder | ""
+  ) => {
+    const allTrades: ParsedCsvTrade[] = [];
+    const allWarnings: string[] = [];
+    let anyAmbiguous = false;
+    const notes: string[] = [];
+
+    for (const entry of entries) {
+      try {
+        const res = parseCSVText(entry.buf, entry.name, tradeCurrency, order);
+        allTrades.push(...res.trades);
+        if (res.dateOrderAmbiguous) anyAmbiguous = true;
+        if (res.dateFormatNote && !notes.includes(res.dateFormatNote)) notes.push(res.dateFormatNote);
+        if (res.parserWarnings.length > 0) {
+          allWarnings.push(...res.parserWarnings.map((w) => (entries.length > 1 ? `[${entry.name}] ${w}` : w)));
+        }
+      } catch (entryErr: any) {
+        allWarnings.push(`${entry.name}: ${entryErr?.message || "Skipped"}`);
+      }
+    }
+
+    if (allTrades.length === 0) {
+      throw new Error(`No valid trade rows detected in ${displayFileName}.`);
+    }
+
+    const { trades: deduplicatedTrades } = detectIntraBatchDuplicates(allTrades);
+    return {
+      trades: deduplicatedTrades,
+      dateOrderAmbiguous: anyAmbiguous,
+      dateFormatNote: notes.join(" · "),
+      parserWarnings: allWarnings,
+    };
+  };
+
+  const handleDateOrderChange = (order: DateOrder) => {
+    const entries =
+      csvBatchBuffersRef.current.length > 0
+        ? csvBatchBuffersRef.current
+        : csvRawBufferRef.current
+        ? [{ name: csvFileName || "statement.csv", buf: csvRawBufferRef.current }]
+        : [];
+    if (entries.length === 0) return;
+    try {
+      setCsvDateOrder(order);
+      const parsed = parseBatchEntries(entries, csvFileName || "statement.csv", order);
+      setCsvTrades(parsed.trades);
+      setCsvDateOrderAmbiguous(parsed.dateOrderAmbiguous);
+      setCsvDateFormatNote(parsed.dateFormatNote);
+      setCsvParserWarnings(parsed.parserWarnings);
+      setSelectedCsvIndex(0);
+      if (parsed.trades[0]) loadCsvTradeIntoForm(parsed.trades[0]);
+      toast.success(`Re-parsed dates as ${order === "dmy" ? "DD/MM/YYYY" : "MM/DD/YYYY"}`);
+    } catch (err: any) {
+      toast.error("Date Re-parse Error", { description: err.message });
+    }
   };
 
   const handleBatchSaveCsvTrades = async () => {
@@ -2448,10 +2633,7 @@ export function LogTradeModal({
     }
   };
 
-  const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processCsvFile = async (file: File) => {
     if (!canUseCsvImport) {
       if (csvInputRef.current) csvInputRef.current.value = "";
       toast.error("CSV Import is a Pro & Premium feature", {
@@ -2466,14 +2648,45 @@ export function LogTradeModal({
     const reader = new FileReader();
     reader.onload = async (evt) => {
       try {
-        const text = evt.target?.result as string;
+        const buf = evt.target?.result as ArrayBuffer;
+        csvRawBufferRef.current = buf;
 
-        // 1. Instant local extraction (0ms lag)
+        // 1. Instant local extraction (0ms lag) with BigInt exact math & ZIP support
+        let entries: Array<{ name: string; buf: ArrayBuffer }> = [];
+        let validationText = "";
+
+        if (/\.zip$/i.test(file.name)) {
+          setProcessStep("Unpacking ZIP archive...");
+          const zip = await JSZip.loadAsync(buf);
+          const names = Object.keys(zip.files).sort();
+          for (const entryPath of names) {
+            const zEntry = zip.files[entryPath];
+            if (zEntry.dir || /(^|\/)(__MACOSX|\.)/.test(entryPath)) continue;
+            if (!/\.(csv|tsv|txt|html|htm)$/i.test(entryPath)) continue;
+            const entryBuf = await zEntry.async("arraybuffer");
+            const baseName = entryPath.split("/").pop() || entryPath;
+            entries.push({ name: baseName, buf: entryBuf });
+            if (!validationText) validationText = decodeBuffer(entryBuf);
+          }
+          if (entries.length === 0) {
+            throw new Error("No CSV, TSV, TXT, or HTML statement files found inside this ZIP.");
+          }
+        } else {
+          entries = [{ name: file.name, buf }];
+          validationText = decodeBuffer(buf);
+        }
+
+        csvBatchBuffersRef.current = entries;
+        const text = validationText;
+
         setProcessStep("Extracting trades...");
-        const parsed = parseCSVText(text, file.name, tradeCurrency);
+        const parsed = parseBatchEntries(entries, file.name, csvDateOrder);
 
         setCsvTrades(parsed.trades);
         setCsvFileName(file.name);
+        setCsvDateOrderAmbiguous(parsed.dateOrderAmbiguous);
+        setCsvDateFormatNote(parsed.dateFormatNote);
+        setCsvParserWarnings(parsed.parserWarnings);
         setSelectedCsvIndex(0);
         setMobileActiveTab("csv");
         setIngestionTab("CSV");
@@ -2486,6 +2699,12 @@ export function LogTradeModal({
         toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
           description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
         });
+
+        if (parsed.dateOrderAmbiguous) {
+          toast.warning("Choose Date Format (DD/MM vs MM/DD)", {
+            description: "All dates in this file have day and month ≤ 12. Please verify or switch DD/MM vs MM/DD in the CSV bar.",
+          });
+        }
 
         const intraDupCount = parsed.trades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
         if (intraDupCount > 0) {
@@ -2567,7 +2786,29 @@ export function LogTradeModal({
         if (csvInputRef.current) csvInputRef.current.value = "";
       }
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processCsvFile(file);
+  };
+
+  const handleCsvDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsCsvDragging(false);
+    if (isProcessing) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!/\.(csv|tsv|txt|html|htm|zip)$/i.test(file.name)) {
+      toast.error("Unsupported File Type", {
+        description: "Drop a .csv, .tsv, .txt, .html/.htm (MT4/MT5), or .zip archive.",
+      });
+      return;
+    }
+    await processCsvFile(file);
   };
 
   // Shared extraction applicator: auto-fills all parameters, leaving setup, notes, emotion & rules manual
@@ -3228,16 +3469,80 @@ export function LogTradeModal({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const isDirty = Boolean(
-    symbol ||
-      entryPrice ||
-      exitPrice ||
-      size ||
-      notes ||
-      stakeAmount ||
-      positiveNotes ||
-      negativeNotes
+  const hasDraftContent = Boolean(
+    symbol.trim() ||
+      entryPrice.trim() ||
+      exitPrice.trim() ||
+      (size.trim() && size.trim() !== "1") ||
+      notes.trim() ||
+      stakeAmount.trim() ||
+      payoutPercent.trim() ||
+      positiveNotes.trim() ||
+      negativeNotes.trim() ||
+      setup.trim() ||
+      timeframe.trim() ||
+      stopLoss.trim() ||
+      target.trim() ||
+      riskAmount.trim() ||
+      plannedReward.trim() ||
+      manualGrossPnl.trim() ||
+      manualNetPnl.trim() ||
+      screenshotUrl.trim() ||
+      selectedPositiveTags.length > 0 ||
+      selectedNegativeTags.length > 0 ||
+      emotionSelectedManually ||
+      (fees.trim() && fees.trim() !== "0")
   );
+  const isDirty = hasDraftContent;
+
+  // Keep latest draft builder in a ref so tab-switch, unload, and unmount always flush synchronously
+  const draftAutoSaveRef = useRef({
+    isOpen,
+    existingTrade,
+    hasDraftContent,
+    activeDraftId,
+    buildCurrentDraft,
+  });
+  draftAutoSaveRef.current = {
+    isOpen,
+    existingTrade,
+    hasDraftContent,
+    activeDraftId,
+    buildCurrentDraft,
+  };
+
+  // 1. Silent debounced auto-save to draft while editing (no user prompt needed)
+  useEffect(() => {
+    if (!isOpen || existingTrade || !hasDraftContent || typeof window === "undefined") return;
+    const timer = window.setTimeout(() => {
+      const draft = buildCurrentDraft();
+      saveTradeDraft(draft);
+      if (!activeDraftId) setActiveDraftId(draft.id);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, existingTrade, hasDraftContent, buildCurrentDraft, activeDraftId]);
+
+  // 2. Immediate silent auto-save on browser tab switch (visibilitychange), page unload, or route unmount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const flushDraft = () => {
+      const cur = draftAutoSaveRef.current;
+      if (cur.isOpen && !cur.existingTrade && cur.hasDraftContent) {
+        const draft = cur.buildCurrentDraft();
+        saveTradeDraft(draft);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushDraft();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", flushDraft);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", flushDraft);
+      flushDraft();
+    };
+  }, []);
   const handleSafeClose = useCallback(() => {
     if (isDirty && typeof window !== "undefined" && !existingTrade) {
       setShowDiscardConfirm(true);
@@ -4000,13 +4305,33 @@ export function LogTradeModal({
                         type="file"
                         ref={csvInputRef}
                         onChange={handleCSVChange}
-                        accept=".csv,text/csv"
+                        accept=".csv,.tsv,.txt,.html,.htm,.zip,text/csv,text/html,application/zip"
                         className="hidden"
                       />
                       {csvTrades.length === 0 ? (
                         <div
                           onClick={!isProcessing ? () => csvInputRef.current?.click() : undefined}
-                          className="border-2 border-dashed border-emerald-500/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-emerald-500/5 hover:border-emerald-500/50 transition-all cursor-pointer group"
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!isProcessing) setIsCsvDragging(true);
+                          }}
+                          onDragEnter={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!isProcessing) setIsCsvDragging(true);
+                          }}
+                          onDragLeave={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setIsCsvDragging(false);
+                          }}
+                          onDrop={handleCsvDrop}
+                          className={`border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center text-center transition-all cursor-pointer group ${
+                            isCsvDragging
+                              ? "border-emerald-500 bg-emerald-500/10 scale-[1.01]"
+                              : "border-emerald-500/30 hover:bg-emerald-500/5 hover:border-emerald-500/50"
+                          }`}
                         >
                           {isProcessing ? (
                             <div className="flex flex-col items-center py-2">
@@ -4019,10 +4344,10 @@ export function LogTradeModal({
                                 <FileSpreadsheet size={20} />
                               </div>
                               <h3 className="text-sm font-bold text-foreground">
-                                Upload Broker Trade Book CSV
+                                {isCsvDragging ? "Drop Statement or ZIP Here" : "Drop or Upload Broker Statement / ZIP"}
                               </h3>
                               <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                                Auto-detects all trades, quantities, entry/exit prices, fees, and timestamps from any broker CSV statement.
+                                Drag &amp; drop CSV, MT4/MT5 HTML, or ZIP archives to auto-detect trades, quantities, prices, fees, and timestamps.
                               </p>
                             </>
                           )}
@@ -4040,6 +4365,53 @@ export function LogTradeModal({
                               <span className="text-[10px] text-muted-foreground font-mono">
                                 {csvTrades.length} Trades Parsed • {csvWinsCount}W / {csvLossesCount}L • Target: {(availableProfiles.length > 0 ? availableProfiles : getUserProfiles()).find((p) => p.id === targetAccount)?.name || "Primary Profile"}
                               </span>
+                              {(csvDateFormatNote || csvParserWarnings.length > 0) && (
+                                <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                  {csvDateFormatNote && (
+                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border">
+                                      Dates: {csvDateFormatNote}
+                                    </span>
+                                  )}
+                                  {csvDateOrderAmbiguous && (
+                                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-[10px] font-mono">
+                                      <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                        Choose date format:
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDateOrderChange("dmy")}
+                                        className={`px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                                          csvDateOrder !== "mdy"
+                                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-500 font-bold"
+                                            : "bg-secondary border-border text-muted-foreground hover:text-foreground"
+                                        }`}
+                                      >
+                                        DD/MM
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDateOrderChange("mdy")}
+                                        className={`px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                                          csvDateOrder === "mdy"
+                                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-500 font-bold"
+                                            : "bg-secondary border-border text-muted-foreground hover:text-foreground"
+                                        }`}
+                                      >
+                                        MM/DD
+                                      </button>
+                                    </div>
+                                  )}
+                                  {csvParserWarnings.length > 0 && (
+                                    <span
+                                      title={csvParserWarnings.slice(0, 5).join("\n")}
+                                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 inline-flex items-center gap-1"
+                                    >
+                                      <AlertTriangle size={10} />
+                                      {csvParserWarnings.length} check{csvParserWarnings.length > 1 ? "s" : ""}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -4406,7 +4778,10 @@ export function LogTradeModal({
                     <div className="pt-1">
                       <button
                         type="button"
-                        onClick={() => setIsCsvTableExpanded(!isCsvTableExpanded)}
+                        onClick={() => {
+                          setCsvTableRenderLimit(50);
+                          setIsCsvTableExpanded(!isCsvTableExpanded);
+                        }}
                         className="text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         {isCsvTableExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -4416,11 +4791,23 @@ export function LogTradeModal({
                       </button>
 
                       {isCsvTableExpanded && (
-                        <div className="mt-2.5 border border-border rounded-xl overflow-hidden max-h-56 overflow-y-auto custom-scrollbar">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-secondary/60 border-b border-border text-[10px] uppercase font-mono text-muted-foreground sticky top-0">
-                              <tr>
-                                <th className="py-2 px-3 w-8">
+                        <div
+                          data-lenis-prevent="true"
+                          onScroll={(e) => {
+                            const el = e.currentTarget;
+                            if (
+                              csvTableRenderLimit < csvTrades.length &&
+                              el.scrollTop + el.clientHeight >= el.scrollHeight - 120
+                            ) {
+                              setCsvTableRenderLimit((prev) => Math.min(csvTrades.length, prev + 50));
+                            }
+                          }}
+                          className="mt-2.5 border border-border rounded-xl overflow-auto max-h-60 overscroll-contain custom-scrollbar bg-card"
+                        >
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className="bg-secondary border-b border-border text-[10px] uppercase font-mono text-muted-foreground sticky top-0 z-20 shadow-[0_1px_0_0_var(--border)]">
+                              <tr className="bg-secondary">
+                                <th className="py-2 px-3 w-8 bg-secondary">
                                   <input
                                     type="checkbox"
                                     checked={csvTrades.length > 0 && csvTrades.every((t) => t.selected)}
@@ -4428,20 +4815,20 @@ export function LogTradeModal({
                                     className="cursor-pointer"
                                   />
                                 </th>
-                                <th className="py-2 px-3">#</th>
-                                <th className="py-2 px-3">Symbol</th>
-                                <th className="py-2 px-3">Side</th>
-                                <th className="py-2 px-3">Status</th>
-                                <th className="py-2 px-3">Qty</th>
-                                <th className="py-2 px-3">Entry</th>
-                                <th className="py-2 px-3">Exit</th>
-                                <th className="py-2 px-3 text-right">P&amp;L</th>
-                                <th className="py-2 px-3 text-center">Chart</th>
-                                <th className="py-2 px-3 text-right">Action</th>
+                                <th className="py-2 px-3 bg-secondary">#</th>
+                                <th className="py-2 px-3 bg-secondary">Symbol</th>
+                                <th className="py-2 px-3 bg-secondary">Side</th>
+                                <th className="py-2 px-3 bg-secondary">Status</th>
+                                <th className="py-2 px-3 bg-secondary">Qty</th>
+                                <th className="py-2 px-3 bg-secondary">Entry</th>
+                                <th className="py-2 px-3 bg-secondary">Exit</th>
+                                <th className="py-2 px-3 text-right bg-secondary">P&amp;L</th>
+                                <th className="py-2 px-3 text-center bg-secondary">Chart</th>
+                                <th className="py-2 px-3 text-right bg-secondary">Action</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
-                              {csvTrades.map((t, idx) => (
+                              {csvTrades.slice(0, csvTableRenderLimit).map((t, idx) => (
                                 <CsvTradeRow
                                   key={t.id || idx}
                                   t={t}
@@ -4457,6 +4844,17 @@ export function LogTradeModal({
                               ))}
                             </tbody>
                           </table>
+                          {csvTableRenderLimit < csvTrades.length && (
+                            <div className="py-2 px-3 text-center border-t border-border bg-secondary/40">
+                              <button
+                                type="button"
+                                onClick={() => setCsvTableRenderLimit((prev) => Math.min(csvTrades.length, prev + 100))}
+                                className="text-[11px] font-mono font-semibold text-primary hover:underline cursor-pointer"
+                              >
+                                Showing {csvTableRenderLimit} of {csvTrades.length} trades — Scroll or click to load more
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

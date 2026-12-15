@@ -86,25 +86,33 @@ export function deriveTimeframeFromTiming(
   exitTime?: string | Date | null,
   holdMinutes?: number | null
 ): string | null {
-  let mins = typeof holdMinutes === "number" && holdMinutes > 0 ? holdMinutes : 0;
+  let totalSeconds =
+    typeof holdMinutes === "number" && holdMinutes > 0
+      ? Math.round(holdMinutes * 60)
+      : 0;
 
-  if (mins <= 0 && entryTime && exitTime) {
+  if (totalSeconds <= 0 && entryTime && exitTime) {
     const startMs = new Date(entryTime).getTime();
     const endMs = new Date(exitTime).getTime();
     if (!isNaN(startMs) && !isNaN(endMs) && endMs > startMs) {
-      mins = (endMs - startMs) / 60000;
+      totalSeconds = Math.round((endMs - startMs) / 1000);
     }
   }
 
-  if (mins <= 0) return null;
-  if (mins <= 2) return "1m";
-  if (mins <= 5) return "3m";
-  if (mins <= 15) return "5m";
-  if (mins <= 45) return "15m";
-  if (mins <= 120) return "30m";
-  if (mins <= 360) return "1h";
-  if (mins <= 1440) return "4h";
-  return "1D";
+  if (totalSeconds <= 0) return null;
+
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}D`);
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  if (seconds > 0) parts.push(`${seconds}s`);
+
+  return parts.join(" ");
 }
 
 /**
