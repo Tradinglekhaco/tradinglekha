@@ -10,21 +10,26 @@ const globalForPrisma = globalThis as unknown as {
 function createStatelessPgClient(connectionString: string): Client {
   const client = new Client({
     connectionString,
-    connectionTimeoutMillis: 5000,
-    query_timeout: 8000,
+    connectionTimeoutMillis: 10000,
+    query_timeout: 15000,
   });
   client.on("error", () => {});
   return client;
 }
 
-function isTransientPgError(err: any): boolean {
+export function isTransientPgError(err: any): boolean {
   const msg = String(err?.message || err || "").toLowerCase();
   return (
     msg.includes("connection terminated") ||
+    msg.includes("connection error") ||
+    msg.includes("not queryable") ||
+    msg.includes("connection ended") ||
     msg.includes("econnreset") ||
+    msg.includes("econnrefused") ||
     msg.includes("etimedout") ||
     msg.includes("socket hang up") ||
-    msg.includes("connection closed")
+    msg.includes("connection closed") ||
+    msg.includes("broken pipe")
   );
 }
 
@@ -104,6 +109,22 @@ function getRealPrisma(): PrismaClient {
 
 export function resetPrismaClient(): void {
   globalForPrisma.__tradinglekhaPrisma = undefined;
+}
+
+export async function withPrismaRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  let lastErr: any;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientPgError(err) || attempt === retries) {
+        throw err;
+      }
+      resetPrismaClient();
+    }
+  }
+  throw lastErr;
 }
 
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {

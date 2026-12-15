@@ -4451,7 +4451,7 @@ export function LogTradeModal({
                           {existingTrade ? "Trade Chart Screenshot" : "Attach Chart / Execution Screenshot"}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-mono">
-                          (Simple Image Upload)
+                          (Chart / Execution Image)
                         </span>
                       </div>
                       {screenshotUrl && (
@@ -4546,7 +4546,7 @@ export function LogTradeModal({
                             Click to upload or drag &amp; drop chart screenshot
                           </p>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            PNG, JPG, or WebP • Simple image attachment (No AI quota consumed)
+                            PNG, JPG, or WebP • Attach execution or chart image directly to this trade
                           </p>
                         </div>
                       </div>
@@ -5342,7 +5342,7 @@ export function LogTradeModal({
                               ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
                               : "bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground border-border"
                           }`}
-                          title="Attach execution or chart screenshot (No AI analysis)"
+                          title="Attach execution or chart screenshot"
                         >
                           <Camera size={12} className={screenshotUrl ? "text-emerald-500" : "text-muted-foreground"} />
                           <span>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, withPrismaRetry } from "@/lib/prisma";
 import { waitUntil } from "@/lib/cloudflare";
 import { z } from "zod";
 import { verifyTradeIntegrity, verifyTradeIntegrityAsync } from "@/lib/verification/integrity-service";
@@ -578,70 +578,72 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
   const rawScreenshotUrls = (data.tradeMetadata as any)?.screenshotUrls;
   const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawScreenshotUrls);
 
-  const trade = await prisma.trade.create({
-    data: {
-      userId: user.id,
-      accountId: targetAccountId,
-      symbol: data.symbol,
-      side: data.side,
-      entryPrice: entry,
-      exitPrice: exit,
-      size: qty,
-      stopLoss: sl,
-      target: tp,
-      riskAmount: riskAmount,
-      riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward !== undefined && data.riskReward !== null ? data.riskReward : rMultiple),
-      timeframe: data.timeframe,
-      screenshotUrl: resolvedShots.screenshotUrl,
-      setupLegacy: data.setup ?? null,
-      setupId: setupId,
-      tradeMetadata: {
-        ...(data.tradeMetadata || {}),
-        ...(resolvedShots.screenshotUrls !== undefined ? { screenshotUrls: resolvedShots.screenshotUrls } : {}),
-        accountCategory: targetCategory,
-        accountId: targetCategory,
-        accountName: targetAccountName,
-        usdInrRate: historicalUsdInrRate,
-        pnlInUsd: lockedPnlInUsd,
-        pnlInInr: lockedPnlInInr,
-        integrityCheck,
-        verificationStatus: integrityCheck.status,
-        ...(grossPnlVal !== null ? { grossPnl: grossPnlVal } : {}),
-        ...(plannedRewardVal !== null ? { plannedReward: plannedRewardVal } : {}),
-        ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
-      },
-      entryReason: data.entryReason ?? null,
-      exitReason: data.exitReason ?? null,
-      lessonLearned: data.lessonLearned ?? null,
-      psychology: data.psychology,
-      mistakes: data.mistakes || (data.psychology?.behavioralTag ? [data.psychology.behavioralTag] : []),
-      
-      realizedPnl: pnl,
-      pnl: pnl,
-      rMultiple: rMultiple,
-      plannedRr: plannedRr,
-      hasStop: sl !== null,
-      hasTarget: hasTarget,
-      holdMinutes: holdMinutes,
-      prevTradeResult: prevTradeResult,
-      source: data.source ?? "manual",
-      multiplier: mult,
-      fees: fees,
-      emotion: data.emotion ?? null,
-      grade: resolvedGrade,
-      followedPlan: data.followedPlan ?? null,
-      brokenRuleIds: data.brokenRuleIds || [],
-      entryTime: entryTime,
-      exitTime: exitTime,
-      openedAt: entryTime,
-      closedAt: exitTime,
-      status: data.status ?? "CLOSED",
-      assetClass: data.assetClass,
-      currency: data.currency || json.currency || user.defaultCurrency || 'USD',
-      brokerTradeId: (data.tradeMetadata as any)?.brokerTradeId || json.brokerTradeId || (data as any).brokerTradeId || null,
-      brokerName: isDirectBroker ? (connectedBroker?.brokerName || json.brokerName || "broker") : null,
-    }
-  });
+  const trade = await withPrismaRetry(() =>
+    prisma.trade.create({
+      data: {
+        userId: user.id,
+        accountId: targetAccountId,
+        symbol: data.symbol,
+        side: data.side,
+        entryPrice: entry,
+        exitPrice: exit,
+        size: qty,
+        stopLoss: sl,
+        target: tp,
+        riskAmount: riskAmount,
+        riskReward: plannedRr ? Number(plannedRr.toFixed(2)) : (data.riskReward !== undefined && data.riskReward !== null ? data.riskReward : rMultiple),
+        timeframe: data.timeframe,
+        screenshotUrl: resolvedShots.screenshotUrl,
+        setupLegacy: data.setup ?? null,
+        setupId: setupId,
+        tradeMetadata: {
+          ...(data.tradeMetadata || {}),
+          ...(resolvedShots.screenshotUrls !== undefined ? { screenshotUrls: resolvedShots.screenshotUrls } : {}),
+          accountCategory: targetCategory,
+          accountId: targetCategory,
+          accountName: targetAccountName,
+          usdInrRate: historicalUsdInrRate,
+          pnlInUsd: lockedPnlInUsd,
+          pnlInInr: lockedPnlInInr,
+          integrityCheck,
+          verificationStatus: integrityCheck.status,
+          ...(grossPnlVal !== null ? { grossPnl: grossPnlVal } : {}),
+          ...(plannedRewardVal !== null ? { plannedReward: plannedRewardVal } : {}),
+          ...(isCopiedTrade ? { isCopiedTrade: true, copiedFromTradeId } : {}),
+        },
+        entryReason: data.entryReason ?? null,
+        exitReason: data.exitReason ?? null,
+        lessonLearned: data.lessonLearned ?? null,
+        psychology: data.psychology,
+        mistakes: data.mistakes || (data.psychology?.behavioralTag ? [data.psychology.behavioralTag] : []),
+
+        realizedPnl: pnl,
+        pnl: pnl,
+        rMultiple: rMultiple,
+        plannedRr: plannedRr,
+        hasStop: sl !== null,
+        hasTarget: hasTarget,
+        holdMinutes: holdMinutes,
+        prevTradeResult: prevTradeResult,
+        source: data.source ?? "manual",
+        multiplier: mult,
+        fees: fees,
+        emotion: data.emotion ?? null,
+        grade: resolvedGrade,
+        followedPlan: data.followedPlan ?? null,
+        brokenRuleIds: data.brokenRuleIds || [],
+        entryTime: entryTime,
+        exitTime: exitTime,
+        openedAt: entryTime,
+        closedAt: exitTime,
+        status: data.status ?? "CLOSED",
+        assetClass: data.assetClass,
+        currency: data.currency || json.currency || user.defaultCurrency || 'USD',
+        brokerTradeId: (data.tradeMetadata as any)?.brokerTradeId || json.brokerTradeId || (data as any).brokerTradeId || null,
+        brokerName: isDirectBroker ? (connectedBroker?.brokerName || json.brokerName || "broker") : null,
+      }
+    })
+  );
 
   const setupName = data.setup || trade.setupLegacy || null;
 
@@ -734,6 +736,29 @@ async function processBatchTrades(user: any, items: any[]) {
   const seenBatchFingerprints = new Set<string>();
   const preparedTrades: any[] = [];
   let skippedDuplicatesCount = 0;
+
+  // Pre-fetch unique historical FX rates in parallel ONCE before looping
+  const todayKeyBatch = new Date().toISOString().slice(0, 10);
+  const uniqueFxDateKeys = Array.from(
+    new Set(
+      items
+        .filter((it: any) => !(Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0))
+        .map((it: any) => {
+          const rawD = it.entryTime || it.openedAt;
+          const d = rawD ? new Date(rawD) : new Date();
+          const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+          const k = valid.toISOString().slice(0, 10);
+          return k > todayKeyBatch ? todayKeyBatch : k;
+        })
+    )
+  );
+  const fxByDate = new Map<string, number>();
+  if (uniqueFxDateKeys.length > 0) {
+    // Cap parallel external FX fetches to avoid Worker wall-time spikes
+    const keysToFetch = uniqueFxDateKeys.slice(0, 12);
+    const rates = await Promise.all(keysToFetch.map((k) => getHistoricalUsdInrRate(k)));
+    keysToFetch.forEach((k, idx) => fxByDate.set(k, rates[idx]));
+  }
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -912,9 +937,13 @@ async function processBatchTrades(user: any, items: any[]) {
       source: item.source || "csv_import",
     });
 
+    const batchEntryKeyRaw = entryTime.toISOString().slice(0, 10);
+    const batchEntryKey = batchEntryKeyRaw > todayKeyBatch ? todayKeyBatch : batchEntryKeyRaw;
     const batchUsdInrRate =
       Number(item.tradeMetadata?.usdInrRate || item.tradeMetadata?.fxRate) ||
-      (await getHistoricalUsdInrRate(entryTime));
+      fxByDate.get(batchEntryKey) ||
+      historicalFxCache.get(batchEntryKey) ||
+      95.0;
     const batchOrigCurrency =
       String(item.currency || user.defaultCurrency || "INR").toUpperCase() === "INR" ? "INR" : "USD";
     const batchPnlInUsd =
@@ -1000,15 +1029,17 @@ async function processBatchTrades(user: any, items: any[]) {
     };
   }
 
-  // 4. Ultra-fast Bulk Insertion with createManyAndReturn
+  // 4. Ultra-fast Bulk Insertion with createManyAndReturn + transient connection retry
   const CHUNK_SIZE = 250;
   const createdRecords: any[] = [];
 
   for (let i = 0; i < preparedTrades.length; i += CHUNK_SIZE) {
     const chunk = preparedTrades.slice(i, i + CHUNK_SIZE);
-    const result = await prisma.trade.createManyAndReturn({
-      data: chunk,
-    });
+    const result = await withPrismaRetry(() =>
+      prisma.trade.createManyAndReturn({
+        data: chunk,
+      })
+    );
     createdRecords.push(...result);
   }
 
@@ -1036,7 +1067,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const batchResult = await processBatchTrades(user, json.trades);
+      const batchResult = await withPrismaRetry(() => processBatchTrades(user, json.trades));
 
       // Enqueue async job to recompute insights once in background
       waitUntil(
