@@ -1347,7 +1347,80 @@ export function LogTradeModal({
     }
   };
 
-  // 1. Handle Direct Screenshot Attachment (No AI OCR, No Field Overwrite, Free & Unlimited)
+  // Auto-create a Playbook strategy in localStorage whenever a setup/strategy is inferred or logged
+  const ensurePlaybookStrategyExists = useCallback(
+    (setupName: string | undefined | null, accountId?: string) => {
+      const cleanName = (setupName || "").trim();
+      if (!cleanName || typeof window === "undefined") return;
+      const accId = accountId || targetAccount || localStorage.getItem("tradinglekha_active_account") || "profile_1";
+      const storageKey = `tradinglekha_playbook_strategies_v2_${accId}`;
+      const normName = cleanName.toLowerCase();
+
+      const tryUpdateKey = (key: string): { added: boolean; list: any[] } => {
+        let list: any[] = [];
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) list = parsed;
+          }
+        } catch {}
+
+        const exists = list.some(
+          (s) => String(s?.name || "").trim().toLowerCase() === normName
+        );
+        if (exists) return { added: false, list };
+
+        const palette = ["emerald", "sky", "amber", "purple", "rose", "indigo"];
+        const color = palette[list.length % palette.length];
+        const newStrat = {
+          id: `auto-${normName.replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
+          name: cleanName,
+          avatarInitial: cleanName.slice(0, 2).toUpperCase(),
+          avatarColor: color,
+          description: `Automatically created from logged & imported ${cleanName} trades.`,
+          category: "Auto-Detected • Setup",
+          status: "active",
+          isShared: false,
+          executedCount: 0,
+          missedTradesCount: 0,
+          realizedPnl: 0,
+          winRate: 0,
+          profitFactor: 0,
+          expectancy: 0,
+          rulesFollowedPct: 100,
+          avgWin: 0,
+          avgLoss: 0,
+          timeframe: "All",
+          ruleGroups: [],
+          checklist: [],
+          recentTrades: [],
+        };
+        const updated = [newStrat, ...list];
+        try {
+          localStorage.setItem(key, JSON.stringify(updated));
+        } catch {}
+        return { added: true, list: updated };
+      };
+
+      const res = tryUpdateKey(storageKey);
+      if (accId === "profile_1") {
+        tryUpdateKey("tradinglekha_playbook_strategies_v2");
+      }
+
+      if (res.added) {
+        window.dispatchEvent(
+          new CustomEvent("playbookUpdated", { detail: { accountId: accId, strategies: res.list } })
+        );
+        setAvailableSetups((prev) =>
+          prev.some((s) => s.toLowerCase() === normName) ? prev : [cleanName, ...prev]
+        );
+      }
+    },
+    [targetAccount]
+  );
+
+  // 1. Handle Direct Screenshot Attachment (Instant optimistic attach + background upload)
   const handleAttachOnlyFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1357,55 +1430,61 @@ export function LogTradeModal({
     const targetSlot = attachSlotRef.current;
     attachSlotRef.current = 0;
 
-    setIsProcessing(true);
-    setProcessStep(targetCsvIdx !== null && targetCsvIdx >= 0 ? `Attaching screenshot to Trade #${targetCsvIdx + 1}...` : "Attaching screenshot...");
-
     try {
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
       const compressedBase64 = await compressImageForVision(file, 1200, 0.75);
-      let finalUrl = compressedBase64;
 
-      try {
-        const res = await fetch("/api/uploads/screenshot", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.url) finalUrl = json.url;
+      const applyFinalUrl = (url: string) => {
+        if (targetCsvIdx !== null && targetCsvIdx >= 0) {
+          setCsvTrades((prev) =>
+            prev.map((t, i) => (i === targetCsvIdx ? { ...t, screenshotUrl: url } : t))
+          );
+          if (selectedCsvIndex === targetCsvIdx) {
+            setScreenshotUrl(url);
+          }
+        } else if (targetSlot === 1) {
+          setExtraScreenshotUrl(url);
+        } else {
+          setScreenshotUrl(url);
         }
-      } catch (uploadErr) {
-        console.warn("Screenshot upload service fallback to base64:", uploadErr);
-      }
+      };
 
+      // Attach immediately so user sees 0ms wait
+      applyFinalUrl(compressedBase64);
       if (targetCsvIdx !== null && targetCsvIdx >= 0) {
-        setCsvTrades((prev) =>
-          prev.map((t, i) => (i === targetCsvIdx ? { ...t, screenshotUrl: finalUrl } : t))
-        );
-        if (selectedCsvIndex === targetCsvIdx) {
-          setScreenshotUrl(finalUrl);
-        }
         toast.success(`Screenshot attached to Trade #${targetCsvIdx + 1}!`, {
           description: "Chart image saved directly with this trade.",
         });
       } else if (targetSlot === 1) {
-        setExtraScreenshotUrl(finalUrl);
         toast.success("2nd screenshot attached!", {
           description: "Both charts will be grouped under this trade.",
         });
       } else {
-        setScreenshotUrl(finalUrl);
         toast.success("Screenshot attached!", {
           description: "Chart image attached to this trade.",
         });
       }
+
+      // Upload to cloud storage in the background without blocking the UI
+      fetch("/api/uploads/screenshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: compressedBase64, fileName: file.name }),
+      })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const json = await res.json().catch(() => null);
+          if (json?.url) {
+            applyFinalUrl(json.url);
+          }
+        })
+        .catch((uploadErr) => {
+          console.warn("Background screenshot upload fallback to base64:", uploadErr);
+        });
     } catch (err: any) {
       console.error("Screenshot attachment failed:", err);
       toast.error("Upload failed", { description: err.message || "Failed to attach screenshot." });
     } finally {
-      setIsProcessing(false);
-      setProcessStep("");
       if (attachFileInputRef.current) attachFileInputRef.current.value = "";
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
@@ -2392,6 +2471,14 @@ export function LogTradeModal({
     }
 
     const { trades: deduplicatedTrades } = detectIntraBatchDuplicates(allTrades);
+    // Ensure any inferred/detected setups (e.g. Scalping from MT4_Statement_Forex_Scalping) exist as Playbook cards
+    const uniqueSetups = new Set<string>();
+    deduplicatedTrades.forEach((t) => {
+      if (t.setup && typeof t.setup === "string" && t.setup.trim()) {
+        uniqueSetups.add(t.setup.trim());
+      }
+    });
+    uniqueSetups.forEach((setupName) => ensurePlaybookStrategyExists(setupName));
     return {
       trades: deduplicatedTrades,
       dateOrderAmbiguous: anyAmbiguous,

@@ -386,20 +386,25 @@ const TEMPLATES = [
 ];
 
 export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }) {
+  const [clientTierOverride, setClientTierOverride] = useState<string | null>(null);
+  useEffect(() => {
+    const lsTier = localStorage.getItem("tradinglekha_tier");
+    if (lsTier === "premium" || lsTier === "pro") {
+      setClientTierOverride(lsTier);
+    }
+  }, []);
+
   const effectiveTier = useMemo(() => {
     const normalized = String(userTier || "basic").toLowerCase();
     if (normalized === "premium" || normalized === "pro") return normalized;
-    if (typeof window !== "undefined") {
-      const lsTier = localStorage.getItem("tradinglekha_tier");
-      if (lsTier === "premium" || lsTier === "pro") return lsTier;
-    }
+    if (clientTierOverride === "premium" || clientTierOverride === "pro") return clientTierOverride;
     return "basic";
-  }, [userTier]);
+  }, [userTier, clientTierOverride]);
 
   const maxPlaybooks = effectiveTier === "premium" ? 40 : effectiveTier === "pro" ? 10 : 1;
 
   const [strategies, setStrategies] = useState<PlaybookStrategy[]>(() =>
-    effectiveTier === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES
+    String(userTier || "basic").toLowerCase() === "basic" ? DEFAULT_STRATEGIES.slice(0, 1) : DEFAULT_STRATEGIES
   );
   const [activeStrategyId, setActiveStrategyId] = useState<string>("breakout");
   const [searchQuery, setSearchQuery] = useState("");
@@ -618,6 +623,57 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
       window.dispatchEvent(new CustomEvent("playbookUpdated", { detail: { accountId: activeAccountId, strategies: updated } }));
     }
   };
+
+  // Auto-create Playbook cards for any setup present on logged/imported trades (keeps Playbook 1:1 with Analytics)
+  useEffect(() => {
+    if (!mounted || userTrades.length === 0) return;
+    const discoveredNames = new Set<string>();
+    for (const t of userTrades) {
+      const sName =
+        (typeof t?.setup === "object" && t?.setup !== null ? t.setup.name : t?.setup) ||
+        t?.setupLegacy ||
+        "";
+      const clean = String(sName).trim();
+      if (clean && !/^unassigned$/i.test(clean)) {
+        discoveredNames.add(clean);
+      }
+    }
+    if (discoveredNames.size === 0) return;
+
+    const existingLower = new Set(strategies.map((s) => s.name.trim().toLowerCase()));
+    const missing = [...discoveredNames].filter((name) => !existingLower.has(name.toLowerCase()));
+    if (missing.length === 0) return;
+
+    const palette: SetupColor[] = ["emerald", "sky", "amber", "purple", "rose", "indigo"];
+    const newEntries: PlaybookStrategy[] = missing.map((name, i) => ({
+      id: `auto-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}-${i}`,
+      name,
+      avatarInitial: name.slice(0, 2).toUpperCase(),
+      avatarColor: palette[(strategies.length + i) % palette.length],
+      description: `Automatically created from logged & imported ${name} trades.`,
+      category: "Auto-Detected • Setup",
+      status: "active",
+      isShared: false,
+      executedCount: 0,
+      missedTradesCount: 0,
+      realizedPnl: 0,
+      winRate: 0,
+      profitFactor: 0,
+      expectancy: 0,
+      rulesFollowedPct: 100,
+      avgWin: 0,
+      avgLoss: 0,
+      timeframe: "All",
+      ruleGroups: [],
+      checklist: [],
+      recentTrades: [],
+    }));
+    const updated = [...newEntries, ...strategies];
+    saveStrategies(updated);
+    if (!activeStrategyId && updated[0]) {
+      setActiveStrategyId(updated[0].id);
+    }
+  }, [mounted, userTrades, strategies, activeStrategyId]);
 
   const toggleCurrency = () => {
     const nextCurr = currency === "INR" ? "USD" : "INR";
