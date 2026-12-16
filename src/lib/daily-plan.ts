@@ -216,6 +216,10 @@ export function getDailyPlan(dateKey: string): DailyPlanData {
       checklist: Array.isArray(parsed.checklist)
         ? parsed.checklist
         : fallback.checklist,
+      dayCompleted: Boolean(parsed.dayCompleted),
+      reviewedAt: typeof parsed.reviewedAt === "string" ? parsed.reviewedAt : undefined,
+      selectedTradeIds: Array.isArray(parsed.selectedTradeIds) ? parsed.selectedTradeIds : undefined,
+      reviewNote: typeof parsed.reviewNote === "string" ? parsed.reviewNote : undefined,
       updatedAt: parsed.updatedAt || "",
     };
   } catch {

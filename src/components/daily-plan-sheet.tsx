@@ -342,7 +342,7 @@ export function DailyPlanSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 36 }}
             transition={{ type: "spring", damping: 32, stiffness: 360, mass: 0.9 }}
-            className="relative z-10 w-full md:max-w-[500px] max-h-[90dvh] md:h-auto flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)] md:pb-0"
+            className="relative z-10 w-full md:max-w-[500px] md:min-h-[540px] max-h-[90dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)] md:pb-0"
           >
             {/* Mobile Drag Pill */}
             <div className="md:hidden flex justify-center pt-2.5 pb-1">
@@ -369,49 +369,55 @@ export function DailyPlanSheet({
 
             {/* 3-Step Workflow Stepper: Plan -> Trades -> Review */}
             <div className="px-5 py-2.5 border-b border-border/50 bg-secondary/20">
-              <div className="grid grid-cols-3 gap-1 bg-secondary/70 p-1 rounded-xl border border-border/60">
-                {[
+              {(() => {
+                const steps = [
                   { id: "plan", label: "1. Plan", unlocked: true },
                   { id: "trades", label: `2. Trades (${dayTrades.length})`, unlocked: isPlanSaved },
                   { id: "review", label: "3. Review", unlocked: canReview },
-                ].map((s) => {
-                  const active = step === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => {
-                        if (!s.unlocked) {
-                          toast.info(
-                            s.id === "trades"
-                              ? "Save your plan in Step 1 first."
-                              : "Save your plan and log at least one trade before reviewing."
-                          );
-                          return;
-                        }
-                        playSound("click");
-                        setStep(s.id as "plan" | "trades" | "review");
-                      }}
-                      className={`relative py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                        !s.unlocked
-                          ? "opacity-45 cursor-not-allowed text-muted-foreground"
-                          : active
-                          ? "text-foreground font-bold cursor-pointer"
-                          : "text-muted-foreground hover:text-foreground cursor-pointer"
-                      }`}
-                    >
-                      {active && (
-                        <motion.div
-                          layoutId="plan-sheet-step-pill"
-                          className="absolute inset-0 bg-card rounded-lg border border-border/70 shadow-xs"
-                          transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                        />
-                      )}
-                      <span className="relative z-10">{s.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                ];
+                const activeStepIdx = Math.max(0, steps.findIndex((s) => s.id === step));
+                return (
+                  <div className="relative grid grid-cols-3 p-1 rounded-xl bg-secondary/70 border border-border/60">
+                    <motion.div
+                      initial={false}
+                      animate={{ x: `${activeStepIdx * 100}%` }}
+                      transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                      style={{ width: "calc((100% - 8px) / 3)" }}
+                      className="absolute top-1 bottom-1 left-1 rounded-lg bg-card border border-border/70 shadow-xs pointer-events-none"
+                    />
+                    {steps.map((s) => {
+                      const active = step === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            if (!s.unlocked) {
+                              toast.info(
+                                s.id === "trades"
+                                  ? "Save your plan in Step 1 first."
+                                  : "Save your plan and log at least one trade before reviewing."
+                              );
+                              return;
+                            }
+                            playSound("click");
+                            setStep(s.id as "plan" | "trades" | "review");
+                          }}
+                          className={`relative z-10 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                            !s.unlocked
+                              ? "opacity-45 cursor-not-allowed text-muted-foreground"
+                              : active
+                              ? "text-foreground font-bold cursor-pointer"
+                              : "text-muted-foreground hover:text-foreground cursor-pointer"
+                          }`}
+                        >
+                          <span>{s.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Body: scrollable on small phones, fits cleanly in viewport on desktop */}
