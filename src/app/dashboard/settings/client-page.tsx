@@ -1991,9 +1991,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">Current Subscription</span>
                     <PlanBadge plan={user?.tier} size="sm" />
-                    {subscriptionInfo?.subscription?.cancelAtPeriodEnd ? (
-                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                        Cancels at Period End
+                    {subscriptionInfo?.subscription?.autopayCancelled ? (
+                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                        Autopay Cancelled
                       </span>
                     ) : user?.isPro ? (
                       subscriptionInfo?.subscription?.autopayActive ? (
@@ -2031,8 +2031,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
                 <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
                   {user?.isPro &&
-                    !subscriptionInfo?.subscription?.cancelAtPeriodEnd &&
-                    !subscriptionInfo?.subscription?.autopayActive && (
+                    (!subscriptionInfo?.subscription?.autopayActive ||
+                      subscriptionInfo?.subscription?.autopayCancelled) && (
                       <button
                         type="button"
                         onClick={handleActivateAutopay}
@@ -2040,7 +2040,13 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer text-center disabled:opacity-60"
                       >
                         <Zap size={14} />
-                        <span>{isActivatingAutopay ? "Opening Autopay..." : "Activate Autopay"}</span>
+                        <span>
+                          {isActivatingAutopay
+                            ? "Opening Autopay..."
+                            : subscriptionInfo?.subscription?.autopayCancelled
+                            ? "Reactivate Autopay"
+                            : "Activate Autopay"}
+                        </span>
                       </button>
                     )}
 
@@ -2069,6 +2075,28 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   )}
                 </div>
               </div>
+
+              {user?.isPro && subscriptionInfo?.subscription?.autopayCancelled && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-rose-500/30 bg-rose-500/10">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                      Your Autopay is cancelled
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Reactivate Autopay so you don&apos;t miss out on Pro features when your current billing period ends.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleActivateAutopay}
+                    disabled={isActivatingAutopay}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    <Zap size={13} />
+                    <span>{isActivatingAutopay ? "Opening Autopay..." : "Reactivate Autopay"}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
               {/* Archive Policy Card (Moved here from Profile tab) */}
@@ -2328,6 +2356,28 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </div>
                 </div>
               </div>
+
+              {user?.isPro && subscriptionInfo?.subscription?.autopayCancelled && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-rose-500/30 bg-rose-500/10">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                      Your Autopay is cancelled
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Reactivate Autopay so you don&apos;t miss out on Pro features when your current billing period ends.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleActivateAutopay}
+                    disabled={isActivatingAutopay}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    <Zap size={13} />
+                    <span>{isActivatingAutopay ? "Opening Autopay..." : "Reactivate Autopay"}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Selected Profile's Active Connection Status Bar */}
@@ -3152,6 +3202,28 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </Link>
                 </div>
               </div>
+
+              {user?.isPro && subscriptionInfo?.subscription?.autopayCancelled && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-rose-500/30 bg-rose-500/10">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                      Your Autopay is cancelled
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Reactivate Autopay so you don&apos;t miss out on Pro features when your current billing period ends.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleActivateAutopay}
+                    disabled={isActivatingAutopay}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    <Zap size={13} />
+                    <span>{isActivatingAutopay ? "Opening Autopay..." : "Reactivate Autopay"}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

@@ -29,8 +29,16 @@ export async function GET() {
         60 * 24 * 60 * 60 * 1000;
     const autopayActive =
       Boolean(subscription?.stripeCustomerId?.startsWith("sub_")) &&
+      subscription?.status === "active" &&
       !subscription?.cancelAtPeriodEnd &&
       !isExpired;
+    const autopayCancelled =
+      Boolean(subscription) &&
+      !isExpired &&
+      (Boolean(subscription?.cancelAtPeriodEnd) ||
+        subscription?.status === "cancelled" ||
+        subscription?.status === "past_due" ||
+        subscription?.status === "paused");
 
     return NextResponse.json(
       {
@@ -44,6 +52,7 @@ export async function GET() {
               planType: subscription.planType,
               billingCycle: isYearlyCycle ? "yearly" : "monthly",
               autopayActive,
+              autopayCancelled,
               status: isExpired ? "expired" : subscription.status,
               startsAt: subscription.createdAt,
               expiresAt: subscription.currentPeriodEnd,

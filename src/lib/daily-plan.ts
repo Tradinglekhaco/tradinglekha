@@ -11,6 +11,7 @@ export interface DailyPlanData {
   headScore?: number;
   checklist: ChecklistItem[];
   dayCompleted?: boolean;
+  reviewedAt?: string;
   selectedTradeIds?: string[];
   reviewNote?: string;
   updatedAt: string;
@@ -337,4 +338,83 @@ export function getLiveMarketSession(): {
     };
   }
   return { label: "After-hours · Review & plan", isOpen: false, tone: "muted" };
+}
+
+export interface DailyPlanConsistencyStats {
+  daysPlanned: number;
+  daysReviewed: number;
+  streakDays: number;
+  goalsAchieved: number;
+  goalsTotal: number;
+  adherencePct: number;
+}
+
+/** Computes daily planning, review, and checklist goal adherence stats from saved plans. */
+export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
+  if (typeof window === "undefined") {
+    return {
+      daysPlanned: 0,
+      daysReviewed: 0,
+      streakDays: 0,
+      goalsAchieved: 0,
+      goalsTotal: 0,
+      adherencePct: 0,
+    };
+  }
+  const plannedDates: string[] = [];
+  let daysReviewed = 0;
+  let goalsAchieved = 0;
+  let goalsTotal = 0;
+
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(PLAN_STORAGE_PREFIX)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as DailyPlanData;
+      const hasPlan = Boolean(
+        parsed?.planText?.trim() ||
+          parsed?.updatedAt ||
+          parsed?.checklist?.some((c) => c.done)
+      );
+      if (!hasPlan) continue;
+      const dateKey = parsed.dateKey || key.replace(PLAN_STORAGE_PREFIX, "");
+      plannedDates.push(dateKey);
+
+      if (parsed.reviewedAt || parsed.dayCompleted) {
+        daysReviewed += 1;
+      }
+      if (Array.isArray(parsed.checklist) && parsed.checklist.length > 0) {
+        goalsTotal += parsed.checklist.length;
+        goalsAchieved += parsed.checklist.filter((c) => c.done).length;
+      }
+    }
+  } catch {}
+
+  const uniqueDates = Array.from(new Set(plannedDates)).sort().reverse();
+  let streakDays = 0;
+  if (uniqueDates.length > 0) {
+    let cursor = new Date(uniqueDates[0] + "T00:00:00");
+    for (const dKey of uniqueDates) {
+      if (toDateKey(cursor) === dKey) {
+        streakDays += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+  }
+
+  const adherencePct =
+    goalsTotal > 0 ? Math.round((goalsAchieved / goalsTotal) * 100) : 0;
+
+  return {
+    daysPlanned: uniqueDates.length,
+    daysReviewed,
+    streakDays,
+    goalsAchieved,
+    goalsTotal,
+    adherencePct,
+  };
 }

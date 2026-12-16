@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import { getDailyPlanConsistencyStats } from "@/lib/daily-plan";
 import { motion, AnimatePresence } from "framer-motion";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import {
@@ -1580,6 +1581,55 @@ export function TabHabits({
         );
       })()}
       </LazyViewportSection>
+
+      {/* ========================================================================= */}
+      {/* DAILY PLAN & GOAL CONSISTENCY SUMMARY (Plan -> Trade -> Review Loop)      */}
+      {/* ========================================================================= */}
+      {(() => {
+        const planStats = typeof window !== "undefined" ? getDailyPlanConsistencyStats() : null;
+        if (!planStats || planStats.daysPlanned === 0) return null;
+        return (
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.04] p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+                  <Sparkles size={17} className="text-emerald-500" />
+                  <span>Daily Plan &amp; Goal Consistency</span>
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {planStats.adherencePct >= 75
+                    ? "You're doing great — planning your day and reviewing your execution builds real consistency."
+                    : "Keep planning each session and checking off your goals after logging trades."}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 self-start sm:self-center">
+                {planStats.streakDays}d Plan Streak
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-card border border-border/70">
+                <div className="text-[11px] text-muted-foreground">Days Planned</div>
+                <div className="text-lg font-bold font-mono text-foreground mt-0.5">{planStats.daysPlanned}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-card border border-border/70">
+                <div className="text-[11px] text-muted-foreground">Plans Reviewed</div>
+                <div className="text-lg font-bold font-mono text-foreground mt-0.5">{planStats.daysReviewed}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-card border border-border/70">
+                <div className="text-[11px] text-muted-foreground">Goals Achieved</div>
+                <div className="text-lg font-bold font-mono text-emerald-500 mt-0.5">
+                  {planStats.goalsAchieved}/{planStats.goalsTotal}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-card border border-border/70">
+                <div className="text-[11px] text-muted-foreground">Plan Adherence</div>
+                <div className="text-lg font-bold font-mono text-emerald-500 mt-0.5">{planStats.adherencePct}%</div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* STANDALONE PRE-TRADE DISCIPLINE CHECKLIST CARD (Pro & Premium Only)       */}

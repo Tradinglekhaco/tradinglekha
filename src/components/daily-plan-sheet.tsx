@@ -41,6 +41,7 @@ interface DailyPlanSheetProps {
   disciplineScore?: number | null;
   onPlanSaved?: () => void;
   onRequestLogTrade?: () => void;
+  initialStep?: "plan" | "trades" | "review";
 }
 
 export function DailyPlanSheet({
@@ -52,6 +53,7 @@ export function DailyPlanSheet({
   disciplineScore = null,
   onPlanSaved,
   onRequestLogTrade,
+  initialStep,
 }: DailyPlanSheetProps) {
   const dateKey = toDateKey(date);
   const isToday = dateKey === toDateKey(new Date());
@@ -105,7 +107,7 @@ export function DailyPlanSheet({
         setReviewNote(loaded.reviewNote || "");
         setIsWritingPlan(false);
         setIsPrefilledFromDefault(false);
-        setStep("trades");
+        setStep(initialStep || "trades");
       } else if (def) {
         const prefilled: DailyPlanData = {
           ...loaded,
@@ -123,17 +125,17 @@ export function DailyPlanSheet({
         setReviewNote("");
         setIsWritingPlan(false);
         setIsPrefilledFromDefault(true);
-        setStep("plan");
+        setStep(initialStep || "plan");
       } else {
         setPlan(loaded);
         setDraftPlanText("");
         setReviewNote(loaded.reviewNote || "");
         setIsWritingPlan(true);
         setIsPrefilledFromDefault(false);
-        setStep("plan");
+        setStep(initialStep || "plan");
       }
     }
-  }, [isOpen, dateKey, dayTrades.length]);
+  }, [isOpen, dateKey, dayTrades.length, initialStep]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,6 +148,9 @@ export function DailyPlanSheet({
 
   const completedCount = plan.checklist.filter((c) => c.done).length;
   const totalCount = plan.checklist.length;
+  const isPlanSaved = Boolean(plan.planText?.trim() || plan.updatedAt);
+  const hasDayTrades = dayTrades.length > 0;
+  const canReview = isPlanSaved && hasDayTrades;
 
   const handleCopyPreviousPlan = () => {
     if (!previousPlan) return;
@@ -207,6 +212,10 @@ export function DailyPlanSheet({
   };
 
   const handleCompleteReview = () => {
+    if (!canReview) {
+      toast.error("Save your plan and log at least one trade before completing review.");
+      return;
+    }
     const allDone =
       plan.checklist.length > 0 && plan.checklist.every((c) => c.done);
     const updated: DailyPlanData = {
@@ -214,6 +223,7 @@ export function DailyPlanSheet({
       selectedTradeIds,
       reviewNote: reviewNote.trim(),
       dayCompleted: allDone,
+      reviewedAt: new Date().toISOString(),
     };
     setPlan(updated);
     saveDailyPlan(updated);
@@ -227,6 +237,14 @@ export function DailyPlanSheet({
   };
 
   const toggleChecklistItem = (id: string) => {
+    if (!canReview || step !== "review") {
+      toast.info(
+        !isPlanSaved
+          ? "Save your plan first, then log a trade to check off goals in Review."
+          : "Log at least one trade today, then check off your goals in the Review stage."
+      );
+      return;
+    }
     playSound("toggle");
     const updated: DailyPlanData = {
       ...plan,
@@ -353,9 +371,9 @@ export function DailyPlanSheet({
             <div className="px-5 py-2.5 border-b border-border/50 bg-secondary/20">
               <div className="grid grid-cols-3 gap-1 bg-secondary/70 p-1 rounded-xl border border-border/60">
                 {[
-                  { id: "plan", label: "1. Plan" },
-                  { id: "trades", label: `2. Trades (${dayTrades.length})` },
-                  { id: "review", label: "3. Review" },
+                  { id: "plan", label: "1. Plan", unlocked: true },
+                  { id: "trades", label: `2. Trades (${dayTrades.length})`, unlocked: isPlanSaved },
+                  { id: "review", label: "3. Review", unlocked: canReview },
                 ].map((s) => {
                   const active = step === s.id;
                   return (
@@ -363,11 +381,23 @@ export function DailyPlanSheet({
                       key={s.id}
                       type="button"
                       onClick={() => {
+                        if (!s.unlocked) {
+                          toast.info(
+                            s.id === "trades"
+                              ? "Save your plan in Step 1 first."
+                              : "Save your plan and log at least one trade before reviewing."
+                          );
+                          return;
+                        }
                         playSound("click");
                         setStep(s.id as "plan" | "trades" | "review");
                       }}
-                      className={`relative py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                        active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
+                      className={`relative py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                        !s.unlocked
+                          ? "opacity-45 cursor-not-allowed text-muted-foreground"
+                          : active
+                          ? "text-foreground font-bold cursor-pointer"
+                          : "text-muted-foreground hover:text-foreground cursor-pointer"
                       }`}
                     >
                       {active && (
@@ -553,13 +583,15 @@ export function DailyPlanSheet({
                     </button>
                     <button
                       type="button"
+                      disabled={!canReview}
                       onClick={() => {
+                        if (!canReview) return;
                         playSound("click");
                         setStep("review");
                       }}
-                      className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer hover:opacity-90"
+                      className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      Next: Review
+                      {canReview ? "Continue Reviewing Plan" : "Log a Trade to Review"}
                     </button>
                   </div>
                 </section>
@@ -907,6 +939,27 @@ export function DailyPlanSheet({
                   </div>
                 )}
               </section>
+
+              <div className="pt-3 border-t border-border/50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("click");
+                    const updated: DailyPlanData = {
+                      ...plan,
+                      updatedAt: new Date().toISOString(),
+                    };
+                    setPlan(updated);
+                    saveDailyPlan(updated);
+                    onPlanSaved?.();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Check size={14} />
+                  <span>Save Plan</span>
+                </button>
+              </div>
                 </>
               )}
             </div>

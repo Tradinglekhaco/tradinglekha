@@ -40,6 +40,8 @@ export async function POST(req: Request) {
         select: {
           id: true,
           planType: true,
+          status: true,
+          cancelAtPeriodEnd: true,
           createdAt: true,
           currentPeriodEnd: true,
           stripeCustomerId: true,

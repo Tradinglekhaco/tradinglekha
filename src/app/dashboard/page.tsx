@@ -179,6 +179,10 @@ export default function Home() {
   const [dailyPlanEnabled, setDailyPlanEnabledState] = useState(true);
   const [isPlanSkippedToday, setIsPlanSkippedToday] = useState(false);
   const [showSkipPrefPrompt, setShowSkipPrefPrompt] = useState(false);
+  const [isFirstTradePromptDismissed, setIsFirstTradePromptDismissed] = useState(false);
+  const [isReviewPromptDismissed, setIsReviewPromptDismissed] = useState(false);
+  const [todayPlanReviewed, setTodayPlanReviewed] = useState(false);
+  const [planSheetInitialStep, setPlanSheetInitialStep] = useState<"plan" | "trades" | "review">("plan");
   const [planPrefsReady, setPlanPrefsReady] = useState(false);
 
   const todayDate = useMemo(() => new Date(), []);
@@ -189,7 +193,14 @@ export default function Home() {
     const syncPlanStatus = () => {
       const todayPlan = getDailyPlan(todayDateKey);
       const defaultPlan = getDefaultDailyPlan();
-      setHasTodayPlan(Boolean(todayPlan.planText?.trim()));
+      setHasTodayPlan(
+        Boolean(
+          todayPlan.planText?.trim() ||
+            todayPlan.updatedAt ||
+            todayPlan.checklist?.some((c) => c.done)
+        )
+      );
+      setTodayPlanReviewed(Boolean(todayPlan.reviewedAt || todayPlan.dayCompleted));
       setHasDefaultPlan(Boolean(defaultPlan?.planText?.trim()));
       setDailyPlanEnabledState(getDailyPlanEnabled());
       setIsPlanSkippedToday(getDailyPlanSkippedDate() === todayDateKey);
@@ -811,7 +822,33 @@ export default function Home() {
     return recentDailyPnl.map((d: any, i: number) => ({ ...d, id: i }));
   }, [recentDailyPnl]);
 
-  
+  const hasLoggedTradeToday = useMemo(() => {
+    return rawTrades.some((t: any) => {
+      const d = t.openedAt || t.tradeDate || t.createdAt;
+      if (!d) return false;
+      try {
+        return toDateKey(new Date(d)) === todayDateKey;
+      } catch {
+        return false;
+      }
+    });
+  }, [rawTrades, todayDateKey]);
+
+  const showPlanStage1 =
+    planPrefsReady && dailyPlanEnabled && !hasTodayPlan && !isPlanSkippedToday;
+  const showPlanStage2 =
+    planPrefsReady &&
+    dailyPlanEnabled &&
+    hasTodayPlan &&
+    !hasLoggedTradeToday &&
+    !isFirstTradePromptDismissed;
+  const showPlanStage3 =
+    planPrefsReady &&
+    dailyPlanEnabled &&
+    hasTodayPlan &&
+    hasLoggedTradeToday &&
+    !todayPlanReviewed &&
+    !isReviewPromptDismissed;
 
   return (
     <motion.div
@@ -824,7 +861,7 @@ export default function Home() {
       <SubscriptionStatusBanner />
 
       {/* Mobile Greeting (Desktop uses the upper topbar greeting only) + Once-a-day Plan Bar */}
-      {(planPrefsReady && ((dailyPlanEnabled && !hasTodayPlan && !isPlanSkippedToday) || showSkipPrefPrompt)) ? (
+      {(showPlanStage1 || showPlanStage2 || showPlanStage3 || showSkipPrefPrompt) ? (
         <div className="px-1 flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Left: Greeting & Today's Date (Mobile only) */}
           <div className="shrink-0 md:hidden">
@@ -864,6 +901,90 @@ export default function Home() {
                     type="button"
                     onClick={() => setShowSkipPrefPrompt(false)}
                     aria-label="Dismiss"
+                    className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </motion.div>
+            ) : showPlanStage3 ? (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-primary/30 bg-primary/10 backdrop-blur-md shadow-sm w-full min-w-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                    Your trades are logged — now let&apos;s review your plan!
+                  </p>
+                  <p className="hidden sm:block text-[11px] text-muted-foreground truncate">
+                    Check off the goals you achieved today to track your daily plan consistency.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setPlanSheetInitialStep("trades");
+                      setIsPlanSheetOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Review Plan</span>
+                    <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsReviewPromptDismissed(true);
+                    }}
+                    aria-label="Close"
+                    title="Close"
+                    className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </motion.div>
+            ) : showPlanStage2 ? (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 backdrop-blur-md shadow-sm w-full min-w-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                    Now start your day with logging your first trade
+                  </p>
+                  <p className="hidden sm:block text-[11px] text-muted-foreground truncate">
+                    Your daily plan is set. Log your first execution to track your discipline.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsFirstTradePromptDismissed(true);
+                      setIsPlanLogTradeOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Log First Trade</span>
+                    <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIsFirstTradePromptDismissed(true);
+                    }}
+                    aria-label="Close"
+                    title="Close"
                     className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors cursor-pointer"
                   >
                     <X size={15} />
@@ -961,7 +1082,11 @@ export default function Home() {
       {/* Your Plan for Today Sheet */}
       <DailyPlanSheet
         isOpen={isPlanSheetOpen}
-        onClose={() => setIsPlanSheetOpen(false)}
+        initialStep={planSheetInitialStep}
+        onClose={() => {
+          setIsPlanSheetOpen(false);
+          setPlanSheetInitialStep("plan");
+        }}
         onRequestLogTrade={() => {
           setIsPlanSheetOpen(false);
           setTimeout(() => setIsPlanLogTradeOpen(true), 180);
