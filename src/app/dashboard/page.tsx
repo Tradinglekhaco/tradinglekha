@@ -884,7 +884,7 @@ export default function Home() {
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm w-full"
               >
                 <span className="text-xs sm:text-sm text-muted-foreground">
-                  Skipped for today — it&apos;ll show again tomorrow.
+                  Skipped for today. It will show again tomorrow.
                 </span>
                 <div className="flex items-center gap-2 shrink-0 ml-auto">
                   <button
@@ -909,14 +909,16 @@ export default function Home() {
               </motion.div>
             ) : showPlanStage3 ? (
               <motion.div
-                initial={{ opacity: 0, y: 4 }}
+                key="plan-stage-3"
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22 }}
-                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-primary/30 bg-primary/10 backdrop-blur-md shadow-sm w-full min-w-0"
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/80 bg-card/90 backdrop-blur-md shadow-sm w-full min-w-0"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
-                    Your trades are logged — now let&apos;s review your plan!
+                    Your trades are logged. Now let&apos;s review your plan.
                   </p>
                   <p className="hidden sm:block text-[11px] text-muted-foreground truncate">
                     Check off the goals you achieved today to track your daily plan consistency.
@@ -951,10 +953,12 @@ export default function Home() {
               </motion.div>
             ) : showPlanStage2 ? (
               <motion.div
-                initial={{ opacity: 0, y: 4 }}
+                key="plan-stage-2"
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22 }}
-                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 backdrop-blur-md shadow-sm w-full min-w-0"
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border/80 bg-card/90 backdrop-blur-md shadow-sm w-full min-w-0"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
@@ -969,7 +973,6 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       playSound("click");
-                      setIsFirstTradePromptDismissed(true);
                       setIsPlanLogTradeOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"

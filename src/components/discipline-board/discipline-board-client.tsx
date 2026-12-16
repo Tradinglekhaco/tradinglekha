@@ -58,6 +58,7 @@ import {
   getDailyPlan,
   saveDailyPlan,
   toDateKey,
+  getDailyPlanConsistencyStats,
 } from "@/lib/daily-plan";
 
 const TradingPsychologyTracker = dynamic(
@@ -893,9 +894,18 @@ export function DisciplineBoardClient() {
     }
   }, [activeAccountId]);
 
-  const score = (userDisc && userDisc.score > 0)
+  const planConsistency = useMemo(
+    () => (typeof window !== "undefined" ? getDailyPlanConsistencyStats() : null),
+    [todayPlan]
+  );
+
+  const baseScore = (userDisc && userDisc.score > 0)
     ? Math.max(0, Math.min(100, userDisc.score))
     : (localFallbackDiscipline?.score || (userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0));
+  const score =
+    planConsistency && planConsistency.daysPlanned > 0 && planConsistency.goalsTotal > 0 && baseScore > 0
+      ? Math.max(0, Math.min(100, Math.round(baseScore * 0.85 + planConsistency.adherencePct * 0.15)))
+      : baseScore;
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
   // Transformed 6 institutional fitness rings matching client weights:
@@ -1864,7 +1874,7 @@ export function DisciplineBoardClient() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-foreground">Today&apos;s Daily Plan</h3>
-                      {todayPlan.planText?.trim() && (
+                      {(todayPlan.planText?.trim() || todayPlan.updatedAt) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                           <Check size={10} strokeWidth={2.5} />
                           Plan Saved
@@ -1874,13 +1884,13 @@ export function DisciplineBoardClient() {
                         {todayPlan.bias || "No bias"}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-mono text-muted-foreground">
-                        Head {todayPlan.headScore ?? 7}/10
+                        Mindset {todayPlan.headScore ?? 7}/10
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {todayPlan.planText?.trim()
-                        ? todayPlan.planText
-                        : "No pre-market plan written for today yet. Set your bias, key levels, and checklist."}
+                      {planConsistency && planConsistency.daysPlanned > 0
+                        ? `${planConsistency.daysPlanned} days planned · ${planConsistency.daysReviewed} reviewed · ${planConsistency.adherencePct}% goal adherence (15% of Discipline Score)`
+                        : "Set your bias, mindset, and checklist goals for today."}
                     </p>
                   </div>
 
@@ -1893,9 +1903,98 @@ export function DisciplineBoardClient() {
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-center"
                   >
                     <PenLine size={13} />
-                    <span>{todayPlan.planText?.trim() ? "Edit Today's Plan" : "Write Today's Plan"}</span>
+                    <span>{(todayPlan.planText?.trim() || todayPlan.updatedAt) ? "View Today's Plan" : "Make Today's Plan"}</span>
                   </button>
                 </div>
+
+                {planConsistency && planConsistency.daysPlanned > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                    {/* Left: Circular Adherence Gauge + Summary Metrics */}
+                    <div className="md:col-span-5 flex items-center gap-4 p-3 rounded-xl border border-border/60 bg-secondary/20">
+                      <div className="relative w-14 h-14 shrink-0">
+                        <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90">
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="20"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="4.5"
+                            className="text-muted/40"
+                          />
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="20"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="4.5"
+                            strokeLinecap="round"
+                            strokeDasharray={125.6}
+                            strokeDashoffset={125.6 * (1 - planConsistency.adherencePct / 100)}
+                            className="text-emerald-500 transition-all duration-500"
+                          />
+                        </svg>
+                        <div className="absolute inset-0 flex items-center justify-center text-[11px] font-mono font-bold text-foreground">
+                          {planConsistency.adherencePct}%
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] flex-1">
+                        <div>
+                          <div className="text-muted-foreground">Planned</div>
+                          <div className="font-mono font-bold text-foreground">{planConsistency.daysPlanned}d</div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Reviewed</div>
+                          <div className="font-mono font-bold text-foreground">{planConsistency.daysReviewed}d</div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Goals</div>
+                          <div className="font-mono font-bold text-emerald-500">
+                            {planConsistency.goalsAchieved}/{planConsistency.goalsTotal}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Streak</div>
+                          <div className="font-mono font-bold text-amber-500">{planConsistency.streakDays}d</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right: 7-Day Visual Plan & Goal Consistency Bar Chart */}
+                    <div className="md:col-span-7 p-3 rounded-xl border border-border/60 bg-secondary/20 flex flex-col justify-between">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground mb-2">
+                        <span>7-DAY PLAN &amp; REVIEW CONSISTENCY</span>
+                        <span className="text-emerald-500 font-semibold">
+                          {planConsistency.adherencePct >= 75 ? "Consistent Execution" : "Building Habit"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1.5 items-end h-12">
+                        {planConsistency.recentDays.map((day) => (
+                          <div
+                            key={day.dateKey}
+                            className="flex flex-col items-center gap-1 h-full justify-end"
+                            title={`${day.dateKey}: ${day.planned ? (day.reviewed ? `Reviewed (${day.pct}% goals)` : "Planned") : "No plan"}`}
+                          >
+                            <div className="w-full max-w-[18px] flex-1 bg-muted/40 rounded-md overflow-hidden flex items-end">
+                              <div
+                                style={{ height: `${day.planned ? Math.max(20, day.pct) : 0}%` }}
+                                className={`w-full rounded-md transition-all duration-300 ${
+                                  day.reviewed
+                                    ? "bg-emerald-500"
+                                    : day.planned
+                                    ? "bg-amber-400"
+                                    : "bg-transparent"
+                                }`}
+                              />
+                            </div>
+                            <span className="text-[9px] font-mono text-muted-foreground">{day.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {todayPlan.checklist && todayPlan.checklist.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">

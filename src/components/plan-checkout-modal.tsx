@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { PlanBadge, ProDiamondIcon, PremiumDiamondIcon } from "@/components/plan-identifier";
 import { DEFAULT_PRICING_CONFIG, type DynamicPricingConfig } from "@/lib/pricing-defaults";
 
 export interface PlanCheckoutModalProps {
@@ -335,13 +336,17 @@ export function PlanCheckoutModal({
       : "proMonthly";
   const dynamicFeatureList = dynamicPricing[dynamicPlanKey]?.features;
   const inheritedFrom = fallbackFeatureGroup.inheritedFrom;
+  const normalizedInherited = (inheritedFrom || "").toLowerCase().trim();
+  const dedupedDynamicList = (dynamicFeatureList || []).filter(
+    (f) => f.toLowerCase().trim() !== normalizedInherited
+  );
   const baseFeatures =
-    dynamicFeatureList && dynamicFeatureList.length > 0
-      ? dynamicFeatureList.slice(0, fallbackFeatureGroup.highlighted.length)
+    dedupedDynamicList.length > 0
+      ? dedupedDynamicList.slice(0, fallbackFeatureGroup.highlighted.length)
       : fallbackFeatureGroup.highlighted;
   const extraFeatures =
-    dynamicFeatureList && dynamicFeatureList.length > 0
-      ? dynamicFeatureList.slice(fallbackFeatureGroup.highlighted.length)
+    dedupedDynamicList.length > 0
+      ? dedupedDynamicList.slice(fallbackFeatureGroup.highlighted.length)
       : fallbackFeatureGroup.more;
 
   const planTitle =
@@ -467,19 +472,17 @@ export function PlanCheckoutModal({
                         transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                         className="inline-flex items-center gap-2"
                       >
+                        {selectedPlan === "pro" && (
+                          <ProDiamondIcon className="w-5 h-5 text-[#1E56F0] dark:text-blue-400 shrink-0" />
+                        )}
                         {selectedPlan === "premium" && (
-                          <Crown className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
+                          <PremiumDiamondIcon className="w-5 h-5 shrink-0" />
                         )}
                         <span>{planTitle}</span>
                       </motion.span>
                     </AnimatePresence>
                   </h2>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] ${planBadgeClass}`}>
-                    {selectedPlan === "premium" && (
-                      <Crown className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
-                    )}
-                    <span>{planBadgeLabel}</span>
-                  </span>
+                  <PlanBadge plan={selectedPlan} size="sm" />
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 overflow-hidden">
                   <AnimatePresence mode="wait" initial={false}>
@@ -504,15 +507,12 @@ export function PlanCheckoutModal({
                     { id: "essential", label: "Essential", plan: "basic" as const, cycle: "monthly" as const },
                     { id: "pro-m", label: "Pro Monthly", plan: "pro" as const, cycle: "monthly" as const },
                     { id: "pro-y", label: "Pro Yearly", plan: "pro" as const, cycle: "yearly" as const },
-                    { id: "premium", label: "Premium", plan: "premium" as const, cycle: "yearly" as const },
                   ];
                   const activeIdx = Math.max(
                     0,
                     planTabs.findIndex((item) =>
                       item.plan === "basic"
                         ? selectedPlan === "basic"
-                        : item.plan === "premium"
-                        ? selectedPlan === "premium"
                         : selectedPlan === "pro" && billingCycle === item.cycle
                     )
                   );
@@ -523,12 +523,12 @@ export function PlanCheckoutModal({
                       ? "bg-amber-400"
                       : "bg-[#1E56F0]";
                   return (
-                    <div className="grid grid-cols-4 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
+                    <div className="grid grid-cols-3 items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-white/10 text-[11px] relative w-full">
                       <motion.div
                         initial={false}
                         animate={{ x: `${activeIdx * 100}%` }}
                         transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                        style={{ width: "calc((100% - 8px) / 4)" }}
+                        style={{ width: "calc((100% - 8px) / 3)" }}
                         className={`absolute top-1 bottom-1 left-1 rounded-lg pointer-events-none transition-colors duration-150 ${sliderColorClass}`}
                       />
                       {planTabs.map((item, idx) => {
@@ -544,19 +544,10 @@ export function PlanCheckoutModal({
                             }}
                             className={`relative z-10 py-2 px-1.5 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap text-center flex items-center justify-center gap-1 ${
                               isActive
-                                ? item.plan === "premium"
-                                  ? "text-zinc-950 font-bold"
-                                  : "text-white font-bold"
+                                ? "text-white font-bold"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                             }`}
                           >
-                            {item.plan === "premium" && (
-                              <Crown
-                                className={`w-3 h-3 shrink-0 ${
-                                  isActive ? "text-zinc-950 fill-zinc-950/30" : "text-amber-400 fill-amber-400"
-                                }`}
-                              />
-                            )}
                             <span>{item.label}</span>
                           </button>
                         );

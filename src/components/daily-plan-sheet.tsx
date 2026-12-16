@@ -230,7 +230,7 @@ export function DailyPlanSheet({
     playSound("success_save");
     toast.success(
       allDone
-        ? "Day review completed — disciplined session logged!"
+        ? "Day review completed! Disciplined session logged."
         : "Day review saved"
     );
     onClose();
@@ -342,7 +342,7 @@ export function DailyPlanSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 36 }}
             transition={{ type: "spring", damping: 32, stiffness: 360, mass: 0.9 }}
-            className="relative z-10 w-full md:max-w-[480px] h-[540px] max-h-[90dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)]"
+            className="relative z-10 w-full md:max-w-[500px] max-h-[90dvh] md:h-auto flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)] md:pb-0"
           >
             {/* Mobile Drag Pill */}
             <div className="md:hidden flex justify-center pt-2.5 pb-1">
@@ -414,8 +414,8 @@ export function DailyPlanSheet({
               </div>
             </div>
 
-            {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 custom-scrollbar">
+            {/* Body: scrollable on small phones, fits cleanly in viewport on desktop */}
+            <div className="flex-1 overflow-y-auto md:overflow-visible px-5 py-3.5 space-y-3.5 custom-scrollbar">
               {defaultPromptReason && !defaultPlan && (
                 <div className="p-3 rounded-2xl border border-primary/30 bg-primary/[0.06] space-y-2 animate-in fade-in">
                   <div className="flex items-start gap-2">

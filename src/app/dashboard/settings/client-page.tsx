@@ -2162,21 +2162,21 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   </thead>
                   <tbody className="divide-y divide-border/60 text-foreground">
                     <tr>
-                      <td className="py-3 pr-4 font-bold">Essential</td>
+                      <td className="py-3 pr-4"><PlanBadge plan="basic" size="sm" /></td>
                       <td className="py-3 px-4 font-mono">90 Days Rolling</td>
                       <td className="py-3 px-4 text-muted-foreground">Automated sliding window (Day 91 drops Day 1)</td>
                       <td className="py-3 px-4 font-mono text-muted-foreground">—</td>
                       <td className="py-3 pl-4">Manual CSV</td>
                     </tr>
                     <tr>
-                      <td className="py-3 pr-4 font-bold text-sky-500">Pro</td>
+                      <td className="py-3 pr-4"><PlanBadge plan="pro" size="sm" /></td>
                       <td className="py-3 px-4 font-mono font-bold">2 Years (730 Days)</td>
                       <td className="py-3 px-4 text-muted-foreground">Extended protection across active subscription</td>
                       <td className="py-3 px-4 font-mono text-amber-500 font-bold">14-Day Grace Window</td>
                       <td className="py-3 pl-4 font-bold text-emerald-500">Clean CSV Export</td>
                     </tr>
                     <tr>
-                      <td className="py-3 pr-4 font-bold text-emerald-500">Premium</td>
+                      <td className="py-3 pr-4"><PlanBadge plan="premium" size="sm" /></td>
                       <td className="py-3 px-4 font-mono font-bold text-emerald-500">Lifetime Permanent</td>
                       <td className="py-3 px-4 text-muted-foreground">Zero pruning • Permanent immutable cloud archive</td>
                       <td className="py-3 px-4 font-mono text-emerald-500 font-bold">Permanent Safety</td>

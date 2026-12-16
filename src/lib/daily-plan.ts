@@ -347,6 +347,13 @@ export interface DailyPlanConsistencyStats {
   goalsAchieved: number;
   goalsTotal: number;
   adherencePct: number;
+  recentDays: Array<{
+    dateKey: string;
+    label: string;
+    planned: boolean;
+    reviewed: boolean;
+    pct: number;
+  }>;
 }
 
 /** Computes daily planning, review, and checklist goal adherence stats from saved plans. */
@@ -359,9 +366,11 @@ export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
       goalsAchieved: 0,
       goalsTotal: 0,
       adherencePct: 0,
+      recentDays: [],
     };
   }
   const plannedDates: string[] = [];
+  const byDate = new Map<string, DailyPlanData>();
   let daysReviewed = 0;
   let goalsAchieved = 0;
   let goalsTotal = 0;
@@ -381,6 +390,7 @@ export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
       if (!hasPlan) continue;
       const dateKey = parsed.dateKey || key.replace(PLAN_STORAGE_PREFIX, "");
       plannedDates.push(dateKey);
+      byDate.set(dateKey, parsed);
 
       if (parsed.reviewedAt || parsed.dayCompleted) {
         daysReviewed += 1;
@@ -395,7 +405,7 @@ export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
   const uniqueDates = Array.from(new Set(plannedDates)).sort().reverse();
   let streakDays = 0;
   if (uniqueDates.length > 0) {
-    let cursor = new Date(uniqueDates[0] + "T00:00:00");
+    const cursor = new Date(uniqueDates[0] + "T00:00:00");
     for (const dKey of uniqueDates) {
       if (toDateKey(cursor) === dKey) {
         streakDays += 1;
@@ -409,6 +419,27 @@ export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
   const adherencePct =
     goalsTotal > 0 ? Math.round((goalsAchieved / goalsTotal) * 100) : 0;
 
+  const recentDays: DailyPlanConsistencyStats["recentDays"] = [];
+  const today = new Date();
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - offset);
+    const dk = toDateKey(d);
+    const entry = byDate.get(dk);
+    const total = Array.isArray(entry?.checklist) ? entry.checklist.length : 0;
+    const done = Array.isArray(entry?.checklist)
+      ? entry.checklist.filter((c) => c.done).length
+      : 0;
+    const pct = total > 0 ? Math.round((done / total) * 100) : entry ? 25 : 0;
+    recentDays.push({
+      dateKey: dk,
+      label: d.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2),
+      planned: Boolean(entry),
+      reviewed: Boolean(entry?.reviewedAt || entry?.dayCompleted),
+      pct,
+    });
+  }
+
   return {
     daysPlanned: uniqueDates.length,
     daysReviewed,
@@ -416,5 +447,6 @@ export function getDailyPlanConsistencyStats(): DailyPlanConsistencyStats {
     goalsAchieved,
     goalsTotal,
     adherencePct,
+    recentDays,
   };
 }
