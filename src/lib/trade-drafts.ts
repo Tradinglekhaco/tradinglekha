@@ -74,6 +74,14 @@ export function saveTradeDraft(draft: TradeDraft, userId?: string | null): Trade
     localStorage.setItem(getDraftStorageKey(userId), JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(TRADE_DRAFTS_EVENT, { detail: next }));
   } catch {}
+  try {
+    fetch("/api/trade-drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draft }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {}
   return next;
 }
 
@@ -85,5 +93,41 @@ export function deleteTradeDraft(draftId: string, userId?: string | null): Trade
     localStorage.setItem(getDraftStorageKey(userId), JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(TRADE_DRAFTS_EVENT, { detail: next }));
   } catch {}
+  try {
+    fetch(`/api/trade-drafts?id=${encodeURIComponent(draftId)}`, {
+      method: "DELETE",
+      keepalive: true,
+    }).catch(() => {});
+  } catch {}
   return next;
+}
+
+export async function syncTradeDraftsFromServer(userId?: string | null): Promise<TradeDraft[]> {
+  if (typeof window === "undefined") return [];
+  try {
+    const res = await fetch("/api/trade-drafts", { cache: "no-store" });
+    if (!res.ok) return getTradeDrafts(userId);
+    const data = await res.json();
+    const serverDrafts: TradeDraft[] = Array.isArray(data?.drafts) ? data.drafts : [];
+    localStorage.setItem(getDraftStorageKey(userId), JSON.stringify(serverDrafts));
+    window.dispatchEvent(new CustomEvent(TRADE_DRAFTS_EVENT, { detail: serverDrafts }));
+    return serverDrafts;
+  } catch {
+    return getTradeDrafts(userId);
+  }
+}
+
+/** Formats a draft's savedAt timestamp with a relative day label ("Today", "Yesterday", or short date) and time. */
+export function formatDraftTimestamp(savedAt: number): string {
+  const date = new Date(savedAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDraftDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfDraftDay) / 86400000);
+  if (diffDays === 0) return `Today · ${timeStr}`;
+  if (diffDays === 1) return `Yesterday · ${timeStr}`;
+  const dateStr = date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return `${dateStr} · ${timeStr}`;
 }

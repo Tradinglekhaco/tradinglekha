@@ -6,26 +6,80 @@ export async function GET(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const accountParam = req.nextUrl.searchParams.get("account")?.trim() || "";
+  const hasAccountFilter =
+    Boolean(accountParam) &&
+    accountParam.toLowerCase() !== "all" &&
+    accountParam.toLowerCase() !== "consolidated";
+
   try {
-    const setups = await prisma.setup.findMany({
-      where: { userId: user.id },
-      include: {
-        trades: {
-          select: {
-            id: true,
-            symbol: true,
-            side: true,
-            realizedPnl: true,
-            openedAt: true,
-            status: true,
+    const [setups, userAccounts] = await Promise.all([
+      prisma.setup.findMany({
+        where: { userId: user.id },
+        include: {
+          trades: {
+            select: {
+              id: true,
+              symbol: true,
+              side: true,
+              realizedPnl: true,
+              openedAt: true,
+              status: true,
+              accountId: true,
+              tradeMetadata: true,
+              account: { select: { id: true, name: true } },
+            },
+            orderBy: { openedAt: "desc" },
+            ...(hasAccountFilter ? {} : { take: 20 }),
           },
-          orderBy: { openedAt: "desc" },
-          take: 20,
         },
-      },
-      orderBy: { name: "asc" },
-    });
-    return NextResponse.json(setups);
+        orderBy: { name: "asc" },
+      }),
+      hasAccountFilter
+        ? prisma.account.findMany({
+            where: { userId: user.id },
+            orderBy: { createdAt: "asc" },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    if (!hasAccountFilter) {
+      return NextResponse.json(setups);
+    }
+
+    const resolveTradeAccountCategory = (t: any): string => {
+      if (userAccounts[0] && t.accountId === userAccounts[0].id) return "profile_1";
+      if (userAccounts[1] && t.accountId === userAccounts[1].id) return "profile_2";
+      if (userAccounts[2] && t.accountId === userAccounts[2].id) return "profile_3";
+
+      const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+      const rawMeta = String(meta.accountCategory || meta.accountId || "").toLowerCase();
+      if (rawMeta === "profile_2" || rawMeta === "secondary") return "profile_2";
+      if (rawMeta === "profile_3" || rawMeta === "additional" || rawMeta === "other") return "profile_3";
+      if (rawMeta === "profile_1" || rawMeta === "primary") return "profile_1";
+
+      const accName = String(t.account?.name || "").toLowerCase();
+      if (accName.includes("secondary")) return "profile_2";
+      if (accName.includes("gold") || accName.includes("additional") || accName.includes("commodity")) return "profile_3";
+      return "profile_1";
+    };
+
+    const targetNorm = accountParam.toLowerCase();
+    const filteredSetups = setups
+      .map((setup) => {
+        const matchingTrades = setup.trades.filter((t) => {
+          const cat = resolveTradeAccountCategory(t);
+          return cat === targetNorm || (t.accountId && t.accountId.toLowerCase() === targetNorm);
+        });
+        return {
+          ...setup,
+          trades: matchingTrades.slice(0, 20),
+        };
+      })
+      .filter((setup) => setup.trades.length > 0);
+
+    return NextResponse.json(filteredSetups);
   } catch (error) {
     console.error("GET /api/setups error:", error);
     return NextResponse.json({ error: "Server Error" }, { status: 500 });

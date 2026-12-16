@@ -76,7 +76,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { toast } from "sonner";
 import { LogTradeModal } from "@/components/log-trade-modal";
-import { getAccountName } from "@/lib/trade-accounts";
+import { getAccountName, filterTradesByAccount } from "@/lib/trade-accounts";
 import { addNotification } from "@/lib/notifications";
 
 const getPlaybookStorageKey = (accId: string) => `tradinglekha_playbook_strategies_v2_${accId || "profile_1"}`;
@@ -464,6 +464,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
   const [selectedStrategyId, setSelectedStrategyId] = useState<string | null>(null);
   const [userTrades, setUserTrades] = useState<any[]>([]);
+  const tradesAccountRef = useRef<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -473,13 +474,22 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   // Fetch verified trades to compute live dynamic numbers on playbook tiles & inline analysis
   useEffect(() => {
     let isMounted = true;
+    const requestedAccount = activeAccountId;
+    // Clear stale trades from previous account immediately so auto-detect never leaks across accounts
+    tradesAccountRef.current = null;
+    setUserTrades([]);
+
     async function loadTrades() {
       try {
-        const res = await fetch(`/api/trades?account=${activeAccountId}`, { cache: "no-store" });
+        const res = await fetch(`/api/trades?account=${encodeURIComponent(requestedAccount)}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           const list = Array.isArray(data) ? data : data.trades || [];
-          if (isMounted) setUserTrades(list);
+          const scopedList = filterTradesByAccount(list, requestedAccount);
+          if (isMounted) {
+            tradesAccountRef.current = requestedAccount;
+            setUserTrades(scopedList);
+          }
         }
       } catch (e) {
         console.error("Failed to load trades for playbook analysis", e);
@@ -670,7 +680,15 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
 
   // Auto-create Playbook cards for any setup present on logged/imported trades (keeps Playbook 1:1 with Analytics)
   useEffect(() => {
-    if (!mounted || userTrades.length === 0) return;
+    if (
+      !mounted ||
+      userTrades.length === 0 ||
+      tradesAccountRef.current !== activeAccountId ||
+      activeAccountId === "all" ||
+      activeAccountId === "consolidated"
+    ) {
+      return;
+    }
     const discoveredNames = new Set<string>();
     for (const t of userTrades) {
       const sName =

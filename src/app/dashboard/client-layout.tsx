@@ -72,6 +72,8 @@ import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-
 import {
   getTradeDrafts,
   deleteTradeDraft,
+  formatDraftTimestamp,
+  syncTradeDraftsFromServer,
   TRADE_DRAFTS_EVENT,
   type TradeDraft,
 } from "@/lib/trade-drafts";
@@ -132,6 +134,9 @@ function DashboardClientLayoutInner({
   useEffect(() => {
     if (typeof window === "undefined") return;
     setTradeDrafts(getTradeDrafts(user?.id));
+    syncTradeDraftsFromServer(user?.id).then((serverDrafts) => {
+      setTradeDrafts(serverDrafts);
+    });
     const onDraftsUpdated = (e: any) => {
       if (Array.isArray(e?.detail)) setTradeDrafts(e.detail);
       else setTradeDrafts(getTradeDrafts(user?.id));
@@ -1159,7 +1164,7 @@ function DashboardClientLayoutInner({
                         </p>
                         <p className="text-[10px] text-muted-foreground truncate">
                           {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
-                          {new Date(d.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {formatDraftTimestamp(d.savedAt)}
                         </p>
                       </div>
                       <button

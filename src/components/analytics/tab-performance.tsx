@@ -29,22 +29,31 @@ export function TabPerformance({
 
   useEffect(() => {
     let mounted = true;
-    fetch("/api/setups")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!mounted || !Array.isArray(data)) return;
-        const ids = new Set<string>();
-        const names = new Set<string>();
-        data.forEach((s: any) => {
-          if (s?.id) ids.add(String(s.id));
-          const n = (s?.nameNormalized || s?.name || "").trim().toLowerCase();
-          if (n) names.add(n);
-        });
-        setActiveSetups({ ids, names });
-      })
-      .catch(() => {});
+    const loadAccountSetups = () => {
+      const acc =
+        (typeof window !== "undefined" ? localStorage.getItem("tradinglekha_active_account") : null) ||
+        "profile_1";
+      fetch(`/api/setups?account=${encodeURIComponent(acc)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!mounted || !Array.isArray(data)) return;
+          const ids = new Set<string>();
+          const names = new Set<string>();
+          data.forEach((s: any) => {
+            if (s?.id) ids.add(String(s.id));
+            const n = (s?.nameNormalized || s?.name || "").trim().toLowerCase();
+            if (n) names.add(n);
+          });
+          setActiveSetups({ ids, names });
+        })
+        .catch(() => {});
+    };
+
+    loadAccountSetups();
+    window.addEventListener("accountChanged", loadAccountSetups);
     return () => {
       mounted = false;
+      window.removeEventListener("accountChanged", loadAccountSetups);
     };
   }, []);
 

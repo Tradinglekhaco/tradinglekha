@@ -39,6 +39,8 @@ import {
   getTradeDrafts,
   saveTradeDraft,
   deleteTradeDraft,
+  formatDraftTimestamp,
+  syncTradeDraftsFromServer,
   TRADE_DRAFTS_EVENT,
   type TradeDraft,
 } from "@/lib/trade-drafts";
@@ -343,9 +345,13 @@ export function LogTradeModal({
     };
   }, [existingTrade]);
 
-  const loadPlaybookSetups = useCallback(() => {
+  const loadPlaybookSetups = useCallback((accountOverride?: string) => {
     const list: any[] = [];
     const seenNames = new Set<string>();
+    const accId =
+      accountOverride ||
+      (typeof window !== "undefined" ? localStorage.getItem("tradinglekha_active_account") : null) ||
+      "profile_1";
 
     const DEMO_SETUP_NAMES = new Set([
       "mother candle breakout",
@@ -389,35 +395,45 @@ export function LogTradeModal({
       });
     };
 
-    // 1. Playbook Strategies in LocalStorage (user-created & configured, excluding demo mockups)
+    // 1. Playbook Strategies in LocalStorage scoped strictly to the selected trading account
     if (typeof window !== "undefined") {
       try {
-        const storedV2 = localStorage.getItem("tradinglekha_playbook_strategies_v2");
-        if (storedV2) {
-          const parsed = JSON.parse(storedV2);
+        const scopedRaw = localStorage.getItem(`tradinglekha_playbook_strategies_v2_${accId}`);
+        if (scopedRaw) {
+          const parsed = JSON.parse(scopedRaw);
           if (Array.isArray(parsed)) {
             parsed.forEach((s) => addSetup(s, "playbook"));
+          }
+        } else if (accId === "profile_1") {
+          const storedV2 = localStorage.getItem("tradinglekha_playbook_strategies_v2");
+          if (storedV2) {
+            const parsed = JSON.parse(storedV2);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((s) => addSetup(s, "playbook"));
+            }
           }
         }
       } catch (e) {
         console.error("Error reading stored playbook strategies:", e);
       }
 
-      try {
-        const storedLegacy = localStorage.getItem("tradinglekha_playbook_strategies");
-        if (storedLegacy) {
-          const parsed = JSON.parse(storedLegacy);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((s) => addSetup(s, "playbook"));
+      if (accId === "profile_1") {
+        try {
+          const storedLegacy = localStorage.getItem("tradinglekha_playbook_strategies");
+          if (storedLegacy) {
+            const parsed = JSON.parse(storedLegacy);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((s) => addSetup(s, "playbook"));
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
     }
 
     setAvailableSetups([...list]);
 
-    // 2. Fetch user's genuine setups from /api/setups (database source of truth)
-    fetch("/api/setups", { cache: "no-store" })
+    // 2. Fetch user's genuine setups from /api/setups scoped to the selected trading account
+    fetch(`/api/setups?account=${encodeURIComponent(accId)}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -607,6 +623,11 @@ export function LogTradeModal({
 
   // Target Portfolio Account & Profiles
   const [targetAccount, setTargetAccount] = useState<string>("profile_1");
+  useEffect(() => {
+    if (isOpen) {
+      loadPlaybookSetups(targetAccount);
+    }
+  }, [isOpen, targetAccount, loadPlaybookSetups]);
   const [availableProfiles, setAvailableProfiles] = useState<UserProfileAccount[]>([]);
 
   const permittedProfiles = useMemo(() => {
@@ -3065,6 +3086,11 @@ export function LogTradeModal({
       if (onTradeLogged) onTradeLogged();
       if (onTradeSaved && confirmedTrades[0]) onTradeSaved(confirmedTrades[0]);
 
+      if (activeDraftId) {
+        deleteTradeDraft(activeDraftId);
+        setActiveDraftId(null);
+      }
+      resetNewTradeForm();
       setIsOpen(false);
       setCsvTrades([]);
       setCsvFileName("");
@@ -3719,11 +3745,11 @@ export function LogTradeModal({
       setSaveButtonState("success");
       playSound("success_trade_added");
 
+      if (activeDraftId) {
+        deleteTradeDraft(activeDraftId);
+        setActiveDraftId(null);
+      }
       setTimeout(() => {
-        if (activeDraftId) {
-          deleteTradeDraft(activeDraftId);
-          setActiveDraftId(null);
-        }
         resetNewTradeForm();
         setIsOpen(false);
         setIsSaving(false);
@@ -3893,6 +3919,9 @@ export function LogTradeModal({
   useEffect(() => {
     if (typeof window === "undefined") return;
     setDrafts(getTradeDrafts());
+    syncTradeDraftsFromServer().then((serverDrafts) => {
+      setDrafts(serverDrafts);
+    });
     const onDraftsUpdated = (e: any) => {
       if (Array.isArray(e?.detail)) setDrafts(e.detail);
       else setDrafts(getTradeDrafts());
@@ -3901,13 +3930,16 @@ export function LogTradeModal({
     return () => window.removeEventListener(TRADE_DRAFTS_EVENT, onDraftsUpdated);
   }, []);
 
+  const activeDraftIdRef = useRef(activeDraftId);
+  activeDraftIdRef.current = activeDraftId;
+
   useEffect(() => {
     if (isOpen && initialDraft && !existingTrade) {
       applyDraft(initialDraft);
-    } else if (isOpen && initialDraft === null && !existingTrade && activeDraftId) {
+    } else if (isOpen && initialDraft === null && !existingTrade && activeDraftIdRef.current) {
       resetNewTradeForm();
     }
-  }, [isOpen, initialDraft, existingTrade, applyDraft, resetNewTradeForm, activeDraftId]);
+  }, [isOpen, initialDraft, existingTrade, applyDraft, resetNewTradeForm]);
 
   useEffect(() => {
     if (!showDraftPicker) return;
@@ -3955,10 +3987,14 @@ export function LogTradeModal({
   const isDirty = hasDraftContent;
 
   // Keep latest draft builder in a ref so tab-switch, unload, and unmount always flush synchronously
+  const isCsvMode = csvTrades.length > 0;
   const draftAutoSaveRef = useRef({
     isOpen,
     existingTrade,
     hasDraftContent,
+    isCsvMode,
+    isSaving,
+    isBatchSaving,
     activeDraftId,
     buildCurrentDraft,
   });
@@ -3966,27 +4002,30 @@ export function LogTradeModal({
     isOpen,
     existingTrade,
     hasDraftContent,
+    isCsvMode,
+    isSaving,
+    isBatchSaving,
     activeDraftId,
     buildCurrentDraft,
   };
 
   // 1. Silent debounced auto-save to draft while editing (no user prompt needed)
   useEffect(() => {
-    if (!isOpen || existingTrade || !hasDraftContent || typeof window === "undefined") return;
+    if (!isOpen || existingTrade || !hasDraftContent || isCsvMode || isSaving || isBatchSaving || typeof window === "undefined") return;
     const timer = window.setTimeout(() => {
       const draft = buildCurrentDraft();
       saveTradeDraft(draft);
       if (!activeDraftId) setActiveDraftId(draft.id);
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [isOpen, existingTrade, hasDraftContent, buildCurrentDraft, activeDraftId]);
+  }, [isOpen, existingTrade, hasDraftContent, isCsvMode, isSaving, isBatchSaving, buildCurrentDraft, activeDraftId]);
 
   // 2. Immediate silent auto-save on browser tab switch (visibilitychange), page unload, or route unmount
   useEffect(() => {
     if (typeof window === "undefined") return;
     const flushDraft = () => {
       const cur = draftAutoSaveRef.current;
-      if (cur.isOpen && !cur.existingTrade && cur.hasDraftContent) {
+      if (cur.isOpen && !cur.existingTrade && cur.hasDraftContent && !cur.isCsvMode && !cur.isSaving && !cur.isBatchSaving) {
         const draft = cur.buildCurrentDraft();
         saveTradeDraft(draft);
       }
@@ -4045,6 +4084,74 @@ export function LogTradeModal({
     setIsOpen(true);
   };
 
+  const renderDraftPickerContent = () => (
+    <>
+      <div className="px-3.5 py-2.5 border-b border-border/60 flex items-center justify-between bg-muted/40">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          Saved Drafts ({drafts.length})
+        </span>
+        {customTrigger && (
+          <button
+            type="button"
+            onClick={() => setShowDraftPicker(false)}
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+            aria-label="Close drafts menu"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+      <div className="max-h-56 overflow-y-auto divide-y divide-border/50">
+        {drafts.map((d) => (
+          <div
+            key={d.id}
+            onClick={() => {
+              applyDraft(d);
+              setShowDraftPicker(false);
+              setIsOpen(true);
+            }}
+            className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground truncate">
+                {d.symbol?.trim() || "Untitled Trade"}
+              </p>
+              <p className="text-[10px] text-muted-foreground truncate">
+                {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
+                {formatDraftTimestamp(d.savedAt)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const next = deleteTradeDraft(d.id);
+                setDrafts(next);
+                if (next.length === 0) setShowDraftPicker(false);
+              }}
+              className="p-1.5 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              aria-label="Delete draft"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          resetNewTradeForm();
+          setShowDraftPicker(false);
+          setIsOpen(true);
+        }}
+        className="w-full px-3.5 py-3 border-t border-border bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+      >
+        <Plus size={14} />
+        <span>New Trade</span>
+      </button>
+    </>
+  );
+
   const triggerElement = customTrigger ? (
     React.isValidElement(customTrigger) ? (
       React.cloneElement(customTrigger as React.ReactElement<any>, {
@@ -4084,59 +4191,7 @@ export function LogTradeModal({
             transition={{ duration: 0.16, ease: "easeOut" }}
             className="absolute bottom-full left-0 right-0 mb-2 z-[900] rounded-xl border border-border bg-card shadow-2xl overflow-hidden"
           >
-            <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between bg-muted/40">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Saved Drafts ({drafts.length})
-              </span>
-            </div>
-            <div className="max-h-48 overflow-y-auto divide-y divide-border/50">
-              {drafts.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    applyDraft(d);
-                    setShowDraftPicker(false);
-                    setIsOpen(true);
-                  }}
-                  className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      {d.symbol?.trim() || "Untitled Trade"}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground truncate">
-                      {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
-                      {new Date(d.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const next = deleteTradeDraft(d.id);
-                      setDrafts(next);
-                      if (next.length === 0) setShowDraftPicker(false);
-                    }}
-                    className="p-1 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    aria-label="Delete draft"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                resetNewTradeForm();
-                setShowDraftPicker(false);
-                setIsOpen(true);
-              }}
-              className="w-full px-3 py-2.5 border-t border-border bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Plus size={14} />
-              <span>New Trade</span>
-            </button>
+            {renderDraftPickerContent()}
           </motion.div>
         )}
       </AnimatePresence>
@@ -4146,6 +4201,29 @@ export function LogTradeModal({
   return (
     <>
       {triggerElement}
+      {mounted &&
+        typeof document !== "undefined" &&
+        Boolean(customTrigger) &&
+        showDraftPicker &&
+        drafts.length > 0 &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[998] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4"
+            onClick={() => setShowDraftPicker(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 14, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-2xl border border-border bg-card shadow-2xl overflow-hidden mb-2 sm:mb-0"
+            >
+              {renderDraftPickerContent()}
+            </motion.div>
+          </div>,
+          document.body
+        )}
       {mounted &&
         typeof document !== "undefined" &&
         createPortal(
@@ -7110,7 +7188,7 @@ export function LogTradeModal({
                 className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Trash2 size={13} />
-                <span>Delete</span>
+                <span>Discard</span>
               </button>
               <button
                 type="button"
@@ -7119,12 +7197,12 @@ export function LogTradeModal({
                   saveTradeDraft(draft);
                   setShowDiscardConfirm(false);
                   setIsOpen(false);
-                  toast.success("Trade saved to drafts");
+                  toast.success("Trade saved as draft");
                 }}
                 className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <FileEdit size={13} />
-                <span>Save Draft</span>
+                <span>Save as Draft</span>
               </button>
             </div>
           </div>
