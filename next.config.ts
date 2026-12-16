@@ -45,6 +45,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   compress: true,
+  productionBrowserSourceMaps: false,
   serverExternalPackages: ["pg", "pg-native", "@prisma/adapter-pg"],
   images: {
     formats: ['image/avif', 'image/webp'],
@@ -60,6 +61,8 @@ const nextConfig: NextConfig = {
       "lucide-react",
       "recharts",
       "framer-motion",
+      "motion",
+      "lightswind",
       "date-fns",
       "@untitledui/icons",
       "react-aria-components",

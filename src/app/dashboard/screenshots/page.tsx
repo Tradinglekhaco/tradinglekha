@@ -36,7 +36,11 @@ import {
   Tag
 } from 'lucide-react';
 import { getTradeScreenshots } from '@/lib/screenshots/trade-screenshots';
-import { LogTradeModal } from '@/components/log-trade-modal';
+import dynamic from 'next/dynamic';
+const LogTradeModal = dynamic(
+  () => import('@/components/log-trade-modal').then((m) => m.LogTradeModal),
+  { ssr: false }
+);
 import { MobileCarousel, MobileDropdown } from '@/components/mobile/mobile-selectors';
 import { SiteConfirmModal } from '@/components/ui/site-confirm-modal';
 import { dedupedFetch, reconcileTrades, getTradesFromMemory, setTradesInMemory, getStoredTrades, getCacheUserId } from '@/lib/client-cache';

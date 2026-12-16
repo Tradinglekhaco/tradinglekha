@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
@@ -75,7 +76,10 @@ import { Badge } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { toast } from "sonner";
-import { LogTradeModal } from "@/components/log-trade-modal";
+const LogTradeModal = dynamic(
+  () => import("@/components/log-trade-modal").then((m) => m.LogTradeModal),
+  { ssr: false }
+);
 import { getAccountName, filterTradesByAccount } from "@/lib/trade-accounts";
 import { addNotification } from "@/lib/notifications";
 

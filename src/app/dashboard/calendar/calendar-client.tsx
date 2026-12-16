@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useLayoutEffect, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { formatCompactNumber } from "@/lib/utils";
 import { useExchangeRate, detectTradeCurrency, convertPnl, getTradeFxRate } from "@/lib/exchange-rate";
 import { 
@@ -15,7 +16,10 @@ import {
 } from "@/lib/trade-accounts";
 import { RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
-import { LogTradeModal } from "@/components/log-trade-modal";
+const LogTradeModal = dynamic(
+  () => import("@/components/log-trade-modal").then((m) => m.LogTradeModal),
+  { ssr: false }
+);
 import { 
   dedupedFetch, 
   reconcileTrades, 

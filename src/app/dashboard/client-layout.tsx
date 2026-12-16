@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -38,7 +39,10 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoLink } from "@/components/logo";
-import { LogTradeModal } from "@/components/log-trade-modal";
+const LogTradeModal = dynamic(
+  () => import("@/components/log-trade-modal").then((m) => m.LogTradeModal),
+  { ssr: false }
+);
 import { AccountSwitcher } from "@/components/account-switcher";
 import { isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, ProDiamondIcon } from "@/components/plan-identifier";
@@ -56,9 +60,15 @@ import {
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
-import { MoodCheckinModal } from "@/components/mood-checkin-modal";
+const MoodCheckinModal = dynamic(
+  () => import("@/components/mood-checkin-modal").then((m) => m.MoodCheckinModal),
+  { ssr: false }
+);
 import { DailyLossAlertBanner } from "@/components/daily-loss-alert-banner";
-import { ShareStatsCardButton } from "@/components/share-stats-card-modal";
+const ShareStatsCardButton = dynamic(
+  () => import("@/components/share-stats-card-modal").then((m) => m.ShareStatsCardButton),
+  { ssr: false }
+);
 import { syncDominantCurrency } from "@/lib/currency";
 import { MobileTopBar } from "@/components/mobile/mobile-top-bar";
 import { MobileDrawer } from "@/components/mobile/mobile-drawer";
