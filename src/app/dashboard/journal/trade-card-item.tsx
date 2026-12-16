@@ -3,6 +3,7 @@
 import React, { memo } from "react";
 import { getTradeFxRate, getLockedTradePnl } from "@/lib/exchange-rate";
 import { getTradeScreenshots } from "@/lib/screenshots/trade-screenshots";
+import { isBrokerVerifiedTrade } from "@/lib/verification/integrity-service";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   TrendingUp,
@@ -136,17 +137,8 @@ export const TradeCardItem = memo(function TradeCardItem({
     trade.tradeMetadata && typeof trade.tradeMetadata === "object"
       ? trade.tradeMetadata
       : {};
-  const source = String(trade.source || "").toLowerCase();
   const brokerName = String(trade.brokerName || "").toLowerCase().trim();
-  const isDirectBroker =
-    Boolean(trade.brokerTradeId) ||
-    Boolean((trade as any).syncedAt) ||
-    source.startsWith("broker_") ||
-    source.startsWith("webhook_") ||
-    (Boolean(brokerName) &&
-      brokerName !== "manual" &&
-      brokerName !== "csv" &&
-      brokerName !== "null");
+  const isDirectBroker = isBrokerVerifiedTrade(trade);
   const isFlagged =
     meta.verificationStatus === "FLAGGED" ||
     meta.integrityCheck?.status === "FLAGGED";

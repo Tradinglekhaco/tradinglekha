@@ -120,19 +120,6 @@ export async function validateCsvForLeaderboard(
     },
   });
 
-  // If flagged, register in LeaderboardFlaggedUser for admin review
-  if (flaggedReasons.length > 0) {
-    await prisma.leaderboardFlaggedUser.create({
-      data: {
-        userId,
-        period: "allTime",
-        reason: `CSV Security Flag: ${flaggedReasons.join(" | ")} (File: ${fileName})`,
-        fileHash,
-        status: "PENDING",
-      },
-    });
-  }
-
   return {
     passed: true,
     flaggedReasons,

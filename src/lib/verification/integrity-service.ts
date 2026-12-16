@@ -16,6 +16,34 @@
 
 export type VerificationStatus = "VERIFIED" | "UNVERIFIED" | "FLAGGED";
 
+/**
+ * Returns true ONLY for trades synced directly via a connected broker API/webhook.
+ * Manual, CSV, and OCR/screenshot imports are never considered broker-verified.
+ */
+export function isBrokerVerifiedTrade(trade: {
+  source?: string | null;
+  brokerTradeId?: string | null;
+  syncedAt?: Date | string | null;
+  brokerName?: string | null;
+}): boolean {
+  const source = String(trade?.source || "").toLowerCase().trim();
+  if (
+    source === "csv" ||
+    source === "csv_import" ||
+    source === "manual" ||
+    source === "ocr" ||
+    source === "screenshot" ||
+    source.startsWith("csv")
+  ) {
+    return false;
+  }
+  return (
+    Boolean((trade as any)?.syncedAt) ||
+    source.startsWith("broker_") ||
+    source.startsWith("webhook_")
+  );
+}
+
 export interface IntegrityCheckResult {
   status: VerificationStatus;
   score: number; // 0 to 100
@@ -576,15 +604,8 @@ export function verifyTradeIntegrity(trade: {
   const passedChecks: string[] = [];
   let score = 100;
 
-  // 1. Broker confirmation check
-  const source = String(trade.source || "").toLowerCase();
-  const brokerName = String(trade.brokerName || "").toLowerCase().trim();
-  const isDirectBroker =
-    Boolean(trade.brokerTradeId) ||
-    Boolean((trade as any).syncedAt) ||
-    source.startsWith("broker_") ||
-    source.startsWith("webhook_") ||
-    (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+  // 1. Broker confirmation check (strictly BrokerSync / webhook only)
+  const isDirectBroker = isBrokerVerifiedTrade(trade);
 
   const brokerCheck = isDirectBroker
     ? { passed: true, message: `Verified Direct Broker fill ticket: ${trade.brokerTradeId || trade.brokerName || "EXCHANGE_DIRECT"}` }

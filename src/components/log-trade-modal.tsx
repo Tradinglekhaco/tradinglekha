@@ -3206,8 +3206,8 @@ export function LogTradeModal({
           .then((res) => res.json())
           .then((valData) => {
             if (valData && valData.flagged) {
-              toast.info("Flagged for Fair Review", {
-                description: "File imported as Unverified. Anomalies flagged for leaderboard admin audit.",
+              toast.info("CSV Imported as Unverified", {
+                description: "Trades imported from CSV are marked Unverified until BrokerSync is connected.",
               });
             }
           })
@@ -4299,9 +4299,9 @@ export function LogTradeModal({
                       if ((e.target as HTMLElement)?.closest("button, a, input, select")) return;
                       sheetDragControls.start(e);
                     }}
-                    className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex justify-between items-center bg-card shrink-0 select-none"
+                    className="relative overflow-hidden px-4 sm:px-6 py-3 sm:py-4 border-b border-border flex justify-between items-center bg-card shrink-0 select-none"
                   >
-                    <div>
+                    <div className="min-w-0 pr-2">
                       <h2 className="text-base sm:text-lg font-bold text-foreground">
                         {existingTrade ? `Edit Trade — ${symbol || existingTrade.symbol}` : "Log Execution"}
                       </h2>
@@ -4318,6 +4318,66 @@ export function LogTradeModal({
                     >
                       <X size={18} />
                     </button>
+
+                    {/* Horizontal expanding close-confirmation bar (expands right-to-left inside the header) */}
+                    <AnimatePresence>
+                      {showDiscardConfirm && (
+                        <motion.div
+                          initial={{ scaleX: 0.15, opacity: 0 }}
+                          animate={{ scaleX: 1, opacity: 1 }}
+                          exit={{ scaleX: 0.15, opacity: 0 }}
+                          transition={{ duration: 0.18, ease: "easeOut" }}
+                          style={{ transformOrigin: "right center" }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="absolute inset-0 z-30 bg-card/98 backdrop-blur-sm px-3 sm:px-6 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-xs font-semibold text-muted-foreground truncate hidden sm:inline">
+                            Save incomplete trade?
+                          </span>
+                          <div className="flex items-center justify-end gap-1.5 sm:gap-2 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const draft = buildCurrentDraft();
+                                saveTradeDraft(draft);
+                                setShowDiscardConfirm(false);
+                                setIsOpen(false);
+                                toast.success("Trade saved as draft");
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                            >
+                              <FileEdit size={13} />
+                              <span>Save as Draft</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeDraftId) {
+                                  deleteTradeDraft(activeDraftId);
+                                  setActiveDraftId(null);
+                                }
+                                resetNewTradeForm();
+                                setShowDiscardConfirm(false);
+                                setIsOpen(false);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                            >
+                              <Trash2 size={13} />
+                              <span>Discard</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowDiscardConfirm(false)}
+                              className="p-2 rounded-xl bg-secondary hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                              aria-label="Keep editing"
+                              title="Keep editing"
+                            >
+                              <X size={16} />
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
 
               {/* Mobile Account & Currency Subheader */}
@@ -5087,6 +5147,35 @@ export function LogTradeModal({
                         </div>
                       </div>
 
+                      {screenshotUrl && (
+                        <div className="flex items-center gap-2.5 p-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5">
+                          <button
+                            type="button"
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="relative aspect-video w-20 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group"
+                            title="Tap to preview full chart"
+                          >
+                            <img
+                              src={screenshotUrl}
+                              alt="Attached trade chart preview"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-semibold text-foreground truncate">
+                              Chart attached ({currentCsvTrade?.symbol || symbol || "Trade"})
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setIsLightboxOpen(true)}
+                              className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                            >
+                              Tap to preview full image
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="relative">
                         <button
                           type="button"
@@ -5455,6 +5544,46 @@ export function LogTradeModal({
                         </span>
                       </div>
                     </div>
+
+                    {screenshotUrl && csvTrades.length === 0 && (
+                      <div className="flex items-center gap-2.5 p-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5">
+                        <button
+                          type="button"
+                          onClick={() => setIsLightboxOpen(true)}
+                          className="relative aspect-video w-20 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer"
+                          title="Tap to preview full chart"
+                        >
+                          <img
+                            src={screenshotUrl}
+                            alt="Attached chart preview"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-foreground truncate">
+                            Chart screenshot attached
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setIsLightboxOpen(true)}
+                            className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            Tap to preview
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScreenshotUrl("");
+                            if (attachFileInputRef.current) attachFileInputRef.current.value = "";
+                          }}
+                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                          aria-label="Remove chart screenshot"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                       {/* Row 1: Market Type, Asset / Symbol */}
@@ -6715,19 +6844,12 @@ export function LogTradeModal({
                                 playSound("click");
                                 setActiveNoteTab("POSITIVE");
                               }}
-                              className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                              className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer border ${
                                 activeNoteTab === "POSITIVE"
-                                  ? "text-emerald-500 font-bold"
-                                  : "text-muted-foreground hover:text-foreground"
+                                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-500 shadow-xs"
+                                  : "border-transparent text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              {activeNoteTab === "POSITIVE" && (
-                                <motion.div
-                                  layoutId="trade-note-active-tab-pill"
-                                  className="absolute inset-0 bg-emerald-500/15 border border-emerald-500/30 rounded-lg shadow-xs"
-                                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                                />
-                              )}
                                 <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                   <CheckCircle2 size={12} />
                                   Positive
@@ -6743,19 +6865,12 @@ export function LogTradeModal({
                                 playSound("click");
                                 setActiveNoteTab("NEGATIVE");
                               }}
-                              className={`relative flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                              className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer border ${
                                 activeNoteTab === "NEGATIVE"
-                                  ? "text-rose-500 font-bold"
-                                  : "text-muted-foreground hover:text-foreground"
+                                  ? "bg-rose-500/15 border-rose-500/30 text-rose-500 shadow-xs"
+                                  : "border-transparent text-muted-foreground hover:text-foreground"
                               }`}
                             >
-                              {activeNoteTab === "NEGATIVE" && (
-                                <motion.div
-                                  layoutId="trade-note-active-tab-pill"
-                                  className="absolute inset-0 bg-rose-500/15 border border-rose-500/30 rounded-lg shadow-xs"
-                                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                                />
-                              )}
                                 <span className="relative z-10 flex items-center gap-1 text-[11px]">
                                   <AlertTriangle size={12} />
                                   Negative
@@ -7134,81 +7249,6 @@ export function LogTradeModal({
           document.body
         )}
 
-      {mounted && showDiscardConfirm && typeof document !== "undefined" && createPortal(
-        <div
-          className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-150"
-          onClick={() => setShowDiscardConfirm(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border bg-amber-500/10 border-amber-500/25 text-amber-500">
-                  <FileEdit size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-foreground leading-snug">
-                    Save Trade as Draft?
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    You have an incomplete trade log. Save it to drafts or delete it.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDiscardConfirm(false)}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-border/60">
-              <button
-                type="button"
-                onClick={() => setShowDiscardConfirm(false)}
-                className="px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold text-foreground transition-colors cursor-pointer"
-              >
-                Keep Editing
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeDraftId) {
-                    deleteTradeDraft(activeDraftId);
-                    setActiveDraftId(null);
-                  }
-                  resetNewTradeForm();
-                  setShowDiscardConfirm(false);
-                  setIsOpen(false);
-                }}
-                className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <Trash2 size={13} />
-                <span>Discard</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const draft = buildCurrentDraft();
-                  saveTradeDraft(draft);
-                  setShowDiscardConfirm(false);
-                  setIsOpen(false);
-                  toast.success("Trade saved as draft");
-                }}
-                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <FileEdit size={13} />
-                <span>Save as Draft</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
     </>
   );
 }

@@ -70,7 +70,6 @@ export function AdminClientLayout({
     {
       title: "Moderation & Content",
       items: [
-        { href: "/tl-ops-9x7k/flagged", icon: <Flag size={16} />, label: "Flagged Trades" },
         { href: "/tl-ops-9x7k/feedback", icon: <Inbox size={16} />, label: "Suggestions & Reports" },
         { href: "/tl-ops-9x7k/leaderboard", icon: <Trophy size={16} />, label: "Leaderboard & Scoring" },
         { href: "/tl-ops-9x7k/blog", icon: <FileText size={16} />, label: "Blog Studio" },

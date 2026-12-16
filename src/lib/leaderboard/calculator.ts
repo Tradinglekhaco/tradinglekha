@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isBrokerVerifiedTrade } from "@/lib/verification/integrity-service";
 
 export interface AccountStatsSummary {
   accountId: string;
@@ -139,14 +140,7 @@ export async function calculateUserLeaderboardMetrics(
   // Unverified trades (manual, CSV, OCR without active broker sync, or anomaly checked without broker) are strictly excluded from competitive rank & scores.
   const verifiedTrades = trades.filter((t) => {
     const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-    const source = String(t.source || "").toLowerCase();
-    const brokerName = String(t.brokerName || "").toLowerCase().trim();
-    const isDirectBroker =
-      Boolean(t.brokerTradeId) ||
-      Boolean((t as any).syncedAt) ||
-      source.startsWith("broker_") ||
-      source.startsWith("webhook_") ||
-      (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+    const isDirectBroker = isBrokerVerifiedTrade(t);
     const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
 
     if (isFlagged) return false;

@@ -797,7 +797,9 @@ export function CalendarClient({
               })}
             </div>
 
-            <button className="tc-today" onClick={() => { playSound("click"); setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
+            {!demoMode && (
+              <button className="tc-today" onClick={() => { playSound("click"); setYm({ y: today.getFullYear(), m: today.getMonth() }); setSelected(today.getDate()); }}>Today</button>
+            )}
             <button className="tc-arrow" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Enter full screen"} title={full ? "Exit full screen" : "Full screen"}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 {full ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
@@ -843,7 +845,7 @@ export function CalendarClient({
                 const style = { animationDelay: `${(row + col) * 26}ms` };
                 const isHot = selected == null && i === hover;
                 const isSelected = selected === d;
-                const isToday = isTodayDate(d);
+                const isToday = !demoMode && isTodayDate(d);
                 const hasTrades = Boolean(info && Array.isArray(info.trades) && info.trades.length > 0);
                 const inPastOrToday = d <= (y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 99);
                 const showDot = demoMode

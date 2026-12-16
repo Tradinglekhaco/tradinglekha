@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { getTradeAccountCategory } from "@/lib/trade-accounts";
+import { isBrokerVerifiedTrade } from "@/lib/verification/integrity-service";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -710,14 +711,7 @@ export async function GET(req: Request) {
       const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
 
       const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-      const source = String(t.source || "").toLowerCase();
-      const brokerName = String(t.brokerName || "").toLowerCase().trim();
-      const isDirectBroker =
-        Boolean(t.brokerTradeId) ||
-        Boolean(t.syncedAt) ||
-        source.startsWith("broker_") ||
-        source.startsWith("webhook_") ||
-        (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+      const isDirectBroker = isBrokerVerifiedTrade(t);
       const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
 
       const verificationStatus: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isFlagged
@@ -1158,14 +1152,7 @@ export async function GET(req: Request) {
       const accDisplayName = t.account?.name || (accountCat === 'profile_2' ? 'Secondary Account' : accountCat === 'profile_3' ? 'Additional Account' : 'Primary Account');
 
       const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
-      const source = String(t.source || "").toLowerCase();
-      const brokerName = String(t.brokerName || "").toLowerCase().trim();
-      const isDirectBroker =
-        Boolean(t.brokerTradeId) ||
-        Boolean(t.syncedAt) ||
-        source.startsWith("broker_") ||
-        source.startsWith("webhook_") ||
-        (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+      const isDirectBroker = isBrokerVerifiedTrade(t);
       const isFlagged = meta.verificationStatus === "FLAGGED" || meta.integrityCheck?.status === "FLAGGED";
 
       const verificationStatus: "VERIFIED" | "UNVERIFIED" | "FLAGGED" = isFlagged

@@ -217,7 +217,6 @@ export default function AdminOverviewPage() {
           { href: "/tl-ops-9x7k/notifications", label: "Push Notifications", desc: "Broadcast alerts", icon: <Bell size={15} className="text-emerald-500" /> },
           { href: "/tl-ops-9x7k/users", label: "Users & Access", desc: `${kpis?.totalUsers ?? 0} traders`, icon: <Users size={15} className="text-blue-500" /> },
           { href: "/tl-ops-9x7k/subscriptions", label: "Subscriptions", desc: `${kpis?.paidUsers ?? 0} paid`, icon: <Receipt size={15} className="text-emerald-500" /> },
-          { href: "/tl-ops-9x7k/flagged", label: "Flagged Trades", desc: "Moderation queue", icon: <Flag size={15} className="text-rose-500" /> },
           { href: "/tl-ops-9x7k/leaderboard", label: "Leaderboard", desc: "Rankings & scoring", icon: <Trophy size={15} className="text-amber-500" /> },
           { href: "/tl-ops-9x7k/testimonials", label: "Testimonials", desc: "Wall of Love", icon: <MessageSquareQuote size={15} className="text-purple-500" /> },
         ].map((ctrl) => (
@@ -542,24 +541,6 @@ export default function AdminOverviewPage() {
                   <div className="text-xs font-bold text-foreground">Refunds &amp; Billing</div>
                   <div className="text-[11px] text-muted-foreground">
                     {kpis?.pendingRefunds ?? 0} pending review
-                  </div>
-                </div>
-              </div>
-              <ArrowUpRight size={15} className="text-muted-foreground group-hover:text-foreground transition-colors" />
-            </Link>
-
-            <Link
-              href="/tl-ops-9x7k/flagged"
-              className="p-3.5 rounded-xl border border-border/70 bg-secondary/30 hover:bg-secondary/60 transition-colors flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center">
-                  <Flag size={16} />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-foreground">Flagged Anomalies</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {kpis?.flaggedUsersCount ?? 0} flagged accounts
                   </div>
                 </div>
               </div>

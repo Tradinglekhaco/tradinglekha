@@ -478,8 +478,6 @@ export default function AdminUsersPage() {
               <option value="ALL">All Status</option>
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
-              <option value="verified">Verified Traders</option>
-              <option value="unverified">Unverified</option>
             </select>
           </div>
         </div>
@@ -493,7 +491,6 @@ export default function AdminUsersPage() {
               <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 <th className="py-3 px-5">Trader Identity</th>
                 <th className="py-3 px-4">Tier</th>
-                <th className="py-3 px-4">Verification</th>
                 <th className="py-3 px-4">Discipline</th>
                 <th className="py-3 px-4">Trades</th>
                 <th className="py-3 px-4">Status</th>
@@ -504,14 +501,14 @@ export default function AdminUsersPage() {
             <tbody className="divide-y divide-border/50 text-xs">
               {loading && users.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground">
                     <Loader2 size={24} className="animate-spin mx-auto mb-2 text-primary" />
                     <span>Loading traders from database...</span>
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground">
                     No users matching criteria found.
                   </td>
                 </tr>
@@ -546,19 +543,6 @@ export default function AdminUsersPage() {
                           {normalizedTier}
                         </span>
                       </td>
-                      {/* Feature 6: Verification Status Badge */}
-                      <td className="py-3.5 px-4">
-                        {u.isVerifiedTrader ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
-                            <ShieldCheck size={11} className="text-emerald-500" />
-                            <span>VERIFIED</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-mono">
-                            <span>UNVERIFIED</span>
-                          </span>
-                        )}
-                      </td>
                       <td className="py-3.5 px-4 font-mono font-semibold text-foreground">
                         <span className={u.disciplineScore >= 80 ? "text-emerald-500" : "text-amber-500"}>
                           {u.disciplineScore} / 100
@@ -583,21 +567,6 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <div className="inline-flex items-center gap-1.5 relative">
-                          {/* Solid Verification Control Button */}
-                          <button
-                            onClick={() => handleToggleVerify(u.id, u.isVerifiedTrader, u.name)}
-                            disabled={isBusy}
-                            className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors flex items-center gap-1 disabled:opacity-50 ${
-                              u.isVerifiedTrader
-                                ? "bg-amber-600 hover:bg-amber-700 text-white"
-                                : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                            }`}
-                            title={u.isVerifiedTrader ? "Revoke Verification" : "Verify User Account"}
-                          >
-                            <ShieldCheck size={12} />
-                            <span>{u.isVerifiedTrader ? "Revoke" : "Verify"}</span>
-                          </button>
-
                           <button
                             onClick={() => setEditingUser(u)}
                             className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 cursor-pointer transition-colors"

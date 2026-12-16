@@ -2,7 +2,7 @@ import { useState, useMemo, memo } from "react";
 import { motion } from "framer-motion";
 import { ExternalLink, Image as ImageIcon, Zap, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Check, Maximize2, ZoomIn, ZoomOut, RotateCcw, X, FileSpreadsheet, Hash, Copy, FileText } from "lucide-react";
 import { getTradeAccountCategory, getAccountName } from "@/lib/trade-accounts";
-import { verifyTradeIntegrity } from "@/lib/verification/integrity-service";
+import { verifyTradeIntegrity, isBrokerVerifiedTrade } from "@/lib/verification/integrity-service";
 import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { resolveTradeTimeframe } from "@/lib/timeframe";
 
@@ -672,14 +672,7 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
 
       {/* Section: Exchange Forensic & Anti-Fraud Integrity Audit */}
       {(() => {
-        const source = String(trade.source || "").toLowerCase();
-        const brokerName = String(trade.brokerName || "").toLowerCase().trim();
-        const isDirectBroker =
-          Boolean(trade.brokerTradeId) ||
-          Boolean((trade as any).syncedAt) ||
-          source.startsWith("broker_") ||
-          source.startsWith("webhook_") ||
-          (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+        const isDirectBroker = isBrokerVerifiedTrade(trade);
         const isAnomalyVerified = integrity.status === "VERIFIED" || trade.tradeMetadata?.verificationStatus === "VERIFIED";
         const isFlagged = integrity.status === "FLAGGED" || trade.tradeMetadata?.verificationStatus === "FLAGGED";
 

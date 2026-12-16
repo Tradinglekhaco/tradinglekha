@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Badge } from "@/components/base/badges/badges";
 import dynamic from "next/dynamic";
 import { exportTradesToCsv } from "@/lib/csv-export";
+import { isBrokerVerifiedTrade } from "@/lib/verification/integrity-service";
 
 const LogTradeModal = dynamic(
   () => import("@/components/log-trade-modal").then((mod) => mod.LogTradeModal),
@@ -929,14 +930,7 @@ function JournalContent() {
     if (verificationFilter !== "all") {
       result = result.filter((trade: any) => {
         const meta = trade.tradeMetadata && typeof trade.tradeMetadata === "object" ? trade.tradeMetadata : {};
-        const source = String(trade.source || "").toLowerCase();
-        const brokerName = String(trade.brokerName || "").toLowerCase().trim();
-        const isDirectBroker =
-          Boolean(trade.brokerTradeId) ||
-          Boolean((trade as any).syncedAt) ||
-          source.startsWith("broker_") ||
-          source.startsWith("webhook_") ||
-          (Boolean(brokerName) && brokerName !== "manual" && brokerName !== "csv" && brokerName !== "null");
+        const isDirectBroker = isBrokerVerifiedTrade(trade);
         const isFlagged =
           meta.verificationStatus === "FLAGGED" ||
           meta.integrityCheck?.status === "FLAGGED";

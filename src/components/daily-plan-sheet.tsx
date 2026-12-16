@@ -64,6 +64,8 @@ export function DailyPlanSheet({
   const [draftPlanText, setDraftPlanText] = useState("");
   const [isEditingChecklist, setIsEditingChecklist] = useState(false);
   const [newCheckItem, setNewCheckItem] = useState("");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingItemText, setEditingItemText] = useState("");
   const [previousPlan, setPreviousPlan] = useState<DailyPlanData | null>(null);
   const [defaultPlan, setDefaultPlan] = useState<DefaultDailyPlanData | null>(null);
   const [isPrefilledFromDefault, setIsPrefilledFromDefault] = useState(false);
@@ -262,6 +264,24 @@ export function DailyPlanSheet({
     }
   };
 
+  const saveEditedChecklistItem = (id: string) => {
+    const trimmed = editingItemText.trim();
+    if (!trimmed) {
+      setEditingItemId(null);
+      return;
+    }
+    playSound("click");
+    const nextList = plan.checklist.map((c) =>
+      c.id === id ? { ...c, text: trimmed } : c
+    );
+    const updated: DailyPlanData = { ...plan, checklist: nextList };
+    setPlan(updated);
+    saveDailyPlan(updated);
+    saveChecklistTemplates(nextList.map((c) => c.text));
+    setEditingItemId(null);
+    setEditingItemText("");
+  };
+
   const formattedTitle = isToday
     ? "Your plan for today"
     : `Plan for ${date.toLocaleDateString("en-US", {
@@ -304,7 +324,7 @@ export function DailyPlanSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 36 }}
             transition={{ type: "spring", damping: 32, stiffness: 360, mass: 0.9 }}
-            className="relative z-10 w-full md:max-w-[480px] max-h-[90dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)]"
+            className="relative z-10 w-full md:max-w-[480px] h-[540px] max-h-[90dvh] flex flex-col bg-background dark:bg-[#111318] text-foreground border-t md:border border-border/80 rounded-t-[28px] md:rounded-3xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,12px)]"
           >
             {/* Mobile Drag Pill */}
             <div className="md:hidden flex justify-center pt-2.5 pb-1">
@@ -625,7 +645,7 @@ export function DailyPlanSheet({
 
               {step === "plan" && (
                 <>
-              {/* 1. THE PLAN */}
+              {/* 1. MARKET BIAS & MINDSET */}
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <button
@@ -639,19 +659,7 @@ export function DailyPlanSheet({
                         openPlan ? "" : "-rotate-90"
                       }`}
                     />
-                    THE PLAN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("click");
-                      setDraftPlanText(plan.planText);
-                      setIsWritingPlan(!isWritingPlan);
-                      setOpenPlan(true);
-                    }}
-                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                  >
-                    {isWritingPlan ? "Cancel" : plan.planText ? "Edit" : "Write"}
+                    MARKET BIAS &amp; MINDSET
                   </button>
                 </div>
 
@@ -691,8 +699,11 @@ export function DailyPlanSheet({
                           })}
                         </div>
 
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary/60 border border-border/70 text-[11px]">
-                          <span className="text-muted-foreground">Head</span>
+                        <div
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary/60 border border-border/70 text-[11px]"
+                          title="Mental readiness & focus level (1–10)"
+                        >
+                          <span className="text-muted-foreground">Mindset</span>
                           <input
                             type="range"
                             min={1}
@@ -712,103 +723,6 @@ export function DailyPlanSheet({
                           </span>
                         </div>
                       </div>
-                      {isWritingPlan ? (
-                        <div className="space-y-2.5">
-                          {previousPlan && !plan.planText?.trim() && (
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={handleCopyPreviousPlan}
-                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-primary/30 bg-primary/[0.06] hover:bg-primary/10 text-xs font-semibold text-foreground transition-colors cursor-pointer"
-                              >
-                                <Copy size={13} className="text-primary shrink-0" />
-                                <span className="truncate">Copy Yesterday&apos;s Plan</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  playSound("click");
-                                  setDraftPlanText("");
-                                }}
-                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
-                              >
-                                <Pencil size={13} className="text-muted-foreground shrink-0" />
-                                <span>New Plan</span>
-                              </button>
-                            </div>
-                          )}
-                          <textarea
-                            value={draftPlanText}
-                            onChange={(e) => setDraftPlanText(e.target.value)}
-                            placeholder="Write your pre-market bias, key levels, max risk, and execution triggers for today..."
-                            rows={4}
-                            className="w-full px-3.5 py-3 rounded-2xl bg-secondary/50 dark:bg-white/[0.03] border border-primary/40 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/25 resize-none"
-                          />
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={handleSavePlanText}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
-                            >
-                              <Check size={13} />
-                              Save Plan
-                            </button>
-                          </div>
-                        </div>
-                      ) : plan.planText ? (
-                        <div className="space-y-2.5">
-                          {isPrefilledFromDefault && (
-                            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-primary/[0.06] border border-primary/25 text-[11px]">
-                              <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-                                <BookmarkCheck size={13} />
-                                Loaded from your Default Plan
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDraftPlanText(plan.planText);
-                                  setIsWritingPlan(true);
-                                }}
-                                className="font-semibold text-foreground hover:underline cursor-pointer"
-                              >
-                                Add / Edit
-                              </button>
-                            </div>
-                          )}
-                          <div
-                            onClick={() => {
-                              setDraftPlanText(plan.planText);
-                              setIsWritingPlan(true);
-                            }}
-                            className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 dark:bg-white/[0.03] text-xs sm:text-sm text-foreground whitespace-pre-wrap leading-relaxed cursor-pointer hover:border-border transition-colors"
-                          >
-                            {plan.planText}
-                          </div>
-                          {isPrefilledFromDefault && (
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                onClick={handleSavePlanText}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
-                              >
-                                <Check size={13} />
-                                Proceed with Plan
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSound("click");
-                            setIsWritingPlan(true);
-                          }}
-                          className="w-full py-5 px-4 rounded-2xl border border-dashed border-border/80 bg-secondary/20 dark:bg-white/[0.02] text-xs text-muted-foreground hover:text-foreground hover:border-border transition-all text-center cursor-pointer"
-                        >
-                          No pre-market plan yet — tap to write
-                        </button>
-                      )}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -853,14 +767,14 @@ export function DailyPlanSheet({
                         setIsEditingChecklist(!isEditingChecklist);
                         setOpenChecklist(true);
                       }}
-                      title="Edit checklist"
+                      title="Add checklist rule"
                       className={`w-7 h-7 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
                         isEditingChecklist
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-primary/40 text-primary hover:bg-primary/10"
                       }`}
                     >
-                      <Pencil size={12} />
+                      <Plus size={13} />
                     </button>
                   </div>
                 </div>
@@ -872,39 +786,95 @@ export function DailyPlanSheet({
                         key={item.id}
                         className="flex items-center justify-between gap-2 group"
                       >
-                        <button
-                          type="button"
-                          onClick={() => toggleChecklistItem(item.id)}
-                          className="flex-1 flex items-center gap-3 py-1.5 text-left cursor-pointer active:scale-[0.99] transition-transform"
-                        >
-                          <span
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                              item.done
-                                ? "bg-emerald-500 border-emerald-500 text-white"
-                                : "border-muted-foreground/40 group-hover:border-foreground/70"
-                            }`}
-                          >
-                            {item.done && <Check size={12} strokeWidth={3} />}
-                          </span>
-                          <span
-                            className={`text-sm transition-colors ${
-                              item.done
-                                ? "line-through text-muted-foreground"
-                                : "text-foreground"
-                            }`}
-                          >
-                            {item.text}
-                          </span>
-                        </button>
-                        {isEditingChecklist && (
-                          <button
-                            type="button"
-                            onClick={() => removeChecklistItem(item.id)}
-                            className="p-1 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
-                            aria-label="Remove checklist item"
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                        {editingItemId === item.id ? (
+                          <div className="flex-1 flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingItemText}
+                              onChange={(e) => setEditingItemText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  saveEditedChecklistItem(item.id);
+                                } else if (e.key === "Escape") {
+                                  setEditingItemId(null);
+                                  setEditingItemText("");
+                                }
+                              }}
+                              autoFocus
+                              className="flex-1 px-2.5 py-1.5 rounded-xl bg-secondary/60 border border-primary/50 text-xs text-foreground focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => saveEditedChecklistItem(item.id)}
+                              className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 cursor-pointer"
+                              aria-label="Save checklist item"
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingItemId(null);
+                                setEditingItemText("");
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                              aria-label="Cancel edit"
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => toggleChecklistItem(item.id)}
+                              className="flex-1 flex items-center gap-3 py-1.5 text-left cursor-pointer active:scale-[0.99] transition-transform min-w-0"
+                            >
+                              <span
+                                className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                  item.done
+                                    ? "bg-emerald-500 border-emerald-500 text-white"
+                                    : "border-muted-foreground/40 group-hover:border-foreground/70"
+                                }`}
+                              >
+                                {item.done && <Check size={12} strokeWidth={3} />}
+                              </span>
+                              <span
+                                className={`text-sm transition-colors truncate ${
+                                  item.done
+                                    ? "line-through text-muted-foreground"
+                                    : "text-foreground"
+                                }`}
+                              >
+                                {item.text}
+                              </span>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSound("click");
+                                  setEditingItemId(item.id);
+                                  setEditingItemText(item.text);
+                                }}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                                aria-label="Edit checklist item"
+                                title="Edit rule"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeChecklistItem(item.id)}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                aria-label="Delete checklist item"
+                                title="Delete rule"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </>
                         )}
                       </div>
                     ))}
@@ -932,123 +902,6 @@ export function DailyPlanSheet({
                         >
                           <Plus size={14} />
                         </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-
-              {/* 3. SESSION */}
-              <section className="space-y-2 pt-2 border-t border-border/50">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setOpenSession(!openSession)}
-                    className="flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <ChevronDown
-                      size={13}
-                      className={`transition-transform duration-150 ${
-                        openSession ? "" : "-rotate-90"
-                      }`}
-                    />
-                    SESSION
-                  </button>
-                  <span className="text-xs font-mono text-muted-foreground">
-                    {dayTrades.length > 0
-                      ? `${dayNetPnl >= 0 ? "+" : "-"}${currencySymbol}${Math.abs(dayNetPnl).toFixed(2)}`
-                      : "—"}
-                  </span>
-                </div>
-
-                {openSession && (
-                  <div className="flex items-center justify-between py-1 text-xs">
-                    <span className="text-muted-foreground">Rules kept</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {disciplineScore != null
-                        ? `${disciplineScore}%`
-                        : totalCount > 0 && completedCount > 0
-                        ? `${completedCount}/${totalCount} checked`
-                        : "—"}
-                    </span>
-                  </div>
-                )}
-              </section>
-
-              {/* 4. RECENT TRADES / EXECUTIONS */}
-              <section className="space-y-2 pt-2 border-t border-border/50">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setOpenTrades(!openTrades)}
-                    className="flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <ChevronDown
-                      size={13}
-                      className={`transition-transform duration-150 ${
-                        openTrades ? "" : "-rotate-90"
-                      }`}
-                    />
-                    RECENT TRADES
-                  </button>
-                  <Link
-                    href="/dashboard/journal"
-                    onClick={onClose}
-                    className="text-xs font-semibold text-primary hover:underline"
-                  >
-                    All
-                  </Link>
-                </div>
-
-                {openTrades && (
-                  <div>
-                    {dayTrades.length === 0 ? (
-                      <p className="text-xs text-muted-foreground py-1">
-                        Nothing logged yet.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {dayTrades.slice(0, 5).map((t, idx) => {
-                          const pnl = Number(t.pnl ?? t.realizedPnl ?? 0);
-                          const isWin = pnl >= 0;
-                          return (
-                            <div
-                              key={t.id || idx}
-                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-secondary/40 dark:bg-white/[0.03] border border-border/60 text-xs"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                                    isWin
-                                      ? "bg-emerald-500/15 text-emerald-500"
-                                      : "bg-rose-500/15 text-rose-500"
-                                  }`}
-                                >
-                                  {isWin ? (
-                                    <ArrowUpRight size={12} />
-                                  ) : (
-                                    <ArrowDownRight size={12} />
-                                  )}
-                                </span>
-                                <span className="font-semibold text-foreground truncate">
-                                  {t.symbol || t.ticker || "Trade"}
-                                </span>
-                                <span className="text-[10px] font-mono uppercase text-muted-foreground">
-                                  {t.direction || t.side || ""}
-                                </span>
-                              </div>
-                              <span
-                                className={`font-mono font-bold ${
-                                  isWin ? "text-emerald-500" : "text-rose-500"
-                                }`}
-                              >
-                                {isWin ? "+" : "-"}
-                                {currencySymbol}
-                                {Math.abs(pnl).toFixed(2)}
-                              </span>
-                            </div>
-                          );
-                        })}
                       </div>
                     )}
                   </div>
