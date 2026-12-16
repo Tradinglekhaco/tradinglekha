@@ -1866,14 +1866,23 @@ export function LogTradeModal({
       const row = bodyRows[idx].map((c) => cleanCell(c));
       if (row.length === 0 || row.every((c) => !c.trim())) continue;
 
-      // Stop at MT4 / MT5 statement summary & open-orders sections
+      // Stop at MT4 / MT5 statement summary, orders, deals & open-positions sections
       const firstNonEmpty = (row.find((c) => c.trim() !== "") || "").toLowerCase().trim();
       if (
         firstNonEmpty === "open trades:" ||
+        firstNonEmpty === "open positions:" ||
+        firstNonEmpty === "open positions" ||
         firstNonEmpty === "working orders:" ||
+        firstNonEmpty === "working orders" ||
+        firstNonEmpty === "orders:" ||
+        firstNonEmpty === "orders" ||
+        firstNonEmpty === "deals:" ||
+        firstNonEmpty === "deals" ||
         firstNonEmpty === "summary:" ||
+        firstNonEmpty === "summary" ||
         firstNonEmpty === "results" ||
-        firstNonEmpty === "details:"
+        firstNonEmpty === "details:" ||
+        firstNonEmpty === "details"
       ) {
         break;
       }
@@ -1924,9 +1933,15 @@ export function LogTradeModal({
         const tVal = (row[idx] || "").toLowerCase().trim();
         if (tVal.includes("money movement") || tVal.includes("deposit") || tVal.includes("withdrawal")) continue;
       }
-      // 5. MT4 / MT5 Deposit / Balance row
+      // 5. MT4 / MT5 Deposit / Balance row & Deals-only 'in' entry leg (profit = 0)
       const rawType = (row[colMap.side] || "").toLowerCase().trim();
       if (rawType === "balance" || rawType === "deposit" || rawType === "credit") continue;
+      if (compactHeaders.includes("deal") && compactHeaders.includes("direction")) {
+        const dirVal = (row[compactHeaders.indexOf("direction")] || "").toLowerCase().trim();
+        const dealProfitRaw = colMap.profitOrPnl !== -1 ? cleanCell(row[colMap.profitOrPnl] || "") : "";
+        const dealProfit = cleanNum(dealProfitRaw) ?? 0;
+        if (dirVal === "in" && dealProfit === 0) continue;
+      }
       // 6. Coinbase Send / Receive rows
       if (compactHeaders.includes("transactiontype")) {
         const idx = compactHeaders.indexOf("transactiontype");
@@ -2192,6 +2207,31 @@ export function LogTradeModal({
         } else {
           extractedPnl = tlSub(pftDec, amtDec).v;
         }
+      } else if (rowIsBinary && finalStake !== null && finalStake > 0 && extractedIncome !== null) {
+        // Quotex / OlympTrade / Binomo calculation where Income = gross return (0 on loss, stake + profit on win)
+        const incDec = tlMk(BigInt(Math.round(extractedIncome * 1000000)), 6);
+        const stakeDec = tlMk(BigInt(Math.round(finalStake * 1000000)), 6);
+        const rawProfitIsPct = rawProfit.includes("%");
+        const profitNum = !rawProfitIsPct ? cleanNum(rawProfit) : null;
+        if (extractedIncome === 0) {
+          extractedPnl = -finalStake;
+          extractedGrossPnl = -finalStake;
+        } else if (profitNum !== null && profitNum < 0) {
+          extractedPnl = profitNum;
+          extractedGrossPnl = profitNum;
+        } else if (
+          profitNum !== null &&
+          profitNum > 0 &&
+          Math.abs(profitNum - extractedIncome) <= 0.05 &&
+          extractedIncome < finalStake
+        ) {
+          // Some exports put net profit in both Profit and Income when payout < 100%
+          extractedPnl = profitNum;
+          extractedGrossPnl = profitNum;
+        } else {
+          extractedPnl = tlSub(incDec, stakeDec).v;
+          extractedGrossPnl = extractedPnl;
+        }
       } else if (rawNet) {
         const netDec = cleanDec(rawNet);
         extractedPnl = netDec ? netDec.v : null;
@@ -2208,9 +2248,37 @@ export function LogTradeModal({
         }
       } else if (rawProfit) {
         const grossDec = cleanDec(rawProfit);
-        extractedGrossPnl = grossDec ? grossDec.v : null;
-        if (grossDec) {
-          extractedPnl = tlAdd(tlSub(grossDec, decFees), decSwap).v;
+        const normResPre = rawRowResult.toUpperCase();
+        if (
+          rowIsBinary &&
+          finalStake !== null &&
+          finalStake > 0 &&
+          rawProfit.includes("%") &&
+          grossDec
+        ) {
+          if (normResPre === "LOSS" || normResPre === "LOSE" || normResPre === "LOST" || normResPre === "OTM") {
+            extractedPnl = -finalStake;
+          } else if (normResPre === "TIE" || normResPre === "DRAW" || normResPre === "BE") {
+            extractedPnl = 0;
+          } else {
+            extractedPnl = Number((finalStake * (grossDec.v / 100)).toFixed(2));
+          }
+          extractedGrossPnl = extractedPnl;
+        } else if (
+          rowIsBinary &&
+          finalStake !== null &&
+          finalStake > 0 &&
+          grossDec &&
+          grossDec.v === 0 &&
+          (normResPre === "LOSS" || normResPre === "LOSE" || normResPre === "LOST" || normResPre === "OTM")
+        ) {
+          extractedPnl = -finalStake;
+          extractedGrossPnl = -finalStake;
+        } else {
+          extractedGrossPnl = grossDec ? grossDec.v : null;
+          if (grossDec) {
+            extractedPnl = tlAdd(tlSub(grossDec, decFees), decSwap).v;
+          }
         }
       } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
         const entryDec = cleanDec(getVal("entryPrice")) ?? (compactHeaders.includes("avgprice") ? cleanDec(row[compactHeaders.indexOf("avgprice")]) : null);
@@ -2304,8 +2372,10 @@ export function LogTradeModal({
           ? rawPayoutNum <= 1.5
             ? Number((rawPayoutNum * 100).toFixed(2))
             : Number(rawPayoutNum.toFixed(2))
-          : rawProfit && !rawNet
-          ? cleanNum(rawProfit)
+          : rawProfit.includes("%") && cleanNum(rawProfit) !== null
+          ? Number(cleanNum(rawProfit)!.toFixed(2))
+          : extractedPnl !== null && extractedPnl > 0 && finalStake !== null && finalStake > 0
+          ? Number(((extractedPnl / finalStake) * 100).toFixed(2))
           : null
         : null;
       const optionType = rowIsBinary ? (detectedSide === "SHORT" ? "Put" : "Call") : null;

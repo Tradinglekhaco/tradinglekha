@@ -190,7 +190,7 @@ const decodeHtmlEntities = (s: string): string =>
 
 /** Extracts table rows from MT4/MT5 HTML trade statements into string[][] */
 export function extractHtmlTableRows(html: string): string[][] {
-  const rows: string[][] = [];
+  const rawRows: string[][] = [];
   const trRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
   const cellRegex = /<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi;
   let trMatch: RegExpExecArray | null;
@@ -206,10 +206,90 @@ export function extractHtmlTableRows(html: string): string[][] {
       cells.push(text);
     }
     if (cells.some((v) => v !== "")) {
-      rows.push(cells);
+      rawRows.push(cells);
     }
   }
-  return rows;
+
+  // Detect MetaTrader 4/5 multi-table HTML statements (Positions, Orders, Deals, Open Positions, Summary)
+  // and isolate the canonical closed-trade section so Orders/Deals/Summary never duplicate or corrupt Positions.
+  type MtSectionKind = "positions" | "closed_tx" | "deals" | "orders" | "ignore";
+  const classifyHeaderRow = (cells: string[]): MtSectionKind | null => {
+    if (cells.length < 6) return null;
+    const norm = cells.map((c) => normHeader(c));
+    const hasSymbolOrItem = norm.includes("symbol") || norm.includes("item");
+    if (!hasSymbolOrItem) return null;
+    if (norm.includes("position") && norm.includes("profit")) return "positions";
+    if (norm.includes("ticket") && norm.includes("profit") && norm.includes("item")) return "closed_tx";
+    if (norm.includes("deal") && norm.includes("profit")) return "deals";
+    if (norm.includes("order") && (norm.includes("state") || !norm.includes("profit"))) return "orders";
+    return null;
+  };
+
+  const isSectionBanner = (cells: string[]): MtSectionKind | null => {
+    const nonEmpty = cells.map((c) => c.trim()).filter(Boolean);
+    if (nonEmpty.length !== 1) return null;
+    const txt = nonEmpty[0].toLowerCase().replace(/:$/, "").trim();
+    if (txt === "positions") return "positions";
+    if (txt === "closed transactions") return "closed_tx";
+    if (txt === "deals") return "deals";
+    if (txt === "orders") return "orders";
+    if (
+      txt === "open positions" ||
+      txt === "open trades" ||
+      txt === "working orders" ||
+      txt === "summary" ||
+      txt === "results" ||
+      txt === "details"
+    ) {
+      return "ignore";
+    }
+    return null;
+  };
+
+  const preamble: string[][] = [];
+  const sections: Array<{ kind: MtSectionKind; rows: string[][] }> = [];
+  let current: { kind: MtSectionKind; rows: string[][] } | null = null;
+  let pendingBanner: MtSectionKind | null = null;
+
+  for (const row of rawRows) {
+    const hdrKind = classifyHeaderRow(row);
+    if (hdrKind) {
+      const effectiveKind = pendingBanner && pendingBanner !== "ignore" ? pendingBanner : hdrKind;
+      pendingBanner = null;
+      current = { kind: effectiveKind, rows: [row] };
+      sections.push(current);
+      continue;
+    }
+
+    const bannerKind = isSectionBanner(row);
+    if (bannerKind) {
+      pendingBanner = bannerKind;
+      if (bannerKind === "ignore") {
+        current = null;
+      }
+      continue;
+    }
+
+    if (!current) {
+      if (sections.length === 0) {
+        preamble.push(row);
+      }
+    } else if (pendingBanner !== "ignore") {
+      current.rows.push(row);
+    }
+  }
+
+  // Prefer Positions (MT5) or Closed Transactions (MT4); fall back to Deals only if no Positions table exists
+  const preferred =
+    sections.find((s) => (s.kind === "positions" || s.kind === "closed_tx") && s.rows.length > 1) ||
+    sections.find((s) => s.kind === "positions" || s.kind === "closed_tx") ||
+    sections.find((s) => s.kind === "deals" && s.rows.length > 1);
+
+  if (preferred) {
+    return [...preamble, ...preferred.rows];
+  }
+
+  return rawRows;
 }
 
 /* ---------- exact decimals: BigInt scaled integers, never floats ---------- */
@@ -894,10 +974,10 @@ export function parseTlBuffer(
     const firstNonEmpty = cleanCell(r.find((c) => cleanCell(c) !== "") || "");
     const firstCol = cleanCell(r[0] || "");
     if (
-      /^(closed p\/l:|open trades:|working orders:|summary:|results|details:|no transactions)$/i.test(firstNonEmpty) ||
+      /^(closed p\/l:|open trades:|open positions:?|working orders:?|orders:?|deals:?|summary:?|results:?|details:?|no transactions)$/i.test(firstNonEmpty) ||
       (/^(ticket|time)$/i.test(firstCol) && normHeader(r.join(" ")).includes("symbol"))
     ) {
-      if (/^(open trades:|working orders:|summary:|results|details:)$/i.test(firstNonEmpty)) {
+      if (/^(open trades:|open positions:?|working orders:?|orders:?|deals:?|summary:?|results:?|details:?)$/i.test(firstNonEmpty)) {
         reachedSummarySection = true;
       }
       out.skipped.push({ row: all.indexOf(r) + 1, text: r.join(delim).slice(0, 120), why: "statement summary/section row" });

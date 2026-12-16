@@ -143,6 +143,29 @@ function run() {
   assert.equal(mt5Res.rows[0].exit, "2026-10-01 11:05:00");
   assert.equal(mt5Res.rows[0].currency, "USD");
 
+  // 7b. MT5 HTML report with Positions + Orders + Deals sections (must extract ONLY Positions)
+  const mt5MultiTableHtml = `<!doctype html><html><body><table>
+    <tr><td>Account:</td><td>70123456 (USD, Exness-MT5Real, real, Hedge)</td></tr>
+    <tr><td>Positions</td></tr>
+    <tr><th>Time</th><th>Position</th><th>Symbol</th><th>Type</th><th>Volume</th><th>Price</th><th>S / L</th><th>T / P</th><th>Time</th><th>Price</th><th>Commission</th><th>Swap</th><th>Profit</th></tr>
+    <tr><td>2026.10.01 09:52:00</td><td>63900633</td><td>EURUSD</td><td>sell</td><td>0.01</td><td>1.08980</td><td>1.09414</td><td>1.08329</td><td>2026.10.01 11:05:00</td><td>1.08894</td><td>-0.06</td><td>0.00</td><td>0.86</td></tr>
+    <tr><td>Orders</td></tr>
+    <tr><th>Open Time</th><th>Order</th><th>Symbol</th><th>Type</th><th>Volume</th><th>Price</th><th>S / L</th><th>T / P</th><th>Time</th><th>State</th><th>Comment</th></tr>
+    <tr><td>2026.10.01 09:52:00</td><td>90001</td><td>EURUSD</td><td>sell</td><td>0.01 / 0.01</td><td>market</td><td>1.09414</td><td>1.08329</td><td>2026.10.01 09:52:00</td><td>filled</td><td></td></tr>
+    <tr><td>2026.10.01 11:05:00</td><td>90002</td><td>EURUSD</td><td>buy</td><td>0.01 / 0.01</td><td>market</td><td></td><td></td><td>2026.10.01 11:05:00</td><td>filled</td><td></td></tr>
+    <tr><td>Deals</td></tr>
+    <tr><th>Time</th><th>Deal</th><th>Symbol</th><th>Type</th><th>Direction</th><th>Volume</th><th>Price</th><th>Order</th><th>Commission</th><th>Fee</th><th>Swap</th><th>Profit</th><th>Balance</th><th>Comment</th></tr>
+    <tr><td>2026.10.01 09:52:00</td><td>50001</td><td>EURUSD</td><td>sell</td><td>in</td><td>0.01</td><td>1.08980</td><td>90001</td><td>-0.03</td><td>0.00</td><td>0.00</td><td>0.00</td><td>1000.00</td><td></td></tr>
+    <tr><td>2026.10.01 11:05:00</td><td>50002</td><td>EURUSD</td><td>buy</td><td>out</td><td>0.01</td><td>1.08894</td><td>90002</td><td>-0.03</td><td>0.00</td><td>0.00</td><td>0.86</td><td>1000.80</td><td></td></tr>
+    <tr><td>Results</td></tr>
+  </table></body></html>`;
+  const mt5MultiRes = parseTlBuffer("MT5_Full_Report.html", mt5MultiTableHtml);
+  assert.equal(mt5MultiRes.blocked, false);
+  assert.equal(mt5MultiRes.rows.length, 1);
+  assert.equal(mt5MultiRes.rows[0].id, "63900633");
+  assert.equal(mt5MultiRes.rows[0].symbol, "EURUSD");
+  assert.equal(mt5MultiRes.rows[0].side, "SELL");
+
   // 8. 18-column multi-broker CSV schema disambiguation (symbol vs market, entry_datetime, exit_datetime, multiplier, payout_rate, broker)
   const multiHeaders = [
     "trade_id", "market", "symbol", "side", "entry_datetime", "exit_datetime",
