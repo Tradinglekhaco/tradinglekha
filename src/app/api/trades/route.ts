@@ -695,11 +695,11 @@ async function processBatchTrades(user: any, items: any[]) {
   }
 
   // 2. Resolve setups in one batch
-  const setupNames = Array.from(new Set(
-    items
-      .map((t: any) => (t.setup || "").trim())
-      .filter((s: string) => s.length > 0)
-  ));
+    const setupNames = Array.from(new Set(
+      items
+        .map((t: any) => String(t.setup || "").trim().slice(0, 100))
+        .filter((s: string) => s.length > 0)
+    ));
 
   const setupMap = new Map<string, string>();
   if (setupNames.length > 0) {
@@ -729,7 +729,19 @@ async function processBatchTrades(user: any, items: any[]) {
   }
 
   // 3. Transform all trades in-memory (<2ms for 200 trades) with Deduplication Safeguards
-  const parseNum = (val: any) => (val === null || val === undefined || val === '') ? null : parseFloat(val);
+  const parseNum = (val: any): number | null => {
+    if (val === null || val === undefined || val === "") return null;
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    const cleaned = String(val).replace(/[,₹$\s]/g, "").trim();
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+  const clampDec = (val: number | null, maxAbs: number): number | null => {
+    if (val === null || !Number.isFinite(val)) return null;
+    const clamped = Math.max(-maxAbs, Math.min(maxAbs, val));
+    return Number(clamped.toFixed(2));
+  };
 
   // Cross-check against existing database records to block redundant imports
   const existingDbMatches = await findExistingDbTrades(user.id, items, prisma);
@@ -776,13 +788,14 @@ async function processBatchTrades(user: any, items: any[]) {
       continue;
     }
     seenBatchFingerprints.add(fp);
-    const sym = String(item.symbol || "UNKNOWN").toUpperCase();
+    const sym = String(item.symbol || "UNKNOWN").trim().toUpperCase().slice(0, 50) || "UNKNOWN";
     const side = String(item.side || "LONG").toUpperCase() === "SHORT" ? "SHORT" : "LONG";
-    const entry = parseNum(item.entryPrice) || 0;
+    const entry = parseNum(item.entryPrice) ?? 0;
     const exit = parseNum(item.exitPrice);
     const qty = parseNum(item.size) || 1;
-    const mult = parseNum(item.multiplier) || 1;
-    const fees = parseNum(item.fees) || 0;
+    const rawMult = parseNum(item.multiplier) || 1;
+    const mult = Math.max(0.0001, Math.min(999999, rawMult));
+    const fees = parseNum(item.fees) ?? 0;
     const sl = parseNum(item.stopLoss);
     const tp = parseNum(item.target);
 
@@ -790,7 +803,7 @@ async function processBatchTrades(user: any, items: any[]) {
       item.assetClass === "Binary" ||
       item.tradeMode === "BINARY" ||
       (item.tradeMetadata && item.tradeMetadata.tradeMode === "BINARY");
-    const resolvedAsset = isBinaryItem ? "Binary" : (item.assetClass || "Equity");
+    const resolvedAsset = (isBinaryItem ? "Binary" : String(item.assetClass || "Equity").trim() || "Equity").slice(0, 50);
 
     // Compute PnL
     let pnl = parseNum(item.realizedPnl ?? item.pnl);
@@ -888,8 +901,10 @@ async function processBatchTrades(user: any, items: any[]) {
         payoutPercent: parseNum(item.payoutPercent ?? item.tradeMetadata?.payoutPercent),
       });
 
-    const entryTime = item.entryTime ? new Date(item.entryTime) : (item.openedAt ? new Date(item.openedAt) : new Date());
-    const exitTime = item.exitTime ? new Date(item.exitTime) : (item.closedAt ? new Date(item.closedAt) : (exit !== null ? entryTime : null));
+    const rawEntryTime = item.entryTime ? new Date(item.entryTime) : (item.openedAt ? new Date(item.openedAt) : new Date());
+    const entryTime = Number.isNaN(rawEntryTime.getTime()) ? new Date() : rawEntryTime;
+    const rawExitTime = item.exitTime ? new Date(item.exitTime) : (item.closedAt ? new Date(item.closedAt) : null);
+    const exitTime = rawExitTime && !Number.isNaN(rawExitTime.getTime()) ? rawExitTime : (exit !== null ? entryTime : null);
     const holdMinutes = (entryTime && exitTime) ? Math.max(0, Math.round((exitTime.getTime() - entryTime.getTime()) / 60000)) : null;
 
     // Resolve Account strictly based on user's selected account
@@ -915,8 +930,11 @@ async function processBatchTrades(user: any, items: any[]) {
       }
     }
 
-    const setupId = item.setup ? setupMap.get(item.setup.trim().toLowerCase()) || null : null;
-    const resolvedBrokerTradeId = item.brokerTradeId || item.tradeMetadata?.brokerTradeId || null;
+    const setupClean = item.setup ? String(item.setup).trim().slice(0, 100) : "";
+    const setupId = setupClean ? setupMap.get(setupClean.toLowerCase()) || null : null;
+    const resolvedBrokerTradeId = (item.brokerTradeId || item.tradeMetadata?.brokerTradeId || null)
+      ? String(item.brokerTradeId || item.tradeMetadata?.brokerTradeId).slice(0, 100)
+      : null;
 
     // Fast synchronous integrity check (0.01ms offline math/polarity)
     const integrityCheck = verifyTradeIntegrity({
@@ -959,14 +977,22 @@ async function processBatchTrades(user: any, items: any[]) {
         ? pnl
         : Number((pnl * batchUsdInrRate).toFixed(2));
 
+    const safeRMultiple = clampDec(rMultiple, 99999999);
+    const safePlannedRr = clampDec(plannedRr, 99999999);
+    const safeRiskReward = clampDec(
+      safePlannedRr !== null ? safePlannedRr : (parseNum(item.riskReward) ?? safeRMultiple),
+      99999999
+    );
+    const safeTimeframe = (normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null);
+
     preparedTrades.push({
       userId: user.id,
       accountId: targetAcc.id,
       symbol: sym,
       side,
       assetClass: resolvedAsset,
-      currency: item.currency || user.defaultCurrency || "INR",
-      status: item.status || "CLOSED",
+      currency: String(item.currency || user.defaultCurrency || "INR").slice(0, 10),
+      status: String(item.status || "CLOSED").slice(0, 20),
       size: qty,
       entryPrice: entry,
       exitPrice: exit,
@@ -976,32 +1002,32 @@ async function processBatchTrades(user: any, items: any[]) {
       stopLoss: sl,
       target: tp,
       riskAmount: riskAmount,
-      riskReward: plannedRr !== null ? Number(plannedRr.toFixed(2)) : (parseNum(item.riskReward) ?? rMultiple),
-      plannedRr: plannedRr !== null ? Number(plannedRr.toFixed(2)) : null,
-      rMultiple: rMultiple !== null ? Number(rMultiple.toFixed(2)) : null,
+      riskReward: safeRiskReward,
+      plannedRr: safePlannedRr,
+      rMultiple: safeRMultiple,
       hasStop: sl !== null && sl > 0,
       hasTarget: tp !== null && tp > 0,
-      timeframe: normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null,
+      timeframe: safeTimeframe ? String(safeTimeframe).slice(0, 50) : null,
       entryTime,
       exitTime,
       openedAt: entryTime,
       closedAt: exitTime,
       holdMinutes,
       setupId,
-      setupLegacy: item.setup || null,
-      emotion: item.emotion || null,
-      grade: resolvedBatchGrade,
+      setupLegacy: setupClean || null,
+      emotion: item.emotion ? String(item.emotion).slice(0, 50) : null,
+      grade: resolvedBatchGrade ? String(resolvedBatchGrade).slice(0, 10) : null,
       followedPlan: item.followedPlan !== false,
-      brokenRuleIds: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds : [],
+      brokenRuleIds: Array.isArray(item.brokenRuleIds) ? item.brokenRuleIds.filter((x: any) => typeof x === "string") : [],
       entryReason: item.entryReason || item.notes || null,
       exitReason: item.exitReason || null,
       lessonLearned: item.lessonLearned || null,
-      source: item.source || "csv_import",
+      source: String(item.source || "csv_import").slice(0, 20),
       multiplier: mult,
       brokerTradeId: resolvedBrokerTradeId,
-      brokerName: item.brokerName || null,
+      brokerName: item.brokerName ? String(item.brokerName).slice(0, 50) : null,
       screenshotUrl: item.screenshotUrl || null,
-      mistakes: Array.isArray(item.mistakes) ? item.mistakes : [],
+      mistakes: Array.isArray(item.mistakes) ? item.mistakes.filter((x: any) => typeof x === "string") : [],
       psychology: item.psychology || null,
       tradeMetadata: {
         ...(item.tradeMetadata || {}),

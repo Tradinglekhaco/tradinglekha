@@ -3050,7 +3050,11 @@ export function LogTradeModal({
         let errMsg = "Failed to save trades to server. Please try again.";
         try {
           const parsed = JSON.parse(rawText);
-          if (parsed?.error) errMsg = parsed.error;
+          if (parsed?.details && parsed?.error === "Internal Server Error") {
+            errMsg = parsed.details;
+          } else if (parsed?.error) {
+            errMsg = parsed.error;
+          }
         } catch {}
         setIsBatchSaving(false);
         toast.error("Batch log error", { description: errMsg });
@@ -3698,7 +3702,11 @@ export function LogTradeModal({
             : "Failed to save trade to server. Please try again.";
         try {
           const parsed = JSON.parse(rawText);
-          if (parsed?.error) errMsg = parsed.error;
+          if (parsed?.details && parsed?.error === "Internal Server Error") {
+            errMsg = parsed.details;
+          } else if (parsed?.error) {
+            errMsg = parsed.error;
+          }
         } catch {}
 
         setIsSaving(false);
