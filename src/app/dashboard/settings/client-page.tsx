@@ -381,6 +381,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [subscriptionInfo, setSubscriptionInfo] = useState<any>(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
+  const [isActivatingAutopay, setIsActivatingAutopay] = useState(false);
 
   const loadSubscriptionStatus = async () => {
     try {
@@ -402,6 +403,101 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   useEffect(() => {
     loadSubscriptionStatus();
   }, []);
+
+  const handleActivateAutopay = async () => {
+    try {
+      setIsActivatingAutopay(true);
+      const res = await fetch("/api/payments/razorpay/create-subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activateAutopayOnly: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Unable to initialize Autopay");
+      }
+
+      if (!data.isConfigured || String(data.razorpayKeyId || "").includes("placeholder")) {
+        toast.error("Razorpay live/test keys are not configured.");
+        setIsActivatingAutopay(false);
+        return;
+      }
+
+      const loaded = await new Promise<boolean>((resolve) => {
+        if ((window as any).Razorpay) return resolve(true);
+        const existing = document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]');
+        if (existing) {
+          const t = setTimeout(() => resolve(Boolean((window as any).Razorpay)), 8000);
+          existing.addEventListener("load", () => {
+            clearTimeout(t);
+            resolve(Boolean((window as any).Razorpay));
+          }, { once: true });
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "https://checkout.razorpay.com/v1/checkout.js";
+        script.async = true;
+        script.onload = () => resolve(Boolean((window as any).Razorpay));
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+
+      if (!loaded || !(window as any).Razorpay) {
+        throw new Error("Unable to load Razorpay Checkout. Please disable ad blockers and retry.");
+      }
+
+      const rzp = new (window as any).Razorpay({
+        key: data.razorpayKeyId,
+        subscription_id: data.subscriptionId,
+        name: "Tradinglekha",
+        description: `Activate Autopay (${data.billingCycle === "yearly" ? "Pro Yearly" : "Pro Monthly"})`,
+        image: "/icon.png",
+        prefill: {
+          name: data.user?.name || user?.fullName || "",
+          email: data.user?.email || user?.email || "",
+          contact: data.user?.phone || user?.phoneNumber || "",
+        },
+        theme: { color: "#10B981" },
+        modal: {
+          ondismiss: () => setIsActivatingAutopay(false),
+        },
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await fetch("/api/payments/razorpay/verify-signature", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpay_subscription_id: response.razorpay_subscription_id || data.subscriptionId,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                plan: data.plan || "pro",
+                billingCycle: data.billingCycle || "monthly",
+                activateAutopayOnly: true,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok || !verifyData.success) {
+              throw new Error(verifyData.error || "Autopay verification failed");
+            }
+            toast.success("Autopay activated! Your plan will renew automatically.");
+            await loadSubscriptionStatus();
+          } catch (err: any) {
+            toast.error(err?.message || "Failed to verify Autopay mandate.");
+          } finally {
+            setIsActivatingAutopay(false);
+          }
+        },
+      });
+      rzp.on("payment.failed", (resp: any) => {
+        toast.error(resp?.error?.description || "Autopay authorization failed.");
+        setIsActivatingAutopay(false);
+      });
+      rzp.open();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to start Autopay setup.");
+      setIsActivatingAutopay(false);
+    }
+  };
 
   const handleConfirmCancel = async () => {
     try {
@@ -1900,9 +1996,15 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         Cancels at Period End
                       </span>
                     ) : user?.isPro ? (
-                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                        Active Auto-Renew
-                      </span>
+                      subscriptionInfo?.subscription?.autopayActive ? (
+                        <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          Autopay Active
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                          Autopay Not Active
+                        </span>
+                      )
                     ) : null}
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-foreground">
@@ -1928,6 +2030,20 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                 </div>
 
                 <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
+                  {user?.isPro &&
+                    !subscriptionInfo?.subscription?.cancelAtPeriodEnd &&
+                    !subscriptionInfo?.subscription?.autopayActive && (
+                      <button
+                        type="button"
+                        onClick={handleActivateAutopay}
+                        disabled={isActivatingAutopay}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer text-center disabled:opacity-60"
+                      >
+                        <Zap size={14} />
+                        <span>{isActivatingAutopay ? "Opening Autopay..." : "Activate Autopay"}</span>
+                      </button>
+                    )}
+
                   {user?.tier !== "premium" && (
                     <button
                       type="button"

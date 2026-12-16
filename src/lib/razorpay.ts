@@ -216,3 +216,201 @@ export function verifyWebhookSignature(
     return false;
   }
 }
+
+export interface CreatePlanParams {
+  period: "monthly" | "yearly";
+  interval?: number;
+  amountPaise: number;
+  currency?: string;
+  name: string;
+}
+
+/**
+ * Creates a Razorpay Subscription Plan (monthly or yearly) for recurring mandates.
+ */
+export async function createRazorpayPlan({
+  period,
+  interval = 1,
+  amountPaise,
+  currency = "INR",
+  name,
+}: CreatePlanParams): Promise<{ id: string; isSandboxFallback?: boolean }> {
+  const { keyId, keySecret, isConfigured } = getRazorpayKeys();
+
+  if (isConfigured && !keyId.includes("placeholder")) {
+    const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch("https://api.razorpay.com/v1/plans", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        period,
+        interval,
+        item: {
+          name,
+          amount: amountPaise,
+          currency,
+          description: `Tradinglekha ${name} (${period})`,
+        },
+      }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Razorpay Plan creation error:", res.status, errText);
+      throw new Error(`Razorpay plan creation failed (${res.status})`);
+    }
+    const data = await res.json();
+    return { id: data.id, isSandboxFallback: false };
+  }
+
+  return {
+    id: `plan_sandbox_${period}_${Date.now()}`,
+    isSandboxFallback: true,
+  };
+}
+
+export interface CreateSubscriptionParams {
+  planId: string;
+  totalCount?: number;
+  startAt?: number; // Unix timestamp in seconds
+  notes?: Record<string, string>;
+}
+
+/**
+ * Creates a Razorpay Subscription (supports UPI Autopay & Card Recurring mandates).
+ */
+export async function createRazorpaySubscription({
+  planId,
+  totalCount = 120,
+  startAt,
+  notes = {},
+}: CreateSubscriptionParams): Promise<{
+  id: string;
+  status: string;
+  shortUrl?: string;
+  isSandboxFallback?: boolean;
+}> {
+  const { keyId, keySecret, isConfigured } = getRazorpayKeys();
+
+  if (isConfigured && !keyId.includes("placeholder") && !planId.startsWith("plan_sandbox_")) {
+    const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const payload: Record<string, any> = {
+      plan_id: planId,
+      total_count: totalCount,
+      quantity: 1,
+      customer_notify: 1,
+      notes,
+    };
+    if (startAt && Number.isFinite(startAt)) {
+      payload.start_at = Math.floor(startAt);
+    }
+
+    const res = await fetch("https://api.razorpay.com/v1/subscriptions", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Razorpay Subscription creation error:", res.status, errText);
+      throw new Error(`Razorpay subscription creation failed (${res.status})`);
+    }
+    const data = await res.json();
+    return {
+      id: data.id,
+      status: data.status || "created",
+      shortUrl: data.short_url,
+      isSandboxFallback: false,
+    };
+  }
+
+  return {
+    id: `sub_sandbox_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+    status: "created",
+    isSandboxFallback: true,
+  };
+}
+
+/**
+ * Validates Razorpay Subscription Checkout callback signature:
+ * HMAC_SHA256(payment_id + "|" + subscription_id, key_secret)
+ */
+export function verifyRazorpaySubscriptionSignature({
+  subscriptionId,
+  paymentId,
+  signature,
+}: {
+  subscriptionId: string;
+  paymentId: string;
+  signature: string;
+}): boolean {
+  if (!subscriptionId || !paymentId || !signature) return false;
+  const { keySecret, isConfigured } = getRazorpayKeys();
+
+  if (isConfigured && !keySecret.includes("placeholder")) {
+    try {
+      const generated = crypto
+        .createHmac("sha256", keySecret)
+        .update(`${paymentId}|${subscriptionId}`)
+        .digest("hex");
+      const bufExpected = Buffer.from(generated, "utf-8");
+      const bufReceived = Buffer.from(signature, "utf-8");
+      if (bufExpected.length !== bufReceived.length) return false;
+      return crypto.timingSafeEqual(bufExpected, bufReceived);
+    } catch {
+      return false;
+    }
+  }
+
+  return (
+    (signature.startsWith("sig_sandbox_") || signature.length >= 16) &&
+    subscriptionId.length > 5 &&
+    paymentId.length > 5
+  );
+}
+
+/**
+ * Cancels a Razorpay Subscription (defaults to cancel at end of current billing cycle).
+ */
+export async function cancelRazorpaySubscription(
+  subscriptionId: string,
+  cancelAtCycleEnd = true
+): Promise<boolean> {
+  if (!subscriptionId || !subscriptionId.startsWith("sub_") || subscriptionId.startsWith("sub_sandbox_")) {
+    return false;
+  }
+  const { keyId, keySecret, isConfigured } = getRazorpayKeys();
+  if (!isConfigured || keyId.includes("placeholder")) return false;
+
+  try {
+    const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const res = await fetch(
+      `https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0 }),
+      }
+    );
+    return res.ok;
+  } catch (err) {
+    console.warn("Razorpay subscription cancel failed:", err);
+    return false;
+  }
+}

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
+import {
+  verifyRazorpayPaymentSignature,
+  verifyRazorpaySubscriptionSignature,
+} from "@/lib/razorpay";
 import { recordPromoCodeUsage, syncPartnerReferralPlan } from "@/lib/promo-codes";
 import { recalculateProMetricsForUser } from "@/lib/recalculate-pro-metrics";
 import { cookies } from "next/headers";
@@ -17,26 +20,43 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, plan, promoCode, discountInr } = body;
+    const {
+      razorpay_order_id,
+      razorpay_subscription_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      plan,
+      billingCycle,
+      activateAutopayOnly,
+      promoCode,
+      discountInr,
+    } = body;
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    const trackingOrderId = razorpay_subscription_id || razorpay_order_id;
+    if (!trackingOrderId || !razorpay_payment_id || !razorpay_signature) {
       return NextResponse.json(
         { error: "Missing required Razorpay payment credentials." },
         { status: 400 }
       );
     }
 
-    // Cryptographic HMAC SHA256 verification
-    const isValid = verifyRazorpayPaymentSignature({
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-      signature: razorpay_signature,
-    });
+    // Cryptographic HMAC SHA256 verification (supports both Order & Subscription Autopay)
+    const isValid = razorpay_subscription_id
+      ? verifyRazorpaySubscriptionSignature({
+          subscriptionId: razorpay_subscription_id,
+          paymentId: razorpay_payment_id,
+          signature: razorpay_signature,
+        })
+      : verifyRazorpayPaymentSignature({
+          orderId: razorpay_order_id,
+          paymentId: razorpay_payment_id,
+          signature: razorpay_signature,
+        });
 
     if (!isValid) {
       // Mark transaction as failed if it exists
       await prisma.paymentTransaction.updateMany({
-        where: { orderId: razorpay_order_id },
+        where: { orderId: trackingOrderId },
         data: { status: "failed" },
       }).catch(() => {});
 
@@ -49,38 +69,61 @@ export async function POST(req: Request) {
     // Identify plan & duration
     const requestedPlan = String(plan || "pro").toLowerCase().trim();
     const tier = requestedPlan === "premium" || requestedPlan === "yearly" ? "premium" : "pro";
-    const durationDays = tier === "premium" ? 365 : 30;
+    const isYearly =
+      tier === "premium" || String(billingCycle || "").toLowerCase() === "yearly";
+    const durationDays = isYearly ? 365 : 30;
     const now = new Date();
     const periodEnd = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
     // 7-day refund eligibility window
     const refundEligibleUntil = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-    // 1. Mark existing active subscriptions as superseded
-    await prisma.userSubscription.updateMany({
-      where: {
-        userId: user.id,
-        status: "active",
-      },
-      data: {
-        status: "superseded",
-      },
-    });
+    let subscription: any = null;
 
-    // 2. Insert new active subscription in database
-    const subscription = await prisma.userSubscription.create({
-      data: {
-        userId: user.id,
-        planType: tier,
-        status: "active",
-        createdAt: now,
-        currentPeriodEnd: periodEnd,
-        stripeCustomerId: String(razorpay_payment_id),
-      },
-    });
+    if (activateAutopayOnly && razorpay_subscription_id) {
+      const existingActive = await prisma.userSubscription.findFirst({
+        where: { userId: user.id, status: "active" },
+        orderBy: { createdAt: "desc" },
+      });
+      if (existingActive) {
+        subscription = await prisma.userSubscription.update({
+          where: { id: existingActive.id },
+          data: {
+            stripeCustomerId: String(razorpay_subscription_id),
+            cancelAtPeriodEnd: false,
+            cancelledAt: null,
+          },
+        });
+      }
+    }
+
+    if (!subscription) {
+      // 1. Mark existing active subscriptions as superseded
+      await prisma.userSubscription.updateMany({
+        where: {
+          userId: user.id,
+          status: "active",
+        },
+        data: {
+          status: "superseded",
+        },
+      });
+
+      // 2. Insert new active subscription in database
+      subscription = await prisma.userSubscription.create({
+        data: {
+          userId: user.id,
+          planType: tier,
+          status: "active",
+          createdAt: now,
+          currentPeriodEnd: periodEnd,
+          stripeCustomerId: String(razorpay_subscription_id || razorpay_payment_id),
+        },
+      });
+    }
 
     // 3. Update PaymentTransaction record with captured state and 7-day refund window
     await prisma.paymentTransaction.updateMany({
-      where: { orderId: razorpay_order_id },
+      where: { orderId: trackingOrderId },
       data: {
         paymentId: razorpay_payment_id,
         signature: razorpay_signature,

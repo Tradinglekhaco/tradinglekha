@@ -288,8 +288,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
     setIsProcessing(true);
 
     try {
-      // 1. Create order on server (tamper-proof amount & plan)
-      const res = await fetch("/api/payments/razorpay/create-order", {
+      // 1. Create Razorpay subscription on server (enables UPI Autopay & Card Recurring mandates)
+      const res = await fetch("/api/payments/razorpay/create-subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -302,10 +302,10 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
 
       const orderData = await res.json();
       if (!res.ok || !orderData.success) {
-        throw new Error(orderData.error || "Unable to initiate payment order");
+        throw new Error(orderData.error || "Unable to initiate Razorpay subscription");
       }
 
-      const { orderId, amount, currency, razorpayKeyId, isConfigured } = orderData;
+      const { subscriptionId, orderId, amount, currency, razorpayKeyId, isConfigured } = orderData;
       const isLiveOrTestConfigured =
         Boolean(isConfigured) && !String(razorpayKeyId || "").includes("placeholder");
 
@@ -324,12 +324,10 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
         setPaymentFailureInfo(null);
         const options = {
           key: razorpayKeyId,
-          amount: amount,
-          currency: currency || "INR",
+          ...(subscriptionId ? { subscription_id: subscriptionId } : { order_id: orderId, amount, currency: currency || "INR" }),
           name: "Tradinglekha",
-          description: `Upgrade to Tradinglekha ${selectedPlan.toUpperCase()}`,
+          description: `Tradinglekha ${selectedPlan.toUpperCase()} (${billingCycle === "yearly" ? "Yearly Autopay" : "Monthly Autopay"})`,
           image: "/icon.png",
-          order_id: orderId,
           redirect: false,
           prefill: {
             name: orderData.user?.name || user?.fullName || "",
@@ -348,9 +346,11 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   razorpay_order_id: response.razorpay_order_id,
+                  razorpay_subscription_id: response.razorpay_subscription_id || subscriptionId,
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
                   plan: selectedPlan,
+                  billingCycle,
                   promoCode: appliedPromo?.code || undefined,
                   discountInr,
                 }),

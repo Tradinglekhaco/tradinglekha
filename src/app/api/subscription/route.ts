@@ -22,6 +22,15 @@ export async function GET() {
     const isExpired = subscription?.currentPeriodEnd
       ? new Date(subscription.currentPeriodEnd) < new Date()
       : false;
+    const isYearlyCycle =
+      subscription?.currentPeriodEnd &&
+      subscription.createdAt &&
+      new Date(subscription.currentPeriodEnd).getTime() - new Date(subscription.createdAt).getTime() >
+        60 * 24 * 60 * 60 * 1000;
+    const autopayActive =
+      Boolean(subscription?.stripeCustomerId?.startsWith("sub_")) &&
+      !subscription?.cancelAtPeriodEnd &&
+      !isExpired;
 
     return NextResponse.json(
       {
@@ -33,6 +42,8 @@ export async function GET() {
           ? {
               id: subscription.id,
               planType: subscription.planType,
+              billingCycle: isYearlyCycle ? "yearly" : "monthly",
+              autopayActive,
               status: isExpired ? "expired" : subscription.status,
               startsAt: subscription.createdAt,
               expiresAt: subscription.currentPeriodEnd,

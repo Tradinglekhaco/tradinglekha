@@ -824,7 +824,7 @@ export function CalendarClient({
               {DOWS.map((d) => <span key={d}>{d}</span>)}
             </div>
             <div
-              className={`tc-grid${selected != null ? " has-selection" : ""}`}
+              className={`tc-grid${selected != null ? " has-selection" : ""}${demoMode ? " pointer-events-none md:pointer-events-auto" : ""}`}
               ref={gridRef}
               onMouseLeave={() => { if (selected == null) setHover(null); }}
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { if (selected == null) setHover(null); } }}
@@ -875,6 +875,7 @@ export function CalendarClient({
                     onFocus={() => { if (selected == null) setHover(i); }}
                     onKeyDown={(e) => onKey(e, i)}
                     onClick={() => {
+                      if (demoMode && typeof window !== "undefined" && window.innerWidth < 768) return;
                       playSound("click");
                       setSelected(selected === d ? null : d);
                       if (selected === d) setHover(null);

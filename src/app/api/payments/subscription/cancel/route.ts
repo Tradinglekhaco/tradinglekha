@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser, invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { cancelRazorpaySubscription } from "@/lib/razorpay";
 
 export async function POST() {
   try {
@@ -61,6 +62,9 @@ export async function POST() {
     }
 
     // Pro or Premium subscriptions
+    if (activeSubscription.stripeCustomerId?.startsWith("sub_")) {
+      await cancelRazorpaySubscription(activeSubscription.stripeCustomerId, true);
+    }
     const durationDays = isPremium ? 365 : 30;
     const periodEnd = activeSubscription.currentPeriodEnd && new Date(activeSubscription.currentPeriodEnd) > now
       ? new Date(activeSubscription.currentPeriodEnd)

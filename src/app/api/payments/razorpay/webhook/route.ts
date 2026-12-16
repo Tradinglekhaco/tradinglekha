@@ -131,6 +131,148 @@ export async function POST(req: Request) {
             .catch(() => {});
         }
       }
+    } else if (
+      eventType === "subscription.authenticated" ||
+      eventType === "subscription.activated" ||
+      eventType === "subscription.charged" ||
+      eventType === "subscription.resumed"
+    ) {
+      const sub = payload?.subscription?.entity;
+      const payment = payload?.payment?.entity;
+      const rzpSubId = sub?.id ? String(sub.id) : "";
+
+      if (rzpSubId) {
+        const existingSub = await prisma.userSubscription.findFirst({
+          where: { stripeCustomerId: rzpSubId },
+          orderBy: { createdAt: "desc" },
+        });
+        const userId = String(sub?.notes?.userId || existingSub?.userId || "").trim();
+
+        if (userId) {
+          const now = new Date();
+          const rawPlan = String(sub?.notes?.plan || existingSub?.planType || "pro")
+            .toLowerCase()
+            .trim();
+          const tier = rawPlan === "premium" ? "premium" : "pro";
+          const isYearly =
+            tier === "premium" ||
+            String(sub?.notes?.billingCycle || "").toLowerCase() === "yearly";
+          const fallbackEnd = new Date(
+            now.getTime() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000
+          );
+          const periodEnd = sub?.current_end
+            ? new Date(Number(sub.current_end) * 1000)
+            : fallbackEnd;
+
+          await prisma.$transaction(async (tx) => {
+            await tx.userSubscription.updateMany({
+              where: {
+                userId,
+                status: "active",
+                NOT: { stripeCustomerId: rzpSubId },
+              },
+              data: { status: "superseded" },
+            });
+
+            let subRecordId = existingSub?.id;
+            if (existingSub) {
+              await tx.userSubscription.update({
+                where: { id: existingSub.id },
+                data: {
+                  planType: tier,
+                  status: "active",
+                  currentPeriodEnd: periodEnd,
+                  cancelAtPeriodEnd: false,
+                  cancelledAt: null,
+                },
+              });
+            } else {
+              const created = await tx.userSubscription.create({
+                data: {
+                  userId,
+                  planType: tier,
+                  status: "active",
+                  createdAt: now,
+                  currentPeriodEnd: periodEnd,
+                  stripeCustomerId: rzpSubId,
+                },
+              });
+              subRecordId = created.id;
+            }
+
+            if (eventType === "subscription.charged" && payment?.id) {
+              const paymentId = String(payment.id);
+              const orderId = String(payment.order_id || `sub_chg_${paymentId}`);
+              const amountPaise = Number(payment.amount || 0);
+              const refundEligibleUntil = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+              const existingCharge = await tx.paymentTransaction.findFirst({
+                where: { OR: [{ paymentId }, { orderId }] },
+                select: { id: true },
+              });
+              if (!existingCharge) {
+                await tx.paymentTransaction.create({
+                  data: {
+                    userId,
+                    subscriptionId: subRecordId,
+                    orderId,
+                    paymentId,
+                    plan: tier,
+                    billingCycle: isYearly ? "yearly" : "monthly",
+                    amount: amountPaise / 100,
+                    currency: String(payment.currency || "INR"),
+                    status: "captured",
+                    refundEligibleUntil,
+                  },
+                });
+              }
+            }
+          });
+
+          invalidateUserSessionCache(userId);
+        }
+      }
+    } else if (
+      eventType === "subscription.cancelled" ||
+      eventType === "subscription.completed" ||
+      eventType === "subscription.halted" ||
+      eventType === "subscription.paused"
+    ) {
+      const sub = payload?.subscription?.entity;
+      const rzpSubId = sub?.id ? String(sub.id) : "";
+      if (rzpSubId) {
+        const existingSub = await prisma.userSubscription.findFirst({
+          where: { stripeCustomerId: rzpSubId },
+          orderBy: { createdAt: "desc" },
+        });
+        if (existingSub) {
+          const now = new Date();
+          const hasRemainingPeriod =
+            existingSub.currentPeriodEnd && existingSub.currentPeriodEnd > now;
+
+          const nextStatus =
+            eventType === "subscription.halted"
+              ? "past_due"
+              : eventType === "subscription.paused"
+              ? "paused"
+              : eventType === "subscription.completed"
+              ? "expired"
+              : hasRemainingPeriod
+              ? "active"
+              : "cancelled";
+
+          await prisma.userSubscription.update({
+            where: { id: existingSub.id },
+            data: {
+              status: nextStatus,
+              ...(eventType === "subscription.cancelled" || eventType === "subscription.completed"
+                ? { cancelAtPeriodEnd: true, cancelledAt: now }
+                : {}),
+            },
+          });
+          invalidateUserSessionCache(existingSub.userId);
+        }
+      }
     }
 
     return NextResponse.json({ status: "ok" });
