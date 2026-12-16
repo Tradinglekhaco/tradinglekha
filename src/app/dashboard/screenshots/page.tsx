@@ -33,7 +33,8 @@ import {
   Lock,
   Layers,
   Crown,
-  Tag
+  Tag,
+  Pencil
 } from 'lucide-react';
 import { getTradeScreenshots } from '@/lib/screenshots/trade-screenshots';
 import dynamic from 'next/dynamic';
@@ -181,12 +182,14 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
   pnlFormatted,
   dateFormatted,
   onSelect,
+  onEditStudy,
 }: {
   t: any;
   index: number;
   pnlFormatted: string;
   dateFormatted: string;
   onSelect: (index: number) => void;
+  onEditStudy?: (study: any) => void;
 }) {
   const isStudy = t.itemType === "study";
   const isWin = Number(t.realizedPnl ?? 0) >= 0;
@@ -202,9 +205,24 @@ const ScreenshotCard = React.memo(function ScreenshotCard({
           <span className="text-[11px] font-bold text-foreground truncate min-w-0 flex-1 whitespace-nowrap">
             {t.title}
           </span>
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 shrink-0 capitalize whitespace-nowrap">
-            {t.category || "Study"}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {onEditStudy && (
+              <button
+                type="button"
+                title="Edit Study"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditStudy(t);
+                }}
+                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+              >
+                <Pencil size={11} />
+              </button>
+            )}
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full text-primary bg-primary/10 border border-primary/20 shrink-0 capitalize whitespace-nowrap">
+              {t.category || "Study"}
+            </span>
+          </div>
         </div>
 
         {/* Screenshot Frame */}
@@ -349,6 +367,33 @@ export default function ScreenshotsPage() {
   const [studyImageUrl, setStudyImageUrl] = useState("");
   const [studyDate, setStudyDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [isSavingStudy, setIsSavingStudy] = useState(false);
+  const [editingStudyId, setEditingStudyId] = useState<string | null>(null);
+
+  const openAddStudyModal = () => {
+    setEditingStudyId(null);
+    setStudyTitle("");
+    setStudyCategory("study");
+    setStudyFolderId("");
+    setStudyNotes("");
+    setStudyTags([]);
+    setStudyTagInput("");
+    setStudyImageUrl("");
+    setStudyDate(new Date().toISOString().split("T")[0]);
+    setIsStudyModalOpen(true);
+  };
+
+  const openEditStudyModal = useCallback((study: any) => {
+    setEditingStudyId(study.id);
+    setStudyTitle(study.title || "");
+    setStudyCategory((study.category as "study" | "setup" | "backtest" | "general") || "study");
+    setStudyFolderId(study.folderId || "");
+    setStudyNotes(study.notes || "");
+    setStudyTags(Array.isArray(study.tags) ? study.tags : []);
+    setStudyTagInput("");
+    setStudyImageUrl(study.screenshotUrl || "");
+    setStudyDate(study.date || (study.openedAt ? String(study.openedAt).split("T")[0] : new Date().toISOString().split("T")[0]));
+    setIsStudyModalOpen(true);
+  }, []);
   const [userTier, setUserTier] = useState<"basic" | "pro" | "premium">("basic");
 
   useEffect(() => {
@@ -401,11 +446,12 @@ export default function ScreenshotsPage() {
     ).length;
 
     const isOverQuota =
-      userTier === "premium"
+      !editingStudyId &&
+      (userTier === "premium"
         ? monthlyStudyCount >= 100
         : userTier === "pro"
         ? monthlyStudyCount >= 50
-        : monthlyStudyCount + monthlyTradeCount >= 10;
+        : monthlyStudyCount + monthlyTradeCount >= 10);
 
     if (isOverQuota) {
       toast.error(
@@ -450,37 +496,57 @@ export default function ScreenshotsPage() {
         .map((t) => t.trim())
         .filter(Boolean);
       const finalTags = Array.from(new Set([...studyTags, ...pendingTags]));
+      const wasEditing = Boolean(editingStudyId);
 
-      const newStudy: StudyScreenshot = {
-        id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        itemType: "study",
-        title: studyTitle.trim(),
-        category: studyCategory,
-        ...(studyFolderId ? { folderId: studyFolderId } : {}),
-        notes: studyNotes.trim(),
-        tags: finalTags,
-        screenshotUrl: resolvedImageUrl,
-        date: studyDate,
-        openedAt: studyDate,
-        createdAt: Date.now(),
-      };
+      const updated = wasEditing
+        ? studyScreenshots.map((s) =>
+            s.id === editingStudyId
+              ? {
+                  ...s,
+                  title: studyTitle.trim(),
+                  category: studyCategory,
+                  folderId: studyFolderId || undefined,
+                  notes: studyNotes.trim(),
+                  tags: finalTags,
+                  screenshotUrl: resolvedImageUrl,
+                  date: studyDate,
+                  openedAt: studyDate,
+                }
+              : s
+          )
+        : [
+            {
+              id: `study_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              itemType: "study" as const,
+              title: studyTitle.trim(),
+              category: studyCategory,
+              ...(studyFolderId ? { folderId: studyFolderId } : {}),
+              notes: studyNotes.trim(),
+              tags: finalTags,
+              screenshotUrl: resolvedImageUrl,
+              date: studyDate,
+              openedAt: studyDate,
+              createdAt: Date.now(),
+            },
+            ...studyScreenshots,
+          ];
 
-      const updated = [newStudy, ...studyScreenshots];
       // Cache-first optimistic update for 0ms UI, followed immediately by DB persistence
       saveLocalStudyScreenshots(updated, activeAccountId);
       setStudyScreenshots(updated);
       setIsStudyModalOpen(false);
+      setEditingStudyId(null);
       setStudyTitle("");
       setStudyNotes("");
       setStudyTags([]);
       setStudyTagInput("");
       setStudyFolderId("");
       setStudyImageUrl("");
-      setActiveTab("ALL");
+      if (!wasEditing) setActiveTab("ALL");
 
       const savedToDb = await syncStudyScreenshotsToDb(activeAccountId, updated);
       if (savedToDb) {
-        toast.success("Screenshot & notes saved!");
+        toast.success(wasEditing ? "Study screenshot updated!" : "Screenshot & notes saved!");
       } else {
         toast.error("Failed to sync screenshot to database. Please try again.");
       }
@@ -1101,14 +1167,24 @@ export default function ScreenshotsPage() {
                       {selectedTrade.date || selectedTrade.openedAt?.split("T")[0]}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteStudyScreenshot(selectedTrade.id)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-rose-500/20 cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                    <span>Delete</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditStudyModal(selectedTrade)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-foreground hover:bg-secondary rounded-lg transition-colors border border-border cursor-pointer"
+                    >
+                      <Pencil size={13} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteStudyScreenshot(selectedTrade.id)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-rose-500/20 cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete</span>
+                    </button>
+                  </div>
                 </div>
 
                 {Array.isArray(selectedTrade.tags) && selectedTrade.tags.length > 0 && (
@@ -1403,7 +1479,7 @@ export default function ScreenshotsPage() {
                       });
                       return;
                     }
-                    setIsStudyModalOpen(true);
+                    openAddStudyModal();
                   },
                 },
                 {
@@ -1894,7 +1970,7 @@ export default function ScreenshotsPage() {
                   });
                   return;
                 }
-                setIsStudyModalOpen(true);
+                openAddStudyModal();
               }}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
             >
@@ -1931,6 +2007,7 @@ export default function ScreenshotsPage() {
               pnlFormatted={formatMoney(Number(t.realizedPnl ?? 0), t.currency)}
               dateFormatted={formatDate(t.openedAt)}
               onSelect={handleSelectTrade}
+              onEditStudy={openEditStudyModal}
             />
           ))}
         </div>
@@ -2010,13 +2087,16 @@ export default function ScreenshotsPage() {
                     <BookOpen size={16} />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-sm text-foreground">Add Study</h3>
+                    <h3 className="font-semibold text-sm text-foreground">{editingStudyId ? "Edit Study" : "Add Study"}</h3>
                     <p className="text-[11px] text-muted-foreground">Upload chart analysis, pattern studies, or research</p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsStudyModalOpen(false)}
+                  onClick={() => {
+                    setIsStudyModalOpen(false);
+                    setEditingStudyId(null);
+                  }}
                   className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
                 >
                   <X size={16} />
@@ -2206,7 +2286,10 @@ export default function ScreenshotsPage() {
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                   <button
                     type="button"
-                    onClick={() => setIsStudyModalOpen(false)}
+                    onClick={() => {
+                      setIsStudyModalOpen(false);
+                      setEditingStudyId(null);
+                    }}
                     className="px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     Cancel
@@ -2216,7 +2299,7 @@ export default function ScreenshotsPage() {
                     disabled={isSavingStudy}
                     className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer disabled:opacity-50"
                   >
-                    {isSavingStudy ? "Saving..." : "Save Study"}
+                    {isSavingStudy ? "Saving..." : editingStudyId ? "Save Changes" : "Save Study"}
                   </button>
                 </div>
               </form>

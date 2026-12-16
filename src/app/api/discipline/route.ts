@@ -811,123 +811,390 @@ export async function GET(req: Request) {
       area.isLowest = area.key === lowestKey;
     });
 
-    // 4 Behavioral Trade Patterns - Calculated from REAL USER TRADES
+    // Dynamic Behavioral & Performance Trade Patterns - Auto-recognized from REAL USER TRADES
     const sortedChronological = [...relevantUserTrades].sort(
       (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
     );
 
-    // Pattern 1: Fast trade after a loss (within 25 mins)
-    const fastAfterLossIds: string[] = [];
-    let fastAfterLossPnl = 0;
-    for (let i = 1; i < sortedChronological.length; i++) {
-      const prev = sortedChronological[i - 1];
-      const curr = sortedChronological[i];
-      const prevPnl = Number(prev.realizedPnl || 0);
+    const periodLabelMap: Record<string, string> = {
+      "7d": "last 7 days",
+      "30d": "last 30 days",
+      "90d": "last 90 days",
+      "1y": "last 1 year",
+      "today": "today",
+      "week": "this week",
+      "month": "this month",
+      "ytd": "year to date",
+      "all": "all time",
+      "custom": "selected range",
+    };
+    const activePeriodLabel = periodLabelMap[timeframeParam] || "selected period";
 
-      if (prevPnl < 0) {
-        const prevClose = prev.closedAt ? new Date(prev.closedAt).getTime() : new Date(prev.openedAt).getTime();
-        const currOpen = new Date(curr.openedAt).getTime();
-        const diffMinutes = (currOpen - prevClose) / (1000 * 60);
-
-        if (diffMinutes >= 0 && diffMinutes <= 25) {
-          fastAfterLossIds.push(curr.id);
-          fastAfterLossPnl += Number(curr.realizedPnl || 0);
+    const getDominantCurrency = (tradesList: any[]): string => {
+      const counts: Record<string, number> = {};
+      for (const t of tradesList) {
+        const c = (t.currency || "INR").toUpperCase();
+        counts[c] = (counts[c] || 0) + 1;
+      }
+      let best = "INR";
+      let maxC = 0;
+      for (const [c, n] of Object.entries(counts)) {
+        if (n > maxC) {
+          maxC = n;
+          best = c;
         }
+      }
+      return best;
+    };
+
+    type CandidatePattern = {
+      id: string;
+      type: "costing" | "working";
+      title: string;
+      desc: string;
+      pnl: number;
+      currency: string;
+      tradeCount: number;
+      period: string;
+      tradeIds: string[];
+      impactScore: number;
+    };
+
+    const candidatePatterns: CandidatePattern[] = [];
+
+    if (relevantUserTrades.length > 0) {
+      // 1. Setup-based recognition (min 2 trades with same setup)
+      const bySetup = new Map<string, any[]>();
+      relevantUserTrades.forEach((t) => {
+        const setupName = (t.setupLegacy || "").trim();
+        if (setupName && setupName.toLowerCase() !== "none" && setupName.toLowerCase() !== "general") {
+          const arr = bySetup.get(setupName) || [];
+          arr.push(t);
+          bySetup.set(setupName, arr);
+        }
+      });
+
+      let bestSetup: { name: string; trades: any[]; pnl: number; wins: number } | null = null;
+      let worstSetup: { name: string; trades: any[]; pnl: number; losses: number } | null = null;
+      bySetup.forEach((list, name) => {
+        if (list.length < 2) return;
+        const pnl = list.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const wins = list.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const losses = list.filter((t) => Number(t.realizedPnl || 0) < 0).length;
+        if (pnl > 0 && (!bestSetup || pnl > bestSetup.pnl)) {
+          bestSetup = { name, trades: list, pnl, wins };
+        }
+        if (pnl < 0 && (!worstSetup || pnl < worstSetup.pnl)) {
+          worstSetup = { name, trades: list, pnl, losses };
+        }
+      });
+
+      if (bestSetup) {
+        const s = bestSetup as { name: string; trades: any[]; pnl: number; wins: number };
+        const wr = Math.round((s.wins / s.trades.length) * 100);
+        candidatePatterns.push({
+          id: `setup_win_${s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+          type: "working",
+          title: `"${s.name}" setup is working`,
+          desc: `Won ${s.wins} of ${s.trades.length} trades (${wr}% win rate) using your ${s.name} setup.`,
+          pnl: Math.round(s.pnl),
+          currency: getDominantCurrency(s.trades),
+          tradeCount: s.trades.length,
+          period: activePeriodLabel,
+          tradeIds: s.trades.map((t) => t.id),
+          impactScore: Math.abs(s.pnl),
+        });
+      }
+
+      if (worstSetup) {
+        const s = worstSetup as { name: string; trades: any[]; pnl: number; losses: number };
+        const wr = Math.round(((s.trades.length - s.losses) / s.trades.length) * 100);
+        candidatePatterns.push({
+          id: `setup_loss_${s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+          type: "costing",
+          title: `"${s.name}" setup is underperforming`,
+          desc: `${s.losses} of ${s.trades.length} trades lost (${wr}% win rate) on ${s.name}.`,
+          pnl: Math.round(s.pnl),
+          currency: getDominantCurrency(s.trades),
+          tradeCount: s.trades.length,
+          period: activePeriodLabel,
+          tradeIds: s.trades.map((t) => t.id),
+          impactScore: Math.abs(s.pnl),
+        });
+      }
+
+      // 2. Symbol-based recognition (min 2 trades on same symbol)
+      const bySymbol = new Map<string, any[]>();
+      relevantUserTrades.forEach((t) => {
+        const sym = (t.symbol || "").trim().toUpperCase();
+        if (sym) {
+          const arr = bySymbol.get(sym) || [];
+          arr.push(t);
+          bySymbol.set(sym, arr);
+        }
+      });
+
+      let bestSymbol: { name: string; trades: any[]; pnl: number; wins: number } | null = null;
+      let worstSymbol: { name: string; trades: any[]; pnl: number; losses: number } | null = null;
+      bySymbol.forEach((list, name) => {
+        if (list.length < 2) return;
+        const pnl = list.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const wins = list.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const losses = list.filter((t) => Number(t.realizedPnl || 0) < 0).length;
+        if (pnl > 0 && (!bestSymbol || pnl > bestSymbol.pnl)) {
+          bestSymbol = { name, trades: list, pnl, wins };
+        }
+        if (pnl < 0 && (!worstSymbol || pnl < worstSymbol.pnl)) {
+          worstSymbol = { name, trades: list, pnl, losses };
+        }
+      });
+
+      if (bestSymbol) {
+        const s = bestSymbol as { name: string; trades: any[]; pnl: number; wins: number };
+        const wr = Math.round((s.wins / s.trades.length) * 100);
+        candidatePatterns.push({
+          id: `symbol_win_${s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+          type: "working",
+          title: `Strong edge on ${s.name}`,
+          desc: `${s.wins} wins out of ${s.trades.length} trades (${wr}% win rate) on ${s.name}.`,
+          pnl: Math.round(s.pnl),
+          currency: getDominantCurrency(s.trades),
+          tradeCount: s.trades.length,
+          period: activePeriodLabel,
+          tradeIds: s.trades.map((t) => t.id),
+          impactScore: Math.abs(s.pnl),
+        });
+      }
+
+      if (worstSymbol) {
+        const s = worstSymbol as { name: string; trades: any[]; pnl: number; losses: number };
+        const wr = Math.round(((s.trades.length - s.losses) / s.trades.length) * 100);
+        candidatePatterns.push({
+          id: `symbol_loss_${s.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+          type: "costing",
+          title: `Losses concentrated in ${s.name}`,
+          desc: `${s.losses} of ${s.trades.length} trades ended red (${wr}% win rate) on ${s.name}.`,
+          pnl: Math.round(s.pnl),
+          currency: getDominantCurrency(s.trades),
+          tradeCount: s.trades.length,
+          period: activePeriodLabel,
+          tradeIds: s.trades.map((t) => t.id),
+          impactScore: Math.abs(s.pnl),
+        });
+      }
+
+      // 3. Fast re-entry after a loss (within 25 mins, only if >= 1 detected)
+      const fastAfterLossTrades: any[] = [];
+      for (let i = 1; i < sortedChronological.length; i++) {
+        const prev = sortedChronological[i - 1];
+        const curr = sortedChronological[i];
+        if (Number(prev.realizedPnl || 0) < 0) {
+          const prevClose = prev.closedAt ? new Date(prev.closedAt).getTime() : new Date(prev.openedAt).getTime();
+          const currOpen = new Date(curr.openedAt).getTime();
+          const diffMinutes = (currOpen - prevClose) / (1000 * 60);
+          if (diffMinutes >= 0 && diffMinutes <= 25) {
+            fastAfterLossTrades.push(curr);
+          }
+        }
+      }
+      if (fastAfterLossTrades.length > 0) {
+        const pnl = fastAfterLossTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const losses = fastAfterLossTrades.filter((t) => Number(t.realizedPnl || 0) < 0).length;
+        candidatePatterns.push({
+          id: "fast_after_loss",
+          type: pnl >= 0 ? "working" : "costing",
+          title: pnl < 0 ? "Fast re-entry after a loss" : "Quick post-loss recovery",
+          desc: `${fastAfterLossTrades.length} trade(s) entered within 25 minutes of a loss (${losses} ended red).`,
+          pnl: Math.round(pnl),
+          currency: getDominantCurrency(fastAfterLossTrades),
+          tradeCount: fastAfterLossTrades.length,
+          period: activePeriodLabel,
+          tradeIds: fastAfterLossTrades.map((t) => t.id),
+          impactScore: Math.abs(pnl) + fastAfterLossTrades.length * 100,
+        });
+      }
+
+      // 4. High-frequency / Overtrading days (4+ trades in a single day)
+      const tradesByDay = new Map<string, any[]>();
+      relevantUserTrades.forEach((t) => {
+        if (!t.openedAt) return;
+        const d = new Date(t.openedAt);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const arr = tradesByDay.get(key) || [];
+        arr.push(t);
+        tradesByDay.set(key, arr);
+      });
+      const highFreqTrades: any[] = [];
+      let highFreqDays = 0;
+      tradesByDay.forEach((list) => {
+        if (list.length >= 4) {
+          highFreqDays++;
+          highFreqTrades.push(...list);
+        }
+      });
+      if (highFreqTrades.length > 0) {
+        const pnl = highFreqTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        candidatePatterns.push({
+          id: "overtrading_days",
+          type: pnl >= 0 ? "working" : "costing",
+          title: pnl < 0 ? "Overtrading days hurt P&L" : `High-volume sessions (${highFreqDays}d)`,
+          desc: `${highFreqTrades.length} trades executed across ${highFreqDays} day(s) with 4+ trades.`,
+          pnl: Math.round(pnl),
+          currency: getDominantCurrency(highFreqTrades),
+          tradeCount: highFreqTrades.length,
+          period: activePeriodLabel,
+          tradeIds: highFreqTrades.map((t) => t.id),
+          impactScore: Math.abs(pnl),
+        });
+      }
+
+      // 5. Rule / Plan deviations vs Plan-followed trades
+      const breachTrades = relevantUserTrades.filter(
+        (t) => t.followedPlan === false || (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+      );
+      if (breachTrades.length > 0) {
+        const pnl = breachTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        candidatePatterns.push({
+          id: "plan_breaches",
+          type: pnl >= 0 ? "working" : "costing",
+          title: pnl < 0 ? "Rule & plan deviations" : "Plan deviations recorded",
+          desc: `${breachTrades.length} trade(s) marked as deviating from your plan or breaking a rule.`,
+          pnl: Math.round(pnl),
+          currency: getDominantCurrency(breachTrades),
+          tradeCount: breachTrades.length,
+          period: activePeriodLabel,
+          tradeIds: breachTrades.map((t) => t.id),
+          impactScore: Math.abs(pnl) + breachTrades.length * 50,
+        });
+      }
+
+      const followedTrades = relevantUserTrades.filter(
+        (t) => t.followedPlan === true && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0)
+      );
+      if (followedTrades.length >= 2) {
+        const pnl = followedTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const wins = followedTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const wr = Math.round((wins / followedTrades.length) * 100);
+        candidatePatterns.push({
+          id: "plan_followed",
+          type: pnl >= 0 ? "working" : "costing",
+          title: pnl >= 0 ? "Plan-followed execution pays" : "Plan-followed trades",
+          desc: `Won ${wins} of ${followedTrades.length} trades (${wr}% win rate) when following your plan.`,
+          pnl: Math.round(pnl),
+          currency: getDominantCurrency(followedTrades),
+          tradeCount: followedTrades.length,
+          period: activePeriodLabel,
+          tradeIds: followedTrades.map((t) => t.id),
+          impactScore: Math.abs(pnl),
+        });
+      }
+
+      // 6. Long vs Short direction edge/drag (min 2 trades)
+      const longs = relevantUserTrades.filter((t) => String(t.side || "").toUpperCase() === "LONG" || String(t.side || "").toUpperCase() === "BUY");
+      const shorts = relevantUserTrades.filter((t) => String(t.side || "").toUpperCase() === "SHORT" || String(t.side || "").toUpperCase() === "SELL");
+      [
+        { label: "Long", list: longs },
+        { label: "Short", list: shorts },
+      ].forEach(({ label, list }) => {
+        if (list.length < 2) return;
+        const pnl = list.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const wins = list.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const wr = Math.round((wins / list.length) * 100);
+        if (pnl !== 0) {
+          candidatePatterns.push({
+            id: `side_${label.toLowerCase()}`,
+            type: pnl >= 0 ? "working" : "costing",
+            title: pnl >= 0 ? `${label} bias is profitable` : `${label} entries are dragging P&L`,
+            desc: `${wins} of ${list.length} ${label.toLowerCase()} trades won (${wr}% win rate).`,
+            pnl: Math.round(pnl),
+            currency: getDominantCurrency(list),
+            tradeCount: list.length,
+            period: activePeriodLabel,
+            tradeIds: list.map((t) => t.id),
+            impactScore: Math.abs(pnl) * 0.75, // slightly lower priority than specific setup/symbol
+          });
+        }
+      });
+
+      // 7. Risk limit exceeded (explicit riskAmount exceeded by >20% on a loss)
+      const riskExceededTrades = relevantUserTrades.filter((t) => {
+        const pnl = Number(t.realizedPnl || 0);
+        const risk = Number(t.riskAmount || 0);
+        return pnl < 0 && risk > 0 && Math.abs(pnl) > risk * 1.2;
+      });
+      if (riskExceededTrades.length > 0) {
+        const pnl = riskExceededTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        candidatePatterns.push({
+          id: "risk_exceeded",
+          type: "costing",
+          title: "Losses exceeded planned risk",
+          desc: `${riskExceededTrades.length} losing trade(s) exceeded your planned risk amount by >20%.`,
+          pnl: Math.round(pnl),
+          currency: getDominantCurrency(riskExceededTrades),
+          tradeCount: riskExceededTrades.length,
+          period: activePeriodLabel,
+          tradeIds: riskExceededTrades.map((t) => t.id),
+          impactScore: Math.abs(pnl) + riskExceededTrades.length * 100,
+        });
+      }
+
+      // 8. Emotion-based pattern (min 2 trades with explicit emotion tag)
+      const byEmotion = new Map<string, any[]>();
+      relevantUserTrades.forEach((t) => {
+        const em = (t.emotion || "").trim();
+        if (em) {
+          const arr = byEmotion.get(em) || [];
+          arr.push(t);
+          byEmotion.set(em, arr);
+        }
+      });
+      let topEmotion: { name: string; trades: any[]; pnl: number } | null = null;
+      byEmotion.forEach((list, name) => {
+        if (list.length < 2) return;
+        const pnl = list.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        if (!topEmotion || Math.abs(pnl) > Math.abs(topEmotion.pnl)) {
+          topEmotion = { name, trades: list, pnl };
+        }
+      });
+      if (topEmotion) {
+        const em = topEmotion as { name: string; trades: any[]; pnl: number };
+        const wins = em.trades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const wr = Math.round((wins / em.trades.length) * 100);
+        candidatePatterns.push({
+          id: `emotion_${em.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+          type: em.pnl >= 0 ? "working" : "costing",
+          title: em.pnl >= 0 ? `"${em.name}" state performs well` : `"${em.name}" state hurts results`,
+          desc: `${wins} of ${em.trades.length} trades won (${wr}% win rate) when tagged "${em.name}".`,
+          pnl: Math.round(em.pnl),
+          currency: getDominantCurrency(em.trades),
+          tradeCount: em.trades.length,
+          period: activePeriodLabel,
+          tradeIds: em.trades.map((t) => t.id),
+          impactScore: Math.abs(em.pnl) * 0.9,
+        });
       }
     }
 
-    // Pattern 2: Stop loss discipline / Missing stops
-    const stopViolationIds: string[] = [];
-    let stopViolationPnl = 0;
-    relevantUserTrades.forEach((t) => {
-      const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
-      const isLoss = Number(t.realizedPnl || 0) < 0;
-      if (!hasStop || (isLoss && t.riskAmount && Math.abs(Number(t.realizedPnl)) > Number(t.riskAmount) * 1.2)) {
-        stopViolationIds.push(t.id);
-        stopViolationPnl += Number(t.realizedPnl || 0);
-      }
-    });
+    // Select up to 4 most impactful, non-duplicate patterns (balanced working + costing when available)
+    const sortedCandidates = candidatePatterns.sort((a, b) => b.impactScore - a.impactScore);
+    const workingCandidates = sortedCandidates.filter((p) => p.type === "working");
+    const costingCandidates = sortedCandidates.filter((p) => p.type === "costing");
 
-    // Pattern 3: Late session execution (after 1:30 PM / 13:30)
-    const lateSessionIds: string[] = [];
-    let lateSessionPnl = 0;
-    relevantUserTrades.forEach((t) => {
-      if (t.openedAt) {
-        const d = new Date(t.openedAt);
-        const hours = (d.getUTCHours() + 5.5 + d.getUTCMinutes() / 60) % 24; // IST approx
-        if (hours >= 13.5 && hours <= 16.0) {
-          lateSessionIds.push(t.id);
-          lateSessionPnl += Number(t.realizedPnl || 0);
-        }
+    const selectedPatterns: CandidatePattern[] = [];
+    const seenIds = new Set<string>();
+    const addUnique = (p?: CandidatePattern) => {
+      if (p && !seenIds.has(p.id) && selectedPatterns.length < 4) {
+        seenIds.add(p.id);
+        selectedPatterns.push(p);
       }
-    });
+    };
 
-    // Pattern 4: Disciplined execution (Plan followed + Stop Protected)
-    const disciplinedIds: string[] = [];
-    let disciplinedPnl = 0;
-    let disciplinedWins = 0;
-    relevantUserTrades.forEach((t) => {
-      const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
-      const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
-      if (followed && hasStop) {
-        disciplinedIds.push(t.id);
-        const pnl = Number(t.realizedPnl || 0);
-        disciplinedPnl += pnl;
-        if (pnl > 0) disciplinedWins++;
-      }
-    });
-    const disciplinedWinRate = disciplinedIds.length > 0 ? Math.round((disciplinedWins / disciplinedIds.length) * 100) : 0;
+    // Pick up to 2 costing & 2 working first for balanced insight, then fill remaining slots by impact
+    costingCandidates.slice(0, 2).forEach(addUnique);
+    workingCandidates.slice(0, 2).forEach(addUnique);
+    sortedCandidates.forEach(addUnique);
 
-    const patterns = [
-      {
-        id: "fast_after_loss",
-        type: "costing",
-        title: fastAfterLossIds.length > 0 ? "You trade fast after a loss" : "Patience after a loss",
-        desc: fastAfterLossIds.length > 0
-          ? `${fastAfterLossIds.length} trade(s) entered within 25 minutes of a loss. Impulsive re-entry after taking damage.`
-          : "No impulsive revenge trades detected within 25 minutes of a loss.",
-        pnl: Math.round(fastAfterLossPnl),
-        tradeCount: fastAfterLossIds.length,
-        period: "active sample",
-        tradeIds: fastAfterLossIds,
-      },
-      {
-        id: "stop_moves",
-        type: "costing",
-        title: stopViolationIds.length > 0 ? "Trades without stop protection" : "Stop loss rules respected",
-        desc: stopViolationIds.length > 0
-          ? `${stopViolationIds.length} trade(s) executed without a stop-loss or exceeded planned risk limits.`
-          : "All trades analyzed had defined stop protection.",
-        pnl: Math.round(stopViolationPnl),
-        tradeCount: stopViolationIds.length,
-        period: "active sample",
-        tradeIds: stopViolationIds,
-      },
-      {
-        id: "size_creep",
-        type: "costing",
-        title: lateSessionIds.length > 0 ? "Late-session execution (after 1:30 PM)" : "Consistent session timing",
-        desc: lateSessionIds.length > 0
-          ? `${lateSessionIds.length} trade(s) entered in the final 2 hours of market sessions.`
-          : "No late-day overtrading detected.",
-        pnl: Math.round(lateSessionPnl),
-        tradeCount: lateSessionIds.length,
-        period: "active sample",
-        tradeIds: lateSessionIds,
-      },
-      {
-        id: "retest_pays",
-        type: "working",
-        title: disciplinedIds.length > 0 ? "Disciplined execution pays" : "Awaiting disciplined sample",
-        desc: disciplinedIds.length > 0
-          ? `When you executed with a plan & stop protection, you won ${disciplinedWins} of ${disciplinedIds.length} trades (${disciplinedWinRate}% win rate).`
-          : "Log trades with plan confirmation and stop losses to build your edge.",
-        pnl: Math.round(disciplinedPnl),
-        tradeCount: disciplinedIds.length,
-        period: "active sample",
-        tradeIds: disciplinedIds,
-      },
-    ];
+    const patterns = selectedPatterns.map(({ impactScore: _impact, ...rest }) => rest);
 
     // Weekday x Session Discipline Slip Heatmap - REAL ANALYSIS
     const dayIndices = [1, 2, 3, 4, 5];

@@ -156,6 +156,7 @@ interface TradePattern {
   title: string;
   desc: string;
   pnl: number;
+  currency?: string;
   tradeCount: number;
   period: string;
   tradeIds?: string[];
@@ -1013,8 +1014,8 @@ export function DisciplineBoardClient() {
   const filteredVerdicts = useMemo(() => {
     return (userDisc?.recentVerdicts || []).filter((v) => {
       // If a pattern filter is active, only show trades in that pattern's tradeIds
-      if (activePattern && activePattern.tradeIds && activePattern.tradeIds.length > 0) {
-        if (!activePattern.tradeIds.includes(v.id)) return false;
+      if (activePattern) {
+        if (!activePattern.tradeIds || !activePattern.tradeIds.includes(v.id)) return false;
       }
       if (verdictFilter === "followed") return v.verdict === "FOLLOWED";
       if (verdictFilter === "breach") return v.verdict === "BREACH";
@@ -1651,6 +1652,11 @@ export function DisciplineBoardClient() {
               <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
             </div>
 
+            {(userDisc?.patterns || []).length === 0 ? (
+              <div className="p-6 rounded-2xl border border-dashed border-border bg-card/50 text-center text-sm text-muted-foreground">
+                Log at least 2 trades in this timeframe to automatically detect behavioral and setup patterns from your real execution data.
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {(userDisc?.patterns || []).map((pat) => {
                 const isWorking = pat.type === "working";
@@ -1684,7 +1690,7 @@ export function DisciplineBoardClient() {
                       <div className={`text-xl font-bold font-mono tracking-tight ${
                         isWorking ? "text-emerald-700 dark:text-[#4ade80]" : "text-rose-700 dark:text-[#f87171]"
                       }`}>
-                        {formatAmount(pat.pnl)}
+                        {formatAmount(pat.pnl, pat.currency || "INR")}
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
@@ -1714,6 +1720,7 @@ export function DisciplineBoardClient() {
                 );
               })}
             </div>
+            )}
           </div>
           </LazyViewportSection>
 
