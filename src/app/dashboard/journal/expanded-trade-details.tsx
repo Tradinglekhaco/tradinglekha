@@ -782,17 +782,17 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
                             <span>{detectedBroker}</span>
                           </>
                         ) : (
-                          <span className="text-muted-foreground font-normal">Unconfirmed / Manual</span>
+                          <span className="text-muted-foreground font-normal">No broker detected</span>
                         )}
                       </span>
-                      <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={detectedBroker ? `${detectedBroker} was detected in this trade` : "No broker detected (unverified)"}>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={detectedBroker ? `${detectedBroker} was detected in this trade` : "No broker detected"}>
                         {detectedBroker
                           ? `${detectedBroker} was detected in this trade`
-                          : "No broker detected"}
+                          : "Logged manually"}
                       </p>
                       <div className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground font-semibold">
                         <Check size={9} className={detectedBroker ? "text-emerald-500" : "text-muted-foreground"} />
-                        <span>{detectedBroker ? `Detected from ${detectedBroker}` : "Unverified Trade"}</span>
+                        <span>{detectedBroker ? `Detected from ${detectedBroker}` : "Manual Entry"}</span>
                       </div>
                     </>
                   );
