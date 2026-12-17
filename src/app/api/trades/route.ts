@@ -737,10 +737,10 @@ async function processBatchTrades(user: any, items: any[]) {
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : null;
   };
-  const clampDec = (val: number | null, maxAbs: number): number | null => {
+  const clampDec = (val: number | null, maxAbs: number, decimals = 2): number | null => {
     if (val === null || !Number.isFinite(val)) return null;
     const clamped = Math.max(-maxAbs, Math.min(maxAbs, val));
-    return Number(clamped.toFixed(2));
+    return Number(clamped.toFixed(decimals));
   };
 
   // Cross-check against existing database records to block redundant imports
@@ -971,18 +971,19 @@ async function processBatchTrades(user: any, items: any[]) {
     );
     const safeTimeframe = (normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null);
 
-    const safeSize = clampDec(qty, 999999999) ?? 1;
-    const safeEntry = clampDec(entry, 999999999) ?? 0;
-    const safeExit = clampDec(exit, 999999999);
-    const safePnl = clampDec(pnl, 999999999999999);
-    const safeFees = clampDec(fees, 999999999999999) ?? 0;
-    const safeRiskAmount = clampDec(riskAmount, 999999999999999);
+    const safeSize = clampDec(qty, 999999999, 8) ?? 1;
+    const safeEntry = clampDec(entry, 999999999, 8) ?? 0;
+    const safeExit = clampDec(exit, 999999999, 8);
+    const safePnl = clampDec(pnl, 999999999999999, 2);
+    const safeFees = clampDec(fees, 999999999999999, 2) ?? 0;
+    const safeRiskAmount = clampDec(riskAmount, 999999999999999, 2);
     const safeHoldMinutes =
       typeof holdMinutes === "number" && Number.isFinite(holdMinutes)
         ? Math.max(0, Math.min(2000000000, Math.round(holdMinutes)))
         : null;
 
     preparedTrades.push({
+      id: crypto.randomUUID(),
       userId: user.id,
       accountId: targetAcc.id,
       symbol: sym,
@@ -996,8 +997,8 @@ async function processBatchTrades(user: any, items: any[]) {
       realizedPnl: safePnl,
       pnl: safePnl,
       fees: safeFees,
-      stopLoss: clampDec(sl, 999999999),
-      target: clampDec(tp, 999999999),
+      stopLoss: clampDec(sl, 999999999, 8),
+      target: clampDec(tp, 999999999, 8),
       riskAmount: safeRiskAmount,
       riskReward: safeRiskReward,
       plannedRr: safePlannedRr,
@@ -1052,18 +1053,33 @@ async function processBatchTrades(user: any, items: any[]) {
     };
   }
 
-  // 4. Fast Chunked Bulk Insertion with createManyAndReturn + transient connection retry
-  const CHUNK_SIZE = 75;
+  // 4. Fast Chunked Bulk Insertion (smaller chunks avoid PgTransaction/PgBouncer socket drops)
+  // Fallback to createMany (single non-transactional INSERT) if createManyAndReturn hits a transaction error.
+  const CHUNK_SIZE = 25;
   const createdRecords: any[] = [];
 
   for (let i = 0; i < preparedTrades.length; i += CHUNK_SIZE) {
     const chunk = preparedTrades.slice(i, i + CHUNK_SIZE);
-    const result = await withPrismaRetry(() =>
-      prisma.trade.createManyAndReturn({
-        data: chunk,
-      })
-    );
-    createdRecords.push(...result);
+    try {
+      const result = await withPrismaRetry(
+        () =>
+          prisma.trade.createManyAndReturn({
+            data: chunk,
+          }),
+        1
+      );
+      createdRecords.push(...result);
+    } catch (chunkErr) {
+      await withPrismaRetry(
+        () =>
+          prisma.trade.createMany({
+            data: chunk,
+            skipDuplicates: true,
+          }),
+        2
+      );
+      createdRecords.push(...chunk);
+    }
   }
 
   return {
@@ -1157,7 +1173,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const batchResult = await withPrismaRetry(() => processBatchTrades(user, json.trades));
+      const batchResult = await processBatchTrades(user, json.trades);
 
       // Backfill historical per-date FX rates asynchronously in the background after 201 response
       waitUntil(
