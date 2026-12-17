@@ -1073,6 +1073,71 @@ async function processBatchTrades(user: any, items: any[]) {
   };
 }
 
+/**
+ * Asynchronously backfills exact trade-date historical USD/INR rates into
+ * `tradeMetadata` after `POST /api/trades` has already responded to the client.
+ */
+async function backfillHistoricalFxForTrades(trades: any[]): Promise<void> {
+  if (!Array.isArray(trades) || trades.length === 0) return;
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const tradesNeedingBackfill = trades.filter((t) => {
+    const rawD = t.entryTime || t.openedAt;
+    if (!rawD) return false;
+    const d = new Date(rawD);
+    if (Number.isNaN(d.getTime())) return false;
+    const dateKey = d.toISOString().slice(0, 10);
+    return dateKey < todayKey;
+  });
+
+  if (tradesNeedingBackfill.length === 0) return;
+
+  const uniqueDates = Array.from(
+    new Set(tradesNeedingBackfill.map((t) => new Date(t.entryTime || t.openedAt).toISOString().slice(0, 10)))
+  );
+  const fxByDate = new Map<string, number>();
+  const FX_CONCURRENCY = 5;
+  for (let i = 0; i < uniqueDates.length; i += FX_CONCURRENCY) {
+    const slice = uniqueDates.slice(i, i + FX_CONCURRENCY);
+    const rates = await Promise.all(slice.map((dk) => getHistoricalUsdInrRate(dk)));
+    slice.forEach((dk, idx) => fxByDate.set(dk, rates[idx]));
+  }
+
+  const DB_CONCURRENCY = 10;
+  for (let i = 0; i < tradesNeedingBackfill.length; i += DB_CONCURRENCY) {
+    const slice = tradesNeedingBackfill.slice(i, i + DB_CONCURRENCY);
+    await Promise.all(
+      slice.map(async (t) => {
+        const dateKey = new Date(t.entryTime || t.openedAt).toISOString().slice(0, 10);
+        const histRate = fxByDate.get(dateKey);
+        if (!histRate || histRate <= 0) return;
+
+        const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as Record<string, any>;
+        if (Number(meta.usdInrRate) === histRate) return;
+
+        const pnlVal = t.realizedPnl !== null && t.realizedPnl !== undefined ? Number(t.realizedPnl) : null;
+        const curr = String(t.currency || "INR").toUpperCase();
+        const pnlInUsd =
+          pnlVal === null ? null : curr === "USD" ? pnlVal : Number((pnlVal / histRate).toFixed(2));
+        const pnlInInr =
+          pnlVal === null ? null : curr === "INR" ? pnlVal : Number((pnlVal * histRate).toFixed(2));
+
+        await prisma.trade.update({
+          where: { id: t.id },
+          data: {
+            tradeMetadata: {
+              ...meta,
+              usdInrRate: histRate,
+              pnlInUsd,
+              pnlInInr,
+            },
+          },
+        }).catch(() => {});
+      })
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -1091,6 +1156,16 @@ export async function POST(req: NextRequest) {
       }
 
       const batchResult = await withPrismaRetry(() => processBatchTrades(user, json.trades));
+
+      // Backfill historical per-date FX rates asynchronously in the background after 201 response
+      waitUntil(
+        backfillHistoricalFxForTrades(batchResult.trades)
+          .then(() => {
+            clearLeaderboardApiCache();
+            clearDisciplineApiCache();
+          })
+          .catch(() => {})
+      );
 
       // Enqueue async job to recompute insights once in background
       waitUntil(
