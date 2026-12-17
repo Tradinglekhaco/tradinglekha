@@ -43,6 +43,15 @@ export interface TradeDraft {
   optionType?: string;
   binaryResult?: string;
   screenshotUrl?: string;
+  // CSV batch draft state
+  ingestionTab?: "CSV" | "OCR";
+  csvFileName?: string;
+  csvTrades?: any[];
+  selectedCsvIndex?: number;
+  csvDateOrder?: "dmy" | "mdy" | "iso" | "";
+  csvDateOrderAmbiguous?: boolean;
+  csvDateFormatNote?: string;
+  csvParserWarnings?: string[];
 }
 
 const DRAFT_KEY_PREFIX = "tradinglekha_trade_drafts_";

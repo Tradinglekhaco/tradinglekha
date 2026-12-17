@@ -3991,6 +3991,18 @@ export function LogTradeModal({
       optionType,
       binaryResult,
       screenshotUrl,
+      ingestionTab,
+      ...(csvTrades.length > 0
+        ? {
+            csvFileName,
+            csvTrades,
+            selectedCsvIndex,
+            csvDateOrder,
+            csvDateOrderAmbiguous,
+            csvDateFormatNote,
+            csvParserWarnings,
+          }
+        : {}),
     };
   }, [
     activeDraftId, targetAccount, tradeMode, tradeCurrency, symbol, timeframe, setup,
@@ -3999,6 +4011,8 @@ export function LogTradeModal({
     multiplier, expiryDuration, side, entryPrice, exitPrice, size, stopLoss, target,
     riskAmount, plannedReward, riskReward, marketType, othersPnlMode, manualGrossPnl,
     manualNetPnl, stakeAmount, payoutPercent, optionType, binaryResult, screenshotUrl,
+    ingestionTab, csvFileName, csvTrades, selectedCsvIndex, csvDateOrder,
+    csvDateOrderAmbiguous, csvDateFormatNote, csvParserWarnings,
   ]);
 
   const applyDraft = useCallback((d: TradeDraft) => {
@@ -4041,6 +4055,28 @@ export function LogTradeModal({
     if (d.optionType) setOptionType(d.optionType);
     if (d.binaryResult) setBinaryResult(d.binaryResult);
     setScreenshotUrl(d.screenshotUrl || "");
+
+    if (Array.isArray(d.csvTrades) && d.csvTrades.length > 0) {
+      const idx = Math.max(0, Math.min(d.selectedCsvIndex ?? 0, d.csvTrades.length - 1));
+      setCsvTrades(d.csvTrades);
+      setCsvFileName(d.csvFileName || "draft.csv");
+      setSelectedCsvIndex(idx);
+      setCsvDateOrder(d.csvDateOrder || "");
+      setCsvDateOrderAmbiguous(Boolean(d.csvDateOrderAmbiguous));
+      setCsvDateFormatNote(d.csvDateFormatNote || "");
+      setCsvParserWarnings(Array.isArray(d.csvParserWarnings) ? d.csvParserWarnings : []);
+      setIngestionTab("CSV");
+      setMobileActiveTab("csv");
+    } else {
+      setCsvTrades([]);
+      setCsvFileName("");
+      setSelectedCsvIndex(0);
+      setCsvDateOrder("");
+      setCsvDateOrderAmbiguous(false);
+      setCsvDateFormatNote("");
+      setCsvParserWarnings([]);
+      setIngestionTab(d.ingestionTab === "CSV" ? "CSV" : "OCR");
+    }
   }, []);
 
   const resetNewTradeForm = useCallback(() => {
@@ -4139,7 +4175,8 @@ export function LogTradeModal({
       selectedPositiveTags.length > 0 ||
       selectedNegativeTags.length > 0 ||
       emotionSelectedManually ||
-      (fees.trim() && fees.trim() !== "0")
+      (fees.trim() && fees.trim() !== "0") ||
+      csvTrades.length > 0
   );
   const isDirty = hasDraftContent;
 
@@ -4168,21 +4205,21 @@ export function LogTradeModal({
 
   // 1. Silent debounced auto-save to draft while editing (no user prompt needed)
   useEffect(() => {
-    if (!isOpen || existingTrade || !hasDraftContent || isCsvMode || isSaving || isBatchSaving || typeof window === "undefined") return;
+    if (!isOpen || existingTrade || !hasDraftContent || isSaving || isBatchSaving || typeof window === "undefined") return;
     const timer = window.setTimeout(() => {
       const draft = buildCurrentDraft();
       saveTradeDraft(draft);
       if (!activeDraftId) setActiveDraftId(draft.id);
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [isOpen, existingTrade, hasDraftContent, isCsvMode, isSaving, isBatchSaving, buildCurrentDraft, activeDraftId]);
+  }, [isOpen, existingTrade, hasDraftContent, isSaving, isBatchSaving, buildCurrentDraft, activeDraftId]);
 
   // 2. Immediate silent auto-save on browser tab switch (visibilitychange), page unload, or route unmount
   useEffect(() => {
     if (typeof window === "undefined") return;
     const flushDraft = () => {
       const cur = draftAutoSaveRef.current;
-      if (cur.isOpen && !cur.existingTrade && cur.hasDraftContent && !cur.isCsvMode && !cur.isSaving && !cur.isBatchSaving) {
+      if (cur.isOpen && !cur.existingTrade && cur.hasDraftContent && !cur.isSaving && !cur.isBatchSaving) {
         const draft = cur.buildCurrentDraft();
         saveTradeDraft(draft);
       }
@@ -4271,11 +4308,17 @@ export function LogTradeModal({
           >
             <div className="min-w-0">
               <p className="text-xs font-semibold text-foreground truncate">
-                {d.symbol?.trim() || "Untitled Trade"}
+                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                  ? `${d.csvFileName || "CSV Batch"} (${d.csvTrades.length} trades)`
+                  : d.symbol?.trim() || "Untitled Trade"}
               </p>
               <p className="text-[10px] text-muted-foreground truncate">
-                {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
-                {formatDraftTimestamp(d.savedAt)}
+                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                  ? `CSV Batch · ${d.csvTrades.length} trades`
+                  : d.tradeMode === "BINARY"
+                  ? d.optionType || "Binary"
+                  : d.side}{" "}
+                · {formatDraftTimestamp(d.savedAt)}
               </p>
             </div>
             <button

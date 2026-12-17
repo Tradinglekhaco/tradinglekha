@@ -1170,11 +1170,17 @@ function DashboardClientLayoutInner({
                     >
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-foreground truncate">
-                          {d.symbol?.trim() || "Untitled Trade"}
+                          {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                            ? `${d.csvFileName || "CSV Batch"} (${d.csvTrades.length} trades)`
+                            : d.symbol?.trim() || "Untitled Trade"}
                         </p>
                         <p className="text-[10px] text-muted-foreground truncate">
-                          {d.tradeMode === "BINARY" ? d.optionType || "Binary" : d.side} ·{" "}
-                          {formatDraftTimestamp(d.savedAt)}
+                          {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                            ? `CSV Batch · ${d.csvTrades.length} trades`
+                            : d.tradeMode === "BINARY"
+                            ? d.optionType || "Binary"
+                            : d.side}{" "}
+                          · {formatDraftTimestamp(d.savedAt)}
                         </p>
                       </div>
                       <button

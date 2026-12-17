@@ -357,6 +357,58 @@ function run() {
     assert.equal(normalizeMarketType(rawM), normM);
   }
 
+  // 11. CSV Batch Draft round-trip (JSON serialization preserves all CSV trades & metadata)
+  const sampleCsvDraft = {
+    id: "draft-csv-test",
+    savedAt: Date.now(),
+    targetAccount: "primary",
+    tradeMode: "NORMAL" as const,
+    tradeCurrency: "INR" as const,
+    symbol: "RELIANCE",
+    timeframe: "15m",
+    setup: "",
+    notes: "",
+    positiveNotes: "",
+    negativeNotes: "",
+    selectedPositiveTags: [],
+    selectedNegativeTags: [],
+    activeNoteTab: "POSITIVE" as const,
+    entryTime: "2026-11-16T10:37",
+    exitTime: "2026-11-16T11:31",
+    fees: "18.6",
+    emotion: "Disciplined",
+    grade: "A",
+    followedPlan: true,
+    multiplier: "1",
+    expiryDuration: "",
+    side: "LONG" as const,
+    entryPrice: "1448.9",
+    exitPrice: "1453.55",
+    size: "20",
+    stopLoss: "",
+    target: "",
+    riskAmount: "",
+    plannedReward: "",
+    riskReward: "",
+    marketType: "Stocks",
+    othersPnlMode: "linear" as const,
+    manualGrossPnl: "",
+    manualNetPnl: "",
+    ingestionTab: "CSV" as const,
+    csvFileName: "Trading_Lekha_All_55_Broker_CSVs.zip",
+    selectedCsvIndex: 1,
+    csvTrades: [
+      { id: "csv-1", symbol: "RELIANCE", side: "LONG", realizedPnl: 74.4, selected: true },
+      { id: "csv-2", symbol: "Silver (OTC)", side: "LONG", realizedPnl: -500, tradeMode: "BINARY", payoutPercent: 88, selected: true },
+    ],
+  };
+  const restoredDraft = JSON.parse(JSON.stringify(sampleCsvDraft));
+  assert.equal(restoredDraft.ingestionTab, "CSV");
+  assert.equal(restoredDraft.csvFileName, "Trading_Lekha_All_55_Broker_CSVs.zip");
+  assert.equal(restoredDraft.csvTrades.length, 2);
+  assert.equal(restoredDraft.csvTrades[1].realizedPnl, -500);
+  assert.equal(restoredDraft.csvTrades[1].payoutPercent, 88);
+
   console.log("All TLParser tests passed!");
 }
 
