@@ -1441,12 +1441,6 @@ export function LogTradeModal({
 
     // Dispatch global event for settings and live telemetry sync
     window.dispatchEvent(new CustomEvent("aiScanConsumed", { detail: quotaInfo }));
-
-    if (quotaInfo.remaining !== undefined) {
-      toast.info("AI Scan Registered", {
-        description: `${quotaInfo.used}/${quotaInfo.totalLimit} monthly scans registered (${quotaInfo.remaining} left).`,
-      });
-    }
   };
 
   // Auto-create a Playbook strategy in localStorage whenever a setup/strategy is inferred or logged
@@ -3327,7 +3321,6 @@ export function LogTradeModal({
       setMobileActiveTab("csv");
       setIngestionTab("CSV");
       loadCsvTradeIntoForm(parsed.trades[0]);
-      recordScanUsage();
       playSound("success_extract");
       setIsProcessing(false);
       setProcessStep("");
