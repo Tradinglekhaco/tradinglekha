@@ -29,23 +29,34 @@ export function isTransientPgError(err: any): boolean {
     msg.includes("etimedout") ||
     msg.includes("socket hang up") ||
     msg.includes("connection closed") ||
-    msg.includes("broken pipe")
+    msg.includes("broken pipe") ||
+    msg.includes("too many clients") ||
+    msg.includes("max clients") ||
+    msg.includes("server closed the connection")
   );
 }
 
 async function connectWithRetry(connectionString: string): Promise<Client> {
   let lastErr: any;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const client = createStatelessPgClient(connectionString);
+    let errored = false;
+    client.on("error", () => {
+      errored = true;
+    });
     try {
       await client.connect();
+      if (errored) {
+        throw new Error("Client has encountered a connection error and is not queryable");
+      }
       return client;
     } catch (err) {
       lastErr = err;
       waitUntil(client.end().catch(() => {}));
-      if (!isTransientPgError(err) || attempt === 1) {
+      if (!isTransientPgError(err) || attempt === 2) {
         throw err;
       }
+      await new Promise((r) => setTimeout(r, 80 * (attempt + 1)));
     }
   }
   throw lastErr;

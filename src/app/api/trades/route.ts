@@ -1103,7 +1103,7 @@ async function backfillHistoricalFxForTrades(trades: any[]): Promise<void> {
     slice.forEach((dk, idx) => fxByDate.set(dk, rates[idx]));
   }
 
-  const DB_CONCURRENCY = 10;
+  const DB_CONCURRENCY = 2;
   for (let i = 0; i < tradesNeedingBackfill.length; i += DB_CONCURRENCY) {
     const slice = tradesNeedingBackfill.slice(i, i + DB_CONCURRENCY);
     await Promise.all(
@@ -1122,17 +1122,19 @@ async function backfillHistoricalFxForTrades(trades: any[]): Promise<void> {
         const pnlInInr =
           pnlVal === null ? null : curr === "INR" ? pnlVal : Number((pnlVal * histRate).toFixed(2));
 
-        await prisma.trade.update({
-          where: { id: t.id },
-          data: {
-            tradeMetadata: {
-              ...meta,
-              usdInrRate: histRate,
-              pnlInUsd,
-              pnlInInr,
+        await withPrismaRetry(() =>
+          prisma.trade.update({
+            where: { id: t.id },
+            data: {
+              tradeMetadata: {
+                ...meta,
+                usdInrRate: histRate,
+                pnlInUsd,
+                pnlInInr,
+              },
             },
-          },
-        }).catch(() => {});
+          })
+        ).catch(() => {});
       })
     );
   }
