@@ -57,7 +57,8 @@ export const TL_ALIAS: Record<string, readonly string[]> = {
   net_pnl: ["netpnl", "netprofit", "net", "netresult", "netpl"],
   currency: ["currency", "ccy"],
   result: ["result", "outcome", "status", "winloss"],
-  stake: ["stake", "investment", "invested", "tradeamount"],
+  stake: ["stake", "investment", "invested", "tradeamount", "amount"],
+  income: ["income", "grossreturn"],
   payout_rate: ["payoutrate", "payout", "payoutpercent"],
   broker: ["broker", "brokername", "platform"],
 };

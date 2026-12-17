@@ -2261,7 +2261,8 @@ export function LogTradeModal({
           } else if (normResPre === "TIE" || normResPre === "DRAW" || normResPre === "BE") {
             extractedPnl = 0;
           } else {
-            extractedPnl = Number((finalStake * (grossDec.v / 100)).toFixed(2));
+            // tlNum("88%") already divides by 100 (grossDec.v === 0.88)
+            extractedPnl = Number((finalStake * grossDec.v).toFixed(2));
           }
           extractedGrossPnl = extractedPnl;
         } else if (
@@ -2367,13 +2368,17 @@ export function LogTradeModal({
 
       const tradeId = getVal("brokerTradeId") || null;
       const rawPayoutNum = cleanNum(rawRowPayout);
+      // Payout %: tlNum("88%") already divides by 100 (returns 0.88), so multiply by 100 when "%" is present
+      const rawProfitPctNum = rawProfit.includes("%") ? cleanNum(rawProfit) : null;
       const payoutPct = rowIsBinary
         ? rawPayoutNum !== null && rawPayoutNum > 0
-          ? rawPayoutNum <= 1.5
+          ? rawPayoutNum <= 1.5 && !rawRowPayout.includes("%")
+            ? Number((rawPayoutNum * 100).toFixed(2))
+            : rawRowPayout.includes("%")
             ? Number((rawPayoutNum * 100).toFixed(2))
             : Number(rawPayoutNum.toFixed(2))
-          : rawProfit.includes("%") && cleanNum(rawProfit) !== null
-          ? Number(cleanNum(rawProfit)!.toFixed(2))
+          : rawProfitPctNum !== null && rawProfitPctNum > 0
+          ? Number((rawProfitPctNum * 100).toFixed(2))
           : extractedPnl !== null && extractedPnl > 0 && finalStake !== null && finalStake > 0
           ? Number(((extractedPnl / finalStake) * 100).toFixed(2))
           : null
@@ -2582,8 +2587,65 @@ export function LogTradeModal({
       }
     }
 
+    // Execution-log FIFO matching (e.g. Zerodha Tradebook, Upstox, Groww, Dhan, etc.)
+    // Pairs individual BUY/SELL fills (including partial/batched exits) into round-trip trades.
+    let finalTrades = parsedTrades;
+    if (!anyBinaryTrades && isExecutionLogCsv(colMap, finalBroker)) {
+      const fills: RawExecutionFill[] = parsedTrades
+        .filter((t) => t.entryPrice !== null && t.entryPrice > 0 && t.size > 0)
+        .map((t) => ({
+          rowNumber: t.rowNumber,
+          symbol: t.symbol,
+          side: t.side === "SHORT" ? "SELL" : "BUY",
+          quantity: t.size,
+          price: t.entryPrice!,
+          timestamp: t.entryTime,
+          orderId: t.brokerTradeId || null,
+          tradeId: t.brokerTradeId || null,
+          fees: t.fees ?? 0,
+          brokerName: t.brokerName || finalBroker,
+          assetClass: t.assetClass,
+          currency: t.currency,
+          accountTag: t.accountTag,
+          timeframe: t.timeframe,
+        }));
+
+      if (fills.length > 0) {
+        const matched = matchOrderExecutions(fills);
+        finalTrades = matched.map((m) => {
+          const isClosed = m.exitPrice !== null && m.exitTime !== "";
+          const derivedType = deriveTradeTypeFromHold(m.entryTime, m.exitTime || m.entryTime, fileName);
+          const autoGrade = computeAutoTradeGrade({
+            realizedPnl: m.realizedPnl,
+            grossPnl: m.grossPnl,
+            fees: m.fees,
+            riskAmount: m.riskAmount,
+            plannedRr: null,
+            realizedR: null,
+            riskReward: null,
+            stopLoss: null,
+            target: null,
+            followedPlan: true,
+            entryPrice: m.entryPrice,
+            exitPrice: m.exitPrice,
+            size: m.size,
+            multiplier: 1,
+            marketType: m.assetClass,
+            tradeMode: "NORMAL",
+          });
+          return {
+            ...m,
+            exitTime: isClosed ? m.exitTime : m.entryTime,
+            tradeType: derivedType,
+            grade: autoGrade,
+            setup: inferredSetupFromFile,
+          };
+        });
+      }
+    }
+
     // Intra-CSV Duplicate Detection
-    const { trades: deduplicatedTrades } = detectIntraBatchDuplicates(parsedTrades);
+    const { trades: deduplicatedTrades } = detectIntraBatchDuplicates(finalTrades);
 
     return {
       trades: deduplicatedTrades,
@@ -3191,7 +3253,8 @@ export function LogTradeModal({
     }
   };
 
-  const processCsvFile = async (file: File) => {
+  const processCsvFiles = async (files: File[]) => {
+    if (!files || files.length === 0) return;
     if (!canUseCsvImport) {
       if (csvInputRef.current) csvInputRef.current.value = "";
       toast.error("CSV Import is a Pro & Premium feature", {
@@ -3200,21 +3263,24 @@ export function LogTradeModal({
       return;
     }
 
+    const displayFileName =
+      files.length === 1 ? files[0].name : `${files.length} files (${files[0].name}, ...)`;
+
     setIsProcessing(true);
     setProcessStep("Parsing CSV columns & rows...");
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const buf = evt.target?.result as ArrayBuffer;
-        csvRawBufferRef.current = buf;
+    try {
+      // 1. Instant local extraction (0ms lag) with BigInt exact math, multi-file & ZIP support
+      const entries: Array<{ name: string; buf: ArrayBuffer }> = [];
+      let validationText = "";
 
-        // 1. Instant local extraction (0ms lag) with BigInt exact math & ZIP support
-        let entries: Array<{ name: string; buf: ArrayBuffer }> = [];
-        let validationText = "";
-
+      for (const file of files) {
+        const buf = await file.arrayBuffer();
+        if (files.length === 1) {
+          csvRawBufferRef.current = buf;
+        }
         if (/\.zip$/i.test(file.name)) {
-          setProcessStep("Unpacking ZIP archive...");
+          setProcessStep(`Unpacking ${file.name}...`);
           const zip = await JSZip.loadAsync(buf);
           const names = Object.keys(zip.files).sort();
           for (const entryPath of names) {
@@ -3222,135 +3288,134 @@ export function LogTradeModal({
             if (zEntry.dir || /(^|\/)(__MACOSX|\.)/.test(entryPath)) continue;
             if (!/\.(csv|tsv|txt|html|htm)$/i.test(entryPath)) continue;
             const entryBuf = await zEntry.async("arraybuffer");
-            const baseName = entryPath.split("/").pop() || entryPath;
-            entries.push({ name: baseName, buf: entryBuf });
+            entries.push({ name: entryPath, buf: entryBuf });
             if (!validationText) validationText = decodeBuffer(entryBuf);
           }
-          if (entries.length === 0) {
-            throw new Error("No CSV, TSV, TXT, or HTML statement files found inside this ZIP.");
-          }
-        } else {
-          entries = [{ name: file.name, buf }];
-          validationText = decodeBuffer(buf);
+        } else if (/\.(csv|tsv|txt|html|htm)$/i.test(file.name)) {
+          entries.push({ name: file.name, buf });
+          if (!validationText) validationText = decodeBuffer(buf);
         }
+      }
 
-        csvBatchBuffersRef.current = entries;
-        const text = validationText;
+      if (entries.length === 0) {
+        throw new Error("No CSV, TSV, TXT, or HTML statement files found.");
+      }
 
-        setProcessStep("Extracting trades...");
-        const parsed = parseBatchEntries(entries, file.name, csvDateOrder);
+      csvBatchBuffersRef.current = entries;
+      const text = validationText;
 
-        setCsvTrades(parsed.trades);
-        setCsvFileName(file.name);
-        setCsvDateOrderAmbiguous(parsed.dateOrderAmbiguous);
-        setCsvDateFormatNote(parsed.dateFormatNote);
-        setCsvParserWarnings(parsed.parserWarnings);
-        setSelectedCsvIndex(0);
-        setMobileActiveTab("csv");
-        setIngestionTab("CSV");
-        loadCsvTradeIntoForm(parsed.trades[0]);
-        recordScanUsage();
-        playSound("success_extract");
-        setIsProcessing(false);
-        setProcessStep("");
+      setProcessStep("Extracting trades...");
+      const parsed = parseBatchEntries(entries, displayFileName, csvDateOrder);
 
-        toast.success(`Parsed ${parsed.trades.length} trades from ${file.name}!`, {
-          description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
+      setCsvTrades(parsed.trades);
+      setCsvFileName(displayFileName);
+      setCsvDateOrderAmbiguous(parsed.dateOrderAmbiguous);
+      setCsvDateFormatNote(parsed.dateFormatNote);
+      setCsvParserWarnings(parsed.parserWarnings);
+      setSelectedCsvIndex(0);
+      setMobileActiveTab("csv");
+      setIngestionTab("CSV");
+      loadCsvTradeIntoForm(parsed.trades[0]);
+      recordScanUsage();
+      playSound("success_extract");
+      setIsProcessing(false);
+      setProcessStep("");
+
+      toast.success(`Parsed ${parsed.trades.length} trades from ${displayFileName}!`, {
+        description: `Trade 1 loaded into form. Use the trade dropdown to inspect any trade or log all trades at once.`,
+      });
+
+      if (parsed.dateOrderAmbiguous) {
+        toast.warning("Choose Date Format (DD/MM vs MM/DD)", {
+          description: "All dates in this file have day and month ≤ 12. Please verify or switch DD/MM vs MM/DD in the CSV bar.",
+        });
+      }
+
+      const intraDupCount = parsed.trades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
+      if (intraDupCount > 0) {
+        toast.warning("Duplicate Trades in CSV", {
+          description: `${intraDupCount} duplicate trades were found repeated inside this batch and automatically unselected.`,
+        });
+      }
+
+      // 2. Background Security & Anti-Cheat Validation
+      fetch("/api/trades/csv-validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileContent: text, fileName: files[0].name }),
+      })
+        .then((res) => res.json())
+        .then((valData) => {
+          if (valData && valData.flagged) {
+            toast.info("CSV Imported as Unverified", {
+              description: "Trades imported from CSV are marked Unverified until BrokerSync is connected.",
+            });
+          }
+        })
+        .catch((valErr) => {
+          console.warn("CSV validation offline check:", valErr);
         });
 
-        if (parsed.dateOrderAmbiguous) {
-          toast.warning("Choose Date Format (DD/MM vs MM/DD)", {
-            description: "All dates in this file have day and month ≤ 12. Please verify or switch DD/MM vs MM/DD in the CSV bar.",
-          });
-        }
+      // Asynchronous Database Duplicate Check
+      fetch("/api/trades/check-duplicates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trades: parsed.trades.map((t) => ({
+            brokerTradeId: t.brokerTradeId,
+            symbol: t.symbol,
+            side: t.side,
+            entryPrice: t.entryPrice,
+            size: t.size,
+            entryTime: safeParseDateToIso(t.entryTime),
+            openedAt: safeParseDateToIso(t.entryTime),
+            rowNumber: t.rowNumber,
+          })),
+        }),
+      })
+        .then(async (dupRes) => {
+          if (!dupRes.ok) return;
+          const dupData = await dupRes.json();
+          if (dupData.systemDuplicates && Array.isArray(dupData.systemDuplicates)) {
+            const sysMap = new Map<number, DuplicateStatus>();
+            dupData.systemDuplicates.forEach((item: any) => {
+              sysMap.set(item.index, item.status);
+            });
 
-        const intraDupCount = parsed.trades.filter((t) => t.duplicateInfo?.duplicateType === "CSV_DUPLICATE").length;
-        if (intraDupCount > 0) {
-          toast.warning("Duplicate Trades in CSV", {
-            description: `${intraDupCount} duplicate trades were found repeated inside this file and automatically unselected.`,
-          });
-        }
+            setCsvTrades((prev) =>
+              prev.map((t, idx) => {
+                if (sysMap.has(idx)) {
+                  return {
+                    ...t,
+                    selected: false,
+                    duplicateInfo: sysMap.get(idx),
+                  };
+                }
+                return t;
+              })
+            );
 
-        // 2. Background Security & Anti-Cheat Validation
-        fetch("/api/trades/csv-validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileContent: text, fileName: file.name }),
-        })
-          .then((res) => res.json())
-          .then((valData) => {
-            if (valData && valData.flagged) {
-              toast.info("CSV Imported as Unverified", {
-                description: "Trades imported from CSV are marked Unverified until BrokerSync is connected.",
+            if (dupData.systemDuplicates.length > 0) {
+              toast.info("Existing Trades Detected", {
+                description: `${dupData.systemDuplicates.length} trades are already logged in your journal and have been automatically unchecked to prevent redundancy.`,
               });
             }
-          })
-          .catch((valErr) => {
-            console.warn("CSV validation offline check:", valErr);
-          });
-
-        // Asynchronous Database Duplicate Check
-        fetch("/api/trades/check-duplicates", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            trades: parsed.trades.map((t) => ({
-              brokerTradeId: t.brokerTradeId,
-              symbol: t.symbol,
-              side: t.side,
-              entryPrice: t.entryPrice,
-              size: t.size,
-              entryTime: safeParseDateToIso(t.entryTime),
-              openedAt: safeParseDateToIso(t.entryTime),
-              rowNumber: t.rowNumber,
-            })),
-          }),
+          }
         })
-          .then(async (dupRes) => {
-            if (!dupRes.ok) return;
-            const dupData = await dupRes.json();
-            if (dupData.systemDuplicates && Array.isArray(dupData.systemDuplicates)) {
-              const sysMap = new Map<number, DuplicateStatus>();
-              dupData.systemDuplicates.forEach((item: any) => {
-                sysMap.set(item.index, item.status);
-              });
-
-              setCsvTrades((prev) =>
-                prev.map((t, idx) => {
-                  if (sysMap.has(idx)) {
-                    return {
-                      ...t,
-                      selected: false,
-                      duplicateInfo: sysMap.get(idx),
-                    };
-                  }
-                  return t;
-                })
-              );
-
-              if (dupData.systemDuplicates.length > 0) {
-                toast.info("Existing Trades Detected", {
-                  description: `${dupData.systemDuplicates.length} trades are already logged in your journal and have been automatically unchecked to prevent redundancy.`,
-                });
-              }
-            }
-          })
-          .catch((dupErr) => console.warn("Check duplicates error:", dupErr));
-      } catch (err: any) {
-        toast.error("CSV Parse Error", { description: err.message || "Failed to parse CSV columns." });
-      } finally {
-        setIsProcessing(false);
-        setProcessStep("");
-        if (csvInputRef.current) csvInputRef.current.value = "";
-      }
-    };
-    reader.readAsArrayBuffer(file);
+        .catch((dupErr) => console.warn("Check duplicates error:", dupErr));
+    } catch (err: any) {
+      toast.error("CSV Parse Error", { description: err.message || "Failed to parse CSV columns." });
+    } finally {
+      setIsProcessing(false);
+      setProcessStep("");
+      if (csvInputRef.current) csvInputRef.current.value = "";
+    }
   };
 
   const handleCSVChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await processCsvFile(file);
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    if (fileList.length === 0) return;
+    await processCsvFiles(fileList);
   };
 
   const handleCsvDrop = async (e: React.DragEvent<HTMLDivElement>) => {
@@ -3358,15 +3423,16 @@ export function LogTradeModal({
     e.stopPropagation();
     setIsCsvDragging(false);
     if (isProcessing) return;
-    const file = e.dataTransfer?.files?.[0];
-    if (!file) return;
-    if (!/\.(csv|tsv|txt|html|htm|zip)$/i.test(file.name)) {
+    const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+    if (dropped.length === 0) return;
+    const supported = dropped.filter((f) => /\.(csv|tsv|txt|html|htm|zip)$/i.test(f.name));
+    if (supported.length === 0) {
       toast.error("Unsupported File Type", {
-        description: "Drop a .csv, .tsv, .txt, .html/.htm (MT4/MT5), or .zip archive.",
+        description: "Drop .csv, .tsv, .txt, .html/.htm (MT4/MT5), or .zip archive files.",
       });
       return;
     }
-    await processCsvFile(file);
+    await processCsvFiles(supported);
   };
 
   // Shared extraction applicator: auto-fills all parameters, leaving setup, notes, emotion & rules manual
@@ -4980,6 +5046,7 @@ export function LogTradeModal({
                         type="file"
                         ref={csvInputRef}
                         onChange={handleCSVChange}
+                        multiple
                         accept=".csv,.tsv,.txt,.html,.htm,.zip,text/csv,text/html,application/zip"
                         className="hidden"
                       />

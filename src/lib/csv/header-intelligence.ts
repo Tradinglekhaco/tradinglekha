@@ -499,10 +499,12 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "fillprice"
     ) {
       scores.entryPrice[i] += 100;
-    } else if ((tokens.includes("open") || tokens.includes("opening")) && tokens.includes("price")) {
+    } else if ((tokens.includes("open") || tokens.includes("opening")) && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.entryPrice[i] += 95;
-    } else if (tokens.includes("entry") && tokens.includes("price")) {
+    } else if (tokens.includes("entry") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.entryPrice[i] += 95;
+    } else if ((tokens.includes("exec") || tokens.includes("execution") || tokens.includes("fill") || tokens.includes("trade") || tokens.includes("order")) && tokens.includes("price") && !tokens.includes("close") && !tokens.includes("exit")) {
+      scores.entryPrice[i] += 90;
     } else if (tokens.includes("buy") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("avg"))) {
       scores.entryPrice[i] += 95;
     } else if (compact === "open" || compact === "entry") {
@@ -526,9 +528,9 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "settleprice"
     ) {
       scores.exitPrice[i] += 100;
-    } else if ((tokens.includes("close") || tokens.includes("closing")) && tokens.includes("price")) {
+    } else if ((tokens.includes("close") || tokens.includes("closing")) && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.exitPrice[i] += 95;
-    } else if (tokens.includes("exit") && tokens.includes("price")) {
+    } else if ((tokens.includes("exit") || tokens.includes("settle") || tokens.includes("squareoff")) && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.exitPrice[i] += 95;
     } else if (tokens.includes("sell") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("avg"))) {
       scores.exitPrice[i] += 95;
@@ -697,9 +699,21 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "payoutpercent" ||
       compact === "payoutpct" ||
       compact === "payoutpercentage" ||
-      compact === "returnrate"
+      compact === "payoutratio" ||
+      compact === "returnrate" ||
+      compact === "returnpct" ||
+      compact === "profitrate" ||
+      compact === "profitpct" ||
+      compact === "profitpercent" ||
+      compact === "profitpercentage" ||
+      compact === "yieldpct"
     ) {
       scores.payoutRate[i] += 120;
+    } else if (
+      (tokens.includes("payout") || tokens.includes("profit") || tokens.includes("return") || tokens.includes("yield")) &&
+      (tokens.includes("rate") || tokens.includes("pct") || tokens.includes("percent") || tokens.includes("percentage") || tokens.includes("ratio"))
+    ) {
+      scores.payoutRate[i] += 110;
     } else if (compact === "payout" && (compactHeaders.includes("stake") || compactHeaders.includes("result"))) {
       scores.payoutRate[i] += 90;
     }
@@ -745,11 +759,15 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "gross" ||
       compact === "pnl" ||
       compact === "profitloss" ||
+      compact === "profitandloss" ||
+      compact === "tradepnl" ||
+      compact === "closedpnl" ||
+      compact === "totalpnl" ||
       compact === "yield"
     ) {
       scores.profitOrPnl[i] += 100;
     }
-    if (tokens.includes("net") || tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("side") || tokens.includes("type") || tokens.includes("payout")) {
+    if (tokens.includes("net") || tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("side") || tokens.includes("type") || tokens.includes("payout") || tokens.includes("pct") || tokens.includes("percent") || tokens.includes("percentage") || tokens.includes("rate") || tokens.includes("ratio")) {
       scores.profitOrPnl[i] -= 1000;
     }
 

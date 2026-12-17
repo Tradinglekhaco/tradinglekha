@@ -18,6 +18,7 @@ import {
 } from "../tl-parser";
 import { deriveTimeframeFromTiming } from "../../timeframe";
 import { classifyCsvHeaders } from "../header-intelligence";
+import { isExecutionLogCsv, matchOrderExecutions } from "../order-matcher";
 import { safeParseDateToIso } from "../../utils";
 import {
   normalizeMarketType,
@@ -279,6 +280,82 @@ function run() {
     }),
     "F"
   );
+
+  // 8. Zerodha Tradebook execution-log detection & FIFO matching (batched sells)
+  const zerodhaHeaders = [
+    "symbol",
+    "isin",
+    "trade_date",
+    "exchange",
+    "segment",
+    "series",
+    "trade_type",
+    "auction",
+    "quantity",
+    "price",
+    "trade_id",
+    "order_id",
+    "order_execution_time",
+  ];
+  const zerodhaSample = [
+    ["RELIANCE", "INE002A01018", "2026-11-23", "NSE", "EQ", "EQ", "buy", "false", "10", "1300", "1001", "2001", "2026-11-23T09:30:00"],
+    ["RELIANCE", "INE002A01018", "2026-11-23", "NSE", "EQ", "EQ", "sell", "false", "4", "1320", "1002", "2002", "2026-11-23T10:15:00"],
+    ["RELIANCE", "INE002A01018", "2026-11-23", "NSE", "EQ", "EQ", "sell", "false", "6", "1330", "1003", "2003", "2026-11-23T11:00:00"],
+  ];
+  const zMap = classifyCsvHeaders(zerodhaHeaders, zerodhaSample).colMap;
+  assert.equal(isExecutionLogCsv(zMap, "Zerodha"), true);
+  const matchedZerodha = matchOrderExecutions([
+    { rowNumber: 1, symbol: "RELIANCE", side: "BUY", quantity: 10, price: 1300, timestamp: "2026-11-23T09:30:00.000Z", orderId: "2001", tradeId: "1001", brokerName: "Zerodha" },
+    { rowNumber: 2, symbol: "RELIANCE", side: "SELL", quantity: 4, price: 1320, timestamp: "2026-11-23T10:15:00.000Z", orderId: "2002", tradeId: "1002", brokerName: "Zerodha" },
+    { rowNumber: 3, symbol: "RELIANCE", side: "SELL", quantity: 6, price: 1330, timestamp: "2026-11-23T11:00:00.000Z", orderId: "2003", tradeId: "1003", brokerName: "Zerodha" },
+  ]);
+  assert.equal(matchedZerodha.length, 2);
+  assert.equal(matchedZerodha[0].size, 4);
+  assert.equal(matchedZerodha[0].entryPrice, 1300);
+  assert.equal(matchedZerodha[0].exitPrice, 1320);
+  assert.equal(matchedZerodha[0].realizedPnl, 80);
+  assert.equal(matchedZerodha[1].size, 6);
+  assert.equal(matchedZerodha[1].exitPrice, 1330);
+  assert.equal(matchedZerodha[1].realizedPnl, 180);
+
+  // 9. Quotex CSV header mapping & payout percentage parsing
+  const quotexHeaders = ["Info", "Profit", "ID", "Open time", "Open Price", "Close Time", "Close Price", "Type", "Amount", "Income"];
+  const quotexSample = [["Silver (OTC)", "88%", "28088da9-811f-4887-a46b-55e831a31e88", "2026-11-23 10:22:50", "41.1686", "2026-11-23 10:26:00", "41.1605", "Up", "500", "0"]];
+  const qMap = classifyCsvHeaders(quotexHeaders, quotexSample).colMap;
+  assert.notEqual(qMap.stake, -1);
+  assert.notEqual(qMap.income, -1);
+  assert.notEqual(qMap.profitOrPnl, -1);
+  const qPct = num("88%");
+  assert(isExactDecimal(qPct));
+  assert.equal(Number((qPct.v * 100).toFixed(2)), 88);
+
+  // 10. Generalizable header variants (1,000+ broker pattern coverage) & all 11 market categories
+  const variantHeaders = ["scrip_name", "direction", "open_rate", "close_rate", "qty", "trade_pnl", "profit_pct", "order_exec_time"];
+  const vMap = classifyCsvHeaders(variantHeaders, [["RELIANCE", "BUY", "1300", "1320", "10", "200", "85%", "2026-11-23 09:30:00"]]).colMap;
+  assert.equal(vMap.symbol, 0);
+  assert.equal(vMap.side, 1);
+  assert.equal(vMap.entryPrice, 2);
+  assert.equal(vMap.exitPrice, 3);
+  assert.equal(vMap.size, 4);
+  assert.equal(vMap.profitOrPnl, 5);
+  assert.equal(vMap.payoutRate, 6);
+
+  const expectedMarkets: Array<[string, string]> = [
+    ["Stocks / ETFs", "Stocks"],
+    ["Forex (FX)", "Forex"],
+    ["Gold (XAU)", "Gold"],
+    ["Silver (XAG)", "Silver"],
+    ["Cryptocurrency", "Crypto"],
+    ["Futures", "Futures"],
+    ["Options", "Options"],
+    ["Commodities", "Commodities"],
+    ["Index", "Index"],
+    ["Binary Options", "Binary"],
+    ["Others / Custom", "Others"],
+  ];
+  for (const [rawM, normM] of expectedMarkets) {
+    assert.equal(normalizeMarketType(rawM), normM);
+  }
 
   console.log("All TLParser tests passed!");
 }
