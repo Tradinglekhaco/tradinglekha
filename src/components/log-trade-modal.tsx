@@ -1027,9 +1027,30 @@ export function LogTradeModal({
     setMultiplier(String(autoMult));
   };
 
+  const isCsvPricingUnchanged = (() => {
+    if (!currentCsvTrade) return false;
+    const cSide = currentCsvTrade.side || "LONG";
+    const cEntry = currentCsvTrade.entryPrice ?? null;
+    const cExit = currentCsvTrade.exitPrice ?? null;
+    const cSize = currentCsvTrade.size ?? 1;
+    const cMult =
+      currentCsvTrade.multiplier && currentCsvTrade.multiplier > 0
+        ? currentCsvTrade.multiplier
+        : resolveMarketMultiplier(normalizeMarketType(currentCsvTrade.assetClass), currentCsvTrade.symbol);
+    const cFees = currentCsvTrade.fees ?? 0;
+    return (
+      side === cSide &&
+      (cEntry === null ? entryPrice.trim() === "" : parseFloat(entryPrice) === cEntry) &&
+      (cExit === null ? exitPrice.trim() === "" : parseFloat(exitPrice) === cExit) &&
+      parseFloat(size) === cSize &&
+      (parseFloat(multiplier) || 1) === cMult &&
+      (parseFloat(fees) || 0) === cFees
+    );
+  })();
+
   // Dynamic Gross & Net P&L Calculation
   const autoGrossPnl = (() => {
-    if (currentCsvTrade?.grossPnl !== undefined && currentCsvTrade?.grossPnl !== null) {
+    if (isCsvPricingUnchanged && currentCsvTrade?.grossPnl !== undefined && currentCsvTrade?.grossPnl !== null) {
       return currentCsvTrade.grossPnl;
     }
     const e = parseFloat(entryPrice);
@@ -1052,7 +1073,13 @@ export function LogTradeModal({
   })();
 
   const calcNormalPnl = (() => {
-    if (currentCsvTrade?.realizedPnl !== undefined && currentCsvTrade?.realizedPnl !== null) {
+    if (
+      isCsvPricingUnchanged &&
+      manualGrossPnl.trim() === "" &&
+      manualNetPnl.trim() === "" &&
+      currentCsvTrade?.realizedPnl !== undefined &&
+      currentCsvTrade?.realizedPnl !== null
+    ) {
       return currentCsvTrade.realizedPnl;
     }
     if (marketType === "Others" && othersPnlMode === "manual") {
@@ -2703,7 +2730,7 @@ export function LogTradeModal({
       if (trade.binaryResult) {
         setBinaryResult(trade.binaryResult);
       }
-    } else if (trade.riskAmount !== null) {
+    } else if (trade.riskAmount !== null && trade.stopLoss === null) {
       setRiskAmount(String(trade.riskAmount));
     } else {
       setRiskAmount("");
@@ -2986,25 +3013,28 @@ export function LogTradeModal({
       const resolvedAccountName = matchedProf?.name || "Primary Profile";
       const effectiveStake = isBinaryTrade
         ? (t.stake ?? t.riskAmount ?? (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : null))
-        : (isCurrentTrade && riskAmount ? parseFloat(riskAmount) : t.riskAmount);
+        : (isCurrentTrade ? (riskAmount.trim() !== "" ? parseFloat(riskAmount) : null) : t.riskAmount);
 
-      const finalRealizedPnl =
-        t.realizedPnl !== null
-          ? t.realizedPnl
-          : isBinaryTrade
-          ? 0
-          : currentSide === "LONG"
-          ? exit !== null
-            ? Number(((exit - entry) * s * m - f).toFixed(2))
-            : 0
-          : exit !== null
-          ? Number(((entry - exit) * s * m - f).toFixed(2))
-          : 0;
+      const currentRowRecalc = isCurrentTrade && !isBinaryTrade && (!isCsvPricingUnchanged || manualNetPnl.trim() !== "" || manualGrossPnl.trim() !== "");
+      const finalRealizedPnl = currentRowRecalc
+        ? (calcNormalPnl ?? 0)
+        : t.realizedPnl !== null
+        ? t.realizedPnl
+        : isBinaryTrade
+        ? 0
+        : currentSide === "LONG"
+        ? exit !== null
+          ? Number(((exit - entry) * s * m - f).toFixed(2))
+          : 0
+        : exit !== null
+        ? Number(((entry - exit) * s * m - f).toFixed(2))
+        : 0;
 
-      const finalGrossPnl =
-        t.grossPnl !== undefined && t.grossPnl !== null
-          ? t.grossPnl
-          : Number((finalRealizedPnl + f).toFixed(2));
+      const finalGrossPnl = currentRowRecalc
+        ? (effectiveGrossPnl ?? Number((finalRealizedPnl + f).toFixed(2)))
+        : t.grossPnl !== undefined && t.grossPnl !== null
+        ? t.grossPnl
+        : Number((finalRealizedPnl + f).toFixed(2));
 
       const finalPlannedReward = isBinaryTrade
         ? (t.plannedReward ??
@@ -5741,7 +5771,11 @@ export function LogTradeModal({
                         <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSide("LONG")}
+                            onClick={() => {
+                              setSide("LONG");
+                              if (stopLoss.trim() !== "") setRiskAmount("");
+                              if (target.trim() !== "") setPlannedReward("");
+                            }}
                             className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               side === "LONG"
                                 ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 shadow-xs"
@@ -5752,7 +5786,11 @@ export function LogTradeModal({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSide("SHORT")}
+                            onClick={() => {
+                              setSide("SHORT");
+                              if (stopLoss.trim() !== "") setRiskAmount("");
+                              if (target.trim() !== "") setPlannedReward("");
+                            }}
                             className={`py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                               side === "SHORT"
                                 ? "bg-rose-500/15 text-rose-500 border-rose-500/40 shadow-xs"
@@ -5816,7 +5854,11 @@ export function LogTradeModal({
                           <Hash className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
                           <input
                             value={size}
-                            onChange={(e) => setSize(e.target.value)}
+                            onChange={(e) => {
+                              setSize(e.target.value);
+                              if (stopLoss.trim() !== "") setRiskAmount("");
+                              if (target.trim() !== "") setPlannedReward("");
+                            }}
                             type="number"
                             step="any"
                             placeholder="1"
@@ -5835,7 +5877,11 @@ export function LogTradeModal({
                           </span>
                           <input
                             value={entryPrice}
-                            onChange={(e) => setEntryPrice(e.target.value)}
+                            onChange={(e) => {
+                              setEntryPrice(e.target.value);
+                              if (stopLoss.trim() !== "") setRiskAmount("");
+                              if (target.trim() !== "") setPlannedReward("");
+                            }}
                             type="number"
                             step="any"
                             placeholder="0.00"
@@ -5929,7 +5975,10 @@ export function LogTradeModal({
                           <Target className="absolute left-3 top-1/2 -translate-y-1/2 text-rose-500/70" size={14} />
                           <input
                             value={stopLoss}
-                            onChange={(e) => setStopLoss(e.target.value)}
+                            onChange={(e) => {
+                              setStopLoss(e.target.value);
+                              if (e.target.value.trim() !== "") setRiskAmount("");
+                            }}
                             type="number"
                             step="any"
                             placeholder="Optional"
@@ -5946,7 +5995,10 @@ export function LogTradeModal({
                           <Target className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500/70" size={14} />
                           <input
                             value={target}
-                            onChange={(e) => setTarget(e.target.value)}
+                            onChange={(e) => {
+                              setTarget(e.target.value);
+                              if (e.target.value.trim() !== "") setPlannedReward("");
+                            }}
                             type="number"
                             step="any"
                             placeholder="Optional"
