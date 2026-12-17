@@ -749,28 +749,14 @@ async function processBatchTrades(user: any, items: any[]) {
   const preparedTrades: any[] = [];
   let skippedDuplicatesCount = 0;
 
-  // Pre-fetch unique historical FX rates in parallel ONCE before looping
+  // Pre-fetch a single fast FX rate for the batch (avoids 12+ external HTTP calls stalling batch save)
   const todayKeyBatch = new Date().toISOString().slice(0, 10);
-  const uniqueFxDateKeys = Array.from(
-    new Set(
-      items
-        .filter((it: any) => !(Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0))
-        .map((it: any) => {
-          const rawD = it.entryTime || it.openedAt;
-          const d = rawD ? new Date(rawD) : new Date();
-          const valid = Number.isNaN(d.getTime()) ? new Date() : d;
-          const k = valid.toISOString().slice(0, 10);
-          return k > todayKeyBatch ? todayKeyBatch : k;
-        })
-    )
+  const needsFxFetch = items.some(
+    (it: any) => !(Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0)
   );
+  const defaultBatchFxRate = needsFxFetch ? await getHistoricalUsdInrRate(todayKeyBatch) : 95.0;
   const fxByDate = new Map<string, number>();
-  if (uniqueFxDateKeys.length > 0) {
-    // Cap parallel external FX fetches to avoid Worker wall-time spikes
-    const keysToFetch = uniqueFxDateKeys.slice(0, 12);
-    const rates = await Promise.all(keysToFetch.map((k) => getHistoricalUsdInrRate(k)));
-    keysToFetch.forEach((k, idx) => fxByDate.set(k, rates[idx]));
-  }
+  fxByDate.set(todayKeyBatch, defaultBatchFxRate);
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -985,6 +971,17 @@ async function processBatchTrades(user: any, items: any[]) {
     );
     const safeTimeframe = (normalizeTimeframe(item.timeframe) || deriveTimeframeFromTiming(entryTime, exitTime, holdMinutes) || null);
 
+    const safeSize = clampDec(qty, 999999999) ?? 1;
+    const safeEntry = clampDec(entry, 999999999) ?? 0;
+    const safeExit = clampDec(exit, 999999999);
+    const safePnl = clampDec(pnl, 999999999999999);
+    const safeFees = clampDec(fees, 999999999999999) ?? 0;
+    const safeRiskAmount = clampDec(riskAmount, 999999999999999);
+    const safeHoldMinutes =
+      typeof holdMinutes === "number" && Number.isFinite(holdMinutes)
+        ? Math.max(0, Math.min(2000000000, Math.round(holdMinutes)))
+        : null;
+
     preparedTrades.push({
       userId: user.id,
       accountId: targetAcc.id,
@@ -993,15 +990,15 @@ async function processBatchTrades(user: any, items: any[]) {
       assetClass: resolvedAsset,
       currency: String(item.currency || user.defaultCurrency || "INR").slice(0, 10),
       status: String(item.status || "CLOSED").slice(0, 20),
-      size: qty,
-      entryPrice: entry,
-      exitPrice: exit,
-      realizedPnl: pnl,
-      pnl: pnl,
-      fees: fees,
-      stopLoss: sl,
-      target: tp,
-      riskAmount: riskAmount,
+      size: safeSize,
+      entryPrice: safeEntry,
+      exitPrice: safeExit,
+      realizedPnl: safePnl,
+      pnl: safePnl,
+      fees: safeFees,
+      stopLoss: clampDec(sl, 999999999),
+      target: clampDec(tp, 999999999),
+      riskAmount: safeRiskAmount,
       riskReward: safeRiskReward,
       plannedRr: safePlannedRr,
       rMultiple: safeRMultiple,
@@ -1012,7 +1009,7 @@ async function processBatchTrades(user: any, items: any[]) {
       exitTime,
       openedAt: entryTime,
       closedAt: exitTime,
-      holdMinutes,
+      holdMinutes: safeHoldMinutes,
       setupId,
       setupLegacy: setupClean || null,
       emotion: item.emotion ? String(item.emotion).slice(0, 50) : null,
@@ -1055,8 +1052,8 @@ async function processBatchTrades(user: any, items: any[]) {
     };
   }
 
-  // 4. Ultra-fast Bulk Insertion with createManyAndReturn + transient connection retry
-  const CHUNK_SIZE = 250;
+  // 4. Fast Chunked Bulk Insertion with createManyAndReturn + transient connection retry
+  const CHUNK_SIZE = 75;
   const createdRecords: any[] = [];
 
   for (let i = 0; i < preparedTrades.length; i += CHUNK_SIZE) {

@@ -3161,40 +3161,53 @@ export function LogTradeModal({
     }));
     const tempIds = optimisticTrades.map(t => t.id);
 
-    // Persist to Database BEFORE confirming success or closing modal
+    // Persist to Database in resilient chunks (prevents timeouts & payload limits on large CSV/ZIP batches)
     try {
-      const res = await fetch("/api/trades", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batch: true, trades: payloads }),
-      });
+      const CLIENT_BATCH_CHUNK = 75;
+      const confirmedTrades: any[] = [];
+      const totalChunks = Math.ceil(payloads.length / CLIENT_BATCH_CHUNK);
 
-      if (!res.ok) {
-        if (res.status === 401) {
-          setIsBatchSaving(false);
-          toast.error("Your session has expired. Please log in again.");
-          if (typeof window !== "undefined") {
-            setTimeout(() => window.location.replace("/auth/login"), 1200);
+      for (let c = 0; c < payloads.length; c += CLIENT_BATCH_CHUNK) {
+        const chunkPayloads = payloads.slice(c, c + CLIENT_BATCH_CHUNK);
+        const chunkIndex = Math.floor(c / CLIENT_BATCH_CHUNK) + 1;
+        if (totalChunks > 1) {
+          setProcessStep(`Saving batch ${chunkIndex}/${totalChunks} (${confirmedTrades.length}/${payloads.length} trades)...`);
+        }
+
+        const res = await fetch("/api/trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ batch: true, trades: chunkPayloads }),
+        });
+
+        if (!res.ok) {
+          if (res.status === 401) {
+            setIsBatchSaving(false);
+            toast.error("Your session has expired. Please log in again.");
+            if (typeof window !== "undefined") {
+              setTimeout(() => window.location.replace("/auth/login"), 1200);
+            }
+            return;
           }
+          const rawText = await res.text().catch(() => "");
+          let errMsg = `Failed to save batch ${chunkIndex}/${totalChunks}. Please try again.`;
+          try {
+            const parsed = JSON.parse(rawText);
+            if (parsed?.details && parsed?.error === "Internal Server Error") {
+              errMsg = parsed.details;
+            } else if (parsed?.error) {
+              errMsg = parsed.error;
+            }
+          } catch {}
+          setIsBatchSaving(false);
+          toast.error("Batch log error", { description: errMsg });
           return;
         }
-        const rawText = await res.text().catch(() => "");
-        let errMsg = "Failed to save trades to server. Please try again.";
-        try {
-          const parsed = JSON.parse(rawText);
-          if (parsed?.details && parsed?.error === "Internal Server Error") {
-            errMsg = parsed.details;
-          } else if (parsed?.error) {
-            errMsg = parsed.error;
-          }
-        } catch {}
-        setIsBatchSaving(false);
-        toast.error("Batch log error", { description: errMsg });
-        return;
-      }
 
-      const data = await res.json();
-      const confirmedTrades = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
+        const data = await res.json();
+        const chunkConfirmed = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
+        confirmedTrades.push(...chunkConfirmed);
+      }
 
       try {
         const list = getStoredTrades() || [];
