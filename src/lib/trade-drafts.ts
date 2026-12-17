@@ -44,7 +44,7 @@ export interface TradeDraft {
   binaryResult?: string;
   screenshotUrl?: string;
   // CSV batch draft state
-  ingestionTab?: "CSV" | "OCR";
+  ingestionTab?: "CSV" | "MANUAL";
   csvFileName?: string;
   csvTrades?: any[];
   selectedCsvIndex?: number;

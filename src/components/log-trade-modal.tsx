@@ -509,9 +509,7 @@ export function LogTradeModal({
   const [userTier, setUserTier] = useState<string>("basic");
   const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
 
-  // Feature toggle: Set to false to pause & hide AI OCR without removing code
-  const ENABLE_AI_OCR = false;
-  const [ingestionTab, setIngestionTab] = useState<"OCR" | "CSV">(ENABLE_AI_OCR ? "OCR" : "CSV");
+  const [ingestionTab, setIngestionTab] = useState<"CSV">("CSV");
 
   // Helper to normalize dates for datetime-local input (YYYY-MM-DDTHH:mm) in user's local timezone
   const formatForDateTimeInput = (dateInput?: string | Date | null): string => {
@@ -4075,7 +4073,7 @@ export function LogTradeModal({
       setCsvDateOrderAmbiguous(false);
       setCsvDateFormatNote("");
       setCsvParserWarnings([]);
-      setIngestionTab(d.ingestionTab === "CSV" ? "CSV" : "OCR");
+      setIngestionTab("CSV");
     }
   }, []);
 
@@ -4714,11 +4712,10 @@ export function LogTradeModal({
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:inline">
                       Entry Mode:
                     </span>
-                    <div className={`grid ${ENABLE_AI_OCR ? "grid-cols-3" : "grid-cols-2"} sm:flex w-full sm:w-auto bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative`}>
+                    <div className="grid grid-cols-2 sm:flex w-full sm:w-auto bg-secondary/80 p-0.5 rounded-xl border border-border/70 relative">
                       {[
                         { id: "manual", label: "Manual Entry", icon: <FileText size={13} /> },
                         { id: "csv", label: "CSV File Import", icon: <FileSpreadsheet size={13} />, count: csvTrades.length, proOnly: !canUseCsvImport },
-                        ...(ENABLE_AI_OCR ? [{ id: "ai", label: "AI Scan", icon: <Sparkles size={13} /> }] : []),
                       ].map((tab: any) => {
                         const isSelected = mobileActiveTab === tab.id;
                         return (
@@ -4729,7 +4726,6 @@ export function LogTradeModal({
                               playSound("toggle");
                               setMobileActiveTab(tab.id as any);
                               if (tab.id === "csv") setIngestionTab("CSV");
-                              if (tab.id === "ai") setIngestionTab("OCR");
                             }}
                             className={`relative py-1.5 px-3 sm:px-3.5 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation ${
                               isSelected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -4897,182 +4893,20 @@ export function LogTradeModal({
                 <div className="bg-secondary/40 border border-border/80 rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <div className="flex items-center gap-2">
-                      {ENABLE_AI_OCR ? (
-                        <UploadCloud size={14} className="text-foreground" />
-                      ) : (
-                        <FileSpreadsheet size={14} className="text-foreground" />
-                      )}
+                      <FileSpreadsheet size={14} className="text-foreground" />
                       <span className="text-xs font-bold text-foreground uppercase tracking-wide">
-                        {ENABLE_AI_OCR ? "Auto-Fill Trade Slip" : "Import Trades from CSV"}
+                        Import Trades from CSV
                       </span>
                     </div>
 
-                    {ENABLE_AI_OCR ? (
-                      <div className="flex gap-1 bg-secondary/80 p-0.5 rounded-lg border border-border/60 relative">
-                        {(["OCR", "CSV"] as const).map((tab) => (
-                          <button
-                            key={tab}
-                            type="button"
-                            onClick={() => setIngestionTab(tab)}
-                            className={`relative px-2.5 py-1 text-[11px] font-bold rounded-md transition-all flex items-center gap-1.5 ${
-                              ingestionTab === tab ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {ingestionTab === tab && (
-                              <motion.div
-                                layoutId="trade-modal-ingestion-pill"
-                                className="absolute inset-0 bg-card rounded-md shadow-xs border border-border/70"
-                                transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-                              />
-                            )}
-                            <span className="relative z-10 flex items-center gap-1.5">
-                              {tab === "OCR" ? <UploadCloud size={13} /> : <FileSpreadsheet size={13} />}
-                              {tab === "OCR" ? "Screenshot OCR" : "CSV File Import"}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-md bg-secondary/80 border border-border/60 text-foreground">
-                        <FileSpreadsheet size={13} />
-                        <span>CSV File Import</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold rounded-md bg-secondary/80 border border-border/60 text-foreground">
+                      <FileSpreadsheet size={13} />
+                      <span>CSV File Import</span>
+                    </div>
                   </div>
 
-                  {/* OCR Tab */}
-                  {ENABLE_AI_OCR && ingestionTab === "OCR" && (
-                    <div>
-                      <input
-                        type="file"
-                        ref={ocrFileInputRef}
-                        onChange={handleOcrFileChange}
-                        accept="image/png,image/jpeg,image/webp,image/jpg"
-                        className="hidden"
-                      />
-
-                      {/* If screenshot exists, display interactive thumbnail preview */}
-                      {screenshotUrl ? (
-                        <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div
-                                onClick={() => setIsLightboxOpen(true)}
-                                className="relative aspect-video w-28 sm:w-36 rounded-lg overflow-hidden border border-border bg-black/60 shrink-0 cursor-pointer group shadow-sm hover:ring-2 hover:ring-primary transition-all"
-                                title="Click to enlarge trade screenshot"
-                              >
-                                <img
-                                  src={screenshotUrl}
-                                  alt="Trade Screenshot Preview"
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                />
-                                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                  <span className="flex items-center gap-1 text-[11px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                                    <ZoomIn size={12} /> Enlarge
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 mb-1">
-                                  <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                                  <span className="text-xs font-bold text-foreground">Trade Screenshot Attached</span>
-                                </div>
-                                <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
-                                  Parameters extracted below. Saved with trade and visible in your Screenshots gallery.
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-                              <button
-                                type="button"
-                                onClick={() => setIsLightboxOpen(true)}
-                                className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                              >
-                                <ZoomIn size={13} />
-                                <span>Inspect</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => ocrFileInputRef.current?.click()}
-                                className="px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                              >
-                                <UploadCloud size={13} />
-                                <span>Replace</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setScreenshotUrl("");
-                                  if (ocrFileInputRef.current) ocrFileInputRef.current.value = "";
-                                  toast.info("Screenshot removed from trade");
-                                }}
-                                className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
-                                title="Remove screenshot"
-                              >
-                                <X size={15} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          onClick={!isProcessing ? () => ocrFileInputRef.current?.click() : undefined}
-                          className="border-2 border-dashed border-border hover:border-foreground/30 rounded-xl p-5 flex flex-col items-center justify-center text-center hover:bg-primary/5 hover:border-primary/50 transition-all cursor-pointer group"
-                        >
-                          {isProcessing ? (
-                            <div className="flex flex-col items-center py-2">
-                              <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin mb-2" />
-                              <p className="text-xs text-primary font-bold">{processStep || "Extracting..."}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">Capturing prices and timestamps</p>
-                            </div>
-                          ) : (
-                            <>
-                              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-2 group-hover:scale-110 transition-transform">
-                                <UploadCloud size={20} />
-                              </div>
-                              <h3 className="text-sm font-bold text-foreground">
-                                {existingTrade ? "Attach Chart Screenshot" : "Drop Execution Terminal Screenshot"}
-                              </h3>
-                              <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                                {existingTrade
-                                  ? "Attach your execution or chart screenshot directly. No AI tokens will be consumed."
-                                  : "Supports Zerodha Kite, Groww, AngelOne, MetaTrader MT4/MT5, TradingView, or Quotex slips."}
-                              </p>
-                            </>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Quick Presets (Only when logging fresh trades) */}
-                      {!existingTrade && (
-                        <div className="mt-3 pt-2.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-muted-foreground">Sample slips:</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { key: "zerodha", label: "Zerodha Kite", color: "bg-orange-500" },
-                              { key: "groww", label: "Groww", color: "bg-emerald-500" },
-                            ].map((p) => (
-                              <button
-                                key={p.key}
-                                type="button"
-                                onClick={() => handleQuickPreset(p.key)}
-                                disabled={isProcessing}
-                                className="px-2 py-0.5 rounded-md bg-secondary hover:bg-secondary/80 text-[11px] font-semibold text-foreground flex items-center gap-1.5 border border-border transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${p.color}`} />
-                                {p.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {/* CSV Tab */}
-                  {(!ENABLE_AI_OCR || ingestionTab === "CSV") && (
+                  {ingestionTab === "CSV" && (
                     <div className="space-y-3.5">
                       {!canUseCsvImport ? (
                         <div className="border border-amber-500/30 bg-amber-500/5 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2">
