@@ -608,8 +608,8 @@ export function verifyTradeIntegrity(trade: {
   const isDirectBroker = isBrokerVerifiedTrade(trade);
 
   const brokerCheck = isDirectBroker
-    ? { passed: true, message: `Verified Direct Broker fill ticket: ${trade.brokerTradeId || trade.brokerName || "EXCHANGE_DIRECT"}` }
-    : { passed: true, message: "Manual/unverified trade (no broker ticket connected)" };
+    ? { passed: true, message: `Broker detected with trade: ${trade.brokerName || "EXCHANGE_DIRECT"}` }
+    : { passed: true, message: trade.brokerName ? `Broker detected with trade: ${trade.brokerName}` : "Manual/unverified trade (no broker connected)" };
 
   if (isDirectBroker) {
     passedChecks.push("Direct Broker Exchange Ticket");

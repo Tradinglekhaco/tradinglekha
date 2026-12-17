@@ -452,7 +452,7 @@ export const TradeCardItem = memo(function TradeCardItem({
             {Boolean(trade.brokerTradeId) && (
               <span
                 className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-secondary text-foreground/80 border border-border/80 shrink-0"
-                title={`Broker Trade ID: ${trade.brokerTradeId}`}
+                title={`Trade ID: ${trade.brokerTradeId}`}
               >
                 <Hash size={10} className="text-muted-foreground" />
                 <span>

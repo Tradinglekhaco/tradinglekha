@@ -175,6 +175,7 @@ export async function findExistingDbTrades(
       select: {
         id: true,
         brokerTradeId: true,
+        brokerName: true,
         symbol: true,
         openedAt: true,
       },
@@ -185,12 +186,13 @@ export async function findExistingDbTrades(
       const indices = ticketsToCandidateIndices.get(matchTicket) || [];
       const formattedDate = match.openedAt ? new Date(match.openedAt).toLocaleDateString() : "";
 
+      const brokerSuffix = match.brokerName ? ` • ${match.brokerName}` : "";
       for (const idx of indices) {
         duplicateMap.set(idx, {
           isDuplicate: true,
           duplicateType: "ALREADY_LOGGED",
           matchedTradeId: match.id,
-          message: `Already logged in Journal on ${formattedDate} (Broker ID: #${match.brokerTradeId})`,
+          message: `Already logged in Journal on ${formattedDate} (Trade ID: #${match.brokerTradeId}${brokerSuffix})`,
         });
       }
     }

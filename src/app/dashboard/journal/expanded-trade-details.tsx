@@ -290,7 +290,7 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
             type="button"
             onClick={(e) => handleCopyId(trade.brokerTradeId, e)}
             className="px-2.5 py-1 rounded-md bg-card hover:bg-muted text-foreground text-xs font-mono font-bold border border-border flex items-center gap-1.5 transition-colors cursor-pointer group shadow-2xs"
-            title={`Click to copy Broker Trade ID: ${trade.brokerTradeId} (Used for Trade Replay)`}
+            title={`Click to copy Trade ID: ${trade.brokerTradeId} (Used for Trade Replay)`}
           >
             <Hash size={12} className="text-muted-foreground group-hover:text-primary transition-colors" />
             <span>#{trade.brokerTradeId.length > 14 ? `${trade.brokerTradeId.slice(0, 12)}…` : trade.brokerTradeId}</span>
@@ -769,37 +769,34 @@ export const ExpandedTradeDetails = memo(function ExpandedTradeDetails({ trade, 
 
               <div>
                 <span className="text-[10px] text-muted-foreground uppercase font-semibold block mb-0.5">
-                  4. Broker Execution Ticket
+                  4. Detected Broker
                 </span>
-                <span className="text-xs font-semibold text-foreground flex items-center gap-1 font-mono">
-                  {trade.brokerName || trade.brokerTradeId ? (
+                {(() => {
+                  const detectedBroker = trade.brokerName || (trade.tradeMetadata as any)?.brokerName;
+                  return (
                     <>
-                      <Zap size={11} className="text-primary fill-primary" />
-                      <span>{trade.brokerName || "Connected Broker"} Fill</span>
+                      <span className="text-xs font-semibold text-foreground flex items-center gap-1 font-mono">
+                        {detectedBroker ? (
+                          <>
+                            <Zap size={11} className="text-primary fill-primary" />
+                            <span>{detectedBroker}</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground font-normal">Unconfirmed / Manual</span>
+                        )}
+                      </span>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={detectedBroker ? `${detectedBroker} was detected in this trade` : "No broker detected (unverified)"}>
+                        {detectedBroker
+                          ? `${detectedBroker} was detected in this trade`
+                          : "No broker detected"}
+                      </p>
+                      <div className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground font-semibold">
+                        <Check size={9} className={detectedBroker ? "text-emerald-500" : "text-muted-foreground"} />
+                        <span>{detectedBroker ? `Detected from ${detectedBroker}` : "Unverified Trade"}</span>
+                      </div>
                     </>
-                  ) : (
-                    <span className="text-muted-foreground font-normal">Manual / No Broker</span>
-                  )}
-                </span>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <p className="text-[10px] text-muted-foreground font-mono truncate" title={trade.brokerTradeId || trade.id}>
-                    {trade.brokerTradeId ? `Ticket: #${trade.brokerTradeId}` : "Unconfirmed via Broker"}
-                  </p>
-                  {trade.brokerTradeId && (
-                    <button
-                      type="button"
-                      onClick={(e) => handleCopyId(trade.brokerTradeId, e)}
-                      className="text-[10px] text-primary hover:underline font-mono inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                      title="Copy Broker Ticket ID"
-                    >
-                      {copiedId ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
-                    </button>
-                  )}
-                </div>
-                <div className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <Check size={9} className="text-emerald-500" />
-                  <span>Exchange Ticket Verified</span>
-                </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
