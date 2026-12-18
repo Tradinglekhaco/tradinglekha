@@ -1262,14 +1262,14 @@ export function TabHabits({
           </div>
         )}
 
-        {/* Actual LekhaAlert Insights (Collapsible Dropdowns with full definition & coaching) */}
+        {/* Key Insights (Top 4 most important, collapsible dropdowns) */}
         {engineInsights.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-              Key Insights ({engineInsights.length})
+              Key Insights ({Math.min(4, engineInsights.length)})
             </h3>
             <div className="space-y-2">
-              {engineInsights.map((ins) => {
+              {engineInsights.slice(0, 4).map((ins) => {
                 const k = `ins:${ins.id}`;
                 const isOpen = Boolean(expandedAuditKeys[k]);
                 const isDanger = ins.tone === "danger";
@@ -1636,84 +1636,7 @@ export function TabHabits({
           </div>
         )}
 
-        {/* What to Watch (Bad) + What You're Doing Great (Good) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
-          {/* Flagged Mistakes */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                What to Watch ({auditResult.recentMistakes.length})
-              </h3>
-            </div>
-            {auditResult.recentMistakes.length > 0 ? (
-              <div className="space-y-2">
-                {(showAllMistakes
-                  ? auditResult.recentMistakes
-                  : auditResult.recentMistakes.slice(0, 3)
-                ).map((anomaly, idx) => (
-                  <div
-                    key={`${anomaly.tradeId}-${idx}`}
-                    className="p-3 rounded-2xl bg-secondary/25 border border-border/70 space-y-1"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 border border-rose-500/20">
-                        {anomaly.badge}
-                      </span>
-                      <span className="font-bold text-xs text-foreground font-mono">
-                        {anomaly.symbol}
-                      </span>
-                      {anomaly.time && (
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          {anomaly.time}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-foreground font-medium leading-snug">
-                      {anomaly.reason}
-                    </p>
-                  </div>
-                ))}
-                {auditResult.recentMistakes.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllMistakes((prev) => !prev)}
-                    className="w-full py-2 px-3 rounded-xl border border-border bg-secondary/40 hover:bg-secondary text-xs font-semibold text-foreground transition-colors cursor-pointer"
-                  >
-                    {showAllMistakes
-                      ? "Show fewer"
-                      : `Show ${auditResult.recentMistakes.length - 3} more`}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3">
-                <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
-                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                  No behavioral issues were found in this window. Keep following your rules.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Confirmed Strengths */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Award size={14} className="text-emerald-500" />
-              <span>What You&apos;re Doing Great</span>
-            </h3>
-            <div className="space-y-2">
-              {auditResult.strengths.map((str, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 text-xs text-foreground"
-                >
-                  <Check size={14} className="text-emerald-500 shrink-0" />
-                  <span>{str}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        {/* End of streamlined LekhaAlert Audit card */}
       </div>
 
       {/* 3. What mistakes cost & Emotion and results */}
