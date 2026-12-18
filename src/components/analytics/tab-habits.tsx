@@ -20,6 +20,7 @@ import {
   Target,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   Flame,
   Check,
   ShieldCheck,
@@ -46,7 +47,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
-import InsightBar from "@/lib/lekha-insights/InsightBar";
+import { analyzeTrades } from "@/lib/lekha-insights/engine";
 import { toTradeInput } from "@/lib/lekha-insights/adapter";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
@@ -76,6 +77,9 @@ export function TabHabits({
   });
   const [customTo, setCustomTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [showAllMistakes, setShowAllMistakes] = useState(false);
+  const [expandedAuditKeys, setExpandedAuditKeys] = useState<Record<string, boolean>>({});
+  const toggleAuditKey = (key: string) =>
+    setExpandedAuditKeys((prev) => ({ ...prev, [key]: !prev[key] }));
 
   // Pre-Trade Discipline Checklist state (Pro & Premium)
   const [checklistRules, setChecklistRules] = useState<Array<{ id: string; text: string }>>([]);
@@ -284,6 +288,13 @@ export function TabHabits({
   const isIndian = currencySymbol.includes("₹") || currencySymbol.toLowerCase().includes("inr");
   const auditResult = useMemo(() => {
     return analyzeBehavioralHabits(scopedTrades, isIndian ? "INR" : "USD", 95.0, "all");
+  }, [scopedTrades, isIndian]);
+
+  const engineInsights = useMemo(() => {
+    return analyzeTrades(scopedTrades.map(toTradeInput), {
+      currencySymbol: isIndian ? "₹" : "$",
+      locale: isIndian ? "en-IN" : "en-US",
+    });
   }, [scopedTrades, isIndian]);
 
   // LekhaAlert Audit: Post-loss win rates (Pro & Premium) + per-category win rate & checklist (>=50% green, <50% red)
@@ -1251,14 +1262,91 @@ export function TabHabits({
           </div>
         )}
 
-        {/* Interactive LekhaAlert Coaching Bar */}
-        <InsightBar
-          trades={scopedTrades.map(toTradeInput)}
-          config={{
-            currencySymbol: isIndian ? "₹" : "$",
-            locale: isIndian ? "en-IN" : "en-US",
-          }}
-        />
+        {/* Actual LekhaAlert Insights (Collapsible Dropdowns with full definition & coaching) */}
+        {engineInsights.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
+              Key Insights ({engineInsights.length})
+            </h3>
+            <div className="space-y-2">
+              {engineInsights.map((ins) => {
+                const k = `ins:${ins.id}`;
+                const isOpen = Boolean(expandedAuditKeys[k]);
+                const isDanger = ins.tone === "danger";
+                const isWarn = ins.tone === "warning";
+                const isSuccess = ins.tone === "success";
+                const toneBox = isDanger
+                  ? "bg-rose-500/8 border-rose-500/30"
+                  : isWarn
+                  ? "bg-amber-500/8 border-amber-500/30"
+                  : isSuccess
+                  ? "bg-emerald-500/8 border-emerald-500/25"
+                  : "bg-secondary/30 border-border/70";
+                const toneText = isDanger
+                  ? "text-rose-500"
+                  : isWarn
+                  ? "text-amber-500"
+                  : isSuccess
+                  ? "text-emerald-500"
+                  : "text-blue-500";
+                const tonePill = isDanger
+                  ? "bg-rose-500/15 text-rose-500"
+                  : isWarn
+                  ? "bg-amber-500/15 text-amber-500"
+                  : isSuccess
+                  ? "bg-emerald-500/15 text-emerald-500"
+                  : "bg-blue-500/15 text-blue-500";
+
+                return (
+                  <div key={ins.id} className={`rounded-2xl border transition-colors ${toneBox}`}>
+                    <button
+                      type="button"
+                      onClick={() => toggleAuditKey(k)}
+                      aria-expanded={isOpen}
+                      className="w-full p-3 sm:p-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {isSuccess ? (
+                          <CheckCircle2 size={16} className={`${toneText} shrink-0`} />
+                        ) : isDanger || isWarn ? (
+                          <AlertTriangle size={16} className={`${toneText} shrink-0`} />
+                        ) : (
+                          <ShieldCheck size={16} className={`${toneText} shrink-0`} />
+                        )}
+                        <span className={`text-xs sm:text-sm font-bold truncate ${toneText}`}>
+                          {ins.headline}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded-md ${tonePill}`}>
+                          {ins.metric}
+                        </span>
+                        <ChevronDown
+                          size={15}
+                          className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                        />
+                      </div>
+                    </button>
+                    {isOpen && (
+                      <div className="px-3.5 pb-3.5 pt-0.5 space-y-2 border-t border-border/40 text-xs">
+                        <p className="text-foreground/90 leading-relaxed pt-2">{ins.message}</p>
+                        {ins.action && (
+                          <p className="font-semibold text-foreground bg-card/60 border border-border/60 rounded-xl px-3 py-2">
+                            {ins.action}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground font-mono">
+                          Evaluated across {ins.sampleSize} trade{ins.sampleSize === 1 ? "" : "s"}
+                          {ins.recent ? " · includes your recent trades" : ""}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Top 4 Summary Cards (No P&L dollar amounts on leaks) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1327,64 +1415,144 @@ export function TabHabits({
           </div>
         </div>
 
-        {/* 7 Practical Habit Tiles (>=50% Win Rate = Green Checklist, <50% = Red Checklist) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-          {[
-            { key: "revenge", name: "Revenge", count: auditResult.metrics.revengeCount },
-            { key: "overtrading", name: "Overtrading", count: auditResult.metrics.overtradingDaysCount },
-            { key: "martingale", name: "Martingale", count: auditResult.metrics.martingaleCount },
-            { key: "fomo", name: "FOMO", count: auditResult.metrics.fomoCount },
-            { key: "impulse", name: "Impulse", count: auditResult.metrics.impulseCount },
-            { key: "emotional", name: "Emotional", count: auditResult.metrics.emotionalCount },
-            { key: "overconfidence", name: "Overconfidence", count: auditResult.metrics.overconfidenceCount },
-          ].map((cat) => {
-            const stats = lekhaAuditStats.getCategoryStats(cat.key, cat.count);
-            const clean = cat.count === 0;
-            const isGreen = clean || stats.isGreen;
-            return (
-              <div
-                key={cat.name}
-                className={`p-3 rounded-2xl border flex flex-col justify-between gap-2 min-w-0 ${
-                  isGreen
-                    ? "bg-emerald-500/5 border-emerald-500/25"
-                    : "bg-rose-500/5 border-rose-500/30"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
-                  {isGreen ? (
-                    <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                  ) : (
-                    <XCircle size={14} className="text-rose-500 shrink-0" />
-                  )}
-                </div>
-                <span
-                  className={`inline-flex w-fit text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                    isGreen ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+        {/* 7 Practical Habit Categories (Collapsible Dropdowns with full definition & win-rate checklist) */}
+        <div className="space-y-2">
+          <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
+            Habit &amp; Risk Breakdown
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {[
+              {
+                key: "revenge",
+                name: "Revenge Trading",
+                count: auditResult.metrics.revengeCount,
+                definition:
+                  "Re-entering the market quickly after a losing trade in an attempt to win back lost money instead of waiting for a valid setup.",
+              },
+              {
+                key: "overtrading",
+                name: "Overtrading",
+                count: auditResult.metrics.overtradingDaysCount,
+                definition:
+                  "Taking too many trades in a single session (5 or more), which increases transaction costs, mental fatigue, and low-quality entries.",
+              },
+              {
+                key: "martingale",
+                name: "Martingale Sizing",
+                count: auditResult.metrics.martingaleCount,
+                definition:
+                  "Increasing your position size or risk immediately after a loss. A losing streak under martingale sizing can quickly wipe out weeks of profit.",
+              },
+              {
+                key: "fomo",
+                name: "FOMO Trading",
+                count: auditResult.metrics.fomoCount,
+                definition:
+                  "Fear of missing out: chasing a move after price has already run away from your planned entry level, leaving you with poor risk-to-reward.",
+              },
+              {
+                key: "impulse",
+                name: "Impulse Trading",
+                count: auditResult.metrics.impulseCount,
+                definition:
+                  "Entering a trade outside your written rules, without a stop-loss, or without waiting for your pre-trade checklist confirmation.",
+              },
+              {
+                key: "emotional",
+                name: "Emotional Trading",
+                count: auditResult.metrics.emotionalCount,
+                definition:
+                  "Placing orders while frustrated, anxious, greedy, or on tilt rather than executing from a calm, objective plan.",
+              },
+              {
+                key: "overconfidence",
+                name: "Overconfidence",
+                count: auditResult.metrics.overconfidenceCount,
+                definition:
+                  "Raising position size aggressively after a winning streak, which often turns a normal pullback into a large give-back.",
+              },
+            ].map((cat) => {
+              const stats = lekhaAuditStats.getCategoryStats(cat.key, cat.count);
+              const clean = cat.count === 0;
+              const isGreen = clean || stats.isGreen;
+              const k = `habit:${cat.key}`;
+              const isOpen = Boolean(expandedAuditKeys[k]);
+              return (
+                <div
+                  key={cat.key}
+                  className={`rounded-2xl border transition-colors min-w-0 ${
+                    isGreen
+                      ? "bg-emerald-500/5 border-emerald-500/25"
+                      : "bg-rose-500/5 border-rose-500/30"
                   }`}
                 >
-                  {clean ? "Clean · 0t" : `${stats.winRate}% WR · ${stats.wins}/${stats.total}t`}
-                </span>
-              </div>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={() => toggleAuditKey(k)}
+                    aria-expanded={isOpen}
+                    className="w-full p-3 flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {isGreen ? (
+                        <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+                      ) : (
+                        <XCircle size={14} className="text-rose-500 shrink-0" />
+                      )}
+                      <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                          isGreen ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+                        }`}
+                      >
+                        {clean ? "Clean · 0t" : `${stats.winRate}% WR · ${stats.wins}/${stats.total}t`}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                      />
+                    </div>
+                  </button>
+                  {isOpen && (
+                    <div className="px-3 pb-3 pt-1 border-t border-border/40 text-xs space-y-1.5">
+                      <p className="text-muted-foreground leading-relaxed">{cat.definition}</p>
+                      <p className={`font-semibold ${isGreen ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                        {clean
+                          ? "No issues detected in this category for the selected date range."
+                          : isGreen
+                          ? `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (at or above 50%).`
+                          : `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (below 50%). Needs immediate correction.`}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Pro & Premium: Post-Loss Win Rate Alerts (After 1 Loss & After 2 Consecutive Losses) */}
+        {/* Pro & Premium: Post-Loss Win Rate Alerts (Collapsible Dropdowns) */}
         {isPro && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               {
+                key: "after1",
                 title: "After 1 Loss",
                 stat: lekhaAuditStats.after1Loss,
+                definition:
+                  "Measures your win rate on the very next trade you take immediately after a losing trade.",
                 redMsg:
                   "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
                 greenMsg:
                   "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
               },
               {
+                key: "after2",
                 title: "After 2 Consecutive Losses",
                 stat: lekhaAuditStats.after2Losses,
+                definition:
+                  "Measures your win rate on trades taken after two losing trades in a row, where emotional tilt and revenge risk are highest.",
                 redMsg:
                   "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
                 greenMsg:
@@ -1393,10 +1561,12 @@ export function TabHabits({
             ].map((item) => {
               const hasData = item.stat.total > 0 && item.stat.winRate !== null;
               const isGreen = !hasData || (item.stat.winRate ?? 0) >= 50;
+              const k = `postloss:${item.key}`;
+              const isOpen = Boolean(expandedAuditKeys[k]);
               return (
                 <div
                   key={item.title}
-                  className={`p-3.5 rounded-2xl border flex items-start gap-3 ${
+                  className={`rounded-2xl border transition-colors ${
                     !hasData
                       ? "bg-secondary/25 border-border/70"
                       : isGreen
@@ -1404,16 +1574,23 @@ export function TabHabits({
                       : "bg-rose-500/10 border-rose-500/35"
                   }`}
                 >
-                  {!hasData ? (
-                    <CheckCircle2 size={16} className="text-muted-foreground shrink-0 mt-0.5" />
-                  ) : isGreen ? (
-                    <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
-                  ) : (
-                    <XCircle size={16} className="text-rose-500 shrink-0 mt-0.5" />
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-foreground">{item.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleAuditKey(k)}
+                    aria-expanded={isOpen}
+                    className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {!hasData ? (
+                        <CheckCircle2 size={16} className="text-muted-foreground shrink-0" />
+                      ) : isGreen ? (
+                        <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+                      ) : (
+                        <XCircle size={16} className="text-rose-500 shrink-0" />
+                      )}
+                      <span className="text-xs font-bold text-foreground truncate">{item.title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
                       <span
                         className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md ${
                           !hasData
@@ -1427,23 +1604,32 @@ export function TabHabits({
                           ? `${item.stat.winRate}% WR · ${item.stat.wins}/${item.stat.total}t`
                           : "No data · 0t"}
                       </span>
+                      <ChevronDown
+                        size={14}
+                        className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                      />
                     </div>
-                    <p
-                      className={`text-xs leading-snug ${
-                        !hasData
-                          ? "text-muted-foreground"
+                  </button>
+                  {isOpen && (
+                    <div className="px-3.5 pb-3.5 pt-1 border-t border-border/40 space-y-1.5 text-xs">
+                      <p className="text-muted-foreground leading-relaxed">{item.definition}</p>
+                      <p
+                        className={`leading-snug ${
+                          !hasData
+                            ? "text-muted-foreground"
+                            : isGreen
+                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                            : "text-rose-600 dark:text-rose-400 font-semibold"
+                        }`}
+                      >
+                        {!hasData
+                          ? "No trades taken in this post-loss state within the selected date range."
                           : isGreen
-                          ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                          : "text-rose-600 dark:text-rose-400 font-semibold"
-                      }`}
-                    >
-                      {!hasData
-                        ? "No trades taken in this post-loss state within the selected window."
-                        : isGreen
-                        ? item.greenMsg
-                        : item.redMsg}
-                    </p>
-                  </div>
+                          ? item.greenMsg
+                          : item.redMsg}
+                      </p>
+                    </div>
+                  )}
                 </div>
               );
             })}

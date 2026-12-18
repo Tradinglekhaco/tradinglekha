@@ -32,13 +32,12 @@ export default function InsightBar({
   className,
 }: InsightBarProps) {
   const insights = useMemo(() => analyzeTrades(trades, config), [trades, config]);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [i, setI] = useState(0);
   const [open, setOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(false);
 
-  const visible = insights.filter((x) => !dismissed.has(x.id));
+  const visible = insights;
   const idx = visible.length ? i % visible.length : 0;
   const cur = visible[idx];
 
@@ -54,8 +53,9 @@ export default function InsightBar({
   }, []);
 
   useEffect(() => {
-    // On mobile/tablet, advancing is driven by the marquee animation completing
-    if (isCompactViewport || !rotateMs || paused || open || visible.length < 2) return;
+    // On desktop, rotate insights after the message marquee finishes (or interval)
+    if (!rotateMs || paused || open || visible.length < 2) return;
+    if (isCompactViewport) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const t = setInterval(() => go(1), rotateMs);
     return () => clearInterval(t);
@@ -63,8 +63,9 @@ export default function InsightBar({
 
   if (!cur) return null;
 
-  const tickerText = `${cur.headline} — ${cur.message}`;
-  const tickerDurationSec = Math.max(10, Math.min(26, Math.round(tickerText.length * 0.12)));
+  const tickerText = `${cur.headline}: ${cur.message}`;
+  const mobileDurationSec = Math.max(11, Math.min(28, Math.round(tickerText.length * 0.11)));
+  const desktopDurationSec = Math.max(10, Math.min(24, Math.round(cur.message.length * 0.1)));
 
   return (
     <section
@@ -82,7 +83,7 @@ export default function InsightBar({
               <div
                 key={`${cur.id}-${idx}`}
                 className={`lk-marquee-track${paused || open ? ' lk-marquee-paused' : ''}`}
-                style={{ animationDuration: `${tickerDurationSec}s` }}
+                style={{ animationDuration: `${mobileDurationSec}s` }}
                 onAnimationEnd={() => {
                   if (!paused && !open && visible.length > 1) {
                     go(1);
@@ -96,7 +97,17 @@ export default function InsightBar({
           ) : (
             <>
               <strong className="lk-head">{cur.headline}</strong>
-              {!open && <span className="lk-sub">{cur.message}</span>}
+              {!open && (
+                <div className="lk-marquee-viewport lk-desktop-msg-viewport">
+                  <div
+                    key={`${cur.id}-msg-${idx}`}
+                    className={`lk-marquee-track${paused ? ' lk-marquee-paused' : ''}`}
+                    style={{ animationDuration: `${desktopDurationSec}s` }}
+                  >
+                    <span className="lk-sub-inline">{cur.message}</span>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -127,22 +138,34 @@ export default function InsightBar({
           <button type="button" className="lk-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             {open ? 'Less' : 'Details'}
           </button>
-          <button type="button" aria-label="Dismiss insight" onClick={() => { setDismissed(new Set(dismissed).add(cur.id)); setOpen(false); }}>×</button>
+          <a
+            href={inspectHref}
+            aria-label="Inspect full LekhaAlert Audit in Analytics"
+            title="Inspect full LekhaAlert Audit in Analytics"
+            className="lk-inspect-arrow"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </a>
         </div>
       </div>
 
-      {open && (
-        <div className="lk-detail">
-          <p>{cur.message}</p>
-          {cur.action && <p className="lk-action">{cur.action}</p>}
-          <div className="lk-foot">
-            <span>Based on {cur.sampleSize} trades{cur.recent ? ' · includes your recent trades' : ''}</span>
-            {onViewTrades && cur.tradeIds.length > 0 && (
-              <button type="button" onClick={() => onViewTrades(cur.tradeIds)}>View these {cur.tradeIds.length} trades</button>
-            )}
+      <div className={`lk-detail-wrap${open ? ' lk-detail-open' : ''}`} aria-hidden={!open}>
+        <div className="lk-detail-inner">
+          <div className="lk-detail">
+            <p>{cur.message}</p>
+            {cur.action && <p className="lk-action">{cur.action}</p>}
+            <div className="lk-foot">
+              <span>Based on {cur.sampleSize} trades{cur.recent ? ' · includes your recent trades' : ''}</span>
+              {onViewTrades && cur.tradeIds.length > 0 && (
+                <button type="button" onClick={() => onViewTrades(cur.tradeIds)}>View these {cur.tradeIds.length} trades</button>
+              )}
+            </div>
           </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }
