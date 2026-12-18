@@ -14,6 +14,7 @@ import {
   ArrowUpDown,
   AlertTriangle,
   Plus,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -60,6 +61,7 @@ export function TabInsights({
   const [activeFilter, setActiveFilter] = useState<"all" | InsightCategory>("all");
   const [savedRuleIds, setSavedRuleIds] = useState<Record<string, boolean>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
 
   const insightsList: InsightItem[] = useMemo(() => {
     if (!trades || trades.length === 0) {
@@ -556,8 +558,8 @@ export function TabInsights({
           </p>
         </div>
 
-        {/* Category Filters */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Category Filters (single-line scrollable on mobile) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap">
           {(
             [
               { id: "all", label: "All" },
@@ -573,7 +575,7 @@ export function TabInsights({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
                   active
                     ? "bg-foreground text-background border-foreground shadow-xs"
                     : "bg-secondary/60 text-muted-foreground border-border hover:text-foreground"
@@ -586,11 +588,12 @@ export function TabInsights({
         </div>
       </div>
 
-      {/* Modern 2-Column Insights Card Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Modern 2-Column Insights Card Grid (collapsible details on mobile) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         {filteredInsights.map((item, idx) => {
           const isSaved = !!savedRuleIds[item.id];
           const isSaving = savingId === item.id;
+          const isExpanded = !!expandedCards[item.id];
           const statusStyle =
             item.status === "edge"
               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
@@ -604,11 +607,14 @@ export function TabInsights({
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, delay: idx * 0.03 }}
-              className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col justify-between gap-4 hover:border-border/90 transition-colors"
+              className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-3 sm:gap-4 hover:border-border/90 transition-colors"
             >
-              <div className="space-y-3.5">
-                {/* Card Header */}
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-2.5 sm:space-y-3.5">
+                {/* Card Header (clickable dropdown toggle on mobile) */}
+                <div
+                  onClick={() => setExpandedCards((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                  className="flex items-center justify-between gap-2 cursor-pointer sm:cursor-default"
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`p-1.5 rounded-lg border shrink-0 ${statusStyle}`}>
                       {getCategoryIcon(item.id)}
@@ -617,57 +623,66 @@ export function TabInsights({
                       {item.title}
                     </span>
                   </div>
-                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusStyle}`}>
-                    {item.status === "edge" ? "EDGE" : item.status === "leak" ? "LEAK" : "INFO"} · {item.gapText}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusStyle}`}>
+                      {item.status === "edge" ? "EDGE" : item.status === "leak" ? "LEAK" : "INFO"} · {item.gapText}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      className={`sm:hidden text-muted-foreground transition-transform duration-200 ${
+                        isExpanded ? "rotate-180" : ""
+                      }`}
+                    />
+                  </div>
                 </div>
 
-                {/* Headline & Evidence */}
-                <div className="space-y-1.5">
-                  <h4 className="text-sm sm:text-base font-bold text-foreground leading-snug">
-                    {item.headline}
-                  </h4>
+                {/* Headline */}
+                <h4 className="text-sm sm:text-base font-bold text-foreground leading-snug">
+                  {item.headline}
+                </h4>
+
+                {/* Evidence + Visual Comparison Bars (collapsible on mobile, always visible on sm+) */}
+                <div className={`${isExpanded ? "block" : "hidden"} sm:block space-y-3`}>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {item.evidence}
                   </p>
+
+                  {item.comparison && (
+                    <div className="p-3 rounded-xl bg-secondary/35 border border-border/60 space-y-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono gap-2">
+                          <span className="text-foreground font-semibold truncate">{item.comparison.leftLabel}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{item.comparison.leftValue}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                            style={{ width: `${Math.min(100, Math.max(4, item.comparison.leftPct))}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono gap-2">
+                          <span className="text-muted-foreground truncate">{item.comparison.rightLabel}</span>
+                          <span className="text-foreground font-semibold shrink-0">{item.comparison.rightValue}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/50"
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(4, item.comparison.rightPct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-
-                {/* Visual Comparison Bars */}
-                {item.comparison && (
-                  <div className="p-3 rounded-xl bg-secondary/35 border border-border/60 space-y-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono">
-                        <span className="text-foreground font-semibold truncate">{item.comparison.leftLabel}</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">{item.comparison.leftValue}</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                          style={{ width: `${Math.min(100, Math.max(4, item.comparison.leftPct))}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono">
-                        <span className="text-muted-foreground truncate">{item.comparison.rightLabel}</span>
-                        <span className="text-foreground font-semibold">{item.comparison.rightValue}</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/50"
-                          }`}
-                          style={{ width: `${Math.min(100, Math.max(4, item.comparison.rightPct))}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Actionable Recommendation + Save to Checklist */}
-              <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className={`${isExpanded ? "flex" : "hidden"} sm:flex pt-3 border-t border-border/60 flex-col sm:flex-row sm:items-center justify-between gap-3`}>
                 <div className="flex items-start gap-2 text-xs text-foreground/90 min-w-0">
                   {item.status === "leak" ? (
                     <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
@@ -682,7 +697,7 @@ export function TabInsights({
                     type="button"
                     disabled={isSaved || isSaving}
                     onClick={() => handleSaveAsRule(item)}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
+                    className={`w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
                       isSaved
                         ? "bg-emerald-500 text-white"
                         : "bg-secondary hover:bg-foreground hover:text-background text-foreground border border-border"
