@@ -47,7 +47,7 @@ import {
   DB_SYNC_INTERVAL_MS,
 } from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
-import { getAccountName } from "@/lib/trade-accounts";
+import { getAccountName, getUserProfiles, isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
 import { GuardrailsStatusStrip } from "./guardrails-status-strip";
@@ -760,7 +760,18 @@ export function DisciplineBoardClient() {
     }
   };
 
+  const isAccountReadOnly = useMemo(() => {
+    const storedTier = typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "basic";
+    if (isAccountReadOnlyForTier(activeAccountId, storedTier)) return true;
+    const match = getUserProfiles().find((p) => p.id === activeAccountId);
+    return Boolean(match?.isReadOnly);
+  }, [activeAccountId]);
+
   const handleTogglePledge = (idx: number) => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
     const updated = [...pledgeChecked];
     updated[idx] = !updated[idx];
     setPledgeChecked(updated);
@@ -775,8 +786,16 @@ export function DisciplineBoardClient() {
   };
 
   const handleAddRule = async (textToAdd?: string) => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
     const text = (textToAdd || newRuleText).trim();
     if (!text) return;
+    if (text.length > 160) {
+      toast.error("Discipline rules are limited to 160 characters.");
+      return;
+    }
     setSubmittingRule(true);
     try {
       const res = await fetch("/api/user/rules", {
@@ -799,6 +818,10 @@ export function DisciplineBoardClient() {
   };
 
   const handleDeleteRule = async (ruleId: string) => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
     try {
       const res = await fetch(`/api/user/rules/${ruleId}`, {
         method: "DELETE",
@@ -2010,6 +2033,10 @@ export function DisciplineBoardClient() {
                         key={item.id}
                         type="button"
                         onClick={() => {
+                          if (isAccountReadOnly) {
+                            toast.error("This account is read-only on your current plan.");
+                            return;
+                          }
                           playSound("toggle");
                           const nextChecklist = todayPlan.checklist.map((c) =>
                             c.id === item.id ? { ...c, done: !c.done } : c

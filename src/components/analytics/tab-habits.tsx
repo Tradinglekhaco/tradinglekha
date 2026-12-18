@@ -28,6 +28,7 @@ import {
   Trash2,
   ListChecks,
   Lock,
+  XCircle,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -45,6 +46,8 @@ import {
   ReferenceLine,
 } from "recharts";
 import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
+import InsightBar from "@/lib/lekha-insights/InsightBar";
+import { toTradeInput } from "@/lib/lekha-insights/adapter";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 
 interface TabHabitsProps {
@@ -64,8 +67,14 @@ export function TabHabits({
 }: TabHabitsProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
 
-  // Automated Behavioral Audit Scope
-  const [auditScope, setAuditScope] = useState<"last10" | "last20" | "last30" | "all">("last10");
+  // LekhaAlert Audit Date Scope (Today, 3D, 7D, 1M, All, Custom)
+  const [auditScope, setAuditScope] = useState<"1d" | "3d" | "7d" | "30d" | "all" | "custom">("30d");
+  const [customFrom, setCustomFrom] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    return d.toISOString().slice(0, 10);
+  });
+  const [customTo, setCustomTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [showAllMistakes, setShowAllMistakes] = useState(false);
 
   // Pre-Trade Discipline Checklist state (Pro & Premium)
@@ -208,7 +217,14 @@ export function TabHabits({
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const scopeParam = params.get("scope");
-      if (scopeParam === "all" || scopeParam === "last10" || scopeParam === "last20" || scopeParam === "last30") {
+      if (
+        scopeParam === "1d" ||
+        scopeParam === "3d" ||
+        scopeParam === "7d" ||
+        scopeParam === "30d" ||
+        scopeParam === "all" ||
+        scopeParam === "custom"
+      ) {
         setAuditScope(scopeParam);
       }
       const sectionParam = params.get("section");
@@ -223,10 +239,134 @@ export function TabHabits({
     }
   }, []);
 
+  const scopedTrades = useMemo(() => {
+    if (auditScope === "all") return trades;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+    let startMs = 0;
+    let endMs = endOfToday.getTime();
+
+    if (auditScope === "1d") {
+      startMs = startOfToday.getTime();
+    } else if (auditScope === "3d") {
+      const d = new Date(startOfToday);
+      d.setDate(d.getDate() - 2);
+      startMs = d.getTime();
+    } else if (auditScope === "7d") {
+      const d = new Date(startOfToday);
+      d.setDate(d.getDate() - 6);
+      startMs = d.getTime();
+    } else if (auditScope === "30d") {
+      const d = new Date(startOfToday);
+      d.setDate(d.getDate() - 29);
+      startMs = d.getTime();
+    } else if (auditScope === "custom") {
+      if (customFrom) {
+        const [y, m, day] = customFrom.split("-").map(Number);
+        if (y && m && day) startMs = new Date(y, m - 1, day, 0, 0, 0, 0).getTime();
+      }
+      if (customTo) {
+        const [y, m, day] = customTo.split("-").map(Number);
+        if (y && m && day) endMs = new Date(y, m - 1, day, 23, 59, 59, 999).getTime();
+      }
+    }
+
+    return trades.filter((t: any) => {
+      const raw = t?.openedAt || t?.entryTime || t?.createdAt;
+      if (!raw) return false;
+      const ms = new Date(raw).getTime();
+      return Number.isFinite(ms) && ms >= startMs && ms <= endMs;
+    });
+  }, [trades, auditScope, customFrom, customTo]);
+
   const isIndian = currencySymbol.includes("₹") || currencySymbol.toLowerCase().includes("inr");
   const auditResult = useMemo(() => {
-    return analyzeBehavioralHabits(trades, isIndian ? "INR" : "USD", 95.0, auditScope);
-  }, [trades, isIndian, auditScope]);
+    return analyzeBehavioralHabits(scopedTrades, isIndian ? "INR" : "USD", 95.0, "all");
+  }, [scopedTrades, isIndian]);
+
+  // LekhaAlert Audit: Post-loss win rates (Pro & Premium) + per-category win rate & checklist (>=50% green, <50% red)
+  const lekhaAuditStats = useMemo(() => {
+    const scoped = [...scopedTrades].sort((a, b) => {
+      const dA = new Date(a.entryTime || a.openedAt || a.createdAt || 0).getTime();
+      const dB = new Date(b.entryTime || b.openedAt || b.createdAt || 0).getTime();
+      return dA - dB;
+    });
+
+    let consecutiveLosses = 0;
+    let after1LossTotal = 0;
+    let after1LossWins = 0;
+    let after2LossesTotal = 0;
+    let after2LossesWins = 0;
+
+    for (const t of scoped) {
+      const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      if (consecutiveLosses === 1) {
+        after1LossTotal++;
+        if (pnl > 0) after1LossWins++;
+      } else if (consecutiveLosses >= 2) {
+        after2LossesTotal++;
+        if (pnl > 0) after2LossesWins++;
+      }
+      if (pnl < 0) {
+        consecutiveLosses++;
+      } else if (pnl > 0) {
+        consecutiveLosses = 0;
+      }
+    }
+
+    const tradeMap = new Map<string, any>();
+    for (const t of trades) {
+      if (t?.id) tradeMap.set(t.id, t);
+    }
+
+    const getCategoryStats = (catKey: string, fallbackCount: number) => {
+      const matchedIds = Array.from(
+        new Set(
+          auditResult.detailedAnomalies
+            .filter((a) => a.category === catKey && a.tradeId)
+            .map((a) => a.tradeId)
+        )
+      );
+      if (matchedIds.length === 0) {
+        return {
+          total: fallbackCount,
+          wins: 0,
+          winRate: fallbackCount === 0 ? 100 : 0,
+          isGreen: fallbackCount === 0,
+        };
+      }
+      let wins = 0;
+      for (const id of matchedIds) {
+        const t = tradeMap.get(id);
+        const pnl = Number(t?.netPnl ?? t?.realizedPnl ?? t?.pnl ?? 0);
+        if (pnl > 0) wins++;
+      }
+      const total = matchedIds.length;
+      const winRate = Math.round((wins / total) * 100);
+      return {
+        total,
+        wins,
+        winRate,
+        isGreen: winRate >= 50,
+      };
+    };
+
+    return {
+      after1Loss: {
+        total: after1LossTotal,
+        wins: after1LossWins,
+        winRate: after1LossTotal > 0 ? Math.round((after1LossWins / after1LossTotal) * 100) : null,
+      },
+      after2Losses: {
+        total: after2LossesTotal,
+        wins: after2LossesWins,
+        winRate: after2LossesTotal > 0 ? Math.round((after2LossesWins / after2LossesTotal) * 100) : null,
+      },
+      getCategoryStats,
+    };
+  }, [scopedTrades, trades, auditResult.detailedAnomalies]);
 
   const formatCompactAxis = (val: number) => {
     if (hidePnl) return "•••";
@@ -1043,19 +1183,21 @@ export function TabHabits({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold text-foreground truncate">
-              Automated Behavioral Audit
+              LekhaAlert Audit
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5 truncate">
               Practical habit check across Revenge, Overtrading, Martingale, FOMO, Impulse, Emotional &amp; Overconfidence
             </p>
           </div>
 
-          <div className="flex items-center gap-0.5 bg-secondary/70 p-1 rounded-xl border border-border/60 self-start sm:self-auto shrink-0 relative">
+          <div className="flex flex-wrap items-center gap-0.5 bg-secondary/70 p-1 rounded-xl border border-border/60 self-start sm:self-auto shrink-0 relative">
             {[
-              { id: "last10", label: "Last 10" },
-              { id: "last20", label: "Last 20" },
-              { id: "last30", label: "Last 30" },
+              { id: "1d", label: "Today" },
+              { id: "3d", label: "3D" },
+              { id: "7d", label: "7D" },
+              { id: "30d", label: "1M" },
               { id: "all", label: "All" },
+              { id: "custom", label: "Custom" },
             ].map((s) => {
               const isActive = auditScope === s.id;
               return (
@@ -1082,6 +1224,41 @@ export function TabHabits({
             })}
           </div>
         </div>
+
+        {auditScope === "custom" && (
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-secondary/30 border border-border/60 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground font-semibold">From</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="bg-card border border-border rounded-lg px-2.5 py-1 text-xs text-foreground outline-none focus:border-foreground"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground font-semibold">To</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="bg-card border border-border rounded-lg px-2.5 py-1 text-xs text-foreground outline-none focus:border-foreground"
+              />
+            </div>
+            <span className="text-[11px] text-muted-foreground font-mono ml-auto">
+              {scopedTrades.length} trade{scopedTrades.length === 1 ? "" : "s"} in range
+            </span>
+          </div>
+        )}
+
+        {/* Interactive LekhaAlert Coaching Bar */}
+        <InsightBar
+          trades={scopedTrades.map(toTradeInput)}
+          config={{
+            currencySymbol: isIndian ? "₹" : "$",
+            locale: isIndian ? "en-IN" : "en-US",
+          }}
+        />
 
         {/* Top 4 Summary Cards (No P&L dollar amounts on leaks) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1150,35 +1327,128 @@ export function TabHabits({
           </div>
         </div>
 
-        {/* 7 Practical Habit Tiles */}
+        {/* 7 Practical Habit Tiles (>=50% Win Rate = Green Checklist, <50% = Red Checklist) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           {[
-            { name: "Revenge", count: auditResult.metrics.revengeCount },
-            { name: "Overtrading", count: auditResult.metrics.overtradingDaysCount },
-            { name: "Martingale", count: auditResult.metrics.martingaleCount },
-            { name: "FOMO", count: auditResult.metrics.fomoCount },
-            { name: "Impulse", count: auditResult.metrics.impulseCount },
-            { name: "Emotional", count: auditResult.metrics.emotionalCount },
-            { name: "Overconfidence", count: auditResult.metrics.overconfidenceCount },
+            { key: "revenge", name: "Revenge", count: auditResult.metrics.revengeCount },
+            { key: "overtrading", name: "Overtrading", count: auditResult.metrics.overtradingDaysCount },
+            { key: "martingale", name: "Martingale", count: auditResult.metrics.martingaleCount },
+            { key: "fomo", name: "FOMO", count: auditResult.metrics.fomoCount },
+            { key: "impulse", name: "Impulse", count: auditResult.metrics.impulseCount },
+            { key: "emotional", name: "Emotional", count: auditResult.metrics.emotionalCount },
+            { key: "overconfidence", name: "Overconfidence", count: auditResult.metrics.overconfidenceCount },
           ].map((cat) => {
+            const stats = lekhaAuditStats.getCategoryStats(cat.key, cat.count);
             const clean = cat.count === 0;
+            const isGreen = clean || stats.isGreen;
             return (
               <div
                 key={cat.name}
-                className="p-3 rounded-2xl bg-secondary/20 border border-border/70 flex flex-col justify-between gap-2 min-w-0"
+                className={`p-3 rounded-2xl border flex flex-col justify-between gap-2 min-w-0 ${
+                  isGreen
+                    ? "bg-emerald-500/5 border-emerald-500/25"
+                    : "bg-rose-500/5 border-rose-500/30"
+                }`}
               >
-                <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
+                  {isGreen ? (
+                    <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+                  ) : (
+                    <XCircle size={14} className="text-rose-500 shrink-0" />
+                  )}
+                </div>
                 <span
                   className={`inline-flex w-fit text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                    clean ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+                    isGreen ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
                   }`}
                 >
-                  {clean ? "Clean" : `${cat.count}x`}
+                  {clean ? "Clean · 0t" : `${stats.winRate}% WR · ${stats.wins}/${stats.total}t`}
                 </span>
               </div>
             );
           })}
         </div>
+
+        {/* Pro & Premium: Post-Loss Win Rate Alerts (After 1 Loss & After 2 Consecutive Losses) */}
+        {isPro && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {[
+              {
+                title: "After 1 Loss",
+                stat: lekhaAuditStats.after1Loss,
+                redMsg:
+                  "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
+                greenMsg:
+                  "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
+              },
+              {
+                title: "After 2 Consecutive Losses",
+                stat: lekhaAuditStats.after2Losses,
+                redMsg:
+                  "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
+                greenMsg:
+                  "You are staying disciplined after two consecutive losses, maintaining a win rate of 50% or higher.",
+              },
+            ].map((item) => {
+              const hasData = item.stat.total > 0 && item.stat.winRate !== null;
+              const isGreen = !hasData || (item.stat.winRate ?? 0) >= 50;
+              return (
+                <div
+                  key={item.title}
+                  className={`p-3.5 rounded-2xl border flex items-start gap-3 ${
+                    !hasData
+                      ? "bg-secondary/25 border-border/70"
+                      : isGreen
+                      ? "bg-emerald-500/10 border-emerald-500/25"
+                      : "bg-rose-500/10 border-rose-500/35"
+                  }`}
+                >
+                  {!hasData ? (
+                    <CheckCircle2 size={16} className="text-muted-foreground shrink-0 mt-0.5" />
+                  ) : isGreen ? (
+                    <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
+                  ) : (
+                    <XCircle size={16} className="text-rose-500 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-foreground">{item.title}</span>
+                      <span
+                        className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                          !hasData
+                            ? "bg-secondary text-muted-foreground"
+                            : isGreen
+                            ? "bg-emerald-500/15 text-emerald-500"
+                            : "bg-rose-500/15 text-rose-500"
+                        }`}
+                      >
+                        {hasData
+                          ? `${item.stat.winRate}% WR · ${item.stat.wins}/${item.stat.total}t`
+                          : "No data · 0t"}
+                      </span>
+                    </div>
+                    <p
+                      className={`text-xs leading-snug ${
+                        !hasData
+                          ? "text-muted-foreground"
+                          : isGreen
+                          ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                          : "text-rose-600 dark:text-rose-400 font-semibold"
+                      }`}
+                    >
+                      {!hasData
+                        ? "No trades taken in this post-loss state within the selected window."
+                        : isGreen
+                        ? item.greenMsg
+                        : item.redMsg}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* What to Watch (Bad) + What You're Doing Great (Good) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
@@ -1233,7 +1503,7 @@ export function TabHabits({
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-3">
                 <CheckCircle2 size={18} className="text-emerald-500 shrink-0" />
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                  Zero behavioral traps detected in this window — keep it up!
+                  No behavioral issues were found in this window. Keep following your rules.
                 </p>
               </div>
             )}

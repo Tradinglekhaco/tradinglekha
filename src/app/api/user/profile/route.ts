@@ -147,7 +147,7 @@ export async function PATCH(req: Request) {
     const user = await prisma.user.update({
       where: { id: session.userId as string },
       data: {
-        ...(fullName !== undefined ? { fullName: fullName ? String(fullName).slice(0, 255) : null } : {}),
+        ...(fullName !== undefined ? { fullName: fullName ? String(fullName).trim().slice(0, 60) : null } : {}),
         ...(cleanUsername !== undefined ? { username: cleanUsername } : {}),
         ...(mergedPublicProfileConfig !== undefined ? { publicProfileConfig: mergedPublicProfileConfig } : {}),
         ...(phoneNumber !== undefined ? { phoneNumber: phoneNumber ? String(phoneNumber).slice(0, 20) : null } : {}),

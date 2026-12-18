@@ -349,6 +349,7 @@ export function AccountSwitcher({
                       <input
                         type="text"
                         value={renameValue}
+                        maxLength={40}
                         onChange={(e) => setRenameValue(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') handleSaveRename(e, prof.slotNumber);

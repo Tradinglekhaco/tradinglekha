@@ -67,6 +67,9 @@ interface StudyNotebookModalProps {
   onNewPage: () => void;
   onSave: (e: React.FormEvent) => void;
   isSubmitting: boolean;
+  isReadOnly?: boolean;
+  readOnlyReason?: string;
+  canCreateNew?: boolean;
 }
 
 function escapeHtml(text: string): string {
@@ -121,6 +124,9 @@ export function StudyNotebookModal({
   onNewPage,
   onSave,
   isSubmitting,
+  isReadOnly = false,
+  readOnlyReason,
+  canCreateNew = true,
 }: StudyNotebookModalProps) {
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -191,7 +197,13 @@ export function StudyNotebookModal({
   const notebookFormContent = (
     <form
       id="study-notebook-form"
-      onSubmit={onSave}
+      onSubmit={(e) => {
+        if (isReadOnly) {
+          e.preventDefault();
+          return;
+        }
+        onSave(e);
+      }}
       className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 p-3 sm:p-4 overflow-hidden"
     >
               {/* LEFT SIDEBAR: PAGES (Desktop always visible; Mobile collapsible) */}
@@ -200,14 +212,16 @@ export function StudyNotebookModal({
                   <span className="text-base font-bold text-foreground tracking-tight">
                     Pages
                   </span>
-                  <button
-                    type="button"
-                    onClick={onNewPage}
-                    title="New note page"
-                    className="w-7 h-7 rounded-full bg-foreground text-background flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
-                  >
-                    <Plus size={15} strokeWidth={2.5} />
-                  </button>
+                  {canCreateNew && !isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={onNewPage}
+                      title="New note page"
+                      className="w-7 h-7 rounded-full bg-foreground text-background flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+                    >
+                      <Plus size={15} strokeWidth={2.5} />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-0.5">
@@ -310,22 +324,33 @@ export function StudyNotebookModal({
 
                     {/* Save & Close */}
                     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={onNewPage}
-                        className="md:hidden w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground cursor-pointer shrink-0"
-                        title="New note"
-                      >
-                        <Plus size={13} />
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background text-[11px] sm:text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
-                      >
-                        <Check size={12} strokeWidth={2.5} />
-                        <span>{isSubmitting ? "Saving..." : editingNoteId ? "Save" : "Create"}</span>
-                      </button>
+                      {canCreateNew && !isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={onNewPage}
+                          className="md:hidden w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground cursor-pointer shrink-0"
+                          title="New note"
+                        >
+                          <Plus size={13} />
+                        </button>
+                      )}
+                      {isReadOnly ? (
+                        <span
+                          title={readOnlyReason || "Read-only"}
+                          className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0"
+                        >
+                          Read-Only
+                        </span>
+                      ) : (
+                        <button
+                          type="submit"
+                          disabled={isSubmitting}
+                          className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-foreground text-background text-[11px] sm:text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+                        >
+                          <Check size={12} strokeWidth={2.5} />
+                          <span>{isSubmitting ? "Saving..." : editingNoteId ? "Save" : "Create"}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={onClose}
@@ -367,6 +392,7 @@ export function StudyNotebookModal({
                   )}
 
                   {/* Rich Text Formatting Toolbar */}
+                  {!isReadOnly && (
                   <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-border/60 overflow-x-auto no-scrollbar">
                     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                       <button
@@ -475,6 +501,7 @@ export function StudyNotebookModal({
                       </button>
                     </div>
                   </div>
+                  )}
 
                   {/* Collapsible Folder, Sentiment, Date & Tags Bar */}
                   {showMetaBar && (
@@ -484,21 +511,24 @@ export function StudyNotebookModal({
                           <label className="text-[10px] font-bold uppercase text-muted-foreground">
                             Folder
                           </label>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setModalFolderMode(modalFolderMode === "existing" ? "new" : "existing")
-                            }
-                            className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
-                          >
-                            {modalFolderMode === "existing" ? "+ New folder" : "Use existing"}
-                          </button>
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setModalFolderMode(modalFolderMode === "existing" ? "new" : "existing")
+                              }
+                              className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                            >
+                              {modalFolderMode === "existing" ? "+ New folder" : "Use existing"}
+                            </button>
+                          )}
                         </div>
                         {modalFolderMode === "existing" ? (
                           <select
                             value={formFolderId}
+                            disabled={isReadOnly}
                             onChange={(e) => setFormFolderId(e.target.value)}
-                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none disabled:opacity-60"
                           >
                             {folders.map((f) => (
                               <option key={f.id} value={f.id} className="bg-card text-foreground">
@@ -510,9 +540,11 @@ export function StudyNotebookModal({
                           <input
                             type="text"
                             placeholder="New folder name..."
+                            maxLength={60}
+                            disabled={isReadOnly}
                             value={modalNewFolderName}
                             onChange={(e) => setModalNewFolderName(e.target.value)}
-                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                            className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none disabled:opacity-60"
                           />
                         )}
                       </div>
@@ -523,8 +555,9 @@ export function StudyNotebookModal({
                         </label>
                         <select
                           value={formSentiment}
+                          disabled={isReadOnly}
                           onChange={(e) => setFormSentiment(e.target.value as NotebookSentiment)}
-                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none disabled:opacity-60"
                         >
                           <option value="general" className="bg-card text-foreground">General Insight</option>
                           <option value="positive" className="bg-card text-foreground">Positive Habit</option>
@@ -539,8 +572,9 @@ export function StudyNotebookModal({
                         <input
                           type="date"
                           value={formDate}
+                          disabled={isReadOnly}
                           onChange={(e) => setFormDate(e.target.value)}
-                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none disabled:opacity-60"
                         />
                       </div>
 
@@ -551,9 +585,11 @@ export function StudyNotebookModal({
                         <input
                           type="text"
                           placeholder="Discipline, Nifty..."
+                          maxLength={120}
+                          disabled={isReadOnly}
                           value={formTagInput}
                           onChange={(e) => setFormTagInput(e.target.value)}
-                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                          className="w-full bg-secondary/60 border border-border rounded-lg px-2.5 py-1.5 text-xs outline-none disabled:opacity-60"
                         />
                       </div>
                     </div>
@@ -568,6 +604,8 @@ export function StudyNotebookModal({
                       value={formTitle}
                       onChange={(e) => setFormTitle(e.target.value)}
                       placeholder="Untitled"
+                      maxLength={120}
+                      readOnly={isReadOnly}
                       className="w-full bg-transparent text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground placeholder:text-muted-foreground/45 outline-none"
                     />
                     {(() => {
@@ -596,9 +634,9 @@ export function StudyNotebookModal({
                     )}
                     <div
                       ref={editorRef}
-                      contentEditable
+                      contentEditable={!isReadOnly}
                       suppressContentEditableWarning
-                      onInput={handleEditorInput}
+                      onInput={isReadOnly ? undefined : handleEditorInput}
                       className="h-full min-h-[380px] w-full outline-none text-sm sm:text-base text-foreground leading-[32px] [&_h1]:text-2xl [&_h1]:font-extrabold [&_h1]:leading-[32px] [&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-[32px] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
                       style={{
                         backgroundImage:

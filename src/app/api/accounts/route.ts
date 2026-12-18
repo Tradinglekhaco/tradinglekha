@@ -164,6 +164,11 @@ export async function POST(req: Request) {
 
     const { name, accountType, currency, balance } = await req.json();
 
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    if (cleanName.length > 40) {
+      return NextResponse.json({ error: "Account name is limited to 40 characters." }, { status: 400 });
+    }
+
     const existingAccounts = await prisma.account.count({
       where: { userId: user.id },
     });
@@ -184,7 +189,7 @@ export async function POST(req: Request) {
     const newAccount = await prisma.account.create({
       data: {
         userId: user.id,
-        name: name || "New Trading Profile",
+        name: cleanName || "New Trading Profile",
         accountType: accountType || "General",
         currency: currency || user.defaultCurrency || "INR",
         balance: balance ? Number(balance) : 0,
@@ -235,10 +240,14 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Account ID is required" }, { status: 400 });
     }
 
+    if (typeof name === "string" && name.trim().length > 40) {
+      return NextResponse.json({ error: "Account name is limited to 40 characters." }, { status: 400 });
+    }
+
     const updated = await prisma.account.updateMany({
       where: { id, userId: user.id },
       data: {
-        ...(name && { name }),
+        ...(name && { name: name.trim() }),
         ...(accountType && { accountType }),
         ...(currency && { currency }),
         ...(balance !== undefined && { balance: Number(balance) }),
@@ -265,6 +274,9 @@ export async function PATCH(req: Request) {
     }
 
     const trimmedName = name.trim();
+    if (trimmedName.length > 40) {
+      return NextResponse.json({ error: "Account name is limited to 40 characters." }, { status: 400 });
+    }
     const isPremium = (user as any).tier === "premium";
     const isPro = (user as any).isPro || (user as any).tier === "pro";
     const maxAllowedSlots = isPremium ? 3 : isPro ? 2 : 1;

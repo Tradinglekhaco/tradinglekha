@@ -27,12 +27,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { text } = body;
 
-    if (!text) return NextResponse.json({ error: "Text is required" }, { status: 400 });
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return NextResponse.json({ error: "Text is required" }, { status: 400 });
+    }
+    const cleanText = text.trim();
+    if (cleanText.length > 160) {
+      return NextResponse.json({ error: "Discipline rules are limited to 160 characters." }, { status: 400 });
+    }
 
     const rule = await prisma.disciplineRule.create({
       data: {
         userId: user.id,
-        text,
+        text: cleanText,
       },
     });
 

@@ -298,6 +298,10 @@ export function CalendarClient({
 
   // Listen to active account change
   useEffect(() => {
+    if (demoMode) {
+      setActiveAccountId("profile_1");
+      return;
+    }
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("tradinglekha_active_account");
       if (stored) setActiveAccountId(stored);
@@ -308,7 +312,7 @@ export function CalendarClient({
     };
     window.addEventListener("accountChanged", onAccountChanged);
     return () => window.removeEventListener("accountChanged", onAccountChanged);
-  }, []);
+  }, [demoMode]);
 
   // Filter trades strictly for the selected active account with deduplication protection
   const filteredTrades = useMemo(() => {
@@ -387,7 +391,9 @@ export function CalendarClient({
   const handleCurrencyToggle = (curr: 'USD' | 'INR') => {
     playSound("toggle");
     setCalendarCurrency(curr);
-    setActiveCurrency(curr, true);
+    if (!demoMode) {
+      setActiveCurrency(curr, true);
+    }
   };
 
   const lastFetchedRef = useRef<number>(Date.now());

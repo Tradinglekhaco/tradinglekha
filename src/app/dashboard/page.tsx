@@ -88,6 +88,8 @@ import {
   clearStoredTrades,
 } from "@/lib/client-cache";
 import { analyzeBehavioralHabits } from "@/lib/behavioral-audit";
+import InsightBar from "@/lib/lekha-insights/InsightBar";
+import { toTradeInput } from "@/lib/lekha-insights/adapter";
 
 const container: Variants = {
   hidden: { opacity: 0 },
@@ -797,6 +799,10 @@ export default function Home() {
     return analyzeBehavioralHabits(displayTrades, currency, USD_TO_INR, "5d");
   }, [displayTrades, currency, USD_TO_INR]);
 
+  const insightTrades = useMemo(() => {
+    return displayTrades.map(toTradeInput);
+  }, [displayTrades]);
+
   const [auditSlideIdx, setAuditSlideIdx] = useState(0);
   const [auditPaused, setAuditPaused] = useState(false);
 
@@ -1222,73 +1228,19 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Row 2: Behavioral Analysis Auto-Slider (Past 5 days: Bad habits first, then Good appreciation) */}
-        {behavioralResult && auditSlides.length > 0 && (() => {
-          const activeSlide = auditSlides[auditSlideIdx % auditSlides.length] || {
-            type: behavioralResult.type,
-            habit: behavioralResult.badge,
-            headline: behavioralResult.headline,
-          };
-          const isLeak = activeSlide.type === "leak";
-          const isEdge = activeSlide.type === "edge";
-
-          return (
-            <div
-              onMouseEnter={() => setAuditPaused(true)}
-              onMouseLeave={() => setAuditPaused(false)}
-              className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border transition-colors shadow-xs ${
-                isLeak
-                  ? "bg-rose-500/10 border-rose-500/25 text-rose-500 dark:bg-rose-950/25"
-                  : isEdge
-                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-500 dark:bg-emerald-950/25"
-                  : "bg-secondary/40 border-border/70 text-muted-foreground"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                    isLeak ? "bg-rose-500 animate-pulse" : "bg-emerald-500"
-                  }`}
-                />
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-black/5 dark:bg-white/10 shrink-0">
-                  {activeSlide.habit}
-                </span>
-                <span className="font-semibold text-xs sm:text-sm leading-tight sm:whitespace-normal line-clamp-2 sm:line-clamp-none">
-                  {activeSlide.headline}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 ml-1">
-                {auditSlides.length > 1 && (
-                  <div className="hidden md:flex items-center gap-1 mr-1">
-                    {auditSlides.map((sl, idx) => (
-                      <button
-                        key={`${sl.habit}-${idx}`}
-                        type="button"
-                        onClick={() => setAuditSlideIdx(idx)}
-                        aria-label={`Show ${sl.habit}`}
-                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                          idx === auditSlideIdx % auditSlides.length
-                            ? `w-4 ${sl.type === "leak" ? "bg-rose-500" : "bg-emerald-500"}`
-                            : "w-1.5 bg-current opacity-30 hover:opacity-60"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                <Link
-                  href="/dashboard/analytics?tab=habits&section=behavioral-audit"
-                  className="inline-flex items-center gap-1 p-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 group"
-                  title="Inspect Behavioral Analysis"
-                >
-                  <span className="hidden sm:inline">Inspect analysis</span>
-                  <ArrowRight size={14} className="stroke-[2.5] group-hover:translate-x-0.5 transition-transform" />
-                </Link>
-              </div>
-            </div>
-          );
-        })()}
+        {/* Row 2: LekhaAlert Insight Bar (Rule-based Behavioral Coach) */}
+        <InsightBar
+          trades={insightTrades}
+          config={{
+            currencySymbol: currency === "INR" ? "₹" : "$",
+            locale: currency === "INR" ? "en-IN" : "en-US",
+          }}
+          onViewTrades={(ids) => {
+            if (ids.length > 0 && typeof window !== "undefined") {
+              window.location.href = `/dashboard/journal?ids=${encodeURIComponent(ids.join(","))}`;
+            }
+          }}
+        />
       </div>
 
       <PremiumFeatureModal 

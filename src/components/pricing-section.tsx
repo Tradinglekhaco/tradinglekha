@@ -223,8 +223,8 @@ export function PricingSection({
   const yearlySaveUsd = Math.max(0, Number((monthlyUsd * 12 - yearlyUsd).toFixed(2)));
   const originalProPriceText =
     proBilling === "monthly"
-      ? formatPlanPrice(599, 6.99)
-      : formatPlanPrice(4999, 53.99);
+      ? formatPlanPrice(349, 3.99)
+      : formatPlanPrice(2899, 31.99);
 
   const plans = [
     {
@@ -249,8 +249,8 @@ export function PricingSection({
       period: proBilling === "monthly" ? "/ month" : "/ year",
       billingNote:
         proBilling === "monthly"
-          ? "50% discount · Cancel anytime."
-          : `50% discount · Save ${pricingCurrency === "INR" ? "30%" : "35%"} vs monthly (${formatPlanPrice(yearlyMonthlyInr, yearlyMonthlyUsd)}/mo).`,
+          ? "New Year Offer · Cancel anytime."
+          : `New Year Offer · ${formatPlanPrice(yearlyMonthlyInr, yearlyMonthlyUsd)}/mo billed yearly.`,
       badge: activeProCfg.badge || (proBilling === "monthly" ? "FLEXIBLE" : "BEST VALUE"),
       badgeStyle: "bg-white/20 text-white border border-white/30 backdrop-blur-xs",
       features: activeProCfg.features.map((label) => ({ label, included: true })),
@@ -832,7 +832,7 @@ export function PricingSection({
                 Yearly
               </span>
               <span className="px-3 py-1 rounded-full bg-[#2563EB] text-white text-xs font-bold shadow-xs">
-                Save 30%
+                New Year Offer
               </span>
             </button>
           </div>

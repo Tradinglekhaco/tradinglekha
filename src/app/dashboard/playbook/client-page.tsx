@@ -80,7 +80,7 @@ const LogTradeModal = dynamic(
   () => import("@/components/log-trade-modal").then((m) => m.LogTradeModal),
   { ssr: false }
 );
-import { getAccountName, filterTradesByAccount } from "@/lib/trade-accounts";
+import { getAccountName, filterTradesByAccount, getUserProfiles, isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 import { addNotification } from "@/lib/notifications";
 
 const getPlaybookStorageKey = (accId: string) => `tradinglekha_playbook_strategies_v2_${accId || "profile_1"}`;
@@ -904,10 +904,35 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
     return { all, active, paused, archived, totalMissed };
   }, [liveStrategies]);
 
-  const isPlaybookLimitReached = liveStrategies.length >= maxPlaybooks;
+  const isAccountReadOnly = useMemo(() => {
+    if (isAccountReadOnlyForTier(activeAccountId, effectiveTier)) return true;
+    const match = getUserProfiles().find((p) => p.id === activeAccountId);
+    return Boolean(match?.isReadOnly);
+  }, [activeAccountId, effectiveTier]);
+
+  const lockedSetupIds = useMemo(() => {
+    if (isAccountReadOnly) return new Set(strategies.map((s) => s.id));
+    if (effectiveTier === "basic" && strategies.length > maxPlaybooks) {
+      return new Set(strategies.slice(maxPlaybooks).map((s) => s.id));
+    }
+    return new Set<string>();
+  }, [isAccountReadOnly, effectiveTier, strategies, maxPlaybooks]);
+
+  const isPlaybookLimitReached = isAccountReadOnly || liveStrategies.length >= maxPlaybooks;
 
   // Open Create Setup Drawer
   const handleOpenCreateDrawer = () => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan. Upgrade to Pro to create setups.", {
+        action: {
+          label: "Get Pro",
+          onClick: () => {
+            window.location.href = "/dashboard/settings?tab=subscription";
+          },
+        },
+      });
+      return;
+    }
     if (isPlaybookLimitReached) {
       toast.error(
         effectiveTier === "premium"
@@ -961,6 +986,14 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
 
   // Open Edit Setup Drawer
   const handleOpenEditDrawer = (strat: PlaybookStrategy) => {
+    if (isAccountReadOnly || lockedSetupIds.has(strat.id)) {
+      toast.error(
+        isAccountReadOnly
+          ? "This account is read-only on your current plan. Upgrade to Pro to edit setups."
+          : "Setups beyond your Essential limit (1) are read-only. Upgrade to Pro to edit them."
+      );
+      return;
+    }
     setEditingStrategyId(strat.id);
     setFormName(strat.name);
     setFormInitial(strat.avatarInitial || strat.name.charAt(0).toUpperCase());
@@ -1039,8 +1072,20 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   // Save Setup from Drawer
   const handleSaveSetup = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
+    if (editingStrategyId && lockedSetupIds.has(editingStrategyId)) {
+      toast.error("Setups beyond your Essential limit (1) are read-only.");
+      return;
+    }
     if (!formName.trim()) {
       toast.error("Please enter a setup name");
+      return;
+    }
+    if (formName.trim().length > 60) {
+      toast.error("Setup name is limited to 60 characters.");
       return;
     }
 
@@ -1130,6 +1175,10 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
 
   // Status Toggles
   const handleToggleStatus = (stratId: string, newStatus: "active" | "paused" | "archived") => {
+    if (isAccountReadOnly || lockedSetupIds.has(stratId)) {
+      toast.error("This setup is read-only on your current plan.");
+      return;
+    }
     const updated = strategies.map((s) => (s.id === stratId ? { ...s, status: newStatus } : s));
     saveStrategies(updated);
     toast.success(`Setup marked as ${newStatus}`);
@@ -1139,6 +1188,10 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   const [pendingDeleteStratId, setPendingDeleteStratId] = useState<string | null>(null);
 
   const handleDeleteSetup = (stratId: string) => {
+    if (isAccountReadOnly || lockedSetupIds.has(stratId)) {
+      toast.error("This setup is read-only on your current plan.");
+      return;
+    }
     setPendingDeleteStratId(stratId);
   };
 
@@ -1162,6 +1215,10 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
   // Log Missed Trade Submission
   const handleSaveMissedTrade = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
     if (!missedSetupId) {
       toast.error("Please select a setup");
       return;
@@ -2444,6 +2501,7 @@ export function PlaybookClientPage({ userTier = "basic" }: { userTier?: string }
                       <input
                         type="text"
                         placeholder="e.g. Mother candle breakout"
+                        maxLength={60}
                         value={formName}
                         onChange={(e) => {
                           setFormName(e.target.value);

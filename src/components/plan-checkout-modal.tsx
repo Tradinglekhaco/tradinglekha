@@ -665,27 +665,40 @@ export function PlanCheckoutModal({
             <div className="pt-5 mt-6 border-t border-zinc-200 dark:border-white/10 space-y-1">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400">Due today</span>
-                <span className="text-2xl font-semibold text-zinc-900 dark:text-white font-mono tracking-tight overflow-hidden inline-flex">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                      key={finalPriceDisplay}
-                      initial={{ y: "100%", opacity: 0 }}
-                      animate={{ y: "0%", opacity: 1 }}
-                      exit={{ y: "-100%", opacity: 0 }}
-                      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block"
-                    >
-                      {finalPriceDisplay}
-                    </motion.span>
-                  </AnimatePresence>
-                </span>
+                <div className="flex items-baseline gap-2">
+                  {selectedPlan === "pro" && (
+                    <span className="text-sm font-mono font-semibold text-zinc-400 line-through">
+                      {billingCycle === "monthly"
+                        ? currency === "INR"
+                          ? "₹349"
+                          : "$3.99"
+                        : currency === "INR"
+                        ? "₹2,899"
+                        : "$31.99"}
+                    </span>
+                  )}
+                  <span className="text-2xl font-semibold text-zinc-900 dark:text-white font-mono tracking-tight overflow-hidden inline-flex">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={finalPriceDisplay}
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        exit={{ y: "-100%", opacity: 0 }}
+                        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block"
+                      >
+                        {finalPriceDisplay}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                </div>
               </div>
               <p className="text-[11px] text-zinc-500">
                 {selectedPlan === "basic"
                   ? "No payment required."
                   : isPremiumBlocked
                   ? "Premium tier is launching soon."
-                  : "Taxes included · Cancel anytime in Settings."}
+                  : "New Year Offer · Taxes included · Cancel anytime in Settings."}
               </p>
             </div>
           </div>

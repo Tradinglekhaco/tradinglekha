@@ -98,6 +98,9 @@ export async function POST(req: NextRequest) {
     }
 
     const nameTrimmed = name.trim();
+    if (nameTrimmed.length > 60) {
+      return NextResponse.json({ error: "Setup name is limited to 60 characters." }, { status: 400 });
+    }
     const nameNormalized = nameTrimmed.toLowerCase();
 
     // Check if exists

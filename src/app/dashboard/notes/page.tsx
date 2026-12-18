@@ -34,7 +34,7 @@ import { toast } from "sonner";
 import { dedupedFetch, getTradesFromMemory, getCacheUserId } from "@/lib/client-cache";
 import { formatNetPnl } from "@/lib/utils";
 import { addNotification } from "@/lib/notifications";
-import { filterTradesByAccount, getAccountName, getUserProfiles } from "@/lib/trade-accounts";
+import { filterTradesByAccount, getAccountName, getUserProfiles, isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 import { MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { ResponsiveFormSheet } from "@/components/ui/responsive-form-sheet";
@@ -516,7 +516,61 @@ export default function NotesPage() {
     setIsFolderModalOpen(false);
   }, [isFolderFormDirty]);
 
+  const isAccountReadOnly = useMemo(() => {
+    if (isAccountReadOnlyForTier(activeAccountId, userTier)) return true;
+    const profiles = getUserProfiles();
+    const match = profiles.find((p) => p.id === activeAccountId);
+    return Boolean(match?.isReadOnly);
+  }, [activeAccountId, userTier]);
+
+  const maxNotes = userTier === "basic" ? 10 : Infinity;
+  const isNoteLimitReached = !isAccountReadOnly && personalNotes.length >= maxNotes;
+
+  const lockedNoteIds = useMemo(() => {
+    if (isAccountReadOnly) return new Set(personalNotes.map((n) => n.id));
+    if (userTier === "basic" && personalNotes.length > 10) {
+      return new Set(personalNotes.slice(10).map((n) => n.id));
+    }
+    return new Set<string>();
+  }, [isAccountReadOnly, userTier, personalNotes]);
+
+  const lockedFolderIds = useMemo(() => {
+    if (isAccountReadOnly) return new Set(folders.map((f) => f.id));
+    if (userTier === "basic" && folders.length > 2) {
+      return new Set(folders.slice(2).map((f) => f.id));
+    }
+    return new Set<string>();
+  }, [isAccountReadOnly, userTier, folders]);
+
+  const isEditingNoteReadOnly = useMemo(() => {
+    if (isAccountReadOnly) return true;
+    if (!editingNoteId) return false;
+    return lockedNoteIds.has(editingNoteId);
+  }, [isAccountReadOnly, editingNoteId, lockedNoteIds]);
+
   const handleOpenAddNote = () => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan. Upgrade to Pro to add notes.", {
+        action: {
+          label: "Get Pro",
+          onClick: () => {
+            window.location.href = "/dashboard/settings?tab=subscription";
+          },
+        },
+      });
+      return;
+    }
+    if (isNoteLimitReached) {
+      toast.error("Essential plan allows up to 10 study notes. Upgrade to Pro to add more.", {
+        action: {
+          label: "Get Pro",
+          onClick: () => {
+            window.location.href = "/dashboard/settings?tab=subscription";
+          },
+        },
+      });
+      return;
+    }
     setEditingNoteId(null);
     setFormTitle("");
     setFormContent("");
@@ -572,6 +626,17 @@ export default function NotesPage() {
 
   // Folder Operations
   const handleOpenCreateFolder = () => {
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan. Upgrade to Pro to add folders.", {
+        action: {
+          label: "Get Pro",
+          onClick: () => {
+            window.location.href = "/dashboard/settings?tab=subscription";
+          },
+        },
+      });
+      return;
+    }
     if (isFolderLimitReached) {
       toast.error(
         userTier === "premium"
@@ -598,6 +663,14 @@ export default function NotesPage() {
   };
 
   const handleOpenEditFolder = (f: NoteFolder) => {
+    if (isAccountReadOnly || lockedFolderIds.has(f.id)) {
+      toast.error(
+        isAccountReadOnly
+          ? "This account is read-only on your current plan. Upgrade to Pro to rename folders."
+          : "Folders beyond the Essential limit (2) are read-only. Upgrade to Pro to rename them."
+      );
+      return;
+    }
     setEditingFolder(f);
     setFolderNameInput(f.name);
     setIsFolderModalOpen(true);
@@ -605,12 +678,24 @@ export default function NotesPage() {
 
   const handleSaveFolder = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan.");
+      return;
+    }
     const trimmed = folderNameInput.trim();
     if (!trimmed) {
       toast.error("Please enter a folder name");
       return;
     }
+    if (trimmed.length > 60) {
+      toast.error("Folder names are limited to 60 characters.");
+      return;
+    }
     if (editingFolder) {
+      if (lockedFolderIds.has(editingFolder.id)) {
+        toast.error("Folders beyond the Essential limit (2) are read-only.");
+        return;
+      }
       const updated = folders.map((f) => (f.id === editingFolder.id ? { ...f, name: trimmed } : f));
       saveLocalNoteFolders(updated, activeAccountId);
       setFolders(updated);
@@ -653,6 +738,10 @@ export default function NotesPage() {
   }>({ open: false, title: "", description: "", confirmLabel: "Delete", onConfirm: () => {} });
 
   const handleDeleteFolder = (folderId: string, folderName: string) => {
+    if (isAccountReadOnly || lockedFolderIds.has(folderId)) {
+      toast.error("This folder is read-only on your current plan.");
+      return;
+    }
     if (folders.length <= 1) {
       toast.error("At least one folder is required. You can rename it instead.");
       return;
@@ -687,9 +776,25 @@ export default function NotesPage() {
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingNote) return;
+    if (isAccountReadOnly) {
+      toast.error("This account is read-only on your current plan. Upgrade to Pro to save notes.");
+      return;
+    }
+    if (editingNoteId && lockedNoteIds.has(editingNoteId)) {
+      toast.error("Notes beyond the Essential limit (10) are read-only. Upgrade to Pro to edit them.");
+      return;
+    }
+    if (!editingNoteId && isNoteLimitReached) {
+      toast.error("Essential plan allows up to 10 study notes. Upgrade to Pro to add more.");
+      return;
+    }
 
     if (!formTitle.trim()) {
       toast.error("Please provide a note title");
+      return;
+    }
+    if (formTitle.trim().length > 120) {
+      toast.error("Note titles are limited to 120 characters.");
       return;
     }
     if (!formContent.trim()) {
@@ -718,6 +823,20 @@ export default function NotesPage() {
         if (existing) {
           targetFolderId = existing.id;
         } else {
+          if (trimmedNewName.length > 60) {
+            toast.error("Folder names are limited to 60 characters.");
+            setIsSubmittingNote(false);
+            return;
+          }
+          if (folders.length >= maxFolders) {
+            toast.error(
+              userTier === "pro"
+                ? "Pro plan allows up to 10 study folders. Upgrade to Premium for more."
+                : "Essential plan allows up to 2 study folders. Upgrade to Pro to add more."
+            );
+            setIsSubmittingNote(false);
+            return;
+          }
           const newFolderObj: NoteFolder = {
             id: `folder_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             name: trimmedNewName,
@@ -805,6 +924,14 @@ export default function NotesPage() {
   };
 
   const handleDeletePersonalNote = (id: string) => {
+    if (isAccountReadOnly || lockedNoteIds.has(id)) {
+      toast.error(
+        isAccountReadOnly
+          ? "This account is read-only on your current plan. Upgrade to Pro to delete notes."
+          : "Notes beyond the Essential limit (10) are read-only on your current plan."
+      );
+      return;
+    }
     setConfirmState({
       open: true,
       title: "Delete Study Note?",
@@ -850,26 +977,80 @@ export default function NotesPage() {
             </span>
           </div>
 
+          {!isAccountReadOnly && (
+            <button
+              type="button"
+              onClick={handleOpenAddNote}
+              aria-label="New study note"
+              title={isNoteLimitReached ? "Essential limit reached (10 notes) — Get Pro" : "New study note"}
+              className={`sm:hidden inline-flex items-center justify-center w-8 h-8 rounded-xl transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 ${
+                isNoteLimitReached
+                  ? "bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400"
+                  : "bg-foreground text-background hover:bg-foreground/90"
+              }`}
+            >
+              {isNoteLimitReached ? <Lock size={14} /> : <Plus size={16} strokeWidth={2.5} />}
+            </button>
+          )}
+        </div>
+
+        {isAccountReadOnly ? (
+          <Link
+            href="/dashboard/settings?tab=subscription"
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs sm:text-sm font-bold transition-all shrink-0"
+          >
+            <Lock size={14} />
+            <span>Read-Only Account · Upgrade</span>
+          </Link>
+        ) : (
           <button
             type="button"
             onClick={handleOpenAddNote}
-            aria-label="New study note"
-            title="New study note"
-            className="sm:hidden inline-flex items-center justify-center w-8 h-8 rounded-xl bg-foreground text-background hover:bg-foreground/90 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+            className={`hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 ${
+              isNoteLimitReached
+                ? "bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400"
+                : "bg-foreground text-background hover:bg-foreground/90"
+            }`}
           >
-            <Plus size={16} strokeWidth={2.5} />
+            {isNoteLimitReached ? <Lock size={14} /> : <Plus size={15} strokeWidth={2.5} />}
+            <span>{isNoteLimitReached ? "Limit Reached (10/10) · Get Pro" : "New study note"}</span>
           </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleOpenAddNote}
-          className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background hover:bg-foreground/90 text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
-        >
-          <Plus size={15} strokeWidth={2.5} />
-          <span>New study note</span>
-        </button>
+        )}
       </div>
+
+      {isAccountReadOnly && (
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-2 min-w-0">
+            <Lock size={14} className="shrink-0" />
+            <span className="font-medium">
+              Secondary accounts are read-only on Essential. You can view your existing notes, but adding, editing, or deleting is disabled.
+            </span>
+          </div>
+          <Link
+            href="/dashboard/settings?tab=subscription"
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-bold hover:opacity-90 transition-opacity"
+          >
+            Upgrade
+          </Link>
+        </div>
+      )}
+
+      {!isAccountReadOnly && userTier === "basic" && personalNotes.length > 10 && (
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-2 min-w-0">
+            <Lock size={14} className="shrink-0" />
+            <span className="font-medium">
+              Essential allows 10 editable notes. Your {personalNotes.length - 10} extra note{personalNotes.length - 10 === 1 ? "" : "s"} from Pro remain visible as read-only.
+            </span>
+          </div>
+          <Link
+            href="/dashboard/settings?tab=subscription"
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-bold hover:opacity-90 transition-opacity"
+          >
+            Upgrade
+          </Link>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* FOLDERS TOP SHELF                                                         */}
@@ -926,37 +1107,39 @@ export default function NotesPage() {
                 </span>
               </button>
 
-              {/* Rename/delete folder controls: hover on desktop, active-selection on mobile */}
-              <div
-                className={`absolute -top-1.5 -right-1.5 items-center gap-0.5 bg-background border border-border rounded-lg shadow-sm p-0.5 z-10 ${
-                  isSelected ? "flex sm:hidden sm:group-hover:flex" : "hidden sm:group-hover:flex"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenEditFolder(f);
-                  }}
-                  className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
-                  title="Rename folder"
+              {/* Rename/delete folder controls: hidden on read-only accounts/folders */}
+              {!isAccountReadOnly && !lockedFolderIds.has(f.id) && (
+                <div
+                  className={`absolute -top-1.5 -right-1.5 items-center gap-0.5 bg-background border border-border rounded-lg shadow-sm p-0.5 z-10 ${
+                    isSelected ? "flex sm:hidden sm:group-hover:flex" : "hidden sm:group-hover:flex"
+                  }`}
                 >
-                  <Edit3 size={11} />
-                </button>
-                {f.id !== "general" && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDeleteFolder(f.id, f.name);
+                      handleOpenEditFolder(f);
                     }}
-                    className="p-1 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 cursor-pointer"
-                    title="Delete folder"
+                    className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                    title="Rename folder"
                   >
-                    <Trash2 size={11} />
+                    <Edit3 size={11} />
                   </button>
-                )}
-              </div>
+                  {f.id !== "general" && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteFolder(f.id, f.name);
+                      }}
+                      className="p-1 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 cursor-pointer"
+                      title="Delete folder"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
@@ -1067,6 +1250,13 @@ export default function NotesPage() {
         onNewPage={handleOpenAddNote}
         onSave={handleSaveNote}
         isSubmitting={isSubmittingNote}
+        isReadOnly={isEditingNoteReadOnly}
+        readOnlyReason={
+          isAccountReadOnly
+            ? "Secondary accounts are read-only on Essential"
+            : "Notes beyond the Essential limit (10) are read-only"
+        }
+        canCreateNew={!isAccountReadOnly && !isNoteLimitReached}
       />
 
       <div className={isNoteModalOpen ? "md:hidden space-y-6" : "space-y-6"}>
@@ -1274,31 +1464,38 @@ export default function NotesPage() {
                   <span className="w-20 text-right whitespace-nowrap">{countWords(note.content)} words</span>
 
                   {/* Actions on hover (desktop) */}
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const original = personalNotes.find((p) => p.id === note.id);
-                        if (original) handleOpenEditNote(original);
-                      }}
-                      className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-                      title="Edit note"
-                    >
-                      <Edit3 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeletePersonalNote(note.id);
-                      }}
-                      className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
-                      title="Delete note"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
+                  {lockedNoteIds.has(note.id) ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 text-[10px] font-semibold">
+                      <Lock size={10} />
+                      <span>Read-Only</span>
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const original = personalNotes.find((p) => p.id === note.id);
+                          if (original) handleOpenEditNote(original);
+                        }}
+                        className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                        title="Edit note"
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeletePersonalNote(note.id);
+                        }}
+                        className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                        title="Delete note"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -1362,27 +1559,34 @@ export default function NotesPage() {
                     </div>
 
                     {/* Action Buttons: Edit & Delete */}
-                    <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const original = personalNotes.find((p) => p.id === note.id);
-                          if (original) handleOpenEditNote(original);
-                        }}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-                        title="Edit note"
-                      >
-                        <Edit3 size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePersonalNote(note.id)}
-                        className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title="Delete note"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
+                    {lockedNoteIds.has(note.id) ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 text-[10px] font-semibold shrink-0">
+                        <Lock size={10} />
+                        <span>Read-Only</span>
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const original = personalNotes.find((p) => p.id === note.id);
+                            if (original) handleOpenEditNote(original);
+                          }}
+                          className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                          title="Edit note"
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePersonalNote(note.id)}
+                          className="p-1 rounded text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Delete note"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Note Body Content */}
@@ -1452,6 +1656,7 @@ export default function NotesPage() {
             <input
               type="text"
               placeholder="e.g. Risk Management, Setups..."
+              maxLength={60}
               value={folderNameInput}
               onChange={(e) => setFolderNameInput(e.target.value)}
               className="w-full bg-secondary/50 border border-border rounded-xl px-3 py-2.5 text-xs outline-none focus:border-foreground transition-colors"

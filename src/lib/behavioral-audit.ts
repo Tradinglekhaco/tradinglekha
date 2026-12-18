@@ -396,7 +396,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       revengeCount++;
       addLeak("Revenge Trading", tradeId);
-      const reasonMsg = `Revenge trading spotted on ${symbol} right after a losing trade.`;
+      const reasonMsg = `You re-entered ${symbol} right after taking a loss. Give yourself a cool-down period before placing the next order.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -422,7 +422,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       martingaleCount++;
       addLeak("Martingale", tradeId);
-      const reasonMsg = `Martingale sizing detected on ${symbol} — size increased right after a loss.`;
+      const reasonMsg = `You increased your position size on ${symbol} right after a loss. Increasing risk to recover losses puts your capital at serious risk.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -450,7 +450,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       fomoCount++;
       addLeak("FOMO Trading", tradeId);
-      const reasonMsg = `FOMO entry detected on ${symbol} — jumped in too quickly.`;
+      const reasonMsg = `You jumped into ${symbol} too quickly. Wait for your setup to confirm before entering.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -474,7 +474,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       impulseCount++;
       addLeak("Impulse Trading", tradeId);
-      const reasonMsg = `Impulse trade on ${symbol} — entered outside your planned rules.`;
+      const reasonMsg = `Your trade on ${symbol} went outside your planned rules. Stick to your checklist before entering.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -497,7 +497,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       emotionalCount++;
       addLeak("Emotional Trading", tradeId);
-      const reasonMsg = `Emotional trading flagged on ${symbol} — take a breath before the next order.`;
+      const reasonMsg = `Your ${symbol} trade was taken in an emotional state. Step away and reset before your next trade.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -523,7 +523,7 @@ export function analyzeBehavioralHabits(
       tradeHadAnomaly = true;
       overconfidenceCount++;
       addLeak("Overconfidence", tradeId);
-      const reasonMsg = `Overconfidence pattern on ${symbol} — scaled up aggressively after recent wins.`;
+      const reasonMsg = `You sized up aggressively on ${symbol} after recent wins. Keep your standard position size even during winning streaks.`;
       anomalies.push({ tradeId, symbol, reason: reasonMsg, cost: 0 });
       detailedAnomalies.push({
         tradeId,
@@ -553,7 +553,7 @@ export function analyzeBehavioralHabits(
       overtradingDaysCount++;
       const lastTrade = dayTrades[dayTrades.length - 1];
       addLeak("Overtrading", lastTrade.id);
-      const reasonMsg = `Overtrading detected on ${day} — too many trades in one session.`;
+      const reasonMsg = `You placed too many trades on ${day}. High trade frequency drains your focus and hurts execution.`;
       anomalies.push({
         tradeId: lastTrade.id,
         symbol: lastTrade.symbol || "Session",
@@ -588,10 +588,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Revenge Trading",
-      headline: "Revenge trading showed up in your recent trades — pause after a loss before entering again.",
+      headline: "Revenge trading showed up in your recent trades. Pause after a loss before entering again.",
     });
   } else {
-    const msg = "Zero revenge trading — you stayed composed after losses and avoided chasing!";
+    const msg = "You stayed composed after losses and avoided revenge trading.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "No Revenge Trading", headline: msg });
   }
@@ -600,10 +600,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Overtrading",
-      headline: "Overtrading detected in recent sessions — pacing your daily entries protects your edge.",
+      headline: "You took too many trades in recent sessions. Pacing your daily entries will protect your capital.",
     });
   } else {
-    const msg = "No overtrading — your recent trade pacing looks great and disciplined!";
+    const msg = "Your daily trade pacing is controlled and disciplined.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Controlled Pacing", headline: msg });
   }
@@ -612,10 +612,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Martingale",
-      headline: "Martingale sizing noticed — avoid increasing your trade size right after a loss.",
+      headline: "You increased your trade size right after a loss. Keep your position size fixed when recovering from a drawdown.",
     });
   } else {
-    const msg = "No Martingale sizing — you kept your risk steady instead of doubling down after losses!";
+    const msg = "You kept your risk steady instead of doubling down after losses.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Steady Sizing", headline: msg });
   }
@@ -624,10 +624,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "FOMO Trading",
-      headline: "FOMO entries spotted — wait for your setup confirmation instead of chasing fast moves.",
+      headline: "You chased a few entries without waiting for confirmation. Let the setup come to you.",
     });
   } else {
-    const msg = "Zero FOMO chasing — great patience waiting for your clean setups!";
+    const msg = "You showed good patience by waiting for clean setups instead of chasing.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Patient Entries", headline: msg });
   }
@@ -636,10 +636,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Impulse Trading",
-      headline: "Impulse trades detected — stick to your pre-trade checklist before clicking buy or sell.",
+      headline: "Several trades were taken outside your plan. Review your checklist before placing any order.",
     });
   } else {
-    const msg = "No impulse trading — your recent executions stayed aligned with your plan!";
+    const msg = "Your recent trades stayed aligned with your trading plan.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Planned Execution", headline: msg });
   }
@@ -648,10 +648,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Emotional Trading",
-      headline: "Emotional trading flagged — step away for a reset whenever frustration or tilt builds up.",
+      headline: "Emotional trades showed up in your log. Take a break whenever frustration starts affecting your decisions.",
     });
   } else {
-    const msg = "Calm mindset — zero emotional or tilt-driven trades logged!";
+    const msg = "You kept a calm mindset with no emotional or tilt-driven trades.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Emotional Control", headline: msg });
   }
@@ -660,10 +660,10 @@ export function analyzeBehavioralHabits(
     slides.push({
       type: "leak",
       habit: "Overconfidence",
-      headline: "Overconfidence sizing spike after wins — keep your standard risk even on hot streaks.",
+      headline: "You increased your risk too aggressively after winning streaks. Stick to your normal size even when things are going well.",
     });
   } else {
-    const msg = "Grounded after wins — you avoided overconfidence sizing spikes!";
+    const msg = "You kept your position sizing grounded even after winning trades.";
     strengths.push(msg);
     slides.push({ type: "edge", habit: "Grounded Sizing", headline: msg });
   }
@@ -674,7 +674,7 @@ export function analyzeBehavioralHabits(
     slides.unshift({
       type: "edge",
       habit: "Great Discipline",
-      headline: "Yes! You did great in the past 5 days — clean, disciplined execution across every habit!",
+      headline: "Your execution over the past 5 days has been disciplined and consistent across every category.",
     });
   }
 

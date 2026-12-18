@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
+import { isAccountReadOnlyForTier } from "@/lib/trade-accounts";
 
 export async function GET() {
   const user = await getUser();
@@ -34,6 +35,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid draft payload" }, { status: 400 });
     }
 
+    const userTier = String((user as any).tier || ((user as any).isPremium ? "premium" : (user as any).isPro ? "pro" : "basic")).toLowerCase();
+    const targetAccount = String(draft.targetAccount || draft.accountId || "profile_1");
+    if (isAccountReadOnlyForTier(targetAccount, userTier)) {
+      return NextResponse.json(
+        { error: "This account is read-only on your current plan. Upgrade to save drafts here." },
+        { status: 403 }
+      );
+    }
+
+    // Sanitize and enforce length limits on draft naming/text fields
+    const sanitizedDraft = {
+      ...draft,
+      ...(typeof draft.symbol === "string" ? { symbol: draft.symbol.slice(0, 40) } : {}),
+      ...(typeof draft.setup === "string" ? { setup: draft.setup.slice(0, 60) } : {}),
+      ...(typeof draft.csvFileName === "string" ? { csvFileName: draft.csvFileName.slice(0, 120) } : {}),
+      ...(typeof draft.entryReason === "string" ? { entryReason: draft.entryReason.slice(0, 500) } : {}),
+      ...(typeof draft.notes === "string" ? { notes: draft.notes.slice(0, 5000) } : {}),
+    };
+
     const dbUser = await prisma.user.findUnique({
       where: { id: user.id },
       select: { publicProfileConfig: true },
@@ -45,7 +65,7 @@ export async function POST(req: NextRequest) {
 
     const existingDrafts = Array.isArray(existingCfg.tradeDrafts) ? existingCfg.tradeDrafts : [];
     const filtered = existingDrafts.filter((d: any) => d?.id && d.id !== draft.id);
-    const nextDrafts = [draft, ...filtered].slice(0, 10);
+    const nextDrafts = [sanitizedDraft, ...filtered].slice(0, 10);
 
     await prisma.user.update({
       where: { id: user.id },
