@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { motion } from "framer-motion";
-import { formatSmartCompactPnl } from "@/lib/utils";
+import { formatSmartCompactPnl, formatCompactCurrencyBySystem } from "@/lib/utils";
 import { HeadingTooltip } from "@/components/lightswind/tooltip";
 import {
   TrendingUp,
@@ -581,8 +581,15 @@ export function TabOverview({
                     stroke="#888888"
                     fontSize={11}
                     tickLine={false}
+                    width={60}
                     axisLine={{ stroke: "rgba(150,150,150,0.2)" }}
-                    tickFormatter={(val) => (hidePnl ? "•••" : `${val}`)}
+                    tickFormatter={(val) =>
+                      hidePnl
+                        ? "•••"
+                        : formatCompactCurrencyBySystem(Number(val), activeCurrencyCode, {
+                            compactFromThousand: true,
+                          })
+                    }
                   />
                   <ReferenceLine y={0} stroke="rgba(150,150,150,0.3)" strokeDasharray="3 3" />
                   <Tooltip

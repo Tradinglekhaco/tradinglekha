@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { resolveTradeTimeframe } from "@/lib/timeframe";
 import { normalizeMarketType } from "@/lib/trade-math";
+import { formatCompactCurrencyBySystem } from "@/lib/utils";
 
 interface TabPerformanceProps {
   trades: any[];
@@ -16,10 +17,23 @@ interface TabPerformanceProps {
 
 export function TabPerformance({
   trades,
+  currencySymbol,
   hidePnl,
   formatMoney,
 }: TabPerformanceProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
+  const currencyCode =
+    currencySymbol.includes("₹") || currencySymbol.toLowerCase().includes("inr") || currencySymbol.toLowerCase().includes("rs")
+      ? "INR"
+      : "USD";
+
+  const displayCompactMoney = (val: number) =>
+    hidePnl
+      ? "••••••"
+      : formatCompactCurrencyBySystem(val, currencyCode, {
+          compactFromThousand: true,
+          showPlus: true,
+        });
 
   // Fetch user's currently active playbooks/setups so deleted/unowned setups never appear
   const [activeSetups, setActiveSetups] = useState<{
@@ -577,7 +591,7 @@ export function TabPerformance({
       {/* ===================================================================== */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* P&L by trade grade */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col gap-4">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-xs flex flex-col gap-4 overflow-hidden">
           <div>
             <h3 className="text-sm font-bold text-foreground">
               P&amp;L by trade grade
@@ -589,11 +603,11 @@ export function TabPerformance({
 
           <div className="space-y-3 flex-1 flex flex-col justify-center">
             {pnlByGrade.map((g) => (
-              <div key={g.grade} className="flex items-center gap-3 text-xs">
+              <div key={g.grade} className="flex items-center gap-3 text-xs min-w-0">
                 <span className="w-5 font-mono font-semibold text-muted-foreground shrink-0">
                   {g.grade}
                 </span>
-                <div className="flex-1 h-1.5 rounded-full bg-secondary overflow-hidden">
+                <div className="flex-1 min-w-0 h-1.5 rounded-full bg-secondary overflow-hidden">
                   {g.count > 0 && (
                     <div
                       className={`h-full rounded-full ${
@@ -604,7 +618,8 @@ export function TabPerformance({
                   )}
                 </div>
                 <span
-                  className={`w-20 text-right font-mono font-semibold shrink-0 ${
+                  title={g.count === 0 || hidePnl ? undefined : formatMoney(g.pnl)}
+                  className={`min-w-[4.75rem] max-w-[6.25rem] text-right font-mono font-semibold tabular-nums whitespace-nowrap truncate shrink-0 ${
                     g.count === 0
                       ? "text-muted-foreground"
                       : g.pnl >= 0
@@ -612,7 +627,7 @@ export function TabPerformance({
                       : "text-rose-600 dark:text-rose-400"
                   }`}
                 >
-                  {g.count === 0 ? "—" : displayMoney(g.pnl)}
+                  {g.count === 0 ? "—" : displayCompactMoney(g.pnl)}
                 </span>
               </div>
             ))}
@@ -642,8 +657,11 @@ export function TabPerformance({
                     {item.total > 0 && (
                       <span className="text-[11px] font-mono text-muted-foreground">
                         {item.total}t ·{" "}
-                        <span className={item.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
-                          {displayMoney(item.pnl)}
+                        <span
+                          title={hidePnl ? undefined : formatMoney(item.pnl)}
+                          className={item.pnl >= 0 ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-rose-600 dark:text-rose-400 font-semibold"}
+                        >
+                          {displayCompactMoney(item.pnl)}
                         </span>
                       </span>
                     )}
@@ -696,13 +714,14 @@ export function TabPerformance({
                     </span>
                   </div>
                   <span
-                    className={`text-sm sm:text-base font-black font-mono shrink-0 ${
+                    title={hidePnl ? undefined : formatMoney(tf.pnl)}
+                    className={`text-sm sm:text-base font-black font-mono tabular-nums whitespace-nowrap shrink-0 ${
                       tf.pnl >= 0
                         ? "text-emerald-600 dark:text-emerald-400"
                         : "text-rose-600 dark:text-rose-400"
                     }`}
                   >
-                    {displayMoney(tf.pnl)}
+                    {displayCompactMoney(tf.pnl)}
                   </span>
                 </div>
               ))

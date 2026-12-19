@@ -86,6 +86,7 @@ export function TabHabits({
   const [newChecklistRule, setNewChecklistRule] = useState("");
   const [isSavingRule, setIsSavingRule] = useState(false);
   const [tickedRuleIds, setTickedRuleIds] = useState<string[]>([]);
+  const [showAllChecklist, setShowAllChecklist] = useState(false);
 
   useEffect(() => {
     if (!isPro) return;
@@ -387,11 +388,12 @@ export function TabHabits({
     if (isRupee) {
       if (abs >= 10000000) return `${sign}${currencySymbol}${(abs / 10000000).toFixed(1)}Cr`;
       if (abs >= 100000) return `${sign}${currencySymbol}${(abs / 100000).toFixed(1)}L`;
-      if (abs >= 1000) return `${sign}${currencySymbol}${(abs / 1000).toFixed(0)}k`;
+      if (abs >= 1000) return `${sign}${currencySymbol}${(abs / 1000).toFixed(0)}K`;
       return `${sign}${currencySymbol}${abs}`;
     } else {
+      if (abs >= 1000000000) return `${sign}${currencySymbol}${(abs / 1000000000).toFixed(1)}B`;
       if (abs >= 1000000) return `${sign}${currencySymbol}${(abs / 1000000).toFixed(1)}M`;
-      if (abs >= 1000) return `${sign}${currencySymbol}${(abs / 1000).toFixed(0)}k`;
+      if (abs >= 1000) return `${sign}${currencySymbol}${(abs / 1000).toFixed(0)}K`;
       return `${sign}${currencySymbol}${abs}`;
     }
   };
@@ -1384,8 +1386,14 @@ export function TabHabits({
                             </div>
                           </div>
 
-                          <div className="divide-y divide-border/50 max-h-72 overflow-y-auto custom-scrollbar">
-                            {checklistRules.map((rule) => {
+                          <div
+                            className={`divide-y divide-border/50 ${
+                              showAllChecklist
+                                ? "max-h-[232px] overflow-y-auto custom-scrollbar"
+                                : ""
+                            }`}
+                          >
+                            {(showAllChecklist ? checklistRules : checklistRules.slice(0, 2)).map((rule) => {
                               const isTicked = tickedRuleIds.includes(rule.id);
                               return (
                                 <div
@@ -1428,6 +1436,26 @@ export function TabHabits({
                               );
                             })}
                           </div>
+
+                          {checklistRules.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllChecklist((prev) => !prev)}
+                              className="w-full px-4 py-2 border-t border-border/50 bg-secondary/15 hover:bg-secondary/35 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <span>
+                                {showAllChecklist
+                                  ? "Show less"
+                                  : `Show more (${checklistRules.length - 2} more)`}
+                              </span>
+                              <ChevronDown
+                                size={14}
+                                className={`transition-transform duration-200 ${
+                                  showAllChecklist ? "rotate-180" : ""
+                                }`}
+                              />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1722,7 +1750,7 @@ export function TabHabits({
             </h3>
             <span className="text-[11px] font-mono text-muted-foreground">7 checks</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-start">
             {[
               {
                 key: "revenge",
@@ -1864,7 +1892,7 @@ export function TabHabits({
             <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
               Post-Loss Recovery
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
               {[
                 {
                   key: "after1",
@@ -2134,11 +2162,30 @@ export function TabHabits({
           };
         });
 
+        const waterfallChartData = mistakesWaterfall.items.map((item) => ({
+          name:
+            item.name === "Clean trades"
+              ? "Clean"
+              : item.name === "Brokerage & Fees"
+              ? "Fees"
+              : item.name === "Early exit / Chased"
+              ? "Early"
+              : item.name.length > 10
+              ? `${item.name.slice(0, 9)}…`
+              : item.name,
+          fullName: item.name,
+          amount: Number(item.amount || 0),
+        }));
+        const totalCheckedTrades = Math.max(1, cleanCount + mistakeTradeCount);
+        const cleanSharePct = Math.round((cleanCount / totalCheckedTrades) * 100);
+        const totalSpanDays = Math.max(1, noTradeDays.satOut + noTradeDays.followedRules);
+        const tradedDaysPct = Math.round((noTradeDays.followedRules / totalSpanDays) * 100);
+
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Left (4 cols): What mistakes cost */}
-            <div className="lg:col-span-4 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5">
-              <div className="space-y-5">
+            <div className="lg:col-span-4 rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5">
+              <div className="space-y-4">
                 <div className="space-y-0.5">
                   <h3 className="text-sm font-bold text-foreground">What mistakes cost</h3>
                   <p className="text-xs text-muted-foreground">
@@ -2146,7 +2193,67 @@ export function TabHabits({
                   </p>
                 </div>
 
-                <div className="space-y-3.5">
+                {/* Waterfall Bar Chart (fills vertical space cleanly with real trade data) */}
+                {waterfallChartData.length > 0 && (
+                  <div className="h-44 sm:h-48 w-full pt-1">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={waterfallChartData}
+                        margin={{ top: 8, right: 6, left: -12, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.45} />
+                        <XAxis
+                          dataKey="name"
+                          tick={{ fontSize: 10, fill: "#888888" }}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 10, fill: "#888888" }}
+                          axisLine={false}
+                          tickLine={false}
+                          width={52}
+                          tickFormatter={formatCompactAxis}
+                        />
+                        <ReferenceLine y={0} stroke="hsl(var(--border))" strokeWidth={1.2} />
+                        <Tooltip
+                          cursor={{ fill: "rgba(148,163,184,0.08)" }}
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0].payload;
+                            return (
+                              <div className="bg-popover border border-border px-2.5 py-1.5 rounded-xl text-xs font-mono shadow-md">
+                                <p className="text-muted-foreground font-sans text-[11px]">{d.fullName}</p>
+                                <p className={`font-bold ${d.amount >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                  {displayMoney(d.amount)}
+                                </p>
+                              </div>
+                            );
+                          }}
+                        />
+                        <Bar dataKey="amount" radius={[6, 6, 4, 4]} maxBarSize={38}>
+                          {waterfallChartData.map((entry, idx) => (
+                            <Cell
+                              key={`wf-${entry.fullName}-${idx}`}
+                              fill={
+                                entry.fullName === "Net P&L"
+                                  ? entry.amount >= 0
+                                    ? "#10b981"
+                                    : "#f43f5e"
+                                  : entry.amount >= 0
+                                  ? "currentColor"
+                                  : "#f43f5e"
+                              }
+                              className={entry.fullName !== "Net P&L" && entry.amount >= 0 ? "text-foreground/85" : ""}
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+
+                <div className="space-y-3 pt-1">
                   {waterfallBars.map((item) => {
                     const isClean = item.name === "Clean trades";
                     const pct = isClean
@@ -2177,31 +2284,57 @@ export function TabHabits({
                   })}
                 </div>
 
-                <div className="border-t border-border/60 pt-3.5 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
-                      Clean WR
-                    </span>
-                    <span className="font-mono font-bold text-foreground tabular-nums">
-                      {cleanWr}% · {cleanCount}
-                    </span>
+                {/* Clean vs Mistake Win Rate Visual Split */}
+                <div className="border-t border-border/60 pt-4 space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="uppercase tracking-wider text-muted-foreground font-medium">
+                        Trade quality mix
+                      </span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {cleanSharePct}% clean
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-secondary/60 overflow-hidden flex">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-500"
+                        style={{ width: `${cleanSharePct}%` }}
+                      />
+                      <div
+                        className="h-full bg-rose-500/80 transition-all duration-500"
+                        style={{ width: `${Math.max(0, 100 - cleanSharePct)}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
-                      Mistake WR
-                    </span>
-                    <span className="font-mono font-bold text-foreground tabular-nums">
-                      {mistakeWr}% · {mistakeTradeCount}
-                    </span>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl bg-secondary/25 border border-border/50 px-3 py-2 space-y-0.5">
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        Clean WR
+                      </span>
+                      <span className="font-mono font-bold text-foreground tabular-nums block">
+                        {cleanWr}% · {cleanCount}t
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-secondary/25 border border-border/50 px-3 py-2 space-y-0.5">
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                        Mistake WR
+                      </span>
+                      <span className="font-mono font-bold text-foreground tabular-nums block">
+                        {mistakeWr}% · {mistakeTradeCount}t
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 {mistakeRows.length === 0 ? (
-                  <p className="text-xs text-muted-foreground leading-relaxed pt-1">
+                  <p className="text-xs text-muted-foreground leading-relaxed">
                     Tag mistakes when logging trades to see a visual cost breakdown.
                   </p>
                 ) : (
-                  <div className="space-y-1.5 pt-1 border-t border-border/60">
+                  <div className="space-y-1.5 pt-2 border-t border-border/60">
                     {mistakeRows.map((m) => (
                       <div key={m.name} className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground truncate">
@@ -2216,7 +2349,7 @@ export function TabHabits({
                 )}
               </div>
 
-              <div className="border-t border-border/60 pt-4 space-y-1">
+              <div className="border-t border-border/60 pt-4 space-y-2">
                 <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium block">
                   No-trade days
                 </span>
@@ -2225,8 +2358,14 @@ export function TabHabits({
                     {noTradeDays.satOut}
                   </span>
                   <span className="text-xs text-muted-foreground font-mono">
-                    days sat out · traded {noTradeDays.followedRules}
+                    sat out · traded {noTradeDays.followedRules}
                   </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-secondary/60 overflow-hidden flex">
+                  <div
+                    className="h-full bg-foreground/80 transition-all duration-500"
+                    style={{ width: `${tradedDaysPct}%` }}
+                  />
                 </div>
               </div>
             </div>
@@ -2282,11 +2421,16 @@ export function TabHabits({
                   )}
 
                   <div className="space-y-1">
-                    <div className="pb-2 border-b border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
-                      Recent trades{moodRows[0]?.date && moodRows[0].date !== "—" ? ` · ${moodRows[0].date}` : ""}
+                    <div className="pb-2 border-b border-border/60 flex items-center justify-between text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+                      <span>
+                        Recent trades{moodRows[0]?.date && moodRows[0].date !== "—" ? ` · ${moodRows[0].date}` : ""}
+                      </span>
+                      <span className="font-mono normal-case tabular-nums">
+                        {moodRows.length} total
+                      </span>
                     </div>
-                    <div className="divide-y divide-border/50">
-                      {moodRows.slice(0, 8).map((row) => (
+                    <div className="divide-y divide-border/50 max-h-[248px] overflow-y-auto custom-scrollbar pr-1">
+                      {moodRows.map((row) => (
                         <div key={row.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                           <span className="font-medium text-foreground truncate min-w-0 flex-1">{row.symbol}</span>
                           <span

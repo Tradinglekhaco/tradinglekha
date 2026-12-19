@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Clock, Globe, TrendingUp, TrendingDown, ArrowRight, Sparkles } from "lucide-react";
+import { formatCompactCurrencyBySystem } from "@/lib/utils";
 import {
   ResponsiveContainer,
   BarChart,
@@ -132,8 +133,18 @@ function formatDuration(minutes: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
+export function TabTime({ trades, currencySymbol, hidePnl, formatMoney }: TabTimeProps) {
   const displayMoney = (val: number) => (hidePnl ? "••••••" : formatMoney(val));
+  const currencyCode =
+    currencySymbol.includes("₹") || currencySymbol.toLowerCase().includes("inr")
+      ? "INR"
+      : "USD";
+  const displayCompactMoney = (val: number) =>
+    hidePnl
+      ? "••••"
+      : formatCompactCurrencyBySystem(val, currencyCode, {
+          compactFromThousand: true,
+        });
 
   const [selectedTz, setSelectedTz] = useState<MarketTzId>("IST");
   const [localIana, setLocalIana] = useState<string>("Asia/Kolkata");
@@ -583,7 +594,7 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
 
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={hourlyStats.hours} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+            <BarChart data={hourlyStats.hours} margin={{ top: 8, right: 8, left: 2, bottom: 0 }}>
               <XAxis
                 dataKey="hour"
                 stroke="#888888"
@@ -595,7 +606,8 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
                 stroke="#888888"
                 fontSize={10}
                 tickLine={false}
-                tickFormatter={(val) => (hidePnl ? "•••" : `${val}`)}
+                width={58}
+                tickFormatter={(val) => displayCompactMoney(Number(val))}
               />
               <ReferenceLine y={0} stroke="rgba(150,150,150,0.3)" />
               <Tooltip
@@ -695,11 +707,12 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
                     ))}
                   </div>
                   <span
-                    className={`w-18 text-right font-mono font-bold text-xs shrink-0 ${
+                    title={hidePnl ? undefined : formatMoney(row.total)}
+                    className={`min-w-[4.75rem] text-right font-mono font-bold text-xs tabular-nums whitespace-nowrap shrink-0 ${
                       row.total >= 0 ? "text-emerald-500" : "text-rose-500"
                     }`}
                   >
-                    {displayMoney(row.total)}
+                    {displayCompactMoney(row.total)}
                   </span>
                 </div>
               ))}
@@ -728,13 +741,14 @@ export function TabTime({ trades, hidePnl, formatMoney }: TabTimeProps) {
 
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={holdStats.buckets} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+              <BarChart data={holdStats.buckets} margin={{ top: 10, right: 10, left: 2, bottom: 0 }}>
                 <XAxis dataKey="bucket" stroke="#888888" fontSize={11} tickLine={false} />
                 <YAxis
                   stroke="#888888"
                   fontSize={11}
                   tickLine={false}
-                  tickFormatter={(val) => (hidePnl ? "•••" : `${val}`)}
+                  width={58}
+                  tickFormatter={(val) => displayCompactMoney(Number(val))}
                 />
                 <ReferenceLine y={0} stroke="rgba(150,150,150,0.3)" />
                 <Tooltip

@@ -1,21 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
-import {
-  CheckCircle2,
-  TrendingUp,
-  Clock,
-  Brain,
-  ShieldAlert,
-  Flame,
-  Award,
-  Sparkles,
-  ArrowUpDown,
-  AlertTriangle,
-  Plus,
-  ChevronDown,
-} from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Check, Plus, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 
 interface TabInsightsProps {
@@ -524,42 +511,92 @@ export function TabInsights({
     }
   };
 
-  const getCategoryIcon = (id: string) => {
-    switch (id) {
-      case "emotions": return <Brain size={15} />;
-      case "best_setup": return <Award size={15} />;
-      case "time_of_day": return <Clock size={15} />;
-      case "hold_times": return <TrendingUp size={15} />;
-      case "directional_bias": return <ArrowUpDown size={15} />;
-      case "post_loss_revenge": return <ShieldAlert size={15} />;
-      case "win_streaks": return <Flame size={15} />;
-      default: return <Sparkles size={15} />;
-    }
-  };
-
   const edgeCount = insightsList.filter((i) => i.status === "edge").length;
   const leakCount = insightsList.filter((i) => i.status === "leak").length;
 
+  const showFeatured = activeFilter === "all" && trades.length > 0;
+  const featuredEdge = showFeatured ? insightsList.find((i) => i.status === "edge") : undefined;
+  const featuredLeak = showFeatured
+    ? insightsList.find((i) => i.status === "leak" && i.id !== featuredEdge?.id)
+    : undefined;
+  const featuredIds = new Set([featuredEdge?.id, featuredLeak?.id].filter(Boolean));
+  const listInsights = showFeatured
+    ? filteredInsights.filter((i) => !featuredIds.has(i.id))
+    : filteredInsights;
+
+  const renderDot = (status: InsightItem["status"]) => (
+    <span
+      className={`w-2 h-2 rounded-full shrink-0 ${
+        status === "edge"
+          ? "bg-emerald-500"
+          : status === "leak"
+          ? "bg-rose-500"
+          : "bg-muted-foreground/40"
+      }`}
+    />
+  );
+
+  const renderSaveRuleBtn = (item: InsightItem, compact = false) => {
+    if (trades.length === 0) return null;
+    const isSaved = !!savedRuleIds[item.id];
+    const isSaving = savingId === item.id;
+    return (
+      <button
+        type="button"
+        disabled={isSaved || isSaving}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleSaveAsRule(item);
+        }}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-colors shrink-0 cursor-pointer disabled:cursor-default ${
+          compact ? "px-2.5 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs"
+        } ${
+          isSaved
+            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25"
+            : "bg-secondary hover:bg-foreground hover:text-background text-foreground border border-border/70"
+        }`}
+      >
+        {isSaved ? (
+          <>
+            <Check size={12} strokeWidth={2.5} />
+            <span>{compact ? "Saved" : "Saved to Checklist"}</span>
+          </>
+        ) : (
+          <>
+            <Plus size={12} strokeWidth={2.5} />
+            <span>{isSaving ? "Saving..." : compact ? "Add Rule" : "Save as Rule"}</span>
+          </>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Top Snapshot Header & Filter Pills */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
-              Trading Edge &amp; Behavioral Insights
+    <div className="space-y-6">
+      {/* Header & Filter Segmented Bar */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 px-0.5">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              Insights
             </h3>
-            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
-              {timeframeLabel} · {trades.length} trades
+            <span className="text-xs font-mono text-muted-foreground tabular-nums">
+              {timeframeLabel} · {trades.length} trade{trades.length === 1 ? "" : "s"}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {edgeCount} strengths identified · {leakCount} {leakCount === 1 ? "leak" : "leaks"} detected. Save any recommendation directly to your Pre-Trade Checklist.
-          </p>
+          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span className="font-mono tabular-nums font-medium text-foreground">{edgeCount}</span> strength{edgeCount === 1 ? "" : "s"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+              <span className="font-mono tabular-nums font-medium text-foreground">{leakCount}</span> leak{leakCount === 1 ? "" : "s"}
+            </span>
+          </div>
         </div>
 
-        {/* Category Filters (single-line scrollable on mobile) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap">
+        <div className="flex items-center gap-0.5 bg-secondary/70 p-1 rounded-xl border border-border/60 overflow-x-auto no-scrollbar self-start md:self-auto max-w-full">
           {(
             [
               { id: "all", label: "All" },
@@ -575,151 +612,226 @@ export function TabInsights({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
-                  active
-                    ? "bg-foreground text-background border-foreground shadow-xs"
-                    : "bg-secondary/60 text-muted-foreground border-border hover:text-foreground"
+                className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                  active ? "text-foreground font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {tab.label}
+                {active && (
+                  <motion.div
+                    layoutId="insights-filter-pill"
+                    className="absolute inset-0 bg-card rounded-lg border border-border/70 shadow-xs"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Modern 2-Column Insights Card Grid (collapsible details on mobile) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-        {filteredInsights.map((item, idx) => {
-          const isSaved = !!savedRuleIds[item.id];
-          const isSaving = savingId === item.id;
-          const isExpanded = !!expandedCards[item.id];
-          const statusStyle =
-            item.status === "edge"
-              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25"
-              : item.status === "leak"
-              ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25"
-              : "bg-secondary text-muted-foreground border-border";
-
-          return (
-            <motion.div
-              key={item.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: idx * 0.03 }}
-              className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-3 sm:gap-4 hover:border-border/90 transition-colors"
-            >
-              <div className="space-y-2.5 sm:space-y-3.5">
-                {/* Card Header (clickable dropdown toggle on mobile) */}
+      {/* Featured Pair (Strongest Edge & Primary Leak) */}
+      {(featuredEdge || featuredLeak) && (
+        <div className={`grid grid-cols-1 ${featuredEdge && featuredLeak ? "md:grid-cols-2" : ""} gap-4 items-start`}>
+          {[
+            featuredEdge && { item: featuredEdge, label: "Strongest edge" },
+            featuredLeak && { item: featuredLeak, label: "Primary leak" },
+          ]
+            .filter(Boolean)
+            .map((entry) => {
+              const { item, label } = entry as { item: InsightItem; label: string };
+              return (
                 <div
-                  onClick={() => setExpandedCards((p) => ({ ...p, [item.id]: !p[item.id] }))}
-                  className="flex items-center justify-between gap-2 cursor-pointer sm:cursor-default"
+                  key={item.id}
+                  className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`p-1.5 rounded-lg border shrink-0 ${statusStyle}`}>
-                      {getCategoryIcon(item.id)}
-                    </span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground truncate">
-                      {item.title}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusStyle}`}>
-                      {item.status === "edge" ? "EDGE" : item.status === "leak" ? "LEAK" : "INFO"} · {item.gapText}
-                    </span>
-                    <ChevronDown
-                      size={15}
-                      className={`sm:hidden text-muted-foreground transition-transform duration-200 ${
-                        isExpanded ? "rotate-180" : ""
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Headline */}
-                <h4 className="text-sm sm:text-base font-bold text-foreground leading-snug">
-                  {item.headline}
-                </h4>
-
-                {/* Evidence + Visual Comparison Bars (collapsible on mobile, always visible on sm+) */}
-                <div className={`${isExpanded ? "block" : "hidden"} sm:block space-y-3`}>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {item.evidence}
-                  </p>
-
-                  {item.comparison && (
-                    <div className="p-3 rounded-xl bg-secondary/35 border border-border/60 space-y-2">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px] font-mono gap-2">
-                          <span className="text-foreground font-semibold truncate">{item.comparison.leftLabel}</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{item.comparison.leftValue}</span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                            style={{ width: `${Math.min(100, Math.max(4, item.comparison.leftPct))}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px] font-mono gap-2">
-                          <span className="text-muted-foreground truncate">{item.comparison.rightLabel}</span>
-                          <span className="text-foreground font-semibold shrink-0">{item.comparison.rightValue}</span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/50"
-                            }`}
-                            style={{ width: `${Math.min(100, Math.max(4, item.comparison.rightPct))}%` }}
-                          />
-                        </div>
-                      </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        {renderDot(item.status)}
+                        <span>{label}</span>
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-muted-foreground tabular-nums">
+                        {item.gapText}
+                      </span>
                     </div>
-                  )}
-                </div>
-              </div>
 
-              {/* Actionable Recommendation + Save to Checklist */}
-              <div className={`${isExpanded ? "flex" : "hidden"} sm:flex pt-3 border-t border-border/60 flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-                <div className="flex items-start gap-2 text-xs text-foreground/90 min-w-0">
-                  {item.status === "leak" ? (
-                    <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
-                  ) : (
-                    <Sparkles size={14} className="text-emerald-500 shrink-0 mt-0.5" />
-                  )}
-                  <span className="leading-snug">{item.recommendation}</span>
-                </div>
+                    <h4 className="text-base sm:text-lg font-bold tracking-tight text-foreground leading-snug">
+                      {item.headline}
+                    </h4>
 
-                {trades.length > 0 && (
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {item.evidence}
+                    </p>
+
+                    {item.comparison && (
+                      <div className="pt-2 space-y-2.5">
+                        {[
+                          {
+                            lbl: item.comparison.leftLabel,
+                            val: item.comparison.leftValue,
+                            pct: item.comparison.leftPct,
+                            bar: "bg-emerald-500",
+                            valCls: "text-emerald-600 dark:text-emerald-400",
+                          },
+                          {
+                            lbl: item.comparison.rightLabel,
+                            val: item.comparison.rightValue,
+                            pct: item.comparison.rightPct,
+                            bar: item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/45",
+                            valCls: item.status === "leak" ? "text-rose-500" : "text-foreground",
+                          },
+                        ].map((bar) => (
+                          <div key={bar.lbl} className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] font-mono gap-2">
+                              <span className="text-muted-foreground truncate">{bar.lbl}</span>
+                              <span className={`font-semibold tabular-nums shrink-0 ${bar.valCls}`}>
+                                {bar.val}
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-secondary/70 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${bar.bar}`}
+                                style={{ width: `${Math.min(100, Math.max(3, bar.pct))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-4 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p className="text-xs text-foreground/85 leading-snug min-w-0">
+                      {item.recommendation}
+                    </p>
+                    {renderSaveRuleBtn(item)}
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {/* Structured Insights Ledger (clean divide-y rows with smooth dropdowns) */}
+      <div className="rounded-3xl border border-border/80 bg-card shadow-xs overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border/60 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {showFeatured ? "More findings" : "All findings"}
+          </span>
+          <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+            {listInsights.length} item{listInsights.length === 1 ? "" : "s"}
+          </span>
+        </div>
+
+        {listInsights.length === 0 ? (
+          <div className="px-5 py-10 text-center text-xs text-muted-foreground">
+            No findings in this category yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/50">
+            {listInsights.map((item) => {
+              const isExpanded = !!expandedCards[item.id];
+              return (
+                <div key={item.id} className="transition-colors hover:bg-secondary/15">
                   <button
                     type="button"
-                    disabled={isSaved || isSaving}
-                    onClick={() => handleSaveAsRule(item)}
-                    className={`w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
-                      isSaved
-                        ? "bg-emerald-500 text-white"
-                        : "bg-secondary hover:bg-foreground hover:text-background text-foreground border border-border"
-                    }`}
+                    onClick={() => setExpandedCards((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                    aria-expanded={isExpanded}
+                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
                   >
-                    {isSaved ? (
-                      <>
-                        <CheckCircle2 size={13} />
-                        <span>Added to Checklist</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus size={13} />
-                        <span>{isSaving ? "Saving..." : "Save as Rule"}</span>
-                      </>
-                    )}
+                    <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                      <span className="mt-1.5 sm:mt-0">{renderDot(item.status)}</span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-foreground leading-snug">
+                          {item.headline}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="hidden sm:inline-block text-xs font-mono font-semibold text-muted-foreground tabular-nums whitespace-nowrap">
+                        {item.gapText}
+                      </span>
+                      <ChevronDown
+                        size={15}
+                        className={`text-muted-foreground transition-transform duration-200 ${
+                          isExpanded ? "rotate-180" : ""
+                        }`}
+                      />
+                    </div>
                   </button>
-                )}
-              </div>
-            </motion.div>
-          );
-        })}
+
+                  <AnimatePresence initial={false}>
+                    {isExpanded && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-5 pb-5 pl-10 sm:pl-11 space-y-4">
+                          <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
+                            {item.evidence}
+                          </p>
+
+                          {item.comparison && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+                              {[
+                                {
+                                  lbl: item.comparison.leftLabel,
+                                  val: item.comparison.leftValue,
+                                  pct: item.comparison.leftPct,
+                                  bar: "bg-emerald-500",
+                                  valCls: "text-emerald-600 dark:text-emerald-400",
+                                },
+                                {
+                                  lbl: item.comparison.rightLabel,
+                                  val: item.comparison.rightValue,
+                                  pct: item.comparison.rightPct,
+                                  bar: item.status === "leak" ? "bg-rose-500" : "bg-muted-foreground/45",
+                                  valCls: item.status === "leak" ? "text-rose-500" : "text-foreground",
+                                },
+                              ].map((bar) => (
+                                <div key={bar.lbl} className="space-y-1.5">
+                                  <div className="flex items-center justify-between text-[11px] font-mono gap-2">
+                                    <span className="text-muted-foreground truncate">{bar.lbl}</span>
+                                    <span className={`font-semibold tabular-nums shrink-0 ${bar.valCls}`}>
+                                      {bar.val}
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 rounded-full bg-secondary/70 overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full transition-all duration-500 ${bar.bar}`}
+                                      style={{ width: `${Math.min(100, Math.max(3, bar.pct))}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/40 max-w-2xl">
+                            <p className="text-xs text-foreground/85 leading-snug">
+                              {item.recommendation}
+                            </p>
+                            {renderSaveRuleBtn(item, true)}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

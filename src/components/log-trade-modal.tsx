@@ -45,6 +45,7 @@ import {
   type TradeDraft,
 } from "@/lib/trade-drafts";
 import { toast } from "sonner";
+import { TradeLogProgressToast } from "@/components/trade-log-progress-toast";
 import { formatNumberSystem, safeParseDateToIso } from "@/lib/utils";
 import { getTradeAccountCategory, getUserProfiles, saveUserProfiles, getAccountName, UserProfileAccount } from "@/lib/trade-accounts";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency } from "@/lib/currency";
@@ -3184,6 +3185,39 @@ export function LogTradeModal({
     const tempIds = optimisticTrades.map(t => t.id);
 
     // Persist to Database in resilient chunks (prevents timeouts & payload limits on large CSV/ZIP batches)
+    const capturedFileName = csvFileName;
+    const capturedDraftId = activeDraftId;
+    const totalToLog = payloads.length;
+    const batchToastId = `csv-log-${Date.now()}`;
+    const showBatchProgress = (
+      progress: number,
+      message: string,
+      status: "loading" | "success" | "error" = "loading",
+      subtitle?: string,
+      duration: number = Infinity
+    ) => {
+      toast.custom(
+        () => (
+          <TradeLogProgressToast
+            progress={progress}
+            message={message}
+            subtitle={subtitle}
+            status={status}
+          />
+        ),
+        { id: batchToastId, duration, position: "bottom-right" }
+      );
+    };
+
+    // Minimize the form immediately and track progress in the bottom-right notification bar
+    setIsOpen(false);
+    showBatchProgress(
+      12,
+      "Checking CSV calculations...",
+      "loading",
+      `${totalToLog} trade${totalToLog === 1 ? "" : "s"} queued`
+    );
+
     try {
       const CLIENT_BATCH_CHUNK = 75;
       const confirmedTrades: any[] = [];
@@ -3192,9 +3226,18 @@ export function LogTradeModal({
       for (let c = 0; c < payloads.length; c += CLIENT_BATCH_CHUNK) {
         const chunkPayloads = payloads.slice(c, c + CLIENT_BATCH_CHUNK);
         const chunkIndex = Math.floor(c / CLIENT_BATCH_CHUNK) + 1;
-        if (totalChunks > 1) {
-          setProcessStep(`Saving batch ${chunkIndex}/${totalChunks} (${confirmedTrades.length}/${payloads.length} trades)...`);
-        }
+        const stepPct = Math.round(22 + (confirmedTrades.length / Math.max(1, totalToLog)) * 66);
+        const stepMsg =
+          totalChunks > 1
+            ? `Logging batch ${chunkIndex}/${totalChunks}...`
+            : `Logging ${totalToLog} trade${totalToLog === 1 ? "" : "s"}...`;
+        setProcessStep(`Saving batch ${chunkIndex}/${totalChunks} (${confirmedTrades.length}/${payloads.length} trades)...`);
+        showBatchProgress(
+          stepPct,
+          stepMsg,
+          "loading",
+          `${confirmedTrades.length}/${totalToLog} synced • verifying P&L`
+        );
 
         const res = await fetch("/api/trades", {
           method: "POST",
@@ -3205,7 +3248,13 @@ export function LogTradeModal({
         if (!res.ok) {
           if (res.status === 401) {
             setIsBatchSaving(false);
-            toast.error("Your session has expired. Please log in again.");
+            showBatchProgress(
+              stepPct,
+              "Session expired. Please log in again.",
+              "error",
+              undefined,
+              5000
+            );
             if (typeof window !== "undefined") {
               setTimeout(() => window.location.replace("/auth/login"), 1200);
             }
@@ -3222,14 +3271,29 @@ export function LogTradeModal({
             }
           } catch {}
           setIsBatchSaving(false);
-          toast.error("Batch log error", { description: errMsg });
+          showBatchProgress(stepPct, "Batch log failed", "error", errMsg, 5500);
           return;
         }
 
         const data = await res.json();
         const chunkConfirmed = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
         confirmedTrades.push(...chunkConfirmed);
+
+        const afterPct = Math.round(22 + (confirmedTrades.length / Math.max(1, totalToLog)) * 68);
+        showBatchProgress(
+          afterPct,
+          "Checking if all calculations match...",
+          "loading",
+          `${confirmedTrades.length}/${totalToLog} trades saved`
+        );
       }
+
+      showBatchProgress(
+        95,
+        "Updating analytics & discipline...",
+        "loading",
+        `${confirmedTrades.length}/${totalToLog} trades ready`
+      );
 
       try {
         const list = getStoredTrades() || [];
@@ -3257,12 +3321,11 @@ export function LogTradeModal({
       if (onTradeLogged) onTradeLogged();
       if (onTradeSaved && confirmedTrades[0]) onTradeSaved(confirmedTrades[0]);
 
-      if (activeDraftId) {
-        deleteTradeDraft(activeDraftId);
+      if (capturedDraftId) {
+        deleteTradeDraft(capturedDraftId);
         setActiveDraftId(null);
       }
       resetNewTradeForm();
-      setIsOpen(false);
       setCsvTrades([]);
       setCsvFileName("");
       setIsBatchSaving(false);
@@ -3270,21 +3333,29 @@ export function LogTradeModal({
       addNotification({
         type: "trade_added",
         title: "Trades Logged",
-        message: `${confirmedTrades.length} trades imported from ${csvFileName || "CSV file"}.`,
-        meta: { count: confirmedTrades.length, fileName: csvFileName },
+        message: `${confirmedTrades.length} trades imported from ${capturedFileName || "CSV file"}.`,
+        meta: { count: confirmedTrades.length, fileName: capturedFileName },
       });
 
-      toast.success(
+      showBatchProgress(
+        100,
         confirmedTrades.length === 1
           ? "1 trade logged successfully!"
-          : `${confirmedTrades.length} trades logged successfully!`
+          : `${confirmedTrades.length} trades logged successfully!`,
+        "success",
+        capturedFileName ? `Imported from ${capturedFileName}` : "Journal & analytics updated",
+        3800
       );
     } catch (err: any) {
       console.error("Batch save error:", err);
       setIsBatchSaving(false);
-      toast.error("Failed to save trades from CSV", {
-        description: err?.message || "Network or server error. Please retry.",
-      });
+      showBatchProgress(
+        0,
+        "Failed to save trades from CSV",
+        "error",
+        err?.message || "Network or server error. Please retry.",
+        5500
+      );
     }
   };
 
@@ -3843,7 +3914,61 @@ export function LogTradeModal({
       originalCurrency: tradePayload.currency,
     };
 
-    // Persist to Database BEFORE confirming success or closing modal
+    // Persist to Database in background with minimized modal + bottom-right circular progress toast
+    const singleToastId = `trade-log-${Date.now()}`;
+    const capturedSymbol = symbol;
+    const capturedMode = tradeMode;
+    const capturedSide = tradeMode === "NORMAL" ? side : optionType;
+    const capturedCurrency = tradeCurrency === "USD" ? "$" : "₹";
+    const capturedPnl = Math.abs(tradePayload.realizedPnl).toFixed(2);
+    const capturedDraftId = activeDraftId;
+    const capturedIsExisting = Boolean(existingTrade);
+    const showSingleProgress = (
+      progress: number,
+      message: string,
+      status: "loading" | "success" | "error" = "loading",
+      subtitle?: string,
+      duration: number = Infinity
+    ) => {
+      toast.custom(
+        () => (
+          <TradeLogProgressToast
+            progress={progress}
+            message={message}
+            subtitle={subtitle}
+            status={status}
+          />
+        ),
+        { id: singleToastId, duration, position: "bottom-right" }
+      );
+    };
+
+    const progressSteps = [
+      { pct: 18, msg: capturedIsExisting ? "Validating trade updates..." : "Logging your trade..." },
+      { pct: 44, msg: "Checking risk, R:R & P&L math..." },
+      { pct: 68, msg: "Saving to your journal..." },
+      { pct: 86, msg: "Updating analytics & discipline..." },
+    ];
+    let stepCursor = 0;
+
+    // Minimize modal immediately so user isn't blocked waiting on the form
+    setIsOpen(false);
+    showSingleProgress(
+      progressSteps[0].pct,
+      progressSteps[0].msg,
+      "loading",
+      `${capturedSymbol} • ${capturedSide}`
+    );
+
+    const progressTimer = setInterval(() => {
+      stepCursor = Math.min(stepCursor + 1, progressSteps.length - 1);
+      const step = progressSteps[stepCursor];
+      showSingleProgress(step.pct, step.msg, "loading", `${capturedSymbol} • ${capturedSide}`);
+      if (stepCursor >= progressSteps.length - 1) {
+        clearInterval(progressTimer);
+      }
+    }, 650);
+
     try {
       const isExisting = !!(existingTrade && existingTrade.id && !existingTrade.id.startsWith("temp-"));
       const res = await fetch(
@@ -3856,10 +3981,11 @@ export function LogTradeModal({
       );
 
       if (!res.ok) {
+        clearInterval(progressTimer);
         if (res.status === 401) {
           setIsSaving(false);
           setSaveButtonState("idle");
-          toast.error("Your session has expired. Please log in again.");
+          showSingleProgress(0, "Session expired. Please log in again.", "error", undefined, 5000);
           if (typeof window !== "undefined") {
             setTimeout(() => window.location.replace("/auth/login"), 1200);
           }
@@ -3881,7 +4007,7 @@ export function LogTradeModal({
 
         setIsSaving(false);
         setSaveButtonState("idle");
-        toast.error(errMsg);
+        showSingleProgress(0, "Could not save trade", "error", errMsg, 5500);
         return;
       }
 
@@ -3920,47 +4046,53 @@ export function LogTradeModal({
 
       invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
 
+      clearInterval(progressTimer);
       setSaveButtonState("success");
       playSound("success_trade_added");
 
-      if (activeDraftId) {
-        deleteTradeDraft(activeDraftId);
+      if (capturedDraftId) {
+        deleteTradeDraft(capturedDraftId);
         setActiveDraftId(null);
       }
-      setTimeout(() => {
-        resetNewTradeForm();
-        setIsOpen(false);
-        setIsSaving(false);
-        setSaveButtonState("idle");
-      }, 350);
+      resetNewTradeForm();
+      setIsSaving(false);
+      setSaveButtonState("idle");
 
-      if (existingTrade) {
+      if (capturedIsExisting && existingTrade) {
         addNotification({
           type: "trade_updated",
           title: "Trade Updated",
-          message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) updated.`,
-          meta: { tradeId: existingTrade.id, symbol },
+          message: `${capturedSymbol} (${capturedSide}) updated.`,
+          meta: { tradeId: existingTrade.id, symbol: capturedSymbol },
         });
       } else {
         addNotification({
           type: "trade_added",
           title: "Trade Logged",
-          message: `${symbol} (${tradeMode === "NORMAL" ? side : optionType}) logged to ${resolvedAccountName}.`,
-          meta: { symbol, pnl: tradePayload.realizedPnl },
+          message: `${capturedSymbol} (${capturedSide}) logged to ${resolvedAccountName}.`,
+          meta: { symbol: capturedSymbol, pnl: tradePayload.realizedPnl },
         });
       }
 
-      toast.success(existingTrade ? "Trade updated!" : "Trade logged successfully!", {
-        description: `${symbol} • ${tradeCurrency === "USD" ? "$" : "₹"}${Math.abs(tradePayload.realizedPnl).toFixed(2)} (${tradeMode === "NORMAL" ? side : optionType})`,
-        position: "bottom-right",
-      });
+      showSingleProgress(
+        100,
+        capturedIsExisting ? "Trade updated!" : "Trade logged successfully!",
+        "success",
+        `${capturedSymbol} • ${capturedCurrency}${capturedPnl} (${capturedSide})`,
+        3600
+      );
     } catch (error: any) {
+      clearInterval(progressTimer);
       console.error("Trade save error:", error);
       setIsSaving(false);
       setSaveButtonState("idle");
-      toast.error("Failed to save trade", {
-        description: error?.message || "Network or server error. Please retry.",
-      });
+      showSingleProgress(
+        0,
+        "Failed to save trade",
+        "error",
+        error?.message || "Network or server error. Please retry.",
+        5500
+      );
     }
   };
 
