@@ -2147,8 +2147,11 @@ export function LogTradeModal({
         const f = Math.abs(cleanNum(row[compactHeaders.indexOf("fees")]) ?? 0);
         extractedFees = Number((c + f).toFixed(2));
       } else {
-        const fVal = Math.abs(cleanNum(getVal("fees")) ?? 0);
-        const cVal = Math.abs(cleanNum(getVal("commission")) ?? 0);
+        const fVal = colMap.fees !== -1 ? Math.abs(cleanNum(getVal("fees")) ?? 0) : 0;
+        const cVal =
+          colMap.commission !== -1 && colMap.commission !== colMap.fees
+            ? Math.abs(cleanNum(getVal("commission")) ?? 0)
+            : 0;
         const taxIdx = compactHeaders.findIndex((h) => h === "taxes" || h === "tax");
         const taxVal =
           taxIdx !== -1 && taxIdx !== colMap.fees && taxIdx !== colMap.commission
