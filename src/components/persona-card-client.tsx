@@ -296,10 +296,13 @@ export function PersonaCardClient({
 
   // Filter trades by selected account (defaulting to most-traded main account) and timeline
   const filteredTrades = useMemo(() => {
-    const accountFiltered =
+    const rawAccountFiltered =
       !isDemo && activeAccountId && activeAccountId !== "ALL" && accounts.length > 0
         ? trades.filter((t) => t.accountId === activeAccountId)
         : trades;
+    // If the saved account has no trades yet, fall back to all real trades so the card never looks empty
+    const accountFiltered =
+      rawAccountFiltered.length > 0 || trades.length === 0 ? rawAccountFiltered : trades;
 
     const mode = config.timeline?.mode || "ALL";
     if (mode === "ALL") return accountFiltered;
@@ -391,6 +394,99 @@ export function PersonaCardClient({
     return Math.round((followed / evaluated.length) * 100);
   }, [isDemo, isOwner, config.timeline?.mode, filteredTrades, disciplineScore]);
 
+  // Real cumulative P&L curve for the chosen period (used for smooth reveal chart)
+  const equityCurve = useMemo(() => {
+    const W = 320;
+    const H = 104;
+    const PAD_Y = 10;
+
+    let points: Array<{ val: number; label: string }> = [];
+    if (isDemo && !isOwner) {
+      const demoVals = [0, 1200, 950, 2650, 3400, 2900, 5100, 6800, 6200, 9400, 11200, 10800, 13900, 15600, 18420];
+      points = demoVals.map((val, i) => ({
+        val,
+        label: i === 0 ? "Start" : i === demoVals.length - 1 ? "Now" : `P${i}`,
+      }));
+    } else if (filteredTrades.length > 0) {
+      const sorted = [...filteredTrades].sort((a, b) => {
+        const tA = a.date ? new Date(a.date).getTime() : 0;
+        const tB = b.date ? new Date(b.date).getTime() : 0;
+        return tA - tB;
+      });
+      let cum = 0;
+      const firstDate = sorted[0]?.date ? new Date(sorted[0].date) : null;
+      points.push({
+        val: 0,
+        label:
+          firstDate && !isNaN(firstDate.getTime())
+            ? firstDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+            : "Start",
+      });
+      sorted.forEach((t) => {
+        cum += Number(t.realizedPnl ?? 0);
+        const dt = t.date ? new Date(t.date) : null;
+        points.push({
+          val: Number(cum.toFixed(2)),
+          label:
+            dt && !isNaN(dt.getTime())
+              ? dt.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+              : "",
+        });
+      });
+    }
+
+    if (points.length < 2) {
+      return {
+        hasData: false,
+        linePath: "",
+        areaPath: "",
+        zeroY: H - PAD_Y,
+        lastX: W,
+        lastY: H - PAD_Y,
+        startLabel: "",
+        endLabel: "",
+        minVal: 0,
+        maxVal: 0,
+        isPositive: true,
+        W,
+        H,
+      };
+    }
+
+    const vals = points.map((p) => p.val);
+    const minVal = Math.min(0, ...vals);
+    const maxVal = Math.max(0, ...vals);
+    const range = maxVal - minVal || 1;
+    const usableH = H - PAD_Y * 2;
+    const toX = (i: number) => (i / Math.max(1, points.length - 1)) * W;
+    const toY = (v: number) => PAD_Y + (1 - (v - minVal) / range) * usableH;
+
+    const coords = points.map((p, i) => ({ x: toX(i), y: toY(p.val) }));
+    const linePath = coords
+      .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(2)} ${c.y.toFixed(2)}`)
+      .join(" ");
+    const zeroY = toY(0);
+    const last = coords[coords.length - 1];
+    const areaPath = `${linePath} L ${last.x.toFixed(2)} ${H} L 0 ${H} Z`;
+    const isPositive = points[points.length - 1].val >= 0;
+
+    return {
+      hasData: true,
+      linePath,
+      areaPath,
+      zeroY,
+      lastX: last.x,
+      lastY: last.y,
+      startLabel: points[0].label || "Start",
+      endLabel: points[points.length - 1].label || "Latest",
+      minVal,
+      maxVal,
+      isPositive,
+      W,
+      H,
+    };
+  }, [isDemo, isOwner, filteredTrades]);
+
   const orderedStats = useMemo(() => {
     const base = config.statsOrder && config.statsOrder.length > 0 ? config.statsOrder : DEFAULT_STATS_ORDER;
     const missing = DEFAULT_STATS_ORDER.filter((k) => !base.includes(k));
@@ -402,6 +498,14 @@ export function PersonaCardClient({
     const missing = DEFAULT_SOCIALS_ORDER.filter((k) => !base.includes(k));
     return [...base, ...missing];
   }, [config.socialsOrder]);
+
+  const STAT_LABELS: Record<StatBlockKey, string> = {
+    pnl: "Net P&L",
+    winRate: "Win Rate",
+    profitFactor: "Profit Factor",
+    discipline: "Discipline",
+    trades: "Total Trades",
+  };
 
   const isStatVisible = (key: StatBlockKey) => {
     switch (key) {
@@ -418,7 +522,14 @@ export function PersonaCardClient({
     }
   };
 
+  const visibleStatsCount = orderedStats.filter(isStatVisible).length;
+
   const toggleStatVisibility = (key: StatBlockKey) => {
+    const currentlyVisible = isStatVisible(key);
+    if (!currentlyVisible && visibleStatsCount >= 3) {
+      toast.info("You can show up to 3 stats on your Persona card. Hide one first.");
+      return;
+    }
     setConfig((prev) => {
       switch (key) {
         case "pnl":
@@ -1145,6 +1256,39 @@ export function PersonaCardClient({
               </button>
             </div>
 
+            <div className="space-y-2 pt-1 border-t border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  Card Stats (choose up to 3)
+                </span>
+                <span className={`text-[11px] font-mono font-semibold ${visibleStatsCount > 3 ? "text-amber-500" : "text-emerald-500"}`}>
+                  {Math.min(visibleStatsCount, 3)} / 3 shown
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {orderedStats.map((key) => {
+                  const shown = isStatVisible(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => toggleStatVisibility(key)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        shown
+                          ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/35"
+                          : isDark
+                          ? "bg-zinc-950/60 text-zinc-400 border-white/10 hover:text-zinc-200"
+                          : "bg-slate-50 text-slate-500 border-slate-200 hover:text-slate-800"
+                      }`}
+                    >
+                      {shown ? <Eye size={12} /> : <EyeOff size={12} />}
+                      <span>{STAT_LABELS[key]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
               Click any element on the card below to edit text, swap your profile picture, set the data timeline, or reorder stat blocks and social links.
             </div>
@@ -1155,41 +1299,28 @@ export function PersonaCardClient({
         <div className="flex-1 flex flex-col items-center justify-center py-2 sm:py-4">
           <div
             ref={cardRef}
-            className={`relative isolate w-full max-w-[440px] ${forceMobile ? "" : "lg:max-w-[880px]"} rounded-[28px] overflow-hidden transition-colors duration-300 ${
-              isDark ? "dark text-zinc-100" : "text-slate-900"
+            className={`relative isolate ${
+              !editing
+                ? "w-[356px] max-w-[calc(100vw-24px)]"
+                : forceMobile
+                ? "w-full max-w-[440px]"
+                : "w-full max-w-[440px] lg:max-w-[880px]"
+            } rounded-[24px] overflow-hidden transition-colors duration-300 ${
+              isDark ? "dark text-zinc-100" : "text-slate-950"
             }`}
             style={{
-              background: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.68)",
+              background: isDark ? "#121215" : "#ffffff",
               border: isDark
-                ? "1px solid rgba(255, 255, 255, 0.12)"
-                : "1px solid rgba(15, 23, 42, 0.09)",
+                ? "1px solid rgba(255, 255, 255, 0.10)"
+                : "1px solid rgba(15, 23, 42, 0.08)",
               boxShadow: isDark
-                ? "0 8px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12)"
-                : "0 12px 40px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85)",
+                ? "0 20px 60px rgba(0, 0, 0, 0.55)"
+                : "0 20px 50px rgba(15, 23, 42, 0.14)",
             }}
           >
-            {/* Dedicated backdrop-blur layer matching @aicanvas/glass-ai-compose */}
+            {/* Card Top Bar: Slim header, larger centered logo (no background) */}
             <div
-              className="pointer-events-none absolute inset-0 z-[-1] rounded-[28px]"
-              style={{
-                backdropFilter: "blur(24px) saturate(1.8)",
-                WebkitBackdropFilter: "blur(24px) saturate(1.8)",
-              }}
-            />
-
-            {/* Top specular hairline */}
-            <div
-              className="pointer-events-none absolute left-8 right-8 top-0 z-10 h-[1px]"
-              style={{
-                background: isDark
-                  ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)"
-                  : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)",
-              }}
-            />
-
-            {/* Card Top Bar: Logo (enlarged & flush-left) + Timeline + Share + Copy Link */}
-            <div
-              className="relative z-10 flex items-center justify-between gap-2 pl-2 sm:pl-2.5 pr-3 sm:pr-7 py-2 sm:py-3"
+              className="relative z-10 flex items-center justify-center px-4 h-11 overflow-visible"
               style={{
                 borderBottom: isDark
                   ? "1px solid rgba(255, 255, 255, 0.07)"
@@ -1200,64 +1331,283 @@ export function PersonaCardClient({
               <img
                 src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
                 alt="TradingLekha"
-                className="-ml-1 h-12 sm:h-14 md:h-16 w-auto object-contain object-left shrink-0"
+                className="h-14 sm:h-[60px] w-auto object-contain pointer-events-none select-none shrink-0"
               />
 
-              <div className="flex items-center gap-1 sm:gap-2 flex-nowrap sm:flex-wrap justify-end min-w-0">
-                {activeAccount && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium border truncate max-w-[92px] sm:max-w-none ${
-                      isDark
-                        ? "bg-white/[0.06] border-white/15 text-zinc-200"
-                        : "bg-white/80 border-slate-200 text-slate-700"
-                    }`}
-                  >
-                    <span className="truncate">{activeAccount.name}</span>
-                  </span>
-                )}
+              {activeAccount && editing && (
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium border shrink-0 ${
-                    isDark
-                      ? "bg-white/[0.06] border-white/15 text-zinc-200"
-                      : "bg-white/80 border-slate-200 text-slate-700"
+                  className={`absolute right-3.5 text-[10px] font-mono truncate max-w-[110px] ${
+                    isDark ? "text-zinc-500" : "text-slate-400"
                   }`}
                 >
-                  <Calendar size={10} className="sm:w-[11px] sm:h-[11px]" />
-                  <span>{formatTimelineLabel(config.timeline)}</span>
+                  {activeAccount.name}
                 </span>
-
-                <button
-                  type="button"
-                  data-capture-ignore="true"
-                  onClick={() => setShareModalOpen(true)}
-                  title="Share"
-                  className={`inline-flex items-center justify-center gap-1 p-1.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
-                    isDark
-                      ? "bg-white/[0.06] border-white/15 text-white hover:bg-white/15"
-                      : "bg-white/85 border-slate-200 text-slate-900 hover:bg-white"
-                  }`}
-                >
-                  <Share2 size={11} />
-                  <span className="hidden sm:inline">Share</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-capture-ignore="true"
-                  onClick={handleCopyShareLink}
-                  className={`${forceMobile ? "hidden" : "hidden lg:inline-flex"} items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
-                    isDark
-                      ? "bg-white/[0.06] border-white/15 text-zinc-200 hover:bg-white/15"
-                      : "bg-white/85 border-slate-200 text-slate-700 hover:bg-white"
-                  }`}
-                >
-                  {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                  <span>{copied ? "Copied" : "Copy Link"}</span>
-                </button>
-              </div>
+              )}
             </div>
 
-            {/* Card Body: Mobile (vertical stack) vs Desktop (2-col split) */}
+            {/* Card Body: Compact Portrait Card (same dimensions on desktop & mobile) */}
+            {!editing ? (
+              (() => {
+                const otherStatKeys = orderedStats
+                  .filter((k) => k !== "pnl" && isStatVisible(k))
+                  .slice(0, 2);
+                const activeSocials = orderedSocials
+                  .map((key) => ({ key, raw: config.socials?.[key] || "" }))
+                  .filter((s) => s.raw.trim().length > 0);
+                const getStatMeta = (key: StatBlockKey) => {
+                  if (key === "winRate") {
+                    return {
+                      value: `${metrics.winRate}%`,
+                      label: "Win Rate",
+                    };
+                  }
+                  if (key === "profitFactor") {
+                    return {
+                      value: `${metrics.profitFactor}x`,
+                      label: "Profit Factor",
+                    };
+                  }
+                  if (key === "discipline") {
+                    return {
+                      value: `${liveDisciplineScore}/100`,
+                      label: "Discipline",
+                    };
+                  }
+                  return {
+                    value: `${metrics.totalTrades}`,
+                    label: "Trades",
+                  };
+                };
+
+                const curveColor = equityCurve.isPositive ? "#10b981" : "#f43f5e";
+                const curveGradId = `persona-curve-grad-${username}`;
+
+                return (
+                  <motion.div
+                    key={`${activeAccountId}-${config.timeline?.mode || "ALL"}-${metrics.totalTrades}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative z-10 w-full px-6 py-4 flex flex-col gap-3.5"
+                  >
+                    {/* Top: Centered Avatar + Name + @handle + Tagline + Socials */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex flex-col items-center text-center gap-2"
+                    >
+                      <div
+                        className={`w-[76px] h-[76px] rounded-[20px] p-[2px] ${
+                          isVerifiedTrader
+                            ? "bg-gradient-to-tr from-emerald-500 via-sky-500 to-violet-500"
+                            : isDark
+                            ? "bg-white/15"
+                            : "bg-slate-200"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={
+                            avatarUrl ||
+                            `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`
+                          }
+                          alt={fullName || `@${username}`}
+                          onError={(e) => {
+                            e.currentTarget.src = `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`;
+                          }}
+                          className={`w-full h-full rounded-[18px] object-cover ${
+                            isDark ? "bg-zinc-900" : "bg-white"
+                          }`}
+                        />
+                      </div>
+
+                      <div className="space-y-0.5 min-w-0 w-full">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <h1 className="text-lg font-bold tracking-tight truncate">
+                            {fullName || `@${username}`}
+                          </h1>
+                          {isVerifiedTrader && (
+                            <ShieldCheck size={14} className="text-sky-500 shrink-0" />
+                          )}
+                        </div>
+                        <p className={`text-[11px] font-mono ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                          @{username}
+                        </p>
+                      </div>
+
+                      {config.headline && (
+                        <p
+                          className={`text-[11px] leading-snug line-clamp-1 max-w-[280px] ${
+                            isDark ? "text-zinc-400" : "text-slate-600"
+                          }`}
+                        >
+                          {config.headline}
+                        </p>
+                      )}
+
+                      {/* Social Links Row (Directly below username & tagline) */}
+                      {activeSocials.length > 0 && (
+                        <div className="flex items-center justify-center gap-2 pt-0.5 flex-wrap">
+                          {activeSocials.map((s) => (
+                            <a
+                              key={s.key}
+                              href={normalizeSocialUrl(s.key, s.raw)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={SOCIAL_META[s.key].short}
+                              className={`inline-flex items-center justify-center p-1.5 rounded-full transition-colors ${
+                                isDark
+                                  ? "text-zinc-400 hover:text-white"
+                                  : "text-slate-500 hover:text-slate-950"
+                              }`}
+                            >
+                              <SocialIcon platform={s.key} />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+
+                    {/* Line 1: Prominent Centered Net P&L */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                      className={`pt-3 border-t ${
+                        isDark ? "border-white/10" : "border-black/10"
+                      } text-center space-y-2.5`}
+                    >
+                      {isStatVisible("pnl") && (
+                        <div className="space-y-0.5">
+                          <div
+                            className={`text-3xl font-extrabold font-mono tracking-tight tabular-nums leading-none ${
+                              metrics.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                            }`}
+                          >
+                            {formatSmartCompactPnl(metrics.netPnl, currency, false)}
+                          </div>
+                          <div className={`text-[10px] uppercase tracking-wider font-medium ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
+                            Net P&amp;L
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Line 2: Secondary Stats Inline Below (Left & Right aligned, zero boxed divs) */}
+                      {otherStatKeys.length > 0 && (
+                        <div
+                          className={`pt-2 border-t ${
+                            isDark ? "border-white/10" : "border-black/10"
+                          } flex items-end ${
+                            otherStatKeys.length === 1 ? "justify-center" : "justify-between"
+                          } gap-4 w-full`}
+                        >
+                          {otherStatKeys.map((key, idx) => {
+                            const st = getStatMeta(key);
+                            const alignClass =
+                              otherStatKeys.length === 1
+                                ? "text-center"
+                                : idx === 0
+                                ? "text-left"
+                                : "text-right";
+                            return (
+                              <div key={key} className={`space-y-0.5 min-w-0 ${alignClass}`}>
+                                <div className={`text-base font-bold font-mono tabular-nums truncate ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
+                                  {st.value}
+                                </div>
+                                <div className={`text-[9px] uppercase tracking-wider font-medium truncate ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
+                                  {st.label}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </motion.div>
+
+                    {/* Bottom: Real Animated Equity Curve Graph for Selected Period */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className={`pt-2.5 border-t space-y-1 ${isDark ? "border-white/10" : "border-black/10"}`}
+                    >
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className={`uppercase tracking-wider font-medium ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
+                          Equity curve
+                        </span>
+                        <span className={`font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
+                          {metrics.totalTrades} trade{metrics.totalTrades === 1 ? "" : "s"}
+                        </span>
+                      </div>
+
+                      {equityCurve.hasData ? (
+                        <div className="space-y-1">
+                          <svg
+                            viewBox={`0 0 ${equityCurve.W} ${equityCurve.H}`}
+                            className="w-full h-[76px] overflow-visible"
+                            preserveAspectRatio="none"
+                            aria-label="Cumulative equity curve"
+                          >
+                            <defs>
+                              <linearGradient id={curveGradId} x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor={curveColor} stopOpacity="0.26" />
+                                <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
+                              </linearGradient>
+                            </defs>
+                            <line
+                              x1={0}
+                              y1={equityCurve.zeroY}
+                              x2={equityCurve.W}
+                              y2={equityCurve.zeroY}
+                              stroke={isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}
+                              strokeDasharray="3 3"
+                              strokeWidth="1"
+                            />
+                            <motion.path
+                              d={equityCurve.areaPath}
+                              fill={`url(#${curveGradId})`}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              transition={{ duration: 0.7, delay: 0.45, ease: "easeOut" }}
+                            />
+                            <motion.path
+                              d={equityCurve.linePath}
+                              fill="none"
+                              stroke={curveColor}
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              initial={{ pathLength: 0, opacity: 0.4 }}
+                              animate={{ pathLength: 1, opacity: 1 }}
+                              transition={{ duration: 1.0, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                            />
+                            <motion.circle
+                              cx={equityCurve.lastX}
+                              cy={equityCurve.lastY}
+                              r="3.5"
+                              fill={curveColor}
+                              initial={{ scale: 0, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              transition={{ duration: 0.25, delay: 1.15, ease: "backOut" }}
+                            />
+                          </svg>
+
+                          <div className={`flex items-center justify-between text-[9px] font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
+                            <span>{equityCurve.startLabel}</span>
+                            <span>{equityCurve.endLabel}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={`h-14 flex items-center justify-center text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
+                          No trades in this period
+                        </div>
+                      )}
+                    </motion.div>
+                  </motion.div>
+                );
+              })()
+            ) : (
             <div className={`relative z-10 p-3.5 sm:p-7 flex flex-col ${forceMobile ? "" : "lg:grid lg:grid-cols-12 lg:gap-7"} gap-3 sm:gap-5 items-stretch min-w-0`}>
               {/* LEFT / TOP: Avatar, Name, Handle, Bio, Socials */}
               <div className="lg:col-span-5 flex flex-col justify-between space-y-2.5 sm:space-y-4 min-w-0">
@@ -1425,33 +1775,26 @@ export function PersonaCardClient({
                     </div>
 
                     {editing ? (
-                      <div className="space-y-2 pt-1.5">
+                      <div className="space-y-1.5 pt-1.5">
+                        <label className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                          Tagline
+                        </label>
                         <input
                           type="text"
+                          maxLength={80}
                           value={config.headline}
                           onChange={(e) => setConfig((p) => ({ ...p, headline: e.target.value }))}
-                          placeholder="e.g. Systematic Index & Gold Breakout Trader"
-                          className={`w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border outline-none ${
+                          placeholder="e.g. Systematic Index & Gold Trader"
+                          className={`w-full text-xs font-semibold px-2.5 py-2 rounded-xl border outline-none ${
                             isDark
                               ? "bg-[#121216] border-white/15 text-white"
                               : "bg-white border-slate-200 text-slate-900"
                           }`}
                         />
-                        <textarea
-                          rows={2}
-                          value={bio}
-                          onChange={(e) => setBio(e.target.value)}
-                          placeholder="Share your trading philosophy, edge, or risk rules..."
-                          className={`w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none resize-none ${
-                            isDark
-                              ? "bg-[#121216] border-white/15 text-zinc-200"
-                              : "bg-white border-slate-200 text-slate-700"
-                          }`}
-                        />
                       </div>
                     ) : (
-                      <p className={`text-xs sm:text-sm leading-snug sm:leading-relaxed pt-0.5 sm:pt-1 line-clamp-2 sm:line-clamp-none ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
-                        {bio || config.headline || "Disciplined execution & risk telemetry."}
+                      <p className={`text-xs sm:text-sm leading-snug pt-0.5 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+                        {config.headline || ""}
                       </p>
                     )}
 
@@ -1677,159 +2020,9 @@ export function PersonaCardClient({
                 )}
               </div>
 
-              {/* Trading Edge & Risk Rules (when present or editing) */}
-              {((config.focusPoints && config.focusPoints.length > 0) ||
-                (config.riskRules && config.riskRules.length > 0) ||
-                editing) && (
-                <div className="lg:col-span-12">
-                  <div
-                    className={`rounded-2xl p-3 sm:p-4 border grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 ${
-                      isDark
-                        ? "bg-[#121216] border-white/10"
-                        : "bg-white border-slate-200"
-                    }`}
-                  >
-                    {(editing || (config.focusPoints && config.focusPoints.length > 0)) && (
-                      <div className="space-y-2">
-                        <h3 className="text-xs font-bold tracking-tight">Trading Edge</h3>
-                        <ul className="space-y-1.5">
-                          {(config.focusPoints || []).map((pt, i) => (
-                            <li key={i} className="flex items-start gap-2 text-xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                              <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                                {pt}
-                              </span>
-                              {editing && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfig((p) => ({
-                                      ...p,
-                                      focusPoints: (p.focusPoints || []).filter((_, idx) => idx !== i),
-                                    }))
-                                  }
-                                  className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                        {editing && (
-                          <div className="flex gap-1 pt-1">
-                            <input
-                              type="text"
-                              value={newFocusText}
-                              onChange={(e) => setNewFocusText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && newFocusText.trim()) {
-                                  e.preventDefault();
-                                  setConfig((p) => ({
-                                    ...p,
-                                    focusPoints: [...(p.focusPoints || []), newFocusText.trim()],
-                                  }));
-                                  setNewFocusText("");
-                                }
-                              }}
-                              placeholder="Add edge point..."
-                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                                isDark
-                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
-                                  : "bg-slate-50 border-slate-200 text-slate-900"
-                              }`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!newFocusText.trim()) return;
-                                setConfig((p) => ({
-                                  ...p,
-                                  focusPoints: [...(p.focusPoints || []), newFocusText.trim()],
-                                }));
-                                setNewFocusText("");
-                              }}
-                              className="p-1.5 rounded-lg bg-emerald-500 text-white cursor-pointer"
-                            >
-                              <Plus size={12} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {(editing || (config.riskRules && config.riskRules.length > 0)) && (
-                      <div className="space-y-2">
-                        <h3 className="text-xs font-bold tracking-tight">Risk Rules</h3>
-                        <ul className="space-y-1.5">
-                          {(config.riskRules || []).map((rule, i) => (
-                            <li key={i} className="flex items-start gap-2 text-xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-orange-500 mt-1.5 shrink-0" />
-                              <span className={`flex-1 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                                {rule}
-                              </span>
-                              {editing && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfig((p) => ({
-                                      ...p,
-                                      riskRules: (p.riskRules || []).filter((_, idx) => idx !== i),
-                                    }))
-                                  }
-                                  className="text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                        {editing && (
-                          <div className="flex gap-1 pt-1">
-                            <input
-                              type="text"
-                              value={newRuleText}
-                              onChange={(e) => setNewRuleText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && newRuleText.trim()) {
-                                  e.preventDefault();
-                                  setConfig((p) => ({
-                                    ...p,
-                                    riskRules: [...(p.riskRules || []), newRuleText.trim()],
-                                  }));
-                                  setNewRuleText("");
-                                }
-                              }}
-                              placeholder="Add risk rule..."
-                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                                isDark
-                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
-                                  : "bg-slate-50 border-slate-200 text-slate-900"
-                              }`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!newRuleText.trim()) return;
-                                setConfig((p) => ({
-                                  ...p,
-                                  riskRules: [...(p.riskRules || []), newRuleText.trim()],
-                                }));
-                                setNewRuleText("");
-                              }}
-                              className="p-1.5 rounded-lg bg-orange-500 text-white cursor-pointer"
-                            >
-                              <Plus size={12} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* Trading Edge & Risk Rules removed — keep Persona card clean & focused */}
             </div>
+            )}
           </div>
 
           <div className={`mt-4 text-[11px] font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>

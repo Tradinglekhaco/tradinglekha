@@ -8,6 +8,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { PlanCheckoutModal } from "@/components/plan-checkout-modal";
 import { PricingSection } from "@/components/pricing-section";
 import { getDailyPlanEnabled, setDailyPlanEnabled } from "@/lib/daily-plan";
+import { getWelcomeSplashEnabled, setWelcomeSplashEnabled } from "@/components/welcome-splash";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { 
   RefreshCw, 
@@ -54,7 +55,7 @@ import { BrokerLogo } from "@/components/broker-logos";
 import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
-import { dedupedFetch, getCacheUserId, setCacheUserId } from "@/lib/client-cache";
+import { dedupedFetch, getCacheUserId, getStoredTrades, setCacheUserId } from "@/lib/client-cache";
 import { exportTradesToCsv } from "@/lib/csv-export";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -221,12 +222,51 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { soundEnabled, toggleSound } = useSound();
   const [dailyPlansEnabled, setDailyPlansEnabledState] = useState<boolean>(true);
+  const [welcomeSplashEnabled, setWelcomeSplashEnabledState] = useState<boolean>(true);
+  const [personaPreviewTrades, setPersonaPreviewTrades] = useState<
+    Array<{ accountId?: string | null; realizedPnl: number; date: string | null; followedPlan?: boolean | null }>
+  >([]);
+
+  useEffect(() => {
+    const mapTrade = (t: any) => ({
+      accountId: t?.accountId || t?.profileId || null,
+      realizedPnl: Number(t?.realizedPnl ?? t?.pnl ?? 0),
+      date: t?.exitDate || t?.closedAt || t?.entryDate || t?.openedAt || t?.date || t?.createdAt || null,
+      followedPlan: typeof t?.followedPlan === "boolean" ? t.followedPlan : null,
+    });
+    const cached = getStoredTrades(user?.id);
+    if (Array.isArray(cached) && cached.length > 0) {
+      setPersonaPreviewTrades(cached.map(mapTrade));
+      return;
+    }
+    if (!previewAsPersona && activeTab !== "profile") return;
+    let cancelled = false;
+    fetch("/api/trades")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        const rows = Array.isArray(json) ? json : Array.isArray(json.trades) ? json.trades : [];
+        if (rows.length > 0) {
+          setPersonaPreviewTrades(rows.map(mapTrade));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, previewAsPersona, activeTab]);
 
   useEffect(() => {
     setDailyPlansEnabledState(getDailyPlanEnabled());
+    setWelcomeSplashEnabledState(getWelcomeSplashEnabled());
     const syncPrefs = () => setDailyPlansEnabledState(getDailyPlanEnabled());
+    const syncWelcome = () => setWelcomeSplashEnabledState(getWelcomeSplashEnabled());
     window.addEventListener("dailyPlanPrefsUpdated", syncPrefs);
-    return () => window.removeEventListener("dailyPlanPrefsUpdated", syncPrefs);
+    window.addEventListener("welcomeSplashPrefUpdated", syncWelcome);
+    return () => {
+      window.removeEventListener("dailyPlanPrefsUpdated", syncPrefs);
+      window.removeEventListener("welcomeSplashPrefUpdated", syncWelcome);
+    };
   }, []);
 
   // Synchronize activeTab when query string changes (e.g. from profile dropdown "Membership & Plan")
@@ -1431,9 +1471,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     subPlan={(user?.tier || "basic").toUpperCase()}
                     disciplineScore={user?.disciplineScore ?? 50}
                     currency={(user?.defaultCurrency === "INR" ? "INR" : "USD")}
-                    trades={[]}
+                    trades={personaPreviewTrades}
                     initialConfig={
-                      (user?.publicProfileConfig as any) || {}
+                      (publicProfileConfig as any) || (user?.publicProfileConfig as any) || {}
                     }
                   />
                 </div>
@@ -1838,6 +1878,37 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       <span
                         className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
                           dailyPlansEnabled ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="text-sm font-bold text-foreground block">Show Daily Welcome Screen</span>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {welcomeSplashEnabled
+                          ? "Enabled — Shows the welcome greeting once a day when you open TradingLekha."
+                          : "Disabled — Skips the welcome greeting and opens your Dashboard directly."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={welcomeSplashEnabled}
+                      onClick={() => {
+                        const next = !welcomeSplashEnabled;
+                        setWelcomeSplashEnabled(next);
+                        setWelcomeSplashEnabledState(next);
+                        toast.success(next ? "Daily Welcome screen turned on." : "Daily Welcome screen turned off.");
+                      }}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        welcomeSplashEnabled ? "bg-primary" : "bg-secondary border-border"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                          welcomeSplashEnabled ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
                     </button>

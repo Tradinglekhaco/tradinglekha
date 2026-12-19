@@ -44,6 +44,25 @@ export function getLocalDateKey(): string {
   return `${y}-${m}-${d}`;
 }
 
+const WELCOME_ENABLED_KEY = "tradinglekha_welcome_splash_enabled";
+
+export function getWelcomeSplashEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(WELCOME_ENABLED_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setWelcomeSplashEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(WELCOME_ENABLED_KEY, enabled ? "true" : "false");
+    window.dispatchEvent(new CustomEvent("welcomeSplashPrefUpdated", { detail: { enabled } }));
+  } catch {}
+}
+
 export function consumeWelcomeTrigger(userId?: string | null): "new" | "returning" | null {
   if (typeof window === "undefined") return null;
 
@@ -62,6 +81,10 @@ export function consumeWelcomeTrigger(userId?: string | null): "new" | "returnin
   try {
     sessionStorage.removeItem(WELCOME_SOURCE_KEY);
   } catch {}
+
+  if (!getWelcomeSplashEnabled()) {
+    return null;
+  }
 
   const today = getLocalDateKey();
   const storageKey = `${WELCOME_DATE_PREFIX}${userId || "anon"}`;

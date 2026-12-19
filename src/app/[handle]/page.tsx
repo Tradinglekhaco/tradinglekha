@@ -12,6 +12,9 @@ import { Lock, ArrowUpRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
+let cachedUsdToInr: { rate: number; ts: number } | null = null;
+const FX_CACHE_TTL_MS = 10 * 60 * 1000;
+
 function parseHandle(raw: string): string | null {
   const decoded = decodeURIComponent(raw || "").trim();
   if (!decoded.startsWith("@")) return null;
@@ -242,21 +245,23 @@ export default async function PublicTraderProfilePage({
   const currency = (user?.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
   const disciplineScore = isDemo ? 89 : user?.disciplineScore ?? 50;
 
-  let usdToInr = 95.0;
+  let usdToInr = cachedUsdToInr?.rate ?? 95.0;
   const needsFx =
     !isDemo &&
     user &&
     user.trades.some((t) => (t.currency || "USD").toUpperCase() !== currency);
-  if (needsFx) {
+  const fxFresh = cachedUsdToInr && Date.now() - cachedUsdToInr.ts < FX_CACHE_TTL_MS;
+  if (needsFx && !fxFresh) {
     try {
       const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", {
-        next: { revalidate: 300 },
-        signal: AbortSignal.timeout(1200),
+        next: { revalidate: 600 },
+        signal: AbortSignal.timeout(700),
       });
       if (rateRes.ok) {
         const rateData = await rateRes.json();
         if (typeof rateData?.rates?.INR === "number") {
           usdToInr = Number(rateData.rates.INR.toFixed(2));
+          cachedUsdToInr = { rate: usdToInr, ts: Date.now() };
         }
       }
     } catch {}
