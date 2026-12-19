@@ -935,7 +935,7 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       playSound("click");
-                      setPlanSheetInitialStep("trades");
+                      setPlanSheetInitialStep(hasTodayPlan ? "trades" : "plan");
                       setIsPlanSheetOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
@@ -1102,9 +1102,15 @@ export default function Home() {
         }}
         date={todayDate}
         dayTrades={rawTrades.filter((t: any) => {
-          const d = t.tradeDate || t.createdAt;
+          const d = t.openedAt || t.tradeDate || t.createdAt;
           if (!d) return false;
-          return toDateKey(new Date(d)) === toDateKey(todayDate);
+          try {
+            const parsed = new Date(d);
+            if (isNaN(parsed.getTime())) return false;
+            return toDateKey(parsed) === toDateKey(todayDate);
+          } catch {
+            return false;
+          }
         })}
         currencySymbol={currency === "INR" ? "₹" : "$"}
       />
@@ -1234,11 +1240,6 @@ export default function Home() {
           config={{
             currencySymbol: currency === "INR" ? "₹" : "$",
             locale: currency === "INR" ? "en-IN" : "en-US",
-          }}
-          onViewTrades={(ids) => {
-            if (ids.length > 0 && typeof window !== "undefined") {
-              window.location.href = `/dashboard/journal?ids=${encodeURIComponent(ids.join(","))}`;
-            }
           }}
         />
       </div>

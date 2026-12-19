@@ -1186,17 +1186,277 @@ export function TabHabits({
       </div>
       </LazyViewportSection>
 
+      {/* ========================================================================= */}
+      {/* STANDALONE PRE-TRADE DISCIPLINE CHECKLIST CARD (Pro & Premium Only)       */}
+      {/* ========================================================================= */}
+      <LazyViewportSection minHeight="320px">
+        {!isPro ? (
+          <div className="rounded-3xl border border-border/80 bg-card p-6 sm:p-10 flex flex-col items-center justify-center text-center space-y-3 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-secondary border border-border/70 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-foreground" />
+            </div>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/70">
+              Pro &amp; Premium Feature
+            </span>
+            <h3 className="text-base sm:text-lg font-bold text-foreground">Pre-Trade Discipline Checklist</h3>
+            <p className="text-xs sm:text-sm text-muted-foreground max-w-md leading-relaxed">
+              Create your own pre-trade checklist, tick items before entering trades, and measure compliance vs. win rate. Upgrade to Pro to unlock.
+            </p>
+            <a
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity"
+            >
+              <Sparkles size={13} />
+              <span>Upgrade to Pro</span>
+            </a>
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-6">
+            {(() => {
+              const readyCount = tickedRuleIds.filter((id) => checklistRules.some((r) => r.id === id)).length;
+              const readyPct = checklistRules.length > 0 ? Math.round((readyCount / checklistRules.length) * 100) : 0;
+              const compliantPct = checklistStats.total > 0 ? checklistStats.complianceRate : 0;
+              return (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            checklistStats.complianceRate >= 70 || checklistStats.total === 0
+                              ? "bg-emerald-500"
+                              : "bg-amber-500"
+                          }`}
+                        />
+                        <h3 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+                          Pre-Trade Discipline Checklist
+                        </h3>
+                      </div>
+                      <p className="text-xs text-muted-foreground pl-4 leading-relaxed">
+                        Tick items before entering a trade and compare rule-following outcomes against skipped setups.
+                      </p>
+                    </div>
+                    <div className="flex items-center flex-wrap gap-2 shrink-0">
+                      <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-secondary/80 text-foreground border border-border/70">
+                        <span className={checklistStats.complianceRate >= 70 ? "text-emerald-500 font-bold" : "text-foreground font-bold"}>
+                          {checklistStats.complianceRate}%
+                        </span>{" "}
+                        Compliance
+                      </span>
+                      {checklistRules.length > 0 && (
+                        <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-foreground text-background">
+                          {readyCount}/{checklistRules.length} Ready
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* Left 5 Cols: Head-to-Head Compliance Breakdown */}
+                    <div className="lg:col-span-5 space-y-4">
+                      <div className="rounded-2xl border border-border/60 bg-secondary/20 p-4 space-y-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-[11px] font-mono">
+                            <span className="uppercase tracking-wider text-muted-foreground font-semibold">
+                              Execution Split
+                            </span>
+                            <span className="text-foreground font-bold tabular-nums">
+                              {checklistStats.total} trade{checklistStats.total === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                          {/* Split compliance bar */}
+                          <div className="h-2 w-full rounded-full bg-border/60 overflow-hidden flex">
+                            <div
+                              className="h-full bg-emerald-500 transition-all duration-500"
+                              style={{ width: `${checklistStats.total > 0 ? compliantPct : 0}%` }}
+                            />
+                            <div
+                              className="h-full bg-rose-500/80 transition-all duration-500"
+                              style={{ width: `${checklistStats.total > 0 ? Math.max(0, 100 - compliantPct) : 0}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="divide-y divide-border/50">
+                          <div className="py-3 first:pt-0 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-foreground truncate">Followed Checklist</p>
+                                <p className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                                  {checklistStats.compliantCount} trade{checklistStats.compliantCount === 1 ? "" : "s"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right font-mono tabular-nums shrink-0">
+                              <p className="text-sm font-bold text-foreground">{checklistStats.compliantWinRate}% WR</p>
+                              <p className={`text-[11px] font-semibold ${checklistStats.compliantPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {displayMoney(checklistStats.compliantPnl)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="py-3 last:pb-0 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-foreground truncate">Broke / Skipped</p>
+                                <p className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                                  {checklistStats.brokenCount} trade{checklistStats.brokenCount === 1 ? "" : "s"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right font-mono tabular-nums shrink-0">
+                              <p className="text-sm font-bold text-foreground">{checklistStats.brokenWinRate}% WR</p>
+                              <p className={`text-[11px] font-semibold ${checklistStats.brokenPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {displayMoney(checklistStats.brokenPnl)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {checklistStats.brokenRuleCounts.length > 0 && (
+                        <div className="rounded-2xl border border-border/60 bg-secondary/20 p-4 space-y-2.5">
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-bold block">
+                            Most Violated Rules
+                          </span>
+                          <div className="divide-y divide-border/50">
+                            {checklistStats.brokenRuleCounts.map((item) => (
+                              <div key={item.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs">
+                                <span className="text-foreground truncate">{item.text}</span>
+                                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-500 shrink-0">
+                                  {item.count}x
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right 7 Cols: Create & Tick Pre-Trade Checklist */}
+                    <div className="lg:col-span-7 space-y-3.5">
+                      <form onSubmit={handleAddChecklistRule} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          maxLength={160}
+                          value={newChecklistRule}
+                          onChange={(e) => setNewChecklistRule(e.target.value)}
+                          placeholder="Add a pre-trade rule (e.g. Confirm HTF bias & stop-loss)..."
+                          className="flex-1 min-w-0 h-10 px-3.5 rounded-xl border border-border/80 bg-background text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-foreground transition-colors"
+                        />
+                        <button
+                          type="submit"
+                          disabled={isSavingRule || !newChecklistRule.trim()}
+                          className="h-10 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1.5 transition-opacity"
+                        >
+                          <Plus size={14} />
+                          <span>Add</span>
+                        </button>
+                      </form>
+
+                      {checklistRules.length === 0 ? (
+                        <div className="p-6 rounded-2xl border border-dashed border-border bg-secondary/15 text-center space-y-1.5">
+                          <ListChecks size={20} className="mx-auto text-muted-foreground/70" />
+                          <p className="text-xs font-medium text-foreground">No pre-trade rules yet</p>
+                          <p className="text-[11px] text-muted-foreground leading-relaxed max-w-sm mx-auto">
+                            Add your first rule above and it will automatically sync into the Log Trade modal.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-border/70 bg-background/40 overflow-hidden">
+                          {/* Session readiness progress bar */}
+                          <div className="px-4 py-2.5 border-b border-border/50 bg-secondary/25 flex items-center justify-between gap-3">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              Today&apos;s readiness
+                            </span>
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-24 h-1.5 rounded-full bg-border/60 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                                  style={{ width: `${readyPct}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-mono font-bold text-foreground tabular-nums">
+                                {readyPct}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="divide-y divide-border/50 max-h-72 overflow-y-auto custom-scrollbar">
+                            {checklistRules.map((rule) => {
+                              const isTicked = tickedRuleIds.includes(rule.id);
+                              return (
+                                <div
+                                  key={rule.id}
+                                  className={`group flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
+                                    isTicked ? "bg-emerald-500/[0.04]" : "hover:bg-secondary/25"
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleChecklistTick(rule.id)}
+                                    className="flex items-start sm:items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                                  >
+                                    <span
+                                      className={`w-5 h-5 mt-0.5 sm:mt-0 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                                        isTicked
+                                          ? "bg-emerald-500 border-emerald-500 text-white"
+                                          : "border-muted-foreground/40 bg-background group-hover:border-foreground/60"
+                                      }`}
+                                    >
+                                      {isTicked && <Check size={11} strokeWidth={3} />}
+                                    </span>
+                                    <span
+                                      className={`text-xs sm:text-sm font-medium leading-snug break-words transition-colors ${
+                                        isTicked ? "line-through text-muted-foreground" : "text-foreground"
+                                      }`}
+                                    >
+                                      {rule.text}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteChecklistRule(rule.id)}
+                                    title="Delete rule"
+                                    className="p-1.5 rounded-lg text-muted-foreground/60 sm:opacity-0 sm:group-hover:opacity-100 hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer shrink-0"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </LazyViewportSection>
+
       {/* Automated Behavioral Audit (7 Practical Habits — Shifted below Rules & Sizing Ladder) */}
       <div
         id="automated-behavioral-audit"
-        className="scroll-mt-24 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5 overflow-hidden"
+        className="scroll-mt-24 rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs space-y-6 overflow-hidden"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-foreground truncate">
-              LekhaAlert Audit
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  auditResult.detailedAnomalies.length > 0 ? "bg-rose-500 animate-pulse" : "bg-emerald-500"
+                }`}
+              />
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
+                LekhaAlert Audit
+              </h2>
+            </div>
+            <p className="text-xs text-muted-foreground pl-4 truncate">
               Practical habit check across Revenge, Overtrading, Martingale, FOMO, Impulse, Emotional &amp; Overconfidence
             </p>
           </div>
@@ -1262,99 +1522,15 @@ export function TabHabits({
           </div>
         )}
 
-        {/* Key Insights (Top 4 most important, collapsible dropdowns) */}
-        {engineInsights.length > 0 && (
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-              Key Insights ({Math.min(4, engineInsights.length)})
-            </h3>
-            <div className="space-y-2">
-              {engineInsights.slice(0, 4).map((ins) => {
-                const k = `ins:${ins.id}`;
-                const isOpen = Boolean(expandedAuditKeys[k]);
-                const isDanger = ins.tone === "danger";
-                const isWarn = ins.tone === "warning";
-                const isSuccess = ins.tone === "success";
-                const toneBox = isDanger
-                  ? "bg-rose-500/8 border-rose-500/30"
-                  : isWarn
-                  ? "bg-amber-500/8 border-amber-500/30"
-                  : isSuccess
-                  ? "bg-emerald-500/8 border-emerald-500/25"
-                  : "bg-secondary/30 border-border/70";
-                const toneText = isDanger
-                  ? "text-rose-500"
-                  : isWarn
-                  ? "text-amber-500"
-                  : isSuccess
-                  ? "text-emerald-500"
-                  : "text-blue-500";
-                const tonePill = isDanger
-                  ? "bg-rose-500/15 text-rose-500"
-                  : isWarn
-                  ? "bg-amber-500/15 text-amber-500"
-                  : isSuccess
-                  ? "bg-emerald-500/15 text-emerald-500"
-                  : "bg-blue-500/15 text-blue-500";
-
-                return (
-                  <div key={ins.id} className={`rounded-2xl border transition-colors ${toneBox}`}>
-                    <button
-                      type="button"
-                      onClick={() => toggleAuditKey(k)}
-                      aria-expanded={isOpen}
-                      className="w-full p-3 sm:p-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {isSuccess ? (
-                          <CheckCircle2 size={16} className={`${toneText} shrink-0`} />
-                        ) : isDanger || isWarn ? (
-                          <AlertTriangle size={16} className={`${toneText} shrink-0`} />
-                        ) : (
-                          <ShieldCheck size={16} className={`${toneText} shrink-0`} />
-                        )}
-                        <span className={`text-xs sm:text-sm font-bold truncate ${toneText}`}>
-                          {ins.headline}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded-md ${tonePill}`}>
-                          {ins.metric}
-                        </span>
-                        <ChevronDown
-                          size={15}
-                          className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                        />
-                      </div>
-                    </button>
-                    {isOpen && (
-                      <div className="px-3.5 pb-3.5 pt-0.5 space-y-2 border-t border-border/40 text-xs">
-                        <p className="text-foreground/90 leading-relaxed pt-2">{ins.message}</p>
-                        {ins.action && (
-                          <p className="font-semibold text-foreground bg-card/60 border border-border/60 rounded-xl px-3 py-2">
-                            {ins.action}
-                          </p>
-                        )}
-                        <p className="text-[11px] text-muted-foreground font-mono">
-                          Evaluated across {ins.sampleSize} trade{ins.sampleSize === 1 ? "" : "s"}
-                          {ins.recent ? " · includes your recent trades" : ""}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Top 4 Summary Cards (No P&L dollar amounts on leaks) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-2 min-w-0">
-            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Discipline Index</span>
+        {/* Top Summary KPI Strip (Clean hairline-divided layout matching Habits tab) */}
+        <div className="rounded-2xl border border-border/60 bg-secondary/20 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border/60 overflow-hidden">
+          <div className="p-4 space-y-2 min-w-0">
+            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium block truncate">
+              Discipline Index
+            </span>
             <div className="flex items-baseline gap-1.5">
               <span
-                className={`text-lg sm:text-2xl font-black font-mono tabular-nums ${
+                className={`text-2xl sm:text-[26px] font-bold font-mono tabular-nums leading-none ${
                   auditResult.planComplianceRate >= 80
                     ? "text-emerald-500"
                     : auditResult.planComplianceRate >= 60
@@ -1364,62 +1540,188 @@ export function TabHabits({
               >
                 <AnimatedCounter value={Math.round(auditResult.planComplianceRate)} suffix="%" />
               </span>
-              <span className="text-[10px] text-muted-foreground">Score</span>
+              <span className="text-[10px] font-mono text-muted-foreground">
+                / {auditResult.totalAnalyzed}t
+              </span>
             </div>
-            <p className="text-[10px] text-muted-foreground truncate">
-              {auditResult.totalAnalyzed} trade{auditResult.totalAnalyzed !== 1 ? "s" : ""} audited
-            </p>
+            <div className="h-1.5 w-full rounded-full bg-border/60 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  auditResult.planComplianceRate >= 80
+                    ? "bg-emerald-500"
+                    : auditResult.planComplianceRate >= 60
+                    ? "bg-amber-500"
+                    : "bg-rose-500"
+                }`}
+                style={{ width: `${Math.max(0, Math.min(100, Math.round(auditResult.planComplianceRate)))}%` }}
+              />
+            </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0">
-            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Flagged Habits</span>
-            <span
-              className={`text-lg sm:text-2xl font-black font-mono tabular-nums block ${
-                auditResult.detailedAnomalies.length > 0 ? "text-rose-500" : "text-emerald-500"
-              }`}
-            >
-              {auditResult.detailedAnomalies.length}
+          <div className="p-4 space-y-1.5 min-w-0 border-l border-border/60 lg:border-l-0">
+            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium block truncate">
+              Flagged Habits
             </span>
-            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-2xl sm:text-[26px] font-bold font-mono tabular-nums leading-none ${
+                  auditResult.detailedAnomalies.length > 0 ? "text-rose-500" : "text-emerald-500"
+                }`}
+              >
+                {auditResult.detailedAnomalies.length}
+              </span>
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  auditResult.detailedAnomalies.length > 0 ? "bg-rose-500" : "bg-emerald-500"
+                }`}
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground truncate">
               {auditResult.detailedAnomalies.length > 0 ? "Needs attention" : "All 7 habits clean"}
             </p>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0">
-            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Clean Executions</span>
-            <span className="text-lg sm:text-2xl font-black font-mono tabular-nums text-emerald-500 block">
-              {auditResult.metrics.cleanTradesCount}
+          <div className="p-4 space-y-1.5 min-w-0">
+            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium block truncate">
+              Clean Executions
             </span>
-            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
-              Out of {auditResult.totalAnalyzed} trades
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-[26px] font-bold font-mono tabular-nums leading-none text-foreground">
+                {auditResult.metrics.cleanTradesCount}
+              </span>
+              <span className="text-[11px] font-mono text-muted-foreground">
+                of {auditResult.totalAnalyzed}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground truncate">
+              Zero behavioral flags
             </p>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-secondary/30 border border-border/60 space-y-1.5 min-w-0">
-            <span className="text-[11px] sm:text-xs text-muted-foreground font-medium block truncate">Hold Asymmetry</span>
-            <div className="flex items-baseline gap-1.5">
+          <div className="p-4 space-y-1.5 min-w-0 border-l border-border/60 lg:border-l-0">
+            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium block truncate">
+              Hold Asymmetry
+            </span>
+            <div className="flex items-baseline gap-2">
               <span
-                className={`text-lg sm:text-2xl font-black font-mono tabular-nums ${
+                className={`text-2xl sm:text-[26px] font-bold font-mono tabular-nums leading-none ${
                   auditResult.metrics.holdTimeRatio >= 2.0 ? "text-rose-500" : "text-foreground"
                 }`}
               >
                 <AnimatedCounter value={auditResult.metrics.holdTimeRatio} decimals={2} suffix="x" />
               </span>
-              <span className="text-[10px] text-muted-foreground">
+              <span
+                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${
+                  auditResult.metrics.holdTimeRatio >= 2.0
+                    ? "bg-rose-500/10 text-rose-500"
+                    : "bg-secondary text-muted-foreground"
+                }`}
+              >
                 {auditResult.metrics.holdTimeRatio >= 2.0 ? "High" : "Balanced"}
               </span>
             </div>
-            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
-              Loss {auditResult.metrics.avgLoserHoldMinutes}m • Win {auditResult.metrics.avgWinnerHoldMinutes}m
+            <p className="text-[11px] font-mono text-muted-foreground truncate">
+              Loss {auditResult.metrics.avgLoserHoldMinutes}m · Win {auditResult.metrics.avgWinnerHoldMinutes}m
             </p>
           </div>
         </div>
 
-        {/* 7 Practical Habit Categories (Collapsible Dropdowns with full definition & win-rate checklist) */}
-        <div className="space-y-2">
-          <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-            Habit &amp; Risk Breakdown
-          </h3>
+        {/* Key Insights (Top 4 most important, clean divide-y accordion) */}
+        {engineInsights.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                Key Insights
+              </h3>
+              <span className="text-[11px] font-mono text-muted-foreground">
+                {Math.min(4, engineInsights.length)} active
+              </span>
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-background/40 divide-y divide-border/60 overflow-hidden">
+              {engineInsights.slice(0, 4).map((ins) => {
+                const k = `ins:${ins.id}`;
+                const isOpen = Boolean(expandedAuditKeys[k]);
+                const isDanger = ins.tone === "danger";
+                const isWarn = ins.tone === "warning";
+                const isSuccess = ins.tone === "success";
+                const dotColor = isDanger
+                  ? "bg-rose-500"
+                  : isWarn
+                  ? "bg-amber-500"
+                  : isSuccess
+                  ? "bg-emerald-500"
+                  : "bg-blue-500";
+                const tonePill = isDanger
+                  ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                  : isWarn
+                  ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                  : isSuccess
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-blue-500/10 text-blue-500 border-blue-500/20";
+
+                return (
+                  <div key={ins.id} className="transition-colors hover:bg-secondary/20">
+                    <button
+                      type="button"
+                      onClick={() => toggleAuditKey(k)}
+                      aria-expanded={isOpen}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}${isDanger ? " animate-pulse" : ""}`} />
+                        <span className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                          {ins.headline}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`text-[10px] sm:text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full border ${tonePill}`}>
+                          {ins.metric}
+                        </span>
+                        <ChevronDown
+                          size={14}
+                          className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                        />
+                      </div>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="px-4 pb-4 pl-9 space-y-2.5 text-xs">
+                            <p className="text-muted-foreground leading-relaxed">{ins.message}</p>
+                            {ins.action && (
+                              <p className="font-medium text-foreground bg-secondary/40 border border-border/60 rounded-xl px-3 py-2">
+                                {ins.action}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-muted-foreground font-mono">
+                              Evaluated across {ins.sampleSize} trade{ins.sampleSize === 1 ? "" : "s"}
+                              {ins.recent ? " · includes your recent trades" : ""}
+                            </p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 7 Practical Habit Categories (Clean cards with dots, mini WR bar & smooth dropdown) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+              Habit &amp; Risk Breakdown
+            </h3>
+            <span className="text-[11px] font-mono text-muted-foreground">7 checks</span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {[
               {
@@ -1477,346 +1779,216 @@ export function TabHabits({
               const isGreen = clean || stats.isGreen;
               const k = `habit:${cat.key}`;
               const isOpen = Boolean(expandedAuditKeys[k]);
+              const barPct = clean ? 100 : Math.max(0, Math.min(100, stats.winRate));
               return (
                 <div
                   key={cat.key}
-                  className={`rounded-2xl border transition-colors min-w-0 ${
-                    isGreen
-                      ? "bg-emerald-500/5 border-emerald-500/25"
-                      : "bg-rose-500/5 border-rose-500/30"
+                  className={`rounded-2xl border transition-colors min-w-0 bg-secondary/20 hover:bg-secondary/35 ${
+                    isOpen ? "border-border" : "border-border/60"
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => toggleAuditKey(k)}
                     aria-expanded={isOpen}
-                    className="w-full p-3 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    className="w-full p-3.5 text-left cursor-pointer space-y-2.5"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isGreen ? (
-                        <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                      ) : (
-                        <XCircle size={14} className="text-rose-500 shrink-0" />
-                      )}
-                      <span className="text-xs font-bold text-foreground truncate">{cat.name}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                          isGreen ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
-                        }`}
-                      >
-                        {clean ? "Clean · 0t" : `${stats.winRate}% WR · ${stats.wins}/${stats.total}t`}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isGreen ? "bg-emerald-500" : "bg-rose-500"
+                          }`}
+                        />
+                        <span className="text-xs font-semibold text-foreground truncate">
+                          {cat.name}
+                        </span>
+                      </div>
                       <ChevronDown
-                        size={14}
-                        className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                        size={13}
+                        className={`text-muted-foreground shrink-0 transition-transform duration-200 ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
                       />
                     </div>
-                  </button>
-                  {isOpen && (
-                    <div className="px-3 pb-3 pt-1 border-t border-border/40 text-xs space-y-1.5">
-                      <p className="text-muted-foreground leading-relaxed">{cat.definition}</p>
-                      <p className={`font-semibold ${isGreen ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                        {clean
-                          ? "No issues detected in this category for the selected date range."
-                          : isGreen
-                          ? `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (at or above 50%).`
-                          : `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (below 50%). Needs immediate correction.`}
-                      </p>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                        <span className={isGreen ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                          {clean ? "Clean" : `${stats.winRate}% WR`}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {clean ? "0 flagged" : `${stats.wins}/${stats.total} won`}
+                        </span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-border/60 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            isGreen ? "bg-emerald-500" : "bg-rose-500"
+                          }`}
+                          style={{ width: `${barPct}%` }}
+                        />
+                      </div>
                     </div>
-                  )}
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-3.5 pb-3.5 pt-2 border-t border-border/50 text-xs space-y-1.5">
+                          <p className="text-muted-foreground leading-relaxed">{cat.definition}</p>
+                          <p className={`font-medium ${isGreen ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                            {clean
+                              ? "No issues detected in this category for the selected date range."
+                              : isGreen
+                              ? `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (at or above 50%).`
+                              : `Win rate is ${stats.winRate}% across ${stats.total} flagged trade${stats.total === 1 ? "" : "s"} (below 50%). Needs immediate correction.`}
+                          </p>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* Pro & Premium: Post-Loss Win Rate Alerts (Collapsible Dropdowns) */}
+        {/* Pro & Premium: Post-Loss Recovery Alerts (Clean gauge tiles with 50% threshold tick) */}
         {isPro && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[
-              {
-                key: "after1",
-                title: "After 1 Loss",
-                stat: lekhaAuditStats.after1Loss,
-                definition:
-                  "Measures your win rate on the very next trade you take immediately after a losing trade.",
-                redMsg:
-                  "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
-                greenMsg:
-                  "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
-              },
-              {
-                key: "after2",
-                title: "After 2 Consecutive Losses",
-                stat: lekhaAuditStats.after2Losses,
-                definition:
-                  "Measures your win rate on trades taken after two losing trades in a row, where emotional tilt and revenge risk are highest.",
-                redMsg:
-                  "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
-                greenMsg:
-                  "You are staying disciplined after two consecutive losses, maintaining a win rate of 50% or higher.",
-              },
-            ].map((item) => {
-              const hasData = item.stat.total > 0 && item.stat.winRate !== null;
-              const isGreen = !hasData || (item.stat.winRate ?? 0) >= 50;
-              const k = `postloss:${item.key}`;
-              const isOpen = Boolean(expandedAuditKeys[k]);
-              return (
-                <div
-                  key={item.title}
-                  className={`rounded-2xl border transition-colors ${
-                    !hasData
-                      ? "bg-secondary/25 border-border/70"
-                      : isGreen
-                      ? "bg-emerald-500/10 border-emerald-500/25"
-                      : "bg-rose-500/10 border-rose-500/35"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleAuditKey(k)}
-                    aria-expanded={isOpen}
-                    className="w-full p-3.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+          <div className="space-y-2.5">
+            <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+              Post-Loss Recovery
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  key: "after1",
+                  title: "After 1 Loss",
+                  stat: lekhaAuditStats.after1Loss,
+                  definition:
+                    "Measures your win rate on the very next trade you take immediately after a losing trade.",
+                  redMsg:
+                    "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
+                  greenMsg:
+                    "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
+                },
+                {
+                  key: "after2",
+                  title: "After 2 Consecutive Losses",
+                  stat: lekhaAuditStats.after2Losses,
+                  definition:
+                    "Measures your win rate on trades taken after two losing trades in a row, where emotional tilt and revenge risk are highest.",
+                  redMsg:
+                    "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
+                  greenMsg:
+                    "You are staying disciplined after two consecutive losses, maintaining a win rate of 50% or higher.",
+                },
+              ].map((item) => {
+                const hasData = item.stat.total > 0 && item.stat.winRate !== null;
+                const wr = hasData ? (item.stat.winRate ?? 0) : 0;
+                const isGreen = !hasData || wr >= 50;
+                const k = `postloss:${item.key}`;
+                const isOpen = Boolean(expandedAuditKeys[k]);
+                return (
+                  <div
+                    key={item.title}
+                    className={`rounded-2xl border bg-secondary/20 transition-colors ${
+                      isOpen ? "border-border" : "border-border/60"
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {!hasData ? (
-                        <CheckCircle2 size={16} className="text-muted-foreground shrink-0" />
-                      ) : isGreen ? (
-                        <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-                      ) : (
-                        <XCircle size={16} className="text-rose-500 shrink-0" />
-                      )}
-                      <span className="text-xs font-bold text-foreground truncate">{item.title}</span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                          !hasData
-                            ? "bg-secondary text-muted-foreground"
-                            : isGreen
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : "bg-rose-500/15 text-rose-500"
-                        }`}
-                      >
-                        {hasData
-                          ? `${item.stat.winRate}% WR · ${item.stat.wins}/${item.stat.total}t`
-                          : "No data · 0t"}
-                      </span>
-                      <ChevronDown
-                        size={14}
-                        className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                      />
-                    </div>
-                  </button>
-                  {isOpen && (
-                    <div className="px-3.5 pb-3.5 pt-1 border-t border-border/40 space-y-1.5 text-xs">
-                      <p className="text-muted-foreground leading-relaxed">{item.definition}</p>
-                      <p
-                        className={`leading-snug ${
-                          !hasData
-                            ? "text-muted-foreground"
-                            : isGreen
-                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                            : "text-rose-600 dark:text-rose-400 font-semibold"
-                        }`}
-                      >
-                        {!hasData
-                          ? "No trades taken in this post-loss state within the selected date range."
-                          : isGreen
-                          ? item.greenMsg
-                          : item.redMsg}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* End of streamlined LekhaAlert Audit card */}
-      </div>
-
-      {/* ========================================================================= */}
-      {/* STANDALONE PRE-TRADE DISCIPLINE CHECKLIST CARD (Pro & Premium Only)       */}
-      {/* ========================================================================= */}
-      <LazyViewportSection minHeight="320px">
-        {!isPro ? (
-          <div className="rounded-2xl border border-border bg-card p-5 sm:p-8 flex flex-col items-center justify-center text-center space-y-3 shadow-xs">
-            <div className="w-11 h-11 rounded-2xl bg-secondary border border-border flex items-center justify-center">
-              <Lock className="w-5 h-5 text-sky-500" />
-            </div>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-              Pro &amp; Premium Feature
-            </span>
-            <h3 className="text-base sm:text-lg font-bold text-foreground">Pre-Trade Discipline Checklist</h3>
-            <p className="text-xs sm:text-sm text-muted-foreground max-w-md">
-              Create your own pre-trade checklist, tick items before entering trades, and measure compliance vs. win rate. Upgrade to Pro to unlock.
-            </p>
-            <a
-              href="/pricing"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold hover:bg-sky-600 transition-colors"
-            >
-              <Sparkles size={13} />
-              <span>Upgrade to Pro</span>
-            </a>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-xs space-y-4 sm:space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-3.5 sm:pb-4">
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
-                  <ListChecks size={18} className="text-emerald-500 shrink-0" />
-                  <span>Pre-Trade Discipline Checklist</span>
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                  Build your pre-trade checklist, tick items before executing, and track checklist adherence across logged trades.
-                </p>
-              </div>
-              <div className="flex items-center flex-wrap gap-2 shrink-0">
-                <span className="text-[11px] sm:text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  {checklistStats.complianceRate}% Compliance
-                </span>
-                {checklistRules.length > 0 && (
-                  <span className="text-[11px] sm:text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-secondary text-foreground border border-border">
-                    {tickedRuleIds.filter((id) => checklistRules.some((r) => r.id === id)).length}/{checklistRules.length} Ready
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-              {/* Left 5 Cols: Trade Compliance Metrics */}
-              <div className="lg:col-span-5 space-y-3">
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                  <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1 min-w-0">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold block truncate">
-                      Followed Checklist
-                    </span>
-                    <div className="text-lg sm:text-xl font-black font-mono text-foreground">
-                      {checklistStats.compliantWinRate}% <span className="text-[11px] font-normal text-muted-foreground">WR</span>
-                    </div>
-                    <div className="text-[10px] sm:text-[11px] font-mono text-muted-foreground truncate">
-                      {checklistStats.compliantCount}t ·{" "}
-                      <span className={checklistStats.compliantPnl >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
-                        {displayMoney(checklistStats.compliantPnl)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 sm:p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/20 space-y-1 min-w-0">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400 font-bold block truncate">
-                      Broke / Skipped
-                    </span>
-                    <div className="text-lg sm:text-xl font-black font-mono text-foreground">
-                      {checklistStats.brokenWinRate}% <span className="text-[11px] font-normal text-muted-foreground">WR</span>
-                    </div>
-                    <div className="text-[10px] sm:text-[11px] font-mono text-muted-foreground truncate">
-                      {checklistStats.brokenCount}t ·{" "}
-                      <span className={checklistStats.brokenPnl >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
-                        {displayMoney(checklistStats.brokenPnl)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {checklistStats.brokenRuleCounts.length > 0 && (
-                  <div className="p-3 sm:p-3.5 rounded-xl bg-secondary/30 border border-border/70 space-y-2">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-bold block">
-                      Most Violated Rules
-                    </span>
-                    <div className="space-y-1.5">
-                      {checklistStats.brokenRuleCounts.map((item) => (
-                        <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
-                          <span className="text-foreground truncate">{item.text}</span>
-                          <span className="font-mono font-bold text-rose-500 shrink-0">{item.count}x</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleAuditKey(k)}
+                      aria-expanded={isOpen}
+                      className="w-full p-4 text-left cursor-pointer space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              !hasData ? "bg-muted-foreground/50" : isGreen ? "bg-emerald-500" : "bg-rose-500 animate-pulse"
+                            }`}
+                          />
+                          <span className="text-xs font-semibold text-foreground truncate">{item.title}</span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+                        <ChevronDown
+                          size={14}
+                          className={`text-muted-foreground shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                        />
+                      </div>
 
-              {/* Right 7 Cols: Create & Tick Pre-Trade Checklist */}
-              <div className="lg:col-span-7 space-y-3">
-                <form onSubmit={handleAddChecklistRule} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    maxLength={160}
-                    value={newChecklistRule}
-                    onChange={(e) => setNewChecklistRule(e.target.value)}
-                    placeholder="Add a rule (e.g. Confirm HTF bias & stop-loss)..."
-                    className="flex-1 min-w-0 h-10 px-3 sm:px-3.5 rounded-xl border border-border bg-background text-xs sm:text-sm text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSavingRule || !newChecklistRule.trim()}
-                    className="h-10 px-3.5 sm:px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0 flex items-center gap-1.5"
-                  >
-                    <Plus size={14} />
-                    <span>Add</span>
-                  </button>
-                </form>
-
-                {checklistRules.length === 0 ? (
-                  <div className="p-4 sm:p-5 rounded-xl border border-dashed border-border bg-secondary/20 text-center text-xs text-muted-foreground leading-relaxed">
-                    No pre-trade checklist items yet. Add your first rule above and it will appear automatically in the Log Trade modal.
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
-                    {checklistRules.map((rule) => {
-                      const isTicked = tickedRuleIds.includes(rule.id);
-                      return (
-                        <div
-                          key={rule.id}
-                          className={`flex items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5 rounded-xl border transition-all ${
-                            isTicked
-                              ? "bg-emerald-500/10 border-emerald-500/30"
-                              : "bg-secondary/30 border-border hover:bg-secondary/50"
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span
+                          className={`text-xl font-bold font-mono tabular-nums ${
+                            !hasData ? "text-muted-foreground" : isGreen ? "text-emerald-500" : "text-rose-500"
                           }`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleChecklistTick(rule.id)}
-                            className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
-                          >
-                            <span
-                              className={`w-4 h-4 mt-0.5 sm:mt-0 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                                isTicked
-                                  ? "bg-emerald-500 border-emerald-500 text-white"
-                                  : "border-muted-foreground/50 bg-background"
+                          {hasData ? `${wr}% WR` : "—"}
+                        </span>
+                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                          {hasData ? `${item.stat.wins}/${item.stat.total} trades won` : "No data yet"}
+                        </span>
+                      </div>
+
+                      {/* Gauge bar with 50% benchmark marker */}
+                      <div className="relative h-1.5 w-full rounded-full bg-border/60 overflow-visible">
+                        {hasData && (
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              isGreen ? "bg-emerald-500" : "bg-rose-500"
+                            }`}
+                            style={{ width: `${Math.max(2, Math.min(100, wr))}%` }}
+                          />
+                        )}
+                        <span
+                          className="absolute -top-0.5 bottom-[-2px] left-1/2 w-[1.5px] bg-foreground/30 rounded-full"
+                          title="50% benchmark"
+                        />
+                      </div>
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="px-4 pb-4 pt-2 border-t border-border/50 space-y-1.5 text-xs">
+                            <p className="text-muted-foreground leading-relaxed">{item.definition}</p>
+                            <p
+                              className={`leading-snug ${
+                                !hasData
+                                  ? "text-muted-foreground"
+                                  : isGreen
+                                  ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                                  : "text-rose-600 dark:text-rose-400 font-semibold"
                               }`}
                             >
-                              {isTicked && <Check size={11} strokeWidth={3} />}
-                            </span>
-                            <span
-                              className={`text-xs sm:text-sm font-medium leading-snug break-words ${
-                                isTicked ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"
-                              }`}
-                            >
-                              {rule.text}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteChecklistRule(rule.id)}
-                            title="Delete rule"
-                            className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      );
-                    })}
+                              {!hasData
+                                ? "No trades taken in this post-loss state within the selected date range."
+                                : isGreen
+                                ? item.greenMsg
+                                : item.redMsg}
+                            </p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
-                )}
-              </div>
+                );
+              })}
             </div>
           </div>
         )}
-      </LazyViewportSection>
+      </div>
 
       {/* 3. What mistakes cost & Emotion and results */}
       <LazyViewportSection minHeight="260px">

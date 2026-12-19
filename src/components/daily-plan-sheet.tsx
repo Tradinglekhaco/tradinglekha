@@ -95,15 +95,18 @@ export function DailyPlanSheet({
       setIsEditingChecklist(false);
 
       const allIds = dayTrades.map((t, i) => String(t.id || `trade-${i}`));
+      const validSavedIds = Array.isArray(loaded.selectedTradeIds)
+        ? loaded.selectedTradeIds.filter((id) => allIds.includes(String(id)))
+        : [];
       setSelectedTradeIds(
-        loaded.selectedTradeIds && loaded.selectedTradeIds.length > 0
-          ? loaded.selectedTradeIds
-          : allIds
+        validSavedIds.length > 0 ? validSavedIds : allIds
       );
 
-      if (loaded.planText?.trim()) {
+      const hasSavedPlan = Boolean(loaded.planText?.trim() || loaded.updatedAt);
+
+      if (hasSavedPlan) {
         setPlan(loaded);
-        setDraftPlanText(loaded.planText);
+        setDraftPlanText(loaded.planText || "");
         setReviewNote(loaded.reviewNote || "");
         setIsWritingPlan(false);
         setIsPrefilledFromDefault(false);
@@ -125,14 +128,14 @@ export function DailyPlanSheet({
         setReviewNote("");
         setIsWritingPlan(false);
         setIsPrefilledFromDefault(true);
-        setStep(initialStep || "plan");
+        setStep("plan");
       } else {
         setPlan(loaded);
         setDraftPlanText("");
         setReviewNote(loaded.reviewNote || "");
         setIsWritingPlan(true);
         setIsPrefilledFromDefault(false);
-        setStep(initialStep || "plan");
+        setStep("plan");
       }
     }
   }, [isOpen, dateKey, dayTrades.length, initialStep]);
@@ -950,20 +953,28 @@ export function DailyPlanSheet({
                 <button
                   type="button"
                   onClick={() => {
-                    playSound("click");
                     const updated: DailyPlanData = {
                       ...plan,
                       updatedAt: new Date().toISOString(),
                     };
                     setPlan(updated);
                     saveDailyPlan(updated);
+                    setIsPrefilledFromDefault(false);
+                    playSound("success_save");
                     onPlanSaved?.();
-                    onClose();
+                    if (dayTrades.length > 0) {
+                      const allIds = dayTrades.map((t, i) => String(t.id || `trade-${i}`));
+                      setSelectedTradeIds((prev) => (prev.length > 0 ? prev : allIds));
+                      toast.success("Plan saved — review your logged trades next.");
+                    } else {
+                      toast.success("Plan saved — log or select trades next.");
+                    }
+                    setStep("trades");
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
                 >
                   <Check size={14} />
-                  <span>Save Plan</span>
+                  <span>{dayTrades.length > 0 ? "Save Plan & Review Trades" : "Save Plan"}</span>
                 </button>
               </div>
                 </>
