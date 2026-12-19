@@ -13,6 +13,8 @@ export interface InsightBarProps {
   onViewTrades?: (tradeIds: string[]) => void;
   /** Optional URL for the mobile single-arrow inspect link. */
   inspectHref?: string;
+  /** Whether the user has Pro or Premium access for full Exclusive LekhaAlert details. */
+  isPro?: boolean;
   className?: string;
 }
 
@@ -21,6 +23,7 @@ export default function InsightBar({
   config,
   rotateMs = 9000,
   inspectHref = '/dashboard/analytics?tab=habits&section=behavioral-audit',
+  isPro = true,
   className,
 }: InsightBarProps) {
   const insights = useMemo(() => analyzeTrades(trades, config), [trades, config]);
@@ -28,7 +31,7 @@ export default function InsightBar({
   const [open, setOpen] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  const visible = insights;
+  const visible = isPro ? insights : insights.slice(0, 1);
   const idx = visible.length ? i % visible.length : 0;
   const cur = visible[idx];
 
@@ -58,7 +61,7 @@ export default function InsightBar({
 
         <div className="lk-text" key={cur.id}>
           <strong className="lk-head">{cur.headline}</strong>
-          {!open && <span className="lk-sub">{cur.message}</span>}
+          {isPro && !open && <span className="lk-sub">{cur.message}</span>}
         </div>
 
         <span className="lk-pill">{cur.metric}</span>
@@ -77,20 +80,22 @@ export default function InsightBar({
         </a>
 
         <div className="lk-ctrl">
-          {visible.length > 1 && (
+          {isPro && visible.length > 1 && (
             <>
               <button type="button" aria-label="Previous insight" onClick={() => go(-1)}>‹</button>
               <span className="lk-count">{idx + 1}/{visible.length}</span>
               <button type="button" aria-label="Next insight" onClick={() => go(1)}>›</button>
             </>
           )}
-          <button type="button" className="lk-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {open ? 'Less' : 'Details'}
-          </button>
+          {isPro && (
+            <button type="button" className="lk-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              {open ? 'Less' : 'Details'}
+            </button>
+          )}
           <a
             href={inspectHref}
-            aria-label="Inspect full LekhaAlert Audit in Analytics"
-            title="Inspect full LekhaAlert Audit in Analytics"
+            aria-label={isPro ? 'Inspect full LekhaAlert Audit in Analytics' : 'Open LekhaAlert in Analytics'}
+            title={isPro ? 'Inspect full LekhaAlert Audit in Analytics' : 'Open LekhaAlert in Analytics'}
             className="lk-inspect-arrow"
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -101,17 +106,19 @@ export default function InsightBar({
         </div>
       </div>
 
-      <div className={`lk-detail-wrap${open ? ' lk-detail-open' : ''}`} aria-hidden={!open}>
-        <div className="lk-detail-inner">
-          <div className="lk-detail">
-            <p>{cur.message}</p>
-            {cur.action && <p className="lk-action">{cur.action}</p>}
-            <div className="lk-foot">
-              <span>Based on {cur.sampleSize} trades{cur.recent ? ' · includes your recent trades' : ''}</span>
+      {isPro && (
+        <div className={`lk-detail-wrap${open ? ' lk-detail-open' : ''}`} aria-hidden={!open}>
+          <div className="lk-detail-inner">
+            <div className="lk-detail">
+              <p>{cur.message}</p>
+              {cur.action && <p className="lk-action">{cur.action}</p>}
+              <div className="lk-foot">
+                <span>Based on {cur.sampleSize} trades{cur.recent ? ' · includes your recent trades' : ''}</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

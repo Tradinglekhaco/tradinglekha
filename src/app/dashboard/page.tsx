@@ -1237,6 +1237,7 @@ export default function Home() {
         {/* Row 2: LekhaAlert Insight Bar (Rule-based Behavioral Coach) */}
         <InsightBar
           trades={insightTrades}
+          isPro={userTier !== "basic"}
           config={{
             currencySymbol: currency === "INR" ? "₹" : "$",
             locale: currency === "INR" ? "en-IN" : "en-US",

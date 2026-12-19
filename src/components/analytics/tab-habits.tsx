@@ -312,8 +312,33 @@ export function TabHabits({
     let after2LossesTotal = 0;
     let after2LossesWins = 0;
 
+    // Exclusive Pro & Premium: Tilt Cooldown Window (win rate & P&L by time gap after a loss)
+    const cooldownBuckets = {
+      revenge: { key: "revenge", label: "Under 15 min", tag: "Revenge Zone", total: 0, wins: 0, pnl: 0 },
+      reset: { key: "reset", label: "15–60 min", tag: "Reset Zone", total: 0, wins: 0, pnl: 0 },
+      composed: { key: "composed", label: "60+ min / Next day", tag: "Composed Zone", total: 0, wins: 0, pnl: 0 },
+    };
+    let lastLossExitMs = 0;
+
     for (const t of scoped) {
       const pnl = Number(t.netPnl ?? t.realizedPnl ?? t.pnl ?? 0);
+      const entryMs = new Date(t.entryTime || t.openedAt || t.createdAt || 0).getTime();
+      const exitMs = new Date(t.exitTime || t.closedAt || t.entryTime || t.openedAt || t.createdAt || 0).getTime();
+
+      if (lastLossExitMs > 0 && Number.isFinite(entryMs) && entryMs >= lastLossExitMs) {
+        const gapMin = (entryMs - lastLossExitMs) / 60000;
+        const target =
+          gapMin < 15
+            ? cooldownBuckets.revenge
+            : gapMin <= 60
+            ? cooldownBuckets.reset
+            : cooldownBuckets.composed;
+        target.total++;
+        if (pnl > 0) target.wins++;
+        target.pnl += pnl;
+        lastLossExitMs = 0;
+      }
+
       if (consecutiveLosses === 1) {
         after1LossTotal++;
         if (pnl > 0) after1LossWins++;
@@ -323,10 +348,36 @@ export function TabHabits({
       }
       if (pnl < 0) {
         consecutiveLosses++;
+        lastLossExitMs = Number.isFinite(exitMs) && exitMs > 0 ? exitMs : entryMs;
       } else if (pnl > 0) {
         consecutiveLosses = 0;
+        lastLossExitMs = 0;
       }
     }
+
+    const cooldownWindows = [
+      cooldownBuckets.revenge,
+      cooldownBuckets.reset,
+      cooldownBuckets.composed,
+    ].map((b) => ({
+      ...b,
+      winRate: b.total > 0 ? Math.round((b.wins / b.total) * 100) : null,
+    }));
+
+    const activeCooldowns = cooldownWindows.filter((w) => w.total > 0 && w.winRate !== null);
+    const bestCooldown =
+      activeCooldowns.length > 0
+        ? [...activeCooldowns].sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0))[0]
+        : null;
+    const revengeWindow = cooldownWindows[0];
+    const cooldownRecommendation =
+      revengeWindow.total > 0 && (revengeWindow.winRate ?? 100) < 50
+        ? `Avoid re-entering within 15 min of a loss (${revengeWindow.winRate}% WR). Wait ${
+            bestCooldown && bestCooldown.key !== "revenge" ? bestCooldown.label.toLowerCase() : "at least 15–60 min"
+          } to reset.`
+        : bestCooldown
+        ? `Strongest post-loss recovery is in the ${bestCooldown.label} window (${bestCooldown.winRate}% WR).`
+        : "Log sequential trades with timestamps after a loss to discover your safest cooldown window.";
 
     const tradeMap = new Map<string, any>();
     for (const t of trades) {
@@ -376,6 +427,8 @@ export function TabHabits({
         wins: after2LossesWins,
         winRate: after2LossesTotal > 0 ? Math.round((after2LossesWins / after2LossesTotal) * 100) : null,
       },
+      cooldownWindows,
+      cooldownRecommendation,
       getCategoryStats,
     };
   }, [scopedTrades, trades, auditResult.detailedAnomalies]);
@@ -1483,6 +1536,15 @@ export function TabHabits({
               <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
                 LekhaAlert Audit
               </h2>
+              {isPro ? (
+                <span className="text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                  Exclusive
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/60 shrink-0">
+                  Basic
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground pl-4 truncate">
               Practical habit check across Revenge, Overtrading, Martingale, FOMO, Impulse, Emotional &amp; Overconfidence
@@ -1654,7 +1716,7 @@ export function TabHabits({
           </div>
         </div>
 
-        {/* Key Insights (Top 4 most important, clean divide-y accordion) */}
+        {/* Key Insights (Basic: 1 headline teaser; Pro/Premium: Top 4 with full coaching & sample size) */}
         {engineInsights.length > 0 && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
@@ -1662,13 +1724,13 @@ export function TabHabits({
                 Key Insights
               </h3>
               <span className="text-[11px] font-mono text-muted-foreground">
-                {Math.min(4, engineInsights.length)} active
+                {isPro ? `${Math.min(4, engineInsights.length)} active` : "1 preview · Upgrade for all"}
               </span>
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/40 divide-y divide-border/60 overflow-hidden">
-              {engineInsights.slice(0, 4).map((ins) => {
+              {(isPro ? engineInsights.slice(0, 4) : engineInsights.slice(0, 1)).map((ins) => {
                 const k = `ins:${ins.id}`;
-                const isOpen = Boolean(expandedAuditKeys[k]);
+                const isOpen = isPro && Boolean(expandedAuditKeys[k]);
                 const isDanger = ins.tone === "danger";
                 const isWarn = ins.tone === "warning";
                 const isSuccess = ins.tone === "success";
@@ -1689,52 +1751,68 @@ export function TabHabits({
 
                 return (
                   <div key={ins.id} className="transition-colors hover:bg-secondary/20">
-                    <button
-                      type="button"
-                      onClick={() => toggleAuditKey(k)}
-                      aria-expanded={isOpen}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}${isDanger ? " animate-pulse" : ""}`} />
-                        <span className="text-xs sm:text-sm font-semibold text-foreground truncate">
-                          {ins.headline}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`text-[10px] sm:text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full border ${tonePill}`}>
+                    {isPro ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleAuditKey(k)}
+                        aria-expanded={isOpen}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}${isDanger ? " animate-pulse" : ""}`} />
+                          <span className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                            {ins.headline}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`text-[10px] sm:text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full border ${tonePill}`}>
+                            {ins.metric}
+                          </span>
+                          <ChevronDown
+                            size={14}
+                            className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                          />
+                        </div>
+                      </button>
+                    ) : (
+                      <div className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                          <span className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                            {ins.headline}
+                          </span>
+                        </div>
+                        <span className={`text-[10px] sm:text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full border shrink-0 ${tonePill}`}>
                           {ins.metric}
                         </span>
-                        <ChevronDown
-                          size={14}
-                          className={`text-muted-foreground transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                        />
                       </div>
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {isOpen && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                          className="overflow-hidden"
-                        >
-                          <div className="px-4 pb-4 pl-9 space-y-2.5 text-xs">
-                            <p className="text-muted-foreground leading-relaxed">{ins.message}</p>
-                            {ins.action && (
-                              <p className="font-medium text-foreground bg-secondary/40 border border-border/60 rounded-xl px-3 py-2">
-                                {ins.action}
+                    )}
+                    {isPro && (
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className="overflow-hidden"
+                          >
+                            <div className="px-4 pb-4 pl-9 space-y-2.5 text-xs">
+                              <p className="text-muted-foreground leading-relaxed">{ins.message}</p>
+                              {ins.action && (
+                                <p className="font-medium text-foreground bg-secondary/40 border border-border/60 rounded-xl px-3 py-2">
+                                  {ins.action}
+                                </p>
+                              )}
+                              <p className="text-[11px] text-muted-foreground font-mono">
+                                Evaluated across {ins.sampleSize} trade{ins.sampleSize === 1 ? "" : "s"}
+                                {ins.recent ? " · includes your recent trades" : ""}
                               </p>
-                            )}
-                            <p className="text-[11px] text-muted-foreground font-mono">
-                              Evaluated across {ins.sampleSize} trade{ins.sampleSize === 1 ? "" : "s"}
-                              {ins.recent ? " · includes your recent trades" : ""}
-                            </p>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    )}
                   </div>
                 );
               })}
@@ -1808,6 +1886,32 @@ export function TabHabits({
               const k = `habit:${cat.key}`;
               const isOpen = Boolean(expandedAuditKeys[k]);
               const barPct = clean ? 100 : Math.max(0, Math.min(100, stats.winRate));
+              if (!isPro) {
+                return (
+                  <div
+                    key={cat.key}
+                    className="rounded-2xl border border-border/60 bg-secondary/20 px-3.5 py-3 flex items-center justify-between gap-2 min-w-0"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isGreen ? "bg-emerald-500" : "bg-rose-500"
+                        }`}
+                      />
+                      <span className="text-xs font-semibold text-foreground truncate">
+                        {cat.name}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-mono font-semibold shrink-0 ${
+                        isGreen ? "text-emerald-500" : "text-rose-500"
+                      }`}
+                    >
+                      {clean ? "Clean" : "Flagged"}
+                    </span>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={cat.key}
@@ -1886,134 +1990,252 @@ export function TabHabits({
           </div>
         </div>
 
-        {/* Pro & Premium: Post-Loss Recovery Alerts (Clean gauge tiles with 50% threshold tick) */}
-        {isPro && (
-          <div className="space-y-2.5">
-            <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Post-Loss Recovery
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-              {[
-                {
-                  key: "after1",
-                  title: "After 1 Loss",
-                  stat: lekhaAuditStats.after1Loss,
-                  definition:
-                    "Measures your win rate on the very next trade you take immediately after a losing trade.",
-                  redMsg:
-                    "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
-                  greenMsg:
-                    "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
-                },
-                {
-                  key: "after2",
-                  title: "After 2 Consecutive Losses",
-                  stat: lekhaAuditStats.after2Losses,
-                  definition:
-                    "Measures your win rate on trades taken after two losing trades in a row, where emotional tilt and revenge risk are highest.",
-                  redMsg:
-                    "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
-                  greenMsg:
-                    "You are staying disciplined after two consecutive losses, maintaining a win rate of 50% or higher.",
-                },
-              ].map((item) => {
-                const hasData = item.stat.total > 0 && item.stat.winRate !== null;
-                const wr = hasData ? (item.stat.winRate ?? 0) : 0;
-                const isGreen = !hasData || wr >= 50;
-                const k = `postloss:${item.key}`;
-                const isOpen = Boolean(expandedAuditKeys[k]);
-                return (
-                  <div
-                    key={item.title}
-                    className={`rounded-2xl border bg-secondary/20 transition-colors ${
-                      isOpen ? "border-border" : "border-border/60"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleAuditKey(k)}
-                      aria-expanded={isOpen}
-                      className="w-full p-4 text-left cursor-pointer space-y-3"
+        {/* Pro & Premium Exclusive: Post-Loss Recovery & Tilt Cooldown Window */}
+        {isPro ? (
+          <div className="space-y-5">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  Post-Loss Recovery
+                </h3>
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                  Exclusive
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                {[
+                  {
+                    key: "after1",
+                    title: "After 1 Loss",
+                    stat: lekhaAuditStats.after1Loss,
+                    definition:
+                      "Measures your win rate on the very next trade you take immediately after a losing trade.",
+                    redMsg:
+                      "Your win rate after a single loss is below 50%. Do not jump into the next trade right away. Take a short break and review your setup first.",
+                    greenMsg:
+                      "You are handling single losses well, with a win rate of 50% or higher on the following trade.",
+                  },
+                  {
+                    key: "after2",
+                    title: "After 2 Consecutive Losses",
+                    stat: lekhaAuditStats.after2Losses,
+                    definition:
+                      "Measures your win rate on trades taken after two losing trades in a row, where emotional tilt and revenge risk are highest.",
+                    redMsg:
+                      "This is a serious risk to your capital. Your win rate after two losses in a row is below 50%. Stop trading for the session once you hit two consecutive losses.",
+                    greenMsg:
+                      "You are staying disciplined after two consecutive losses, maintaining a win rate of 50% or higher.",
+                  },
+                ].map((item) => {
+                  const hasData = item.stat.total > 0 && item.stat.winRate !== null;
+                  const wr = hasData ? (item.stat.winRate ?? 0) : 0;
+                  const isGreen = !hasData || wr >= 50;
+                  const k = `postloss:${item.key}`;
+                  const isOpen = Boolean(expandedAuditKeys[k]);
+                  return (
+                    <div
+                      key={item.title}
+                      className={`rounded-2xl border bg-secondary/20 transition-colors ${
+                        isOpen ? "border-border" : "border-border/60"
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleAuditKey(k)}
+                        aria-expanded={isOpen}
+                        className="w-full p-4 text-left cursor-pointer space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                !hasData ? "bg-muted-foreground/50" : isGreen ? "bg-emerald-500" : "bg-rose-500 animate-pulse"
+                              }`}
+                            />
+                            <span className="text-xs font-semibold text-foreground truncate">{item.title}</span>
+                          </div>
+                          <ChevronDown
+                            size={14}
+                            className={`text-muted-foreground shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+                          />
+                        </div>
+
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span
+                            className={`text-xl font-bold font-mono tabular-nums ${
+                              !hasData ? "text-muted-foreground" : isGreen ? "text-emerald-500" : "text-rose-500"
+                            }`}
+                          >
+                            {hasData ? `${wr}% WR` : "—"}
+                          </span>
+                          <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                            {hasData ? `${item.stat.wins}/${item.stat.total} trades won` : "No data yet"}
+                          </span>
+                        </div>
+
+                        {/* Gauge bar with 50% benchmark marker */}
+                        <div className="relative h-1.5 w-full rounded-full bg-border/60 overflow-visible">
+                          {hasData && (
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                isGreen ? "bg-emerald-500" : "bg-rose-500"
+                              }`}
+                              style={{ width: `${Math.max(2, Math.min(100, wr))}%` }}
+                            />
+                          )}
+                          <span
+                            className="absolute -top-0.5 bottom-[-2px] left-1/2 w-[1.5px] bg-foreground/30 rounded-full"
+                            title="50% benchmark"
+                          />
+                        </div>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className="overflow-hidden"
+                          >
+                            <div className="px-4 pb-4 pt-2 border-t border-border/50 space-y-1.5 text-xs">
+                              <p className="text-muted-foreground leading-relaxed">{item.definition}</p>
+                              <p
+                                className={`leading-snug ${
+                                  !hasData
+                                    ? "text-muted-foreground"
+                                    : isGreen
+                                    ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                                    : "text-rose-600 dark:text-rose-400 font-semibold"
+                                }`}
+                              >
+                                {!hasData
+                                  ? "No trades taken in this post-loss state within the selected date range."
+                                  : isGreen
+                                  ? item.greenMsg
+                                  : item.redMsg}
+                              </p>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* NEW Exclusive Pro & Premium Analysis: Tilt Cooldown Window */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  Tilt Cooldown Window
+                </h3>
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                  Exclusive
+                </span>
+              </div>
+              <div className="rounded-2xl border border-border/60 bg-secondary/20 p-4 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {lekhaAuditStats.cooldownWindows.map((w) => {
+                    const hasData = w.total > 0 && w.winRate !== null;
+                    const wr = hasData ? (w.winRate ?? 0) : 0;
+                    const isGreen = !hasData || wr >= 50;
+                    return (
+                      <div
+                        key={w.key}
+                        className="rounded-xl border border-border/60 bg-card/70 p-3 space-y-2 min-w-0"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-foreground truncate">
+                            {w.label}
+                          </span>
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
-                              !hasData ? "bg-muted-foreground/50" : isGreen ? "bg-emerald-500" : "bg-rose-500 animate-pulse"
+                              !hasData
+                                ? "bg-muted-foreground/40"
+                                : isGreen
+                                ? "bg-emerald-500"
+                                : "bg-rose-500"
                             }`}
                           />
-                          <span className="text-xs font-semibold text-foreground truncate">{item.title}</span>
                         </div>
-                        <ChevronDown
-                          size={14}
-                          className={`text-muted-foreground shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                        />
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`text-xl font-bold font-mono tabular-nums ${
-                            !hasData ? "text-muted-foreground" : isGreen ? "text-emerald-500" : "text-rose-500"
-                          }`}
-                        >
-                          {hasData ? `${wr}% WR` : "—"}
-                        </span>
-                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
-                          {hasData ? `${item.stat.wins}/${item.stat.total} trades won` : "No data yet"}
-                        </span>
-                      </div>
-
-                      {/* Gauge bar with 50% benchmark marker */}
-                      <div className="relative h-1.5 w-full rounded-full bg-border/60 overflow-visible">
-                        {hasData && (
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isGreen ? "bg-emerald-500" : "bg-rose-500"
+                        <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                          <span
+                            className={`text-lg font-bold ${
+                              !hasData
+                                ? "text-muted-foreground"
+                                : isGreen
+                                ? "text-emerald-500"
+                                : "text-rose-500"
                             }`}
-                            style={{ width: `${Math.max(2, Math.min(100, wr))}%` }}
+                          >
+                            {hasData ? `${wr}% WR` : "—"}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                            {hasData ? `${w.wins}/${w.total}t` : "0t"}
+                          </span>
+                        </div>
+                        <div className="relative h-1.5 w-full rounded-full bg-border/60 overflow-visible">
+                          {hasData && (
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                isGreen ? "bg-emerald-500" : "bg-rose-500"
+                              }`}
+                              style={{ width: `${Math.max(2, Math.min(100, wr))}%` }}
+                            />
+                          )}
+                          <span
+                            className="absolute -top-0.5 bottom-[-2px] left-1/2 w-[1.5px] bg-foreground/30 rounded-full"
+                            title="50% benchmark"
                           />
-                        )}
-                        <span
-                          className="absolute -top-0.5 bottom-[-2px] left-1/2 w-[1.5px] bg-foreground/30 rounded-full"
-                          title="50% benchmark"
-                        />
-                      </div>
-                    </button>
-
-                    <AnimatePresence initial={false}>
-                      {isOpen && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                          className="overflow-hidden"
-                        >
-                          <div className="px-4 pb-4 pt-2 border-t border-border/50 space-y-1.5 text-xs">
-                            <p className="text-muted-foreground leading-relaxed">{item.definition}</p>
-                            <p
-                              className={`leading-snug ${
-                                !hasData
-                                  ? "text-muted-foreground"
-                                  : isGreen
-                                  ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                                  : "text-rose-600 dark:text-rose-400 font-semibold"
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono gap-2">
+                          <span className="text-muted-foreground truncate">{w.tag}</span>
+                          {hasData && (
+                            <span
+                              className={`font-semibold tabular-nums shrink-0 ${
+                                w.pnl >= 0 ? "text-emerald-500" : "text-rose-500"
                               }`}
                             >
-                              {!hasData
-                                ? "No trades taken in this post-loss state within the selected date range."
-                                : isGreen
-                                ? item.greenMsg
-                                : item.redMsg}
-                            </p>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
+                              {formatCompactAxis(w.pnl)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed pt-1 border-t border-border/50">
+                  {lekhaAuditStats.cooldownRecommendation}
+                </p>
+              </div>
             </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border/70 bg-secondary/20 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-center gap-2">
+                <Lock size={14} className="text-foreground shrink-0" />
+                <h3 className="text-xs sm:text-sm font-bold text-foreground">
+                  Exclusive LekhaAlert Analysis
+                </h3>
+                <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-muted-foreground shrink-0">
+                  Pro &amp; Premium
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
+                Unlock full Key Insights with exact trade counts &amp; coaching playbooks, Post-Loss Recovery (after 1 &amp; 2 consecutive losses), deep habit win-rate breakdowns, and your personal Tilt Cooldown Window.
+              </p>
+            </div>
+            <a
+              href="/pricing"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity shrink-0 whitespace-nowrap"
+            >
+              <Sparkles size={13} />
+              <span>Upgrade to Pro</span>
+            </a>
           </div>
         )}
       </div>

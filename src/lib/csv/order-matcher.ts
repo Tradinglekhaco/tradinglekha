@@ -12,6 +12,7 @@
 
 import { ParsedCsvTrade } from "@/components/log-trade-modal";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
+import { resolveFuturesMultiplier } from "@/lib/trade-math";
 
 export interface RawExecutionFill {
   rowNumber: number;
@@ -183,10 +184,14 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         const entryTime = head.timestamp;
         const exitTime = fill.timestamp;
 
-        // Formula: LONG = (Sell - Buy) * Qty, SHORT = (Buy - Sell) * Qty
+        // Apply contract multiplier for CME/US futures (e.g. ESZ6=50, MESZ6=5, NQZ6=20, MNQZ6=2)
+        const futuresMult = resolveFuturesMultiplier(symbol);
+        const mult = futuresMult ?? 1;
+
+        // Formula: LONG = (Sell - Buy) * Qty * Mult, SHORT = (Buy - Sell) * Qty * Mult
         const grossPnl = isLong
-          ? Number(((exitPrice - entryPrice) * matchQty).toFixed(2))
-          : Number(((entryPrice - exitPrice) * matchQty).toFixed(2));
+          ? Number(((exitPrice - entryPrice) * matchQty * mult).toFixed(2))
+          : Number(((entryPrice - exitPrice) * matchQty * mult).toFixed(2));
 
         // Pro-rate fees
         const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 1;
@@ -204,6 +209,7 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           symbol,
           side: isLong ? "LONG" : "SHORT",
           size: matchQty,
+          multiplier: mult,
           entryPrice,
           exitPrice,
           entryTime,
@@ -214,12 +220,12 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           realizedPnl: netPnl,
           brokerTradeId: combinedId,
           brokerName: fill.brokerName || head.brokerName || "Broker Execution Log",
-          currency: fill.currency || head.currency || "INR",
-          assetClass: fill.assetClass || head.assetClass || "Indian Equities",
+          currency: futuresMult ? "USD" : (fill.currency || head.currency || "INR"),
+          assetClass: futuresMult ? "Futures" : (fill.assetClass || head.assetClass || "Indian Equities"),
           accountTag: fill.accountTag || head.accountTag || null,
           stopLoss: null,
           target: null,
-          riskAmount: Number((entryPrice * matchQty).toFixed(2)),
+          riskAmount: Number((entryPrice * matchQty * mult).toFixed(2)),
           riskReward: null,
           timeframe:
             normalizeTimeframe(fill.timeframe) ||

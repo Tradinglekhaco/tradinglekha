@@ -30,24 +30,42 @@ export const MARKET_TYPE_OPTIONS: {
   { value: "Others", label: "Others / Custom", defaultMultiplier: 1, hint: "Manual P&L or linear" },
 ];
 
+const FUTURES_MONTH_SUFFIX = "(?:\\b|[FGHJKMNQUVXZ]\\d{1,2}\\b)";
+
 const FUTURES_INDEX_MULTIPLIERS: Array<{ pattern: RegExp; multiplier: number }> = [
-  { pattern: /^MES\b/i, multiplier: 5 },
-  { pattern: /^MNQ\b/i, multiplier: 2 },
-  { pattern: /^MYM\b/i, multiplier: 0.5 },
-  { pattern: /^M2K\b/i, multiplier: 5 },
-  { pattern: /^ES\b/i, multiplier: 50 },
-  { pattern: /^NQ\b/i, multiplier: 20 },
-  { pattern: /^YM\b/i, multiplier: 5 },
-  { pattern: /^RTY\b/i, multiplier: 50 },
-  { pattern: /^CL\b|CRUDE/i, multiplier: 1000 },
-  { pattern: /^GC\b|XAU|GOLD/i, multiplier: 100 },
-  { pattern: /^SI\b|XAG|SILVER/i, multiplier: 5000 },
+  { pattern: new RegExp(`^MES${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 5 },
+  { pattern: new RegExp(`^MNQ${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 2 },
+  { pattern: new RegExp(`^MYM${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 0.5 },
+  { pattern: new RegExp(`^M2K${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 5 },
+  { pattern: new RegExp(`^MCL${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 100 },
+  { pattern: new RegExp(`^MGC${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 10 },
+  { pattern: new RegExp(`^SIL${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 1000 },
+  { pattern: new RegExp(`^ES${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 50 },
+  { pattern: new RegExp(`^NQ${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 20 },
+  { pattern: new RegExp(`^YM${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 5 },
+  { pattern: new RegExp(`^RTY${FUTURES_MONTH_SUFFIX}`, "i"), multiplier: 50 },
+  { pattern: new RegExp(`^CL${FUTURES_MONTH_SUFFIX}|CRUDE`, "i"), multiplier: 1000 },
+  { pattern: new RegExp(`^GC${FUTURES_MONTH_SUFFIX}|XAU|GOLD`, "i"), multiplier: 100 },
+  { pattern: new RegExp(`^SI${FUTURES_MONTH_SUFFIX}|XAG|SILVER`, "i"), multiplier: 5000 },
   { pattern: /BANKNIFTY/i, multiplier: 30 },
   { pattern: /FINNIFTY/i, multiplier: 65 },
   { pattern: /MIDCPNIFTY/i, multiplier: 120 },
   { pattern: /NIFTY/i, multiplier: 75 },
   { pattern: /SENSEX/i, multiplier: 20 },
 ];
+
+export const US_FUTURES_CONTRACT_PATTERN =
+  /^(?:MES|MNQ|MYM|M2K|MCL|MGC|SIL|ES|NQ|YM|RTY|CL|GC|SI)[FGHJKMNQUVXZ]\d{1,2}$/i;
+
+export function resolveFuturesMultiplier(symbol?: string | null): number | null {
+  const sym = String(symbol || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!sym) return null;
+  if (!US_FUTURES_CONTRACT_PATTERN.test(sym)) return null;
+  for (const entry of FUTURES_INDEX_MULTIPLIERS) {
+    if (entry.pattern.test(sym)) return entry.multiplier;
+  }
+  return null;
+}
 
 export function normalizeMarketType(raw?: string | null): MarketTypeOption {
   const s = String(raw || "").toLowerCase().trim();

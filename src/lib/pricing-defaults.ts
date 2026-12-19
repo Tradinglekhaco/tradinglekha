@@ -59,6 +59,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
     usdAmount: 3.49,
     features: [
       "Everything in Essential",
+      "Exclusive Lekha Alert: Post-Loss Recovery, Tilt Cooldown & Deep Insights",
       "Trade Log: Manual Entry & Bulk CSV Import",
       "Advanced Analytics: Performance, Time, Habits, Insights & Risk",
       "Discipline Board: Track Your Trading Discipline",
@@ -95,6 +96,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
     usdAmount: 26.99,
     features: [
       "Everything in Essential",
+      "Exclusive Lekha Alert: Post-Loss Recovery, Tilt Cooldown & Deep Insights",
       "Trade Log: Manual Entry & Bulk CSV Import",
       "Advanced Analytics: Performance, Time, Habits, Insights & Risk",
       "Discipline Board: Track Your Trading Discipline",
@@ -131,6 +133,7 @@ export const DEFAULT_PRICING_CONFIG: DynamicPricingConfig = {
     usdAmount: 0,
     features: [
       "Everything in Pro",
+      "Exclusive Lekha Alert: Post-Loss Recovery, Tilt Cooldown & Deep Insights",
       "Trade Replay — Revisit Your Trading Decisions",
       "Trading Coach — Learn From Your Trades",
       "Lifetime Trade History Access",

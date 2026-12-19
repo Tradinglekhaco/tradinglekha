@@ -49,6 +49,7 @@ const FEATURE_CATEGORIES: ComparisonCategory[] = [
     rows: [
       { feature: "Discipline Board & Trading Discipline Tracking", essential: false, pro: true, premium: "Complete" },
       { feature: "Lekha Alert", essential: true, pro: true, premium: true },
+      { feature: "Exclusive Lekha Alert (Post-Loss Recovery, Tilt Cooldown & Deep Insights)", essential: false, pro: true, premium: true },
       { feature: "Psychology Tracker & Cognitive Radar", essential: false, pro: true, premium: "Complete" },
       { feature: "Risk Analytics & Risk per Trade Calculation", essential: false, pro: true, premium: true },
       { feature: "Position Size Calculation", essential: false, pro: true, premium: true },

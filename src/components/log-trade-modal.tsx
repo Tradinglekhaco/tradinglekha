@@ -2649,7 +2649,7 @@ export function LogTradeModal({
             entryPrice: m.entryPrice,
             exitPrice: m.exitPrice,
             size: m.size,
-            multiplier: 1,
+            multiplier: m.multiplier || 1,
             marketType: m.assetClass,
             tradeMode: "NORMAL",
           });
