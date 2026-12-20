@@ -823,62 +823,68 @@ export function PersonaCardClient({
       ctx.drawImage(trophyImg, drawX, drawY, drawW, drawH);
     }
 
-    // 7. Clean Balanced Editorial Metrics tucked closer to the transparent trophy
+    // 7. Exact Box-Aligned Editorial Metrics flanking the dead-center transparent trophy
+    // Row 1 (Box 3 Left ↔ Box 4 Right): Net P&L | Win Rate
+    // Row 2 (Box 5 Left ↔ Box 6 Right): Best Trade | Trades
     const isProfit = metrics.netPnl >= 0;
     const pnlColor = isProfit ? "#16A34A" : "#E11D48";
-    const midY = 995;
-    const leftX = 96;
-    const rightX = W - 96;
+    const row1Y = 1005;
+    const row2Y = 1170;
+    const leftX = 90;
+    const rightX = W - 90;
 
     ctx.save();
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
 
+    // Box 3: Net P&L
     ctx.fillStyle = "#334155";
     ctx.font = `700 32px ${fontFamily}`;
-    ctx.fillText("Net P&L", leftX, midY);
+    ctx.fillText("Net P&L", leftX, row1Y);
 
     const netPnlStr = fmtPnl(metrics.netPnl);
-    let pnlSize = 74;
+    let pnlSize = 68;
     ctx.font = `900 ${pnlSize}px ${fontFamily}`;
-    while (ctx.measureText(netPnlStr).width > 330 && pnlSize > 38) {
+    while (ctx.measureText(netPnlStr).width > 300 && pnlSize > 36) {
       pnlSize -= 2;
       ctx.font = `900 ${pnlSize}px ${fontFamily}`;
     }
     ctx.fillStyle = pnlColor;
-    ctx.fillText(netPnlStr, leftX, midY + 70);
+    ctx.fillText(netPnlStr, leftX, row1Y + 66);
 
+    // Box 5: Best Trade
     ctx.fillStyle = "#475569";
-    ctx.font = `600 28px ${fontFamily}`;
-    ctx.fillText("Best Trade", leftX, midY + 148);
+    ctx.font = `700 30px ${fontFamily}`;
+    ctx.fillText("Best Trade", leftX, row2Y);
 
     const bestStr = fmtPnl(metrics.bestTrade);
-    let bestSize = 48;
+    let bestSize = 52;
     ctx.font = `900 ${bestSize}px ${fontFamily}`;
-    while (ctx.measureText(bestStr).width > 320 && bestSize > 28) {
+    while (ctx.measureText(bestStr).width > 290 && bestSize > 28) {
       bestSize -= 2;
       ctx.font = `900 ${bestSize}px ${fontFamily}`;
     }
     ctx.fillStyle = "#0F172A";
-    ctx.fillText(bestStr, leftX, midY + 202);
+    ctx.fillText(bestStr, leftX, row2Y + 58);
 
-    // Right side: Win Rate + Trade Count
+    // Box 4: Win Rate (exact same Y as Box 3)
     ctx.textAlign = "right";
     ctx.fillStyle = "#334155";
     ctx.font = `700 32px ${fontFamily}`;
-    ctx.fillText("Win Rate", rightX, midY);
+    ctx.fillText("Win Rate", rightX, row1Y);
 
     ctx.fillStyle = "#0F172A";
-    ctx.font = `900 78px ${fontFamily}`;
-    ctx.fillText(`${metrics.winRate}%`, rightX, midY + 72);
+    ctx.font = `900 72px ${fontFamily}`;
+    ctx.fillText(`${metrics.winRate}%`, rightX, row1Y + 66);
 
+    // Box 6: Trades count (exact same Y as Box 5)
     ctx.fillStyle = "#475569";
-    ctx.font = `600 34px ${fontFamily}`;
-    ctx.fillText(
-      `${metrics.totalTrades} ${metrics.totalTrades === 1 ? "Trade" : "Trades"}`,
-      rightX,
-      midY + 148
-    );
+    ctx.font = `700 30px ${fontFamily}`;
+    ctx.fillText("Trades", rightX, row2Y);
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = `900 58px ${fontFamily}`;
+    ctx.fillText(`${metrics.totalTrades}`, rightX, row2Y + 58);
     ctx.restore();
 
     // 8. Bottom Emerald CTA Pill: tradinglekha.com
@@ -1707,16 +1713,16 @@ export function PersonaCardClient({
                       </div>
                     </div>
 
-                    {/* Dead-center Transparent TL Trophy + Left/Right Anchored Metrics */}
+                    {/* Dead-center Transparent TL Trophy + Exact Box-Aligned Left/Right Metrics */}
                     <div className="relative w-full mt-4 sm:mt-5 flex items-center justify-center z-10">
-                      {/* Left Metrics (Net P&L + Best Trade) anchored to left side */}
-                      <div className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 text-left space-y-3 z-20">
+                      {/* Left Column: Box 3 (Net P&L) & Box 5 (Best Trade) */}
+                      <div className="absolute left-3.5 sm:left-5 top-[56%] -translate-y-1/2 text-left flex flex-col gap-5 sm:gap-6 z-20">
                         <div className="space-y-0.5">
-                          <div className="text-xs sm:text-[13px] font-bold text-slate-700 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
                             Net P&amp;L
                           </div>
                           <div
-                            className={`text-2xl sm:text-[30px] font-black leading-tight tabular-nums tracking-tight whitespace-nowrap ${
+                            className={`text-xl sm:text-[26px] font-black leading-tight tabular-nums tracking-tight whitespace-nowrap ${
                               isProfit ? "text-[#16A34A]" : "text-rose-600"
                             }`}
                           >
@@ -1724,10 +1730,10 @@ export function PersonaCardClient({
                           </div>
                         </div>
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-semibold text-slate-500 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
                             Best Trade
                           </div>
-                          <div className="text-base sm:text-lg font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
+                          <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
                             {fmtFullPnl(metrics.bestTrade)}
                           </div>
                         </div>
@@ -1747,16 +1753,23 @@ export function PersonaCardClient({
                         />
                       </div>
 
-                      {/* Right Metrics (Win Rate + Trade Count) anchored to right side */}
-                      <div className="absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 text-right space-y-2 z-20">
-                        <div className="text-xs sm:text-[13px] font-bold text-slate-700 leading-none">
-                          Win Rate
+                      {/* Right Column: Box 4 (Win Rate) & Box 6 (Trades) - exact same vertical rows as Left */}
+                      <div className="absolute right-3.5 sm:right-5 top-[56%] -translate-y-1/2 text-right flex flex-col gap-5 sm:gap-6 z-20">
+                        <div className="space-y-0.5">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                            Win Rate
+                          </div>
+                          <div className="text-xl sm:text-[26px] font-black text-slate-950 leading-tight tabular-nums tracking-tight whitespace-nowrap">
+                            {metrics.winRate}%
+                          </div>
                         </div>
-                        <div className="text-[26px] sm:text-[32px] font-black text-slate-950 leading-tight tabular-nums tracking-tight">
-                          {metrics.winRate}%
-                        </div>
-                        <div className="text-xs sm:text-sm font-semibold text-slate-600 leading-none whitespace-nowrap">
-                          {metrics.totalTrades} {metrics.totalTrades === 1 ? "Trade" : "Trades"}
+                        <div className="space-y-0.5">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                            Trades
+                          </div>
+                          <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
+                            {metrics.totalTrades}
+                          </div>
                         </div>
                       </div>
                     </div>

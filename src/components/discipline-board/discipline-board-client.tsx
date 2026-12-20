@@ -184,6 +184,8 @@ interface SessionHeatmap {
   days: string[];
   rows: HeatmapRow[];
   dailyScores?: (number | null)[];
+  dailyCounts?: number[];
+  violationsByDay?: number[];
   avgDiscipline?: number | null;
   strongestDay?: string | null;
   strongestDayScore?: number | null;
@@ -458,6 +460,20 @@ export function DisciplineBoardClient() {
   const [selectedCommitmentWeek, setSelectedCommitmentWeek] = useState<string>("");
   const [isUpdatingWeek, setIsUpdatingWeek] = useState(false);
   const [commitmentFilter, setCommitmentFilter] = useState<"all" | "auto" | "manual">("all");
+  const [heatmapTz, setHeatmapTz] = useState<string>("Asia/Kolkata");
+  const heatmapTzRef = useRef<string>("Asia/Kolkata");
+  const [heatmapView, setHeatmapView] = useState<"heatmap" | "calendar">("heatmap");
+  const [isUpdatingTz, setIsUpdatingTz] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tradinglekha_heatmap_tz");
+      if (saved) {
+        setHeatmapTz(saved);
+        heatmapTzRef.current = saved;
+      }
+    } catch {}
+  }, []);
   const [showAddCommitmentForm, setShowAddCommitmentForm] = useState(false);
   const [manualCommitmentText, setManualCommitmentText] = useState("");
   const [savingManualCommitment, setSavingManualCommitment] = useState(false);
@@ -608,8 +624,9 @@ export function DisciplineBoardClient() {
         : "";
 
     try {
+      const tzVal = heatmapTzRef.current || "Asia/Kolkata";
       const json = await dedupedFetch<DisciplineApiResponse>(
-        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${currentAcc}${customQuery}`,
+        `/api/discipline?week=${targetWeek}&timeframe=${timeframe}&accountId=${currentAcc}&tz=${encodeURIComponent(tzVal)}${customQuery}`,
         { tags: ["discipline"], forceRefresh: force, cacheTtlMs: DB_SYNC_INTERVAL_MS }
       );
       if (json) {
@@ -1431,6 +1448,7 @@ export function DisciplineBoardClient() {
                           <DisciplineTrendCard
                             trend={userDisc?.disciplineTrend}
                             globalTimeframe={timeframe}
+                            overallScore={userDisc?.score}
                           />
                         </div>
                       </div>
@@ -1815,140 +1833,256 @@ export function DisciplineBoardClient() {
           {/* ROW 3: When your discipline slips (Heatmap) & Today's Daily Plan */}
           <LazyViewportSection minHeight="240px">
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
-            {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
-            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} ${todayPlan ? "lg:col-span-7" : "lg:col-span-12"} p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3 shadow-xs max-w-full overflow-hidden`}>
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
-                {userDisc?.sessionHeatmap?.marketLabel && (
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/60 shrink-0">
-                    {userDisc.sessionHeatmap.marketLabel}
+            {/* Left Card: Global Trading Session Heatmap (matches reference, no right ring panel) */}
+            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} ${todayPlan ? "lg:col-span-7" : "lg:col-span-12"} p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3.5 shadow-xs max-w-full overflow-hidden`}>
+              {/* Top Bar: Title + Timezone Selector + Heatmap/Calendar Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h3 className="text-sm font-bold text-foreground truncate">When your discipline slips</h3>
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
+                    Global
                   </span>
-                )}
-              </div>
+                </div>
 
-              {/* Avg. discipline & Strongest day real summary strip */}
-              {(userDisc?.sessionHeatmap?.avgDiscipline !== null && userDisc?.sessionHeatmap?.avgDiscipline !== undefined) ||
-              userDisc?.sessionHeatmap?.strongestDay ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-border bg-secondary/35 p-2.5 sm:p-3">
-                    <div className="text-[10px] sm:text-[11px] text-muted-foreground font-medium">
-                      Avg. discipline
-                    </div>
-                    <div className="text-lg sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
-                      {userDisc?.sessionHeatmap?.avgDiscipline ?? 0}%
-                    </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Timezone Selector */}
+                  <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border border-border bg-secondary/40 text-[11px]">
+                    <span className="text-muted-foreground hidden sm:inline">TZ</span>
+                    <select
+                      aria-label="Heatmap timezone"
+                      value={heatmapTz}
+                      onChange={async (e) => {
+                        const nextTz = e.target.value;
+                        setHeatmapTz(nextTz);
+                        heatmapTzRef.current = nextTz;
+                        try {
+                          localStorage.setItem("tradinglekha_heatmap_tz", nextTz);
+                        } catch {}
+                        setIsUpdatingTz(true);
+                        try {
+                          await fetchDisciplineData(undefined, true);
+                        } finally {
+                          setIsUpdatingTz(false);
+                        }
+                      }}
+                      className="bg-transparent text-foreground font-medium outline-none cursor-pointer text-[11px]"
+                    >
+                      <option value="Asia/Kolkata">(GMT+5:30) Asia/Kolkata</option>
+                      <option value="UTC">(GMT+0:00) UTC</option>
+                      <option value="Europe/London">(GMT+0:00) Europe/London</option>
+                      <option value="America/New_York">(GMT-5:00) America/New_York</option>
+                      <option value="Asia/Dubai">(GMT+4:00) Asia/Dubai</option>
+                      <option value="Asia/Singapore">(GMT+8:00) Asia/Singapore</option>
+                      <option value="Asia/Tokyo">(GMT+9:00) Asia/Tokyo</option>
+                    </select>
                   </div>
-                  <div className="rounded-xl border border-border bg-secondary/35 p-2.5 sm:p-3">
-                    <div className="text-[10px] sm:text-[11px] text-muted-foreground font-medium">
-                      Strongest day
-                    </div>
-                    <div className="text-base sm:text-lg font-extrabold text-foreground leading-tight mt-0.5 truncate">
-                      {userDisc?.sessionHeatmap?.strongestDay || "—"}
-                    </div>
+
+                  {/* Heatmap | Calendar Toggle */}
+                  <div className="inline-flex items-center p-0.5 rounded-xl border border-border bg-secondary/50 text-[11px] font-semibold shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setHeatmapView("heatmap")}
+                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                        heatmapView === "heatmap"
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Heatmap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHeatmapView("calendar")}
+                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                        heatmapView === "calendar"
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Calendar
+                    </button>
                   </div>
                 </div>
-              ) : null}
+              </div>
 
-              {/* Heatmap Grid - fully visible on mobile without clipping */}
+              {/* Heatmap / Calendar Body */}
               {(() => {
-                const days = userDisc?.sessionHeatmap?.days || ["Mon", "Tue", "Wed", "Thu", "Fri"];
-                const gridStyle: React.CSSProperties = {
-                  gridTemplateColumns: `minmax(54px, 78px) repeat(${days.length}, minmax(0, 1fr))`,
-                };
-                const shortDay = (d: string) => (days.length > 5 ? d.slice(0, 2) : d.slice(0, 3));
-                return (
-                  <div className="w-full space-y-1.5 sm:space-y-2">
-                    {/* Header row: Days of week */}
-                    <div
-                      className="grid gap-1 sm:gap-2 text-center text-[10px] sm:text-xs text-muted-foreground font-semibold font-mono"
-                      style={gridStyle}
-                    >
-                      <span />
-                      {days.map((day) => (
-                        <span key={day} className="truncate">
-                          <span className="sm:hidden">{shortDay(day)}</span>
-                          <span className="hidden sm:inline">{day}</span>
-                        </span>
-                      ))}
-                    </div>
+                const days = userDisc?.sessionHeatmap?.days || ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+                const dailyScores = userDisc?.sessionHeatmap?.dailyScores || [];
+                const dailyCounts = userDisc?.sessionHeatmap?.dailyCounts || [];
+                const violationsByDay = userDisc?.sessionHeatmap?.violationsByDay || [];
+                const shortDay = (d: string) => d.slice(0, 2);
 
-                    {/* Session rows */}
-                    {(userDisc?.sessionHeatmap?.rows || []).map((row) => (
+                const getScoreCellStyle = (scoreVal: number | null | undefined) => {
+                  if (scoreVal === null || scoreVal === undefined) {
+                    return "bg-secondary/35 border-border/50 text-muted-foreground/50";
+                  }
+                  if (scoreVal >= 95) {
+                    return "bg-emerald-700 border-emerald-800 text-white font-extrabold";
+                  }
+                  if (scoreVal >= 85) {
+                    return "bg-emerald-300/85 border-emerald-400/70 text-emerald-950 dark:bg-emerald-700/70 dark:border-emerald-600 dark:text-emerald-50 font-bold";
+                  }
+                  if (scoreVal >= 70) {
+                    return "bg-emerald-100/90 border-emerald-200 text-emerald-900 dark:bg-emerald-900/45 dark:border-emerald-800/60 dark:text-emerald-200 font-semibold";
+                  }
+                  if (scoreVal >= 50) {
+                    return "bg-amber-200/80 border-amber-300 text-amber-950 dark:bg-amber-900/45 dark:border-amber-700/60 dark:text-amber-200 font-semibold";
+                  }
+                  return "bg-rose-200/80 border-rose-300 text-rose-950 dark:bg-rose-900/45 dark:border-rose-700/60 dark:text-rose-200 font-semibold";
+                };
+
+                if (heatmapView === "calendar") {
+                  return (
+                    <div className={`grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 transition-opacity ${isUpdatingTz ? "opacity-50" : "opacity-100"}`}>
+                      {days.map((day, idx) => {
+                        const sc = dailyScores[idx];
+                        const cnt = dailyCounts[idx] ?? 0;
+                        const viol = violationsByDay[idx] ?? 0;
+                        return (
+                          <div
+                            key={day}
+                            className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 min-h-[92px] ${getScoreCellStyle(sc)}`}
+                          >
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                              <span>{day}</span>
+                              {cnt > 0 && <span className="font-mono opacity-80">{cnt}t</span>}
+                            </div>
+                            <div>
+                              <div className="text-lg font-black font-mono leading-none">
+                                {sc !== null && sc !== undefined ? `${sc}%` : "—"}
+                              </div>
+                              <div className="text-[10px] opacity-80 mt-1">
+                                {cnt === 0 ? "No trades" : viol > 0 ? `${viol} violation${viol === 1 ? "" : "s"}` : "Clean day"}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                }
+
+                const gridStyle: React.CSSProperties = {
+                  gridTemplateColumns: `minmax(92px, 138px) repeat(${days.length}, minmax(0, 1fr))`,
+                };
+
+                return (
+                  <div className={`w-full overflow-x-auto transition-opacity ${isUpdatingTz ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
+                    <div className="min-w-[460px] space-y-1.5 sm:space-y-2">
+                      {/* Header row: Trading Session + Days */}
                       <div
-                        key={row.id}
-                        className="grid gap-1 sm:gap-2 items-center"
+                        className="grid gap-1 sm:gap-1.5 text-center text-[10px] sm:text-xs font-semibold text-muted-foreground pb-0.5"
                         style={gridStyle}
                       >
-                        <div className="text-left min-w-0 pr-0.5">
-                          <span className="text-[11px] sm:text-xs font-bold text-foreground block truncate leading-tight">
-                            {row.label}
+                        <span className="text-left text-foreground font-bold">Trading Session</span>
+                        {days.map((day) => (
+                          <span key={day} className="font-mono">
+                            <span className="sm:hidden">{shortDay(day)}</span>
+                            <span className="hidden sm:inline">{day}</span>
                           </span>
-                          <span className="text-[9px] sm:text-[10px] text-muted-foreground leading-tight block truncate">
-                            {row.timeRange}
-                          </span>
-                        </div>
+                        ))}
+                      </div>
 
-                        {row.scores.map((scoreVal, colIdx) => {
-                          if (scoreVal === null || scoreVal === undefined) {
-                            return (
-                              <div
-                                key={colIdx}
-                                className="h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono font-medium text-[11px] sm:text-xs border border-dashed border-border/50 bg-secondary/15 text-muted-foreground/40 select-none"
-                                title="No trades executed during this session"
-                              >
-                                —
-                              </div>
-                            );
-                          }
+                      {/* Global Session Rows */}
+                      {(userDisc?.sessionHeatmap?.rows || []).map((row) => (
+                        <div key={row.id} className="grid gap-1 sm:gap-1.5 items-center" style={gridStyle}>
+                          <div className="text-left min-w-0 pr-1">
+                            <span className="text-[11px] sm:text-xs font-bold text-foreground block truncate leading-tight">
+                              {row.label}
+                            </span>
+                            <span className="text-[9px] sm:text-[10px] text-muted-foreground leading-tight block truncate font-mono">
+                              {row.timeRange}
+                            </span>
+                          </div>
 
-                          // Balanced luminance dual-theme classes with high contrast in both Light & Dark modes
-                          let bgClass = "bg-rose-100/80 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/50 dark:text-rose-300";
-                          if (scoreVal >= 85) {
-                            bgClass = "bg-emerald-200/80 border-emerald-300 text-emerald-900 dark:bg-emerald-900/50 dark:border-emerald-600/50 dark:text-emerald-200 font-extrabold shadow-2xs";
-                          } else if (scoreVal >= 70) {
-                            bgClass = "bg-emerald-100/70 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800/40 dark:text-emerald-300";
-                          } else if (scoreVal >= 60) {
-                            bgClass = "bg-amber-100/80 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800/50 dark:text-amber-300";
-                          } else if (scoreVal >= 50) {
-                            bgClass = "bg-orange-100/80 border-orange-200 text-orange-800 dark:bg-orange-950/40 dark:border-orange-800/50 dark:text-orange-300";
-                          }
-
-                          return (
+                          {row.scores.map((scoreVal, colIdx) => (
                             <div
                               key={colIdx}
-                              className={`h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono font-bold text-[11px] sm:text-sm border transition-all duration-150 hover:scale-[1.04] hover:shadow-xs cursor-pointer ${bgClass}`}
+                              className={`h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono text-[10px] sm:text-xs border transition-all duration-150 hover:scale-[1.03] ${getScoreCellStyle(scoreVal)}`}
+                              title={
+                                scoreVal !== null && scoreVal !== undefined
+                                  ? `${row.label} · ${days[colIdx]}: ${scoreVal}% adherence`
+                                  : `${row.label} · ${days[colIdx]}: No trading`
+                              }
                             >
-                              {scoreVal}
+                              {scoreVal !== null && scoreVal !== undefined ? `${scoreVal}%` : "—"}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+
+                      {/* Daily Discipline Summary Row */}
+                      <div className="grid gap-1 sm:gap-1.5 items-center pt-1.5 border-t border-border/70" style={gridStyle}>
+                        <div className="text-left min-w-0 pr-1">
+                          <span className="text-[11px] sm:text-xs font-extrabold text-foreground block truncate">
+                            Daily Discipline
+                          </span>
+                        </div>
+                        {days.map((day, colIdx) => {
+                          const sc = dailyScores[colIdx];
+                          return (
+                            <div
+                              key={day}
+                              className={`h-9 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center font-mono text-[10px] sm:text-xs border ${getScoreCellStyle(sc)}`}
+                              title={
+                                sc !== null && sc !== undefined
+                                  ? `${day} Daily Discipline: ${sc}%`
+                                  : `${day}: No trades`
+                              }
+                            >
+                              {sc !== null && sc !== undefined ? `${sc}%` : "—"}
                             </div>
                           );
                         })}
                       </div>
-                    ))}
+                    </div>
                   </div>
                 );
               })()}
 
-              {/* Heatmap Legend & Analytical insight */}
-              <div className="space-y-3 pt-2 border-t border-border">
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                  <span>Weaker</span>
-                  <div className="flex items-center gap-1">
-                    <span className="w-3.5 h-3.5 rounded bg-rose-100/80 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-800/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-orange-100/80 border border-orange-200 dark:bg-orange-950/40 dark:border-orange-800/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-amber-100/80 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800/50" />
-                    <span className="w-3.5 h-3.5 rounded bg-emerald-100/70 border border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800/40" />
-                    <span className="w-3.5 h-3.5 rounded bg-emerald-200/80 border border-emerald-300 dark:bg-emerald-900/50 dark:border-emerald-600/50" />
-                  </div>
-                  <span>Stronger</span>
-                </div>
-
-                {userDisc?.sessionHeatmap?.insight && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                    <span className="leading-relaxed">{userDisc.sessionHeatmap.insight}</span>
-                  </div>
-                )}
+              {/* Exact 6-Bucket Legend Strip */}
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-2 border-t border-border text-[10px] sm:text-[11px] text-muted-foreground">
+                <span className="font-bold text-foreground">Discipline Score</span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-emerald-700 border border-emerald-800" />
+                  95–100% Excellent
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-emerald-300/85 border border-emerald-400/70" />
+                  85–94% Good
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-emerald-100/90 border border-emerald-200" />
+                  70–84% Average
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-amber-200/80 border border-amber-300" />
+                  50–69% Needs Work
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-rose-200/80 border border-rose-300" />
+                  &lt;50% Poor
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-secondary/40 border border-border/60" />
+                  No Trading
+                </span>
               </div>
+
+              {/* Real Key Takeaways */}
+              {(userDisc?.sessionHeatmap?.keyTakeaways || []).length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {(userDisc?.sessionHeatmap?.keyTakeaways || []).map((t, i) => (
+                    <div
+                      key={i}
+                      className="px-2.5 py-1.5 rounded-xl bg-secondary/40 border border-border/60 text-[11px] font-medium text-foreground"
+                    >
+                      {t}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
           {/* Right Card: Daily plan (Consistency Ring + Today's plan checklist) */}

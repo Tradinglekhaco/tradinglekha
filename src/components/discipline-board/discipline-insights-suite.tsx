@@ -2,6 +2,15 @@
 
 import React, { useState } from "react";
 import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+} from "recharts";
+import {
   TrendingUp,
   TrendingDown,
   Lightbulb,
@@ -64,9 +73,11 @@ export interface EnrichedPattern {
 export function DisciplineTrendCard({
   trend,
   globalTimeframe,
+  overallScore,
 }: {
   trend?: DisciplineTrendData;
   globalTimeframe?: string;
+  overallScore?: number | null;
 }) {
   const mapGlobalToPeriod = (tf?: string): "7d" | "14d" | "30d" | "all" => {
     const t = String(tf || "").toLowerCase();
@@ -96,6 +107,11 @@ export function DisciplineTrendCard({
   const activeBar = selectedIdx !== null ? bars[selectedIdx] : null;
   const delta = data.deltaVsPrev;
   const isUp = delta !== null && delta >= 0;
+  const matchesGlobal = period === mapGlobalToPeriod(globalTimeframe);
+  const displayedHeadlineScore =
+    matchesGlobal && typeof overallScore === "number" && Number.isFinite(overallScore)
+      ? Math.round(overallScore)
+      : data.avgScore;
 
   const barColor = (score: number | null) => {
     if (score === null) return "bg-secondary/60";
@@ -105,26 +121,10 @@ export function DisciplineTrendCard({
     return "bg-rose-400/80 dark:bg-rose-500/70";
   };
 
-  // Build XY line/area SVG coordinates for 14d & 30d views
+  // Build clean evenly-spaced points for Recharts LineChart (only real trading days, no squished pillar)
   const validPoints = bars
     .map((b, idx) => ({ ...b, idx }))
     .filter((b): b is TrendBar & { idx: number; score: number } => b.score !== null);
-
-  const W = 560;
-  const H = 148;
-  const padX = 16;
-  const padY = 16;
-  const getX = (idx: number) =>
-    bars.length > 1 ? padX + (idx / (bars.length - 1)) * (W - padX * 2) : W / 2;
-  const getY = (score: number) => padY + (1 - Math.max(0, Math.min(100, score)) / 100) * (H - padY * 2);
-
-  const linePath = validPoints
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${getX(p.idx).toFixed(1)} ${getY(p.score).toFixed(1)}`)
-    .join(" ");
-  const areaPath =
-    validPoints.length >= 2
-      ? `${linePath} L ${getX(validPoints[validPoints.length - 1].idx).toFixed(1)} ${H - padY} L ${getX(validPoints[0].idx).toFixed(1)} ${H - padY} Z`
-      : "";
 
   return (
     <div className="h-full rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-4 flex flex-col justify-between">
@@ -134,7 +134,7 @@ export function DisciplineTrendCard({
           <h3 className="text-sm font-bold text-foreground">Discipline trend</h3>
           <div className="flex items-baseline gap-2.5 mt-1 flex-wrap">
             <span className="text-2xl font-black font-mono text-foreground tabular-nums">
-              {data.avgScore}
+              {displayedHeadlineScore}
             </span>
             {delta !== null && (
               <span
@@ -210,75 +210,72 @@ export function DisciplineTrendCard({
               No trades logged in this {period === "14d" ? "14-day" : "30-day"} window yet.
             </div>
           ) : (
-            <>
-              <svg
-                viewBox={`0 0 ${W} ${H}`}
-                className="w-full h-36 overflow-visible"
-                preserveAspectRatio="none"
-                aria-label="Discipline score XY graph"
-              >
-                <defs>
-                  <linearGradient id="disc-trend-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
-                  </linearGradient>
-                </defs>
-                {[0, 50, 100].map((v) => (
-                  <line
-                    key={v}
-                    x1={padX}
-                    y1={getY(v)}
-                    x2={W - padX}
-                    y2={getY(v)}
-                    stroke="currentColor"
-                    className="text-border"
-                    strokeDasharray={v === 50 ? "3 3" : undefined}
-                    strokeWidth="1"
+            <div className="h-36 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={validPoints} margin={{ top: 10, right: 12, left: -24, bottom: 2 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10, fill: "currentColor" }}
+                    className="text-muted-foreground"
+                    tickLine={false}
+                    axisLine={false}
+                    interval="preserveStartEnd"
                   />
-                ))}
-                {areaPath && <path d={areaPath} fill="url(#disc-trend-grad)" />}
-                {linePath && validPoints.length >= 2 && (
-                  <path
-                    d={linePath}
-                    fill="none"
+                  <YAxis
+                    domain={[0, 100]}
+                    ticks={[0, 50, 100]}
+                    tick={{ fontSize: 10, fill: "currentColor" }}
+                    className="text-muted-foreground"
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <RechartsTooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: "10px",
+                      fontSize: "11px",
+                    }}
+                    formatter={(val: any, _name: any, item: any) => {
+                      const p = item?.payload;
+                      return [
+                        `${val} (${p?.tradeCount ?? 0} trade${p?.tradeCount === 1 ? "" : "s"}${
+                          p?.breaches > 0 ? ` · ${p.breaches} breach` : ""
+                        })`,
+                        "Score",
+                      ];
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="score"
                     stroke="#10b981"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
+                    strokeWidth={2.5}
+                    dot={(dotProps: any) => {
+                      const { cx, cy, payload } = dotProps;
+                      if (cx == null || cy == null || !payload) return <g key={dotProps.key} />;
+                      const fill = payload.score >= 70 ? "#10b981" : payload.score >= 50 ? "#f59e0b" : "#f43f5e";
+                      return (
+                        <circle
+                          key={payload.date}
+                          cx={cx}
+                          cy={cy}
+                          r={selectedIdx === payload.idx ? 5.5 : 4}
+                          fill={fill}
+                          stroke="hsl(var(--card))"
+                          strokeWidth={2}
+                          className="cursor-pointer"
+                          onClick={() => setSelectedIdx(selectedIdx === payload.idx ? null : payload.idx)}
+                        />
+                      );
+                    }}
+                    activeDot={{ r: 6, strokeWidth: 2, stroke: "hsl(var(--card))" }}
+                    isAnimationActive={false}
                   />
-                )}
-                {validPoints.length === 1 && (
-                  <line
-                    x1={getX(validPoints[0].idx)}
-                    y1={getY(validPoints[0].score)}
-                    x2={getX(validPoints[0].idx)}
-                    y2={H - padY}
-                    stroke="#10b981"
-                    strokeWidth="2"
-                    strokeDasharray="3 3"
-                  />
-                )}
-                {validPoints.map((p) => (
-                  <circle
-                    key={p.date}
-                    cx={getX(p.idx)}
-                    cy={getY(p.score)}
-                    r={selectedIdx === p.idx ? 6 : validPoints.length === 1 ? 6 : 4}
-                    className="cursor-pointer transition-all"
-                    fill={p.score >= 70 ? "#10b981" : p.score >= 50 ? "#f59e0b" : "#f43f5e"}
-                    stroke="var(--card)"
-                    strokeWidth="2"
-                    onClick={() => setSelectedIdx(selectedIdx === p.idx ? null : p.idx)}
-                  />
-                ))}
-              </svg>
-              <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground px-1">
-                <span>{bars[0]?.label}</span>
-                <span>{bars[Math.floor(bars.length / 2)]?.label}</span>
-                <span>{bars[bars.length - 1]?.label}</span>
-              </div>
-            </>
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           )}
         </div>
       )}

@@ -290,6 +290,17 @@ export async function GET(req: Request) {
     const timeframeParam = (searchParams.get("timeframe") || "30d").toLowerCase();
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
+    const tzParam = searchParams.get("tz") || "Asia/Kolkata";
+    const SUPPORTED_TZS = new Set([
+      "Asia/Kolkata",
+      "UTC",
+      "America/New_York",
+      "Europe/London",
+      "Asia/Tokyo",
+      "Asia/Dubai",
+      "Asia/Singapore",
+    ]);
+    const selectedHeatmapTz = SUPPORTED_TZS.has(tzParam) ? tzParam : "Asia/Kolkata";
     const forceRefresh = searchParams.get("refresh") === "true";
     const weekBounds = getWeekRange(weekParam);
 
@@ -1252,84 +1263,62 @@ export async function GET(req: Request) {
       }
     };
 
-    const detectedMarket = detectHeatmapMarket(relevantUserTrades);
-    const MARKET_SESSION_CONFIG = {
-      india: {
-        marketLabel: "India · IST",
-        timeZone: "Asia/Kolkata",
-        rows: [
-          { id: "open", label: "Open", timeRange: "9:15–10:30" },
-          { id: "midday", label: "Midday", timeRange: "10:30–13:30" },
-          { id: "close", label: "Close", timeRange: "13:30–15:30" },
-        ],
-        classify: (h: number) => (h < 10.5 ? "open" : h < 13.5 ? "midday" : "close"),
-      },
-      us: {
-        marketLabel: "US · ET",
-        timeZone: "America/New_York",
-        rows: [
-          { id: "open", label: "Open", timeRange: "9:30–11:00" },
-          { id: "midday", label: "Midday", timeRange: "11:00–14:00" },
-          { id: "close", label: "Close", timeRange: "14:00–16:00" },
-        ],
-        classify: (h: number) => (h < 11.0 ? "open" : h < 14.0 ? "midday" : "close"),
-      },
-      crypto: {
-        marketLabel: "Crypto · UTC",
-        timeZone: "UTC",
-        rows: [
-          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
-          { id: "midday", label: "Europe", timeRange: "08:00–16:00" },
-          { id: "close", label: "US", timeRange: "16:00–24:00" },
-        ],
-        classify: (h: number) => (h < 8 ? "open" : h < 16 ? "midday" : "close"),
-      },
-      forex: {
-        marketLabel: "Forex · UTC",
-        timeZone: "UTC",
-        rows: [
-          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
-          { id: "midday", label: "London", timeRange: "08:00–13:00" },
-          { id: "close", label: "NY", timeRange: "13:00–22:00" },
-        ],
-        classify: (h: number) => (h < 8 ? "open" : h < 13 ? "midday" : "close"),
-      },
-      global: {
-        marketLabel: "Global · UTC",
-        timeZone: "UTC",
-        rows: [
-          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
-          { id: "midday", label: "London", timeRange: "08:00–13:00" },
-          { id: "close", label: "NY", timeRange: "13:00–21:00" },
-        ],
-        classify: (h: number) => (h < 8 ? "open" : h < 13 ? "midday" : "close"),
-      },
-    } as const;
+    // ALWAYS use Global Trading Sessions (Asian, London, New York) with dynamic timezone conversion
+    const formatUtcHourInTz = (utcHour: number, timeZone: string): string => {
+      try {
+        const ref = new Date(Date.UTC(2026, 0, 15, utcHour, 0, 0));
+        return new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        }).format(ref);
+      } catch {
+        return `${String(utcHour).padStart(2, "0")}:00`;
+      }
+    };
 
-    const marketCfg = MARKET_SESSION_CONFIG[detectedMarket];
-    const hasWeekendTrades = relevantUserTrades.some((t) => {
-      if (!t.openedAt) return false;
-      const dow = getDayInTz(new Date(t.openedAt), marketCfg.timeZone);
-      return dow === 0 || dow === 6;
-    });
-    const includeWeekend = true;
+    const getTzOffsetLabel = (timeZone: string): string => {
+      const map: Record<string, string> = {
+        "Asia/Kolkata": "GMT+5:30",
+        UTC: "GMT+0:00",
+        "America/New_York": "GMT-5:00",
+        "Europe/London": "GMT+0:00",
+        "Asia/Tokyo": "GMT+9:00",
+        "Asia/Dubai": "GMT+4:00",
+        "Asia/Singapore": "GMT+8:00",
+      };
+      return map[timeZone] || "UTC";
+    };
+
+    const GLOBAL_SESSIONS = [
+      { id: "open", label: "Asian Session", startUtc: 0, endUtc: 8 },
+      { id: "midday", label: "London Session", startUtc: 8, endUtc: 13 },
+      { id: "close", label: "New York Session", startUtc: 13, endUtc: 22 },
+    ] as const;
+
+    const classifyGlobalUtcHour = (utcH: number): "open" | "midday" | "close" => {
+      if (utcH < 8) return "open";
+      if (utcH < 13) return "midday";
+      return "close";
+    };
+
     const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-    const sessionMatrix: Record<string, { total: number; disciplined: number }[]> = {
-      open: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
-      midday: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
-      close: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
+    const sessionMatrix: Record<string, { total: number; disciplined: number; violations: number }[]> = {
+      open: dayLabels.map(() => ({ total: 0, disciplined: 0, violations: 0 })),
+      midday: dayLabels.map(() => ({ total: 0, disciplined: 0, violations: 0 })),
+      close: dayLabels.map(() => ({ total: 0, disciplined: 0, violations: 0 })),
     };
 
     relevantUserTrades.forEach((t) => {
       if (!t.openedAt) return;
       const d = new Date(t.openedAt);
-      const dayOfWeek = getDayInTz(d, marketCfg.timeZone);
+      const dayOfWeek = getDayInTz(d, selectedHeatmapTz);
       // Map Mon=0 .. Fri=4, Sat=5, Sun=6
       const dayIdx = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-      if (!includeWeekend && dayIdx > 4) return;
-      const tzHour = getHourInTz(d, marketCfg.timeZone);
-      const sess = marketCfg.classify(tzHour);
+      const utcHour = d.getUTCHours() + d.getUTCMinutes() / 60;
+      const sess = classifyGlobalUtcHour(utcHour);
 
       const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
       const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
@@ -1337,6 +1326,7 @@ export async function GET(req: Request) {
 
       sessionMatrix[sess][dayIdx].total++;
       if (isDisc) sessionMatrix[sess][dayIdx].disciplined++;
+      else sessionMatrix[sess][dayIdx].violations++;
     });
 
     let weakestScore = 101;
@@ -1346,7 +1336,7 @@ export async function GET(req: Request) {
 
     const computeRowScores = (sessKey: string, sessLabel: string) => {
       return sessionMatrix[sessKey].map((cell, dayIdx) => {
-        if (cell.total === 0) return null; // Neutral blank when no trades executed on this day/session
+        if (cell.total === 0) return null;
         const sc = Math.round((cell.disciplined / cell.total) * 100);
         if (sc < weakestScore) {
           weakestScore = sc;
@@ -1370,14 +1360,14 @@ export async function GET(req: Request) {
       Sun: "Sunday",
     };
 
-    const heatmapRows = marketCfg.rows.map((r) => ({
+    const heatmapRows = GLOBAL_SESSIONS.map((r) => ({
       id: r.id,
       label: r.label,
-      timeRange: r.timeRange,
+      timeRange: `${formatUtcHourInTz(r.startUtc, selectedHeatmapTz)} – ${formatUtcHourInTz(r.endUtc, selectedHeatmapTz)}`,
       scores: computeRowScores(r.id, r.label),
     }));
 
-    // Daily Discipline summary row & avg discipline
+    // Daily Discipline summary row, counts, and violations per day
     const dailyScores: (number | null)[] = dayLabels.map((_, dayIdx) => {
       let tot = 0;
       let disc = 0;
@@ -1387,6 +1377,14 @@ export async function GET(req: Request) {
       });
       return tot === 0 ? null : Math.round((disc / tot) * 100);
     });
+
+    const dailyCounts: number[] = dayLabels.map((_, dayIdx) =>
+      (["open", "midday", "close"] as const).reduce((s, sk) => s + sessionMatrix[sk][dayIdx].total, 0)
+    );
+
+    const violationsByDay: number[] = dayLabels.map((_, dayIdx) =>
+      (["open", "midday", "close"] as const).reduce((s, sk) => s + sessionMatrix[sk][dayIdx].violations, 0)
+    );
 
     const populatedDaily = dailyScores
       .map((score, idx) => ({ score, day: dayLabels[idx] }))
@@ -1403,36 +1401,40 @@ export async function GET(req: Request) {
 
     const keyTakeaways: string[] = [];
     if (bestDayEntry) {
-      keyTakeaways.push(`Strongest day: ${FULL_DAY_NAMES[bestDayEntry.day] || bestDayEntry.day} (${bestDayEntry.score}%).`);
+      keyTakeaways.push(`Best performance on ${bestDayEntry.day} (${bestDayEntry.score}%).`);
     }
     if (weakestWindow && weakestScore <= 100) {
-      keyTakeaways.push(`Weakest session: ${weakestWindow} (${weakestScore}%).`);
+      keyTakeaways.push(`Watch out during ${weakestWindow} (${weakestScore}%).`);
     }
     if (relevantUserTrades.length > 0) {
-      const breachTotal = relevantUserTrades.filter(
-        (t) => t.followedPlan === false || (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
-      ).length;
+      const breachTotal = violationsByDay.reduce((a, b) => a + b, 0);
+      const dayBreakdown = dayLabels
+        .map((d, i) => (violationsByDay[i] > 0 ? `${violationsByDay[i]} on ${d}` : null))
+        .filter(Boolean)
+        .join(", ");
       keyTakeaways.push(
         breachTotal > 0
-          ? `${breachTotal} rule violation${breachTotal === 1 ? "" : "s"} across ${relevantUserTrades.length} trades.`
+          ? `${breachTotal} rule violation${breachTotal === 1 ? "" : "s"}${dayBreakdown ? ` (${dayBreakdown})` : ""}.`
           : `Clean run: 0 rule violations across ${relevantUserTrades.length} trades.`
       );
     }
 
     const sessionHeatmap = {
-      market: detectedMarket,
-      marketLabel: marketCfg.marketLabel,
-      timeZone: marketCfg.timeZone,
+      market: "global",
+      marketLabel: `Global · ${getTzOffsetLabel(selectedHeatmapTz)}`,
+      timeZone: selectedHeatmapTz,
       days: dayLabels,
       rows: heatmapRows,
       dailyScores,
+      dailyCounts,
+      violationsByDay,
       avgDiscipline,
       strongestDay,
       strongestDayScore: bestDayEntry?.score ?? null,
       keyTakeaways,
       insight: weakestWindow && steadiestWindow && weakestWindow !== steadiestWindow
         ? `Your weakest window is ${weakestWindow}, averaging ${weakestScore}%. Your steadiest is ${steadiestWindow}, averaging ${steadiestScore}%.`
-        : `${relevantUserTrades.length} trades analyzed across your active ${marketCfg.marketLabel} sessions.`,
+        : `${relevantUserTrades.length} trades analyzed across global sessions (${selectedHeatmapTz}).`,
     };
 
     // Real Discipline Trend (7d, 14d, 30d daily bars + delta vs previous period)
