@@ -3,11 +3,11 @@
 import React, { useState } from "react";
 import {
   ResponsiveContainer,
-  LineChart,
-  Line,
+  BarChart,
+  Bar,
+  LabelList,
   XAxis,
   YAxis,
-  CartesianGrid,
   Tooltip as RechartsTooltip,
 } from "recharts";
 import {
@@ -168,117 +168,87 @@ export function DisciplineTrendCard({
         </select>
       </div>
 
-      {/* 7d Bar Chart OR 14d/30d Full XY Plane Line/Area Graph */}
-      {period === "7d" ? (
-        <div className="space-y-2">
-          <div className="grid grid-cols-7 gap-2 items-end h-28 pt-5">
-            {bars.map((b, idx) => {
-              const isSelected = selectedIdx === idx;
-              const hPct = b.score !== null ? Math.max(14, b.score) : 8;
-              return (
-                <button
-                  key={b.date}
-                  type="button"
-                  onClick={() => setSelectedIdx(isSelected ? null : idx)}
-                  className="flex flex-col items-center justify-end h-full gap-1.5 group cursor-pointer"
+      {/* Clean, Balanced Vertical Bar Chart (color-coded by real 6-pillar daily score) */}
+      <div className="space-y-1.5">
+        {validPoints.length === 0 ? (
+          <div className="h-44 flex items-center justify-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
+            No trades logged in this {period === "7d" ? "7-day" : period === "14d" ? "14-day" : "30-day"} window yet.
+          </div>
+        ) : (
+          <div className="h-44 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={period === "7d" ? bars : validPoints}
+                margin={{ top: 18, right: 8, left: -24, bottom: 2 }}
+                barCategoryGap="24%"
+                onClick={(state: any) => {
+                  const idx = state?.activeTooltipIndex;
+                  if (typeof idx === "number") {
+                    const source = period === "7d" ? bars : validPoints;
+                    const clicked = source[idx];
+                    if (clicked) {
+                      const origIdx = bars.findIndex((b) => b.date === clicked.date);
+                      if (origIdx !== -1) setSelectedIdx(selectedIdx === origIdx ? null : origIdx);
+                    }
+                  }
+                }}
+              >
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10, fill: "currentColor" }}
+                  className="text-muted-foreground"
+                  tickLine={false}
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  ticks={[0, 50, 100]}
+                  tick={{ fontSize: 10, fill: "currentColor" }}
+                  className="text-muted-foreground"
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <RechartsTooltip
+                  cursor={{ fill: "rgba(16, 185, 129, 0.08)", radius: 6 }}
+                  contentStyle={{
+                    backgroundColor: "hsl(var(--card))",
+                    borderColor: "hsl(var(--border))",
+                    borderRadius: "10px",
+                    fontSize: "11px",
+                  }}
+                  formatter={(val: any, _name: any, item: any) => {
+                    const p = item?.payload;
+                    return [
+                      `${val ?? 0} (${p?.tradeCount ?? 0} trade${p?.tradeCount === 1 ? "" : "s"}${
+                        p?.breaches > 0 ? ` · ${p.breaches} breach` : ""
+                      })`,
+                      "Discipline Score",
+                    ];
+                  }}
+                />
+                <Bar
+                  dataKey="score"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={36}
+                  fill="#059669"
+                  isAnimationActive={false}
                 >
-                  <span className="text-[10px] font-mono font-bold text-muted-foreground group-hover:text-foreground">
-                    {b.score !== null ? b.score : "–"}
-                  </span>
-                  <div
-                    className={`w-full rounded-lg transition-all duration-200 ${barColor(b.score)} ${
-                      isSelected ? "ring-2 ring-foreground/60 scale-[1.04]" : "group-hover:opacity-90"
-                    }`}
-                    style={{ height: `${hPct}%` }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-          <div className="grid grid-cols-7 gap-2 text-center">
-            {bars.map((b) => (
-              <span key={b.date} className="text-[10px] font-medium text-muted-foreground truncate">
-                {b.label}
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {validPoints.length === 0 ? (
-            <div className="h-36 flex items-center justify-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-              No trades logged in this {period === "14d" ? "14-day" : "30-day"} window yet.
-            </div>
-          ) : (
-            <div className="h-36 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={validPoints} margin={{ top: 10, right: 12, left: -24, bottom: 2 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="text-border/40" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 10, fill: "currentColor" }}
-                    className="text-muted-foreground"
-                    tickLine={false}
-                    axisLine={false}
-                    interval="preserveStartEnd"
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    ticks={[0, 50, 100]}
-                    tick={{ fontSize: 10, fill: "currentColor" }}
-                    className="text-muted-foreground"
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      borderColor: "hsl(var(--border))",
-                      borderRadius: "10px",
-                      fontSize: "11px",
-                    }}
-                    formatter={(val: any, _name: any, item: any) => {
-                      const p = item?.payload;
-                      return [
-                        `${val} (${p?.tradeCount ?? 0} trade${p?.tradeCount === 1 ? "" : "s"}${
-                          p?.breaches > 0 ? ` · ${p.breaches} breach` : ""
-                        })`,
-                        "Score",
-                      ];
-                    }}
-                  />
-                  <Line
-                    type="monotone"
+                  <LabelList
                     dataKey="score"
-                    stroke="#10b981"
-                    strokeWidth={2.5}
-                    dot={(dotProps: any) => {
-                      const { cx, cy, payload } = dotProps;
-                      if (cx == null || cy == null || !payload) return <g key={dotProps.key} />;
-                      const fill = payload.score >= 70 ? "#10b981" : payload.score >= 50 ? "#f59e0b" : "#f43f5e";
-                      return (
-                        <circle
-                          key={payload.date}
-                          cx={cx}
-                          cy={cy}
-                          r={selectedIdx === payload.idx ? 5.5 : 4}
-                          fill={fill}
-                          stroke="hsl(var(--card))"
-                          strokeWidth={2}
-                          className="cursor-pointer"
-                          onClick={() => setSelectedIdx(selectedIdx === payload.idx ? null : payload.idx)}
-                        />
-                      );
-                    }}
-                    activeDot={{ r: 6, strokeWidth: 2, stroke: "hsl(var(--card))" }}
-                    isAnimationActive={false}
+                    position="top"
+                    offset={6}
+                    className="fill-foreground"
+                    fontSize={10}
+                    fontWeight={700}
+                    formatter={(v: any) => (v !== null && v !== undefined && v > 0 ? String(v) : "")}
                   />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-      )}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
 
       {/* Interactive selection readout */}
       <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/60 flex items-center justify-between gap-2">

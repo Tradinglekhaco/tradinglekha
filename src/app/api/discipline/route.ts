@@ -304,7 +304,7 @@ export async function GET(req: Request) {
     const forceRefresh = searchParams.get("refresh") === "true";
     const weekBounds = getWeekRange(weekParam);
 
-    const discCacheKey = `${user.id}_${accountIdParam || "all"}_${timeframeParam}_${weekBounds.weekKey}_${startDateParam || ""}_${endDateParam || ""}`;
+    const discCacheKey = `${user.id}_${accountIdParam || "all"}_${timeframeParam}_${weekBounds.weekKey}_${startDateParam || ""}_${endDateParam || ""}_${selectedHeatmapTz}`;
     const cachedResp = disciplineResponseCache.get(discCacheKey);
     if (!forceRefresh && cachedResp && Date.now() - cachedResp.timestamp < DISCIPLINE_CACHE_TTL) {
       return NextResponse.json(cachedResp.data);
@@ -1437,70 +1437,84 @@ export async function GET(req: Request) {
         : `${relevantUserTrades.length} trades analyzed across global sessions (${selectedHeatmapTz}).`,
     };
 
-    // Real Discipline Trend (7d, 14d, 30d daily bars + delta vs previous period)
-    // Strictly scoped to the selected account's trades (`accountScopedTrades` / `relevantUserTrades`)
+    // Real Discipline Trend (7d, 14d, 30d, All) powered by the EXACT SAME 6-pillar calculateDisciplineEngine
+    // as the upper Discipline Score card, bucketed in the user's selected timezone (`selectedHeatmapTz`).
+    const trendTradesByAccount =
+      accountIdParam && accountIdParam !== "all"
+        ? userTrades.filter((t) => {
+            const cat = String(getTradeAccountCategory(t) || "profile_1").toLowerCase();
+            return cat === accountIdParam.toLowerCase() || t.accountId === accountIdParam;
+          })
+        : userTrades;
+
+    const toDateKeyInTz = (date: Date, timeZone: string): string => {
+      try {
+        return new Intl.DateTimeFormat("en-CA", {
+          timeZone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(date);
+      } catch {
+        return date.toISOString().slice(0, 10);
+      }
+    };
+
+    const trendDayBuckets = new Map<string, any[]>();
+    for (const t of trendTradesByAccount) {
+      const dt = t.openedAt || t.closedAt;
+      if (!dt) continue;
+      const dObj = new Date(dt);
+      if (isNaN(dObj.getTime())) continue;
+      const ymd = toDateKeyInTz(dObj, selectedHeatmapTz);
+      const arr = trendDayBuckets.get(ymd);
+      if (arr) arr.push(t);
+      else trendDayBuckets.set(ymd, [t]);
+    }
+
+    const scoreDay = (trades?: any[]) => {
+      if (!trades || trades.length === 0) return { score: null as number | null, breaches: 0, count: 0 };
+      const engine = calculateDisciplineEngine(trades, userRules);
+      const breaches = trades.filter(
+        (t) => t.followedPlan === false || (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+      ).length;
+      return { score: Math.round(engine.disciplineScore), breaches, count: trades.length };
+    };
+
     const buildTrendForDays = (numDays: number) => {
       const nowD = new Date();
-      const dayBuckets = new Map<string, { total: number; followed: number; hasStop: number; cleanEmo: number; breaches: number }>();
-      for (const t of relevantUserTrades) {
-        const dt = t.openedAt || t.closedAt;
-        if (!dt) continue;
-        const dObj = new Date(dt);
-        if (isNaN(dObj.getTime())) continue;
-        const ymd = dObj.toISOString().slice(0, 10);
-        const cur = dayBuckets.get(ymd) || { total: 0, followed: 0, hasStop: 0, cleanEmo: 0, breaches: 0 };
-        cur.total++;
-        const isFol = t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0);
-        if (isFol) cur.followed++;
-        else cur.breaches++;
-        if (t.hasStop || t.stopLoss !== null) cur.hasStop++;
-        if (!["FEAR", "GREED", "ANGER", "FOMO", "REVENGE", "TILT"].includes(String(t.emotion || "").toUpperCase())) {
-          cur.cleanEmo++;
-        }
-        dayBuckets.set(ymd, cur);
-      }
-
-      const calcDayScore = (b?: { total: number; followed: number; hasStop: number; cleanEmo: number }) => {
-        if (!b || b.total === 0) return null;
-        return Math.round(
-          (b.followed / b.total) * 45 +
-          (b.hasStop / b.total) * 35 +
-          (b.cleanEmo / b.total) * 20
-        );
-      };
-
       const bars = [];
-      const currentScores: number[] = [];
-      const prevScores: number[] = [];
+      const currentDayTrades: any[] = [];
+      const prevDayTrades: any[] = [];
+
       for (let i = numDays - 1; i >= 0; i--) {
-        const d = new Date(nowD);
-        d.setDate(nowD.getDate() - i);
-        const ymd = d.toISOString().slice(0, 10);
-        const b = dayBuckets.get(ymd);
-        const score = calcDayScore(b);
-        if (score !== null) currentScores.push(score);
+        const d = new Date(nowD.getTime() - i * 86400000);
+        const ymd = toDateKeyInTz(d, selectedHeatmapTz);
+        const dayTrades = trendDayBuckets.get(ymd);
+        if (dayTrades && dayTrades.length > 0) currentDayTrades.push(...dayTrades);
+        const res = scoreDay(dayTrades);
         bars.push({
           date: ymd,
           label: numDays <= 7
-            ? d.toLocaleDateString("en-US", { weekday: "short" })
-            : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-          score,
-          tradeCount: b?.total || 0,
-          breaches: b?.breaches || 0,
+            ? d.toLocaleDateString("en-US", { weekday: "short", timeZone: selectedHeatmapTz })
+            : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: selectedHeatmapTz }),
+          score: res.score,
+          tradeCount: res.count,
+          breaches: res.breaches,
         });
       }
       for (let i = numDays * 2 - 1; i >= numDays; i--) {
-        const d = new Date(nowD);
-        d.setDate(nowD.getDate() - i);
-        const score = calcDayScore(dayBuckets.get(d.toISOString().slice(0, 10)));
-        if (score !== null) prevScores.push(score);
+        const d = new Date(nowD.getTime() - i * 86400000);
+        const ymd = toDateKeyInTz(d, selectedHeatmapTz);
+        const dayTrades = trendDayBuckets.get(ymd);
+        if (dayTrades && dayTrades.length > 0) prevDayTrades.push(...dayTrades);
       }
 
-      const avg = currentScores.length > 0
-        ? Math.round(currentScores.reduce((a, b) => a + b, 0) / currentScores.length)
+      const avg = currentDayTrades.length > 0
+        ? Math.round(calculateDisciplineEngine(currentDayTrades, userRules).disciplineScore)
         : 0;
-      const prevAvg = prevScores.length > 0
-        ? Math.round(prevScores.reduce((a, b) => a + b, 0) / prevScores.length)
+      const prevAvg = prevDayTrades.length > 0
+        ? Math.round(calculateDisciplineEngine(prevDayTrades, userRules).disciplineScore)
         : null;
 
       return {
@@ -1511,45 +1525,22 @@ export async function GET(req: Request) {
     };
 
     const buildAllTimeTrend = () => {
-      const dayBuckets = new Map<string, { total: number; followed: number; hasStop: number; cleanEmo: number; breaches: number }>();
-      for (const t of relevantUserTrades) {
-        const dt = t.openedAt || t.closedAt;
-        if (!dt) continue;
-        const dObj = new Date(dt);
-        if (isNaN(dObj.getTime())) continue;
-        const ymd = dObj.toISOString().slice(0, 10);
-        const cur = dayBuckets.get(ymd) || { total: 0, followed: 0, hasStop: 0, cleanEmo: 0, breaches: 0 };
-        cur.total++;
-        const isFol = t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0);
-        if (isFol) cur.followed++;
-        else cur.breaches++;
-        if (t.hasStop || t.stopLoss !== null) cur.hasStop++;
-        if (!["FEAR", "GREED", "ANGER", "FOMO", "REVENGE", "TILT"].includes(String(t.emotion || "").toUpperCase())) {
-          cur.cleanEmo++;
-        }
-        dayBuckets.set(ymd, cur);
-      }
-
-      const sortedDates = Array.from(dayBuckets.keys()).sort();
+      const sortedDates = Array.from(trendDayBuckets.keys()).sort();
       const bars = sortedDates.map((ymd) => {
-        const b = dayBuckets.get(ymd)!;
-        const score = Math.round(
-          (b.followed / b.total) * 45 +
-          (b.hasStop / b.total) * 35 +
-          (b.cleanEmo / b.total) * 20
-        );
-        const d = new Date(ymd + "T00:00:00");
+        const dayTrades = trendDayBuckets.get(ymd)!;
+        const res = scoreDay(dayTrades);
+        const d = new Date(ymd + "T12:00:00Z");
         return {
           date: ymd,
-          label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-          score,
-          tradeCount: b.total,
-          breaches: b.breaches,
+          label: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+          score: res.score ?? 0,
+          tradeCount: res.count,
+          breaches: res.breaches,
         };
       });
 
-      const avg = bars.length > 0
-        ? Math.round(bars.reduce((a, b) => a + b.score, 0) / bars.length)
+      const avg = trendTradesByAccount.length > 0
+        ? Math.round(calculateDisciplineEngine(trendTradesByAccount, userRules).disciplineScore)
         : 0;
       const half = Math.floor(bars.length / 2);
       const firstHalf = half > 0 ? bars.slice(0, half).reduce((a, b) => a + b.score, 0) / half : null;
