@@ -501,7 +501,7 @@ export function UnifiedDisciplineHero({
             </span>
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[13px] font-semibold tabular-nums">
               <Flame size={15} className="text-[#D98200] dark:text-[#FFB547]" />
-              <span>{streakDays}d streak</span>
+              <span>{streakDays} trade streak</span>
             </span>
           </div>
         </div>

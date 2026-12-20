@@ -16,7 +16,12 @@ export async function GET() {
     }
 
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // Compute start of today in IST (UTC+05:30) so DAU / trades_today match India's calendar day
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+    const startOfToday = new Date(
+      Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) - IST_OFFSET_MS
+    );
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
@@ -37,6 +42,7 @@ export async function GET() {
       prisma.$queryRaw<
         Array<{
           total_users: number;
+          new_users_today: number;
           new_users_7d: number;
           new_users_30d: number;
           verified_users: number;
@@ -55,6 +61,7 @@ export async function GET() {
       >`
         SELECT
           (SELECT COUNT(*)::int FROM users) AS total_users,
+          (SELECT COUNT(*)::int FROM users WHERE created_at >= ${startOfToday}) AS new_users_today,
           (SELECT COUNT(*)::int FROM users WHERE created_at >= ${sevenDaysAgo}) AS new_users_7d,
           (SELECT COUNT(*)::int FROM users WHERE created_at >= ${thirtyDaysAgo}) AS new_users_30d,
           (SELECT COUNT(*)::int FROM users WHERE is_verified_trader = true) AS verified_users,
@@ -73,7 +80,13 @@ export async function GET() {
               UNION
               SELECT user_id AS uid FROM daily_journals WHERE updated_at >= ${startOfToday}
               UNION
-              SELECT id AS uid FROM users WHERE updated_at >= ${startOfToday} OR created_at >= ${startOfToday}
+              SELECT user_id AS uid FROM discipline_rules WHERE created_at >= ${startOfToday}
+              UNION
+              SELECT user_id AS uid FROM support_tickets WHERE created_at >= ${startOfToday} AND user_id IS NOT NULL
+              UNION
+              SELECT user_id AS uid FROM user_feedback WHERE created_at >= ${startOfToday} AND user_id IS NOT NULL
+              UNION
+              SELECT id AS uid FROM users WHERE created_at >= ${startOfToday}
             ) d
           ) AS dau,
           (
@@ -82,7 +95,13 @@ export async function GET() {
               UNION
               SELECT user_id AS uid FROM daily_journals WHERE updated_at >= ${thirtyDaysAgo}
               UNION
-              SELECT id AS uid FROM users WHERE updated_at >= ${thirtyDaysAgo} OR created_at >= ${thirtyDaysAgo}
+              SELECT user_id AS uid FROM discipline_rules WHERE created_at >= ${thirtyDaysAgo}
+              UNION
+              SELECT user_id AS uid FROM support_tickets WHERE created_at >= ${thirtyDaysAgo} AND user_id IS NOT NULL
+              UNION
+              SELECT user_id AS uid FROM user_feedback WHERE created_at >= ${thirtyDaysAgo} AND user_id IS NOT NULL
+              UNION
+              SELECT id AS uid FROM users WHERE created_at >= ${thirtyDaysAgo}
             ) m
           ) AS mau
       `,
@@ -130,6 +149,7 @@ export async function GET() {
 
     const c = countsRows[0];
     const totalUsers = c?.total_users ?? 0;
+    const newUsersToday = c?.new_users_today ?? 0;
     const newUsers7d = c?.new_users_7d ?? 0;
     const newUsers30d = c?.new_users_30d ?? 0;
     const verifiedUsers = c?.verified_users ?? 0;
@@ -255,6 +275,7 @@ export async function GET() {
     return NextResponse.json({
       kpis: {
         totalUsers,
+        newUsersToday,
         newUsers7d,
         newUsers30d,
         verifiedUsers,

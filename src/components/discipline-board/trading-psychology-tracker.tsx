@@ -142,6 +142,9 @@ interface PsychologyTrade {
 interface TradingPsychologyTrackerProps {
   activeAccountId?: string;
   currency?: "INR" | "USD";
+  timeframe?: string;
+  customStartDate?: string;
+  customEndDate?: string;
   onMoodSave?: (mood: string, notes: string) => void;
   onMoodLogged?: (mood: string) => void;
   trades?: PsychologyTrade[];
@@ -153,6 +156,9 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const {
     activeAccountId,
     currency = "INR",
+    timeframe = "all",
+    customStartDate,
+    customEndDate,
     onMoodSave,
     onMoodLogged,
     trades: propTrades,
@@ -210,22 +216,39 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     return () => window.removeEventListener("accountChanged", updateAcc);
   }, [activeAccountId]);
 
-  // Load user trades dynamically from API with live cache-busting
-  const fetchTrades = React.useCallback(async () => {
+  // Fast cache-first trade loader using dedupedFetch (avoids hammering DB on every switch)
+  const fetchTrades = React.useCallback(async (force = false) => {
     try {
-      const { getStoredTrades, setStoredTrades } = await import("@/lib/client-cache");
-      const res = await fetch("/api/trades?status=CLOSED", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setInternalTrades(data);
-          setStoredTrades(data);
-          return;
+      const {
+        getTradesFromMemory,
+        getStoredTrades,
+        setStoredTrades,
+        dedupedFetch,
+        DB_SYNC_INTERVAL_MS,
+      } = await import("@/lib/client-cache");
+
+      // 1. Instant hydration from RAM or localStorage (0ms UI latency)
+      if (!force) {
+        const mem = getTradesFromMemory();
+        if (Array.isArray(mem) && mem.length > 0) {
+          setInternalTrades(mem);
+        } else {
+          const local = getStoredTrades();
+          if (Array.isArray(local) && local.length > 0) {
+            setInternalTrades(local);
+          }
         }
       }
-      const local = getStoredTrades();
-      if (Array.isArray(local) && local.length > 0) {
-        setInternalTrades(local);
+
+      // 2. Single deduplicated background revalidation (respects cache TTL)
+      const data = await dedupedFetch<any[]>("/api/trades?status=CLOSED", {
+        tags: ["trades"],
+        cacheTtlMs: DB_SYNC_INTERVAL_MS,
+        forceRefresh: force,
+      });
+      if (Array.isArray(data)) {
+        setInternalTrades(data);
+        setStoredTrades(data);
       }
     } catch (e) {
       console.error("Failed to load trades for psychology tracker", e);
@@ -331,11 +354,61 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
   const loadedTrades = propTrades && Array.isArray(propTrades) ? propTrades : internalTrades;
 
   // Dynamically compute statistical correlation exclusively from real user trades
-  const relevantTrades = loadedTrades.filter((t: PsychologyTrade) => {
-    if (!activeAcc || activeAcc === "profile_1" || activeAcc === "all") return true;
-    const cat = t.accountCategory || t.accountId || "";
-    return cat === activeAcc;
-  });
+  const relevantTrades = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    let startMs: number | null = null;
+    let endMs: number | null = null;
+    const tf = (timeframe || "all").toLowerCase();
+
+    if (tf === "today" || tf === "1d") {
+      startMs = todayStart;
+      endMs = todayStart + 86400000 - 1;
+    } else if (tf === "week" || tf === "this_week" || tf === "7d") {
+      if (tf === "7d") {
+        startMs = todayStart - 6 * 86400000;
+      } else {
+        const day = now.getDay();
+        const diff = day === 0 ? 6 : day - 1;
+        startMs = todayStart - diff * 86400000;
+      }
+      endMs = now.getTime();
+    } else if (tf === "month" || tf === "this_month") {
+      startMs = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      endMs = now.getTime();
+    } else if (tf === "30d") {
+      startMs = todayStart - 29 * 86400000;
+      endMs = now.getTime();
+    } else if (tf === "90d") {
+      startMs = todayStart - 89 * 86400000;
+      endMs = now.getTime();
+    } else if (tf === "custom") {
+      if (customStartDate) {
+        const s = new Date(customStartDate);
+        if (!isNaN(s.getTime())) startMs = new Date(s.getFullYear(), s.getMonth(), s.getDate()).getTime();
+      }
+      if (customEndDate) {
+        const e = new Date(customEndDate);
+        if (!isNaN(e.getTime())) endMs = new Date(e.getFullYear(), e.getMonth(), e.getDate(), 23, 59, 59, 999).getTime();
+      }
+    }
+
+    return loadedTrades.filter((t: PsychologyTrade) => {
+      if (activeAcc && activeAcc !== "profile_1" && activeAcc !== "all") {
+        const cat = t.accountCategory || t.accountId || "";
+        if (cat !== activeAcc) return false;
+      }
+      if (startMs !== null || endMs !== null) {
+        const rawDate = (t as any).entryDate || (t as any).tradeDate || (t as any).date || (t as any).createdAt;
+        if (!rawDate) return true;
+        const ts = new Date(rawDate).getTime();
+        if (isNaN(ts)) return true;
+        if (startMs !== null && ts < startMs) return false;
+        if (endMs !== null && ts > endMs) return false;
+      }
+      return true;
+    });
+  }, [loadedTrades, activeAcc, timeframe, customStartDate, customEndDate]);
 
   const totalTradesCount = relevantTrades.length;
 

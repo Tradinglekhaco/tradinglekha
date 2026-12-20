@@ -41,6 +41,7 @@ import { MagicCard } from "@/components/ui/magic-card";
 interface AdminOverviewData {
   kpis: {
     totalUsers: number;
+    newUsersToday?: number;
     newUsers7d: number;
     newUsers30d: number;
     verifiedUsers: number;
@@ -126,6 +127,12 @@ export default function AdminOverviewPage() {
 
   useEffect(() => {
     fetchOverview();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchOverview(true);
+      }
+    }, 30000);
+    return () => clearInterval(timer);
   }, [fetchOverview]);
 
   if (loading && !data) {
@@ -260,8 +267,8 @@ export default function AdminOverviewPage() {
             </span>
           </div>
           <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
+            <span>+{kpis?.newUsersToday ?? 0} today (IST)</span>
             <span>{kpis?.verifiedUsers ?? 0} verified</span>
-            <span>{kpis?.bannedUsers ?? 0} banned</span>
           </div>
         </MagicCard>
 
@@ -287,7 +294,7 @@ export default function AdminOverviewPage() {
                 ? `${Math.round(((kpis?.dau ?? 0) / (kpis?.mau ?? 1)) * 100)}% stickiness`
                 : "0% stickiness"}
             </span>
-            <span>30d active</span>
+            <span className="text-cyan-500/90 font-medium">Live · Today (IST)</span>
           </div>
         </MagicCard>
 

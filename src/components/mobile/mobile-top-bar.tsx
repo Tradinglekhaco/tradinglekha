@@ -57,10 +57,10 @@ export function MobileTopBar({
 
   return (
     <header
-      className={`sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl transition-all duration-300 ease-out ${
+      className={`sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-transform duration-200 ease-out will-change-transform ${
         isHidden
-          ? "max-h-0 -translate-y-full opacity-0 border-b-0 pointer-events-none overflow-hidden pt-0"
-          : "max-h-24 translate-y-0 opacity-100 pt-[env(safe-area-inset-top,0px)]"
+          ? "-translate-y-full pointer-events-none"
+          : "translate-y-0"
       }`}
     >
       <div className="h-14 px-3 flex items-center justify-between gap-2">

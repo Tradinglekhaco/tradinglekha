@@ -51,6 +51,14 @@ import { getAccountName, getUserProfiles, isAccountReadOnlyForTier } from "@/lib
 import dynamic from "next/dynamic";
 import { UnifiedDisciplineHero } from "./unified-discipline-hero";
 import { GuardrailsStatusStrip } from "./guardrails-status-strip";
+import {
+  DisciplineTrendCard,
+  FocusForImprovementCard,
+  TradingPatternsSection,
+  type DisciplineTrendData,
+  type FocusForImprovementData,
+  type EnrichedPattern,
+} from "./discipline-insights-suite";
 import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
 import { DailyPlanSheet } from "@/components/daily-plan-sheet";
 import {
@@ -115,7 +123,7 @@ type DisciplineTab =
   | "calculator"
   | "psychology";
 
-type VerdictFilter = "all" | "followed" | "breach";
+type VerdictFilter = "all" | "followed" | "breach" | "review";
 
 type LeaderboardMode = "weekly" | "allTime";
 
@@ -175,6 +183,11 @@ interface SessionHeatmap {
   timeZone?: string;
   days: string[];
   rows: HeatmapRow[];
+  dailyScores?: (number | null)[];
+  avgDiscipline?: number | null;
+  strongestDay?: string | null;
+  strongestDayScore?: number | null;
+  keyTakeaways?: string[];
   insight: string;
 }
 
@@ -189,6 +202,7 @@ interface Commitment {
   days: CommitmentDay[];
   summary: string;
   compliancePct?: number;
+  hasData?: boolean;
 }
 
 interface NoteTagItem {
@@ -241,7 +255,10 @@ interface UserDisciplineData {
   };
   disciplineTape?: TapeItem[];
   fiveAreas?: FiveArea[];
-  patterns?: TradePattern[];
+  patterns?: EnrichedPattern[];
+  patternCounts?: { improve: number; positive: number; watch: number };
+  disciplineTrend?: DisciplineTrendData;
+  focusForImprovement?: FocusForImprovementData;
   sessionHeatmap?: SessionHeatmap;
   commitments?: Commitment[];
   noteTags?: NoteTags;
@@ -438,6 +455,15 @@ export function DisciplineBoardClient() {
     return monday.toISOString().split("T")[0];
   });
   const [leaderboardMode, setLeaderboardMode] = useState<LeaderboardMode>("weekly");
+  const [selectedCommitmentWeek, setSelectedCommitmentWeek] = useState<string>("");
+  const [isUpdatingWeek, setIsUpdatingWeek] = useState(false);
+  const [commitmentFilter, setCommitmentFilter] = useState<"all" | "auto" | "manual">("all");
+  const [showAddCommitmentForm, setShowAddCommitmentForm] = useState(false);
+  const [manualCommitmentText, setManualCommitmentText] = useState("");
+  const [savingManualCommitment, setSavingManualCommitment] = useState(false);
+  const [editingCommId, setEditingCommId] = useState<string | null>(null);
+  const [editingCommText, setEditingCommText] = useState<string>("");
+  const [expandedVerdictId, setExpandedVerdictId] = useState<string | null>(null);
   const [newRuleText, setNewRuleText] = useState("");
   const [submittingRule, setSubmittingRule] = useState(false);
   const [currency, setCurrency] = useState<"USD" | "INR">("INR");
@@ -562,15 +588,17 @@ export function DisciplineBoardClient() {
 
     if (force) {
       setIsRefreshing(true);
-      setLoading(true);
+      if (!data) setLoading(true);
       invalidateClientCache(["discipline"]);
     } else {
       const cached = getClientCache<DisciplineApiResponse>(cacheKey);
       if (cached) {
         setData(cached);
         setLoading(false);
-      } else {
+      } else if (!data) {
         setLoading(true);
+      } else {
+        setIsRefreshing(true);
       }
     }
 
@@ -657,6 +685,7 @@ export function DisciplineBoardClient() {
     });
 
     const autoRefreshTimer = setInterval(() => {
+      if (document.activeElement?.tagName === "INPUT") return;
       const timeSince = Date.now() - lastFetchedRef.current;
       if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
         fetchDisciplineData(selectedWeekRef.current, false);
@@ -665,6 +694,7 @@ export function DisciplineBoardClient() {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
+        if (document.activeElement?.tagName === "INPUT") return;
         const timeSince = Date.now() - lastFetchedRef.current;
         if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
           fetchDisciplineData(selectedWeekRef.current, false);
@@ -1377,13 +1407,62 @@ export function DisciplineBoardClient() {
                   const minutesAgo = latestTs
                     ? Math.max(0, Math.round((Date.now() - new Date(latestTs).getTime()) / 60000))
                     : 0;
+                  const todayRealizedLoss = todayTape.reduce((sum: number, t: any) => {
+                    const p = Number(t.pnl ?? 0);
+                    return p < 0 ? sum + Math.abs(p) : sum;
+                  }, 0);
+                  const activeCurr = String(todayTape[0]?.currency || getActiveCurrency() || "INR").toUpperCase();
                   return (
-                    <GuardrailsStatusStrip
-                      todayTradesCount={todayTape.length}
-                      maxDailyTrades={3}
-                      lastTradePnl={Number(latestTrade?.pnl ?? 0)}
-                      lastTradeMinutesAgo={todayTape.length > 0 ? minutesAgo : 999}
-                    />
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                      <div className="lg:col-span-4 flex">
+                        <GuardrailsStatusStrip
+                          accountId={activeAccountId || "default"}
+                          accountLabel={getAccountName(activeAccountId || "profile_1")}
+                          currency={activeCurr}
+                          todayTradesCount={todayTape.length}
+                          todayRealizedLoss={todayRealizedLoss}
+                          maxDailyTrades={3}
+                          lastTradePnl={Number(latestTrade?.pnl ?? 0)}
+                          lastTradeMinutesAgo={todayTape.length > 0 ? minutesAgo : 999}
+                        />
+                      </div>
+                      <div className="lg:col-span-4 flex">
+                        <div className="w-full flex flex-col">
+                          <DisciplineTrendCard
+                            trend={userDisc?.disciplineTrend}
+                            globalTimeframe={timeframe}
+                          />
+                        </div>
+                      </div>
+                      <div className="lg:col-span-4 flex">
+                        <div className="w-full flex flex-col">
+                          <FocusForImprovementCard
+                            focus={userDisc?.focusForImprovement}
+                            existingRules={data?.userRules || []}
+                            onAddCommitment={async (text) => {
+                              try {
+                                const res = await fetch("/api/user/rules", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ text }),
+                                });
+                                if (res.ok) {
+                                  toast.success("Added to your commitments!");
+                                  fetchDisciplineData(selectedWeekRef.current || undefined, true);
+                                  return true;
+                                } else {
+                                  toast.error("Could not add commitment.");
+                                  return false;
+                                }
+                              } catch {
+                                toast.error("Network error adding commitment.");
+                                return false;
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
                   );
                 })()}
               </div>
@@ -1671,90 +1750,73 @@ export function DisciplineBoardClient() {
           {/* ROW 2 & ROW 3: Scroll-based lazy loading */}
           {mountedLowerRows ? (
             <>
-              {/* ROW 2: Patterns in your trades - 100% REAL CALCULATIONS */}
-          <LazyViewportSection minHeight="180px">
-          <div className={mobileOverviewSlide === "patterns" ? "space-y-3 pt-2" : "hidden md:block md:space-y-3 md:pt-2"}>
-            <div>
-              <h2 className="text-base font-bold text-foreground">Patterns in your trades</h2>
-            </div>
-
-            {(userDisc?.patterns || []).length === 0 ? (
-              <div className="p-6 rounded-2xl border border-dashed border-border bg-card/50 text-center text-sm text-muted-foreground">
-                Log at least 2 trades in this timeframe to automatically detect behavioral and setup patterns from your real execution data.
-              </div>
-            ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {(userDisc?.patterns || []).map((pat) => {
-                const isWorking = pat.type === "working";
-                const isSelected = activePatternId === pat.id;
-                return (
-                  <div
-                    key={pat.id}
-                    className={`p-5 rounded-2xl border bg-card flex flex-col justify-between space-y-4 transition-all duration-150 shadow-xs hover:-translate-y-0.5 ${
-                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-foreground/20"
-                    }`}
-                  >
-                    <div className="space-y-2.5">
-                      <span className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
-                        isWorking
-                          ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400"
-                          : "bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400"
-                      }`}>
-                        {isWorking ? "Working for you" : "Costing you"}
-                      </span>
-
-                      <h3 className="text-sm font-bold text-foreground leading-snug">
-                        {pat.title}
-                      </h3>
-
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {pat.desc}
-                      </p>
-                    </div>
-
-                    <div className="space-y-2 pt-2 border-t border-border">
-                      <div className={`text-xl font-bold font-mono tracking-tight ${
-                        isWorking ? "text-emerald-700 dark:text-[#4ade80]" : "text-rose-700 dark:text-[#f87171]"
-                      }`}>
-                        {formatAmount(pat.pnl, pat.currency || "INR")}
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>{pat.tradeCount} trades, {pat.period}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activePatternId === pat.id) {
-                              setActivePatternId(null);
-                            } else {
-                              setActivePatternId(pat.id);
-                              setVerdictFilter("all");
-                              setTimeout(() => {
-                                document.getElementById("recent-verdicts-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                              }, 50);
-                            }
-                          }}
-                          className={`underline hover:text-foreground cursor-pointer font-medium ${
-                            isSelected ? "text-primary font-bold" : ""
-                          }`}
-                        >
-                          {isSelected ? "Clear filter" : `See these trades (${pat.tradeCount})`}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            )}
+              {/* ROW 2: Trading Patterns - 100% REAL EVALUATIONS */}
+          <LazyViewportSection minHeight="220px">
+          <div className={mobileOverviewSlide === "patterns" ? "pt-2" : "hidden md:block md:pt-2"}>
+            <TradingPatternsSection
+              patterns={(userDisc?.patterns || []) as EnrichedPattern[]}
+              patternCounts={userDisc?.patternCounts}
+              formatAmount={formatAmount}
+              activePatternId={activePatternId}
+              timeframeLabel={
+                timeframe === "all"
+                  ? "All Time"
+                  : timeframe === "today"
+                  ? "Today"
+                  : timeframe === "7d" || timeframe === "week"
+                  ? "This Week"
+                  : timeframe === "month"
+                  ? "This Month"
+                  : timeframe === "30d"
+                  ? "Last 30 days"
+                  : timeframe === "90d"
+                  ? "Last 90 days"
+                  : timeframe === "custom"
+                  ? "Custom range"
+                  : timeframe.toUpperCase()
+              }
+              onSelectPatternTrades={(patId) => {
+                if (activePatternId === patId) {
+                  setActivePatternId(null);
+                } else {
+                  setActivePatternId(patId);
+                  setVerdictFilter("all");
+                  setTimeout(() => {
+                    document
+                      .getElementById("recent-verdicts-section")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }, 50);
+                }
+              }}
+              onAddCommitment={async (text) => {
+                try {
+                  const res = await fetch("/api/user/rules", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ text }),
+                  });
+                  if (res.ok) {
+                    toast.success("Added to your commitments!");
+                    fetchDisciplineData(selectedWeekRef.current || undefined, true);
+                    return true;
+                  } else {
+                    toast.error("Could not add commitment.");
+                    return false;
+                  }
+                } catch {
+                  toast.error("Network error adding commitment.");
+                  return false;
+                }
+              }}
+            />
           </div>
           </LazyViewportSection>
 
-          {/* ROW 3: When your discipline slips (Heatmap) & This week's commitments - 100% REAL */}
+          {/* ROW 3: When your discipline slips (Heatmap) & Today's Daily Plan */}
           <LazyViewportSection minHeight="240px">
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
-            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3 shadow-xs max-w-full overflow-hidden`}>
+            <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} ${todayPlan ? "lg:col-span-7" : "lg:col-span-12"} p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3 shadow-xs max-w-full overflow-hidden`}>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
                 {userDisc?.sessionHeatmap?.marketLabel && (
@@ -1763,6 +1825,29 @@ export function DisciplineBoardClient() {
                   </span>
                 )}
               </div>
+
+              {/* Avg. discipline & Strongest day real summary strip */}
+              {(userDisc?.sessionHeatmap?.avgDiscipline !== null && userDisc?.sessionHeatmap?.avgDiscipline !== undefined) ||
+              userDisc?.sessionHeatmap?.strongestDay ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-border bg-secondary/35 p-2.5 sm:p-3">
+                    <div className="text-[10px] sm:text-[11px] text-muted-foreground font-medium">
+                      Avg. discipline
+                    </div>
+                    <div className="text-lg sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
+                      {userDisc?.sessionHeatmap?.avgDiscipline ?? 0}%
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border bg-secondary/35 p-2.5 sm:p-3">
+                    <div className="text-[10px] sm:text-[11px] text-muted-foreground font-medium">
+                      Strongest day
+                    </div>
+                    <div className="text-base sm:text-lg font-extrabold text-foreground leading-tight mt-0.5 truncate">
+                      {userDisc?.sessionHeatmap?.strongestDay || "—"}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Heatmap Grid - fully visible on mobile without clipping */}
               {(() => {
@@ -1866,179 +1951,127 @@ export function DisciplineBoardClient() {
               </div>
             </div>
 
-            {/* Right Card: This week's commitments */}
-            <div className={`${mobileOverviewSlide === "commitments" ? "flex" : "hidden md:flex"} lg:col-span-5 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col justify-between space-y-4 shadow-xs max-w-full overflow-hidden`}>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">This week&apos;s commitments</h3>
-                <p className="text-xs text-muted-foreground">
-                  Active rules audited against your trades this week.
-                </p>
-              </div>
-
-              {/* Commitments list */}
-              <div className="space-y-3">
-                {(userDisc?.commitments || []).map((comm) => (
-                  <div key={comm.id} className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                      <h4 className="text-xs font-bold text-foreground leading-snug">
-                        {comm.title}
-                      </h4>
-                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border self-start sm:self-auto ${
-                        (comm.compliancePct ?? 100) >= 80
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-                      }`}>
-                        {comm.compliancePct !== undefined ? `${comm.compliancePct}% Plan Followed` : "100% Plan Followed"}
-                      </span>
-                    </div>
-
-                    {/* Day circles M, T, W, T, F */}
-                    <div className="flex items-center gap-2">
-                      {comm.days.map((d, dIdx) => {
-                        let circleClass = "border border-border/60 bg-secondary/40 text-muted-foreground/60";
-                        if (d.status === "kept") circleClass = "bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 font-bold";
-                        if (d.status === "missed") circleClass = "bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 font-bold";
-                        if (d.status === "today") circleClass = "ring-2 ring-foreground text-foreground font-extrabold bg-card border border-border";
-
-                        return (
-                          <div
-                            key={dIdx}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-semibold transition-all ${circleClass}`}
-                          >
-                            {d.day}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="text-[11px] text-muted-foreground">
-                      {comm.summary}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Legend for circles */}
-              <div className="pt-3 border-t border-border text-[11px] text-muted-foreground">
-                Green: kept. Red: missed. Outlined: today.
-              </div>
-            </div>
-          </div>
-
-          {/* Today's Daily Plan & Pre-Market Checklist (Integrated into Discipline) */}
+          {/* Right Card: Daily plan (Consistency Ring + Today's plan checklist) */}
           {todayPlan && (
-            <div className={`${mobileOverviewSlide === "commitments" ? "block" : "hidden md:block"} pt-2`}>
-              <div className="p-4 sm:p-6 rounded-2xl border border-border/70 bg-card/85 backdrop-blur-md shadow-sm space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
+            <div className={`${mobileOverviewSlide === "commitments" ? "flex" : "hidden md:flex"} lg:col-span-5 flex-col h-full`}>
+              <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-xs space-y-4 h-full flex flex-col justify-between">
+                {/* Header: Main card title "Daily plan" */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-bold text-foreground">Today&apos;s Daily Plan</h3>
+                      <h3 className="text-sm font-bold text-foreground">Daily plan</h3>
                       {(todayPlan.planText?.trim() || todayPlan.updatedAt) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                           <Check size={10} strokeWidth={2.5} />
-                          Plan Saved
+                          Saved
                         </span>
                       )}
-                      <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-semibold text-foreground">
-                        {todayPlan.bias || "No bias"}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-mono text-muted-foreground">
-                        Mindset {todayPlan.headScore ?? 7}/10
-                      </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {planConsistency && planConsistency.daysPlanned > 0
-                        ? `${planConsistency.daysPlanned} days planned · ${planConsistency.daysReviewed} reviewed · ${planConsistency.adherencePct}% goal adherence (15% of Discipline Score)`
-                        : "Set your bias, mindset, and checklist goals for today."}
+                    <p className="text-[11px] text-muted-foreground">
+                      15% of your Discipline Score
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("click");
-                      setIsDailyPlanOpen(true);
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 self-start sm:self-center"
-                  >
-                    <PenLine size={13} />
-                    <span>{(todayPlan.planText?.trim() || todayPlan.updatedAt) ? "View Today's Plan" : "Make Today's Plan"}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-semibold text-foreground">
+                      {todayPlan.bias || "No bias"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-secondary border border-border/70 text-[10px] font-mono text-muted-foreground">
+                      {todayPlan.headScore ?? 7}/10
+                    </span>
+                  </div>
                 </div>
 
-                {planConsistency && planConsistency.daysPlanned > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
-                    {/* Left: Circular Adherence Gauge + Summary Metrics */}
-                    <div className="md:col-span-5 flex items-center gap-4 p-3 rounded-xl border border-border/60 bg-secondary/20">
-                      <div className="relative w-14 h-14 shrink-0">
-                        <svg viewBox="0 0 48 48" className="w-full h-full -rotate-90">
-                          <circle
-                            cx="24"
-                            cy="24"
-                            r="20"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="4.5"
-                            className="text-muted/40"
-                          />
-                          <circle
-                            cx="24"
-                            cy="24"
-                            r="20"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="4.5"
-                            strokeLinecap="round"
-                            strokeDasharray={125.6}
-                            strokeDashoffset={125.6 * (1 - planConsistency.adherencePct / 100)}
-                            className="text-emerald-500 transition-all duration-500"
-                          />
-                        </svg>
-                        <div className="absolute inset-0 flex items-center justify-center text-[11px] font-mono font-bold text-foreground">
-                          {planConsistency.adherencePct}%
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] flex-1">
-                        <div>
-                          <div className="text-muted-foreground">Planned</div>
-                          <div className="font-mono font-bold text-foreground">{planConsistency.daysPlanned}d</div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground">Reviewed</div>
-                          <div className="font-mono font-bold text-foreground">{planConsistency.daysReviewed}d</div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground">Goals</div>
-                          <div className="font-mono font-bold text-emerald-500">
-                            {planConsistency.goalsAchieved}/{planConsistency.goalsTotal}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground">Streak</div>
-                          <div className="font-mono font-bold text-amber-500">{planConsistency.streakDays}d</div>
-                        </div>
+                {/* Circular progress ring showing days done & adherence */}
+                <div className="p-3.5 rounded-xl border border-border/70 bg-secondary/25 space-y-3">
+                  <div className="flex items-center gap-4">
+                    <div className="relative w-16 h-16 shrink-0">
+                      <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="26"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="6"
+                          className="text-muted/40"
+                        />
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="26"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          strokeDasharray={163.36}
+                          strokeDashoffset={
+                            planConsistency && planConsistency.daysPlanned > 0
+                              ? 163.36 * (1 - planConsistency.adherencePct / 100)
+                              : 163.36
+                          }
+                          className="text-emerald-500 transition-all duration-500"
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                        <span className="text-xs font-mono font-black text-foreground">
+                          {planConsistency && planConsistency.daysPlanned > 0
+                            ? `${planConsistency.daysPlanned}d`
+                            : "0d"}
+                        </span>
+                        <span className="text-[8px] font-semibold text-muted-foreground mt-0.5">
+                          done
+                        </span>
                       </div>
                     </div>
 
-                    {/* Right: 7-Day Visual Plan & Goal Consistency Bar Chart */}
-                    <div className="md:col-span-7 p-3 rounded-xl border border-border/60 bg-secondary/20 flex flex-col justify-between">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground mb-2">
-                        <span>7-DAY PLAN &amp; REVIEW CONSISTENCY</span>
-                        <span className="text-emerald-500 font-semibold">
-                          {planConsistency.adherencePct >= 75 ? "Consistent Execution" : "Building Habit"}
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] flex-1">
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Planned</div>
+                        <div className="font-mono font-bold text-foreground">
+                          {planConsistency?.daysPlanned ?? 0}d
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Reviewed</div>
+                        <div className="font-mono font-bold text-foreground">
+                          {planConsistency?.daysReviewed ?? 0}d
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Goals</div>
+                        <div className="font-mono font-bold text-emerald-500">
+                          {planConsistency?.goalsAchieved ?? 0}/{planConsistency?.goalsTotal ?? 0}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">Streak</div>
+                        <div className="font-mono font-bold text-amber-500">
+                          {planConsistency?.streakDays ?? 0}d
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {planConsistency && planConsistency.recentDays?.length > 0 && (
+                    <div className="pt-2.5 border-t border-border/60">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground mb-1.5">
+                        <span>7-DAY CONSISTENCY</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                          {planConsistency.adherencePct ?? 0}% adherence
                         </span>
                       </div>
-                      <div className="grid grid-cols-7 gap-1.5 items-end h-12">
+                      <div className="grid grid-cols-7 gap-1.5 items-end h-10">
                         {planConsistency.recentDays.map((day) => (
                           <div
                             key={day.dateKey}
                             className="flex flex-col items-center gap-1 h-full justify-end"
                             title={`${day.dateKey}: ${day.planned ? (day.reviewed ? `Reviewed (${day.pct}% goals)` : "Planned") : "No plan"}`}
                           >
-                            <div className="w-full max-w-[18px] flex-1 bg-muted/40 rounded-md overflow-hidden flex items-end">
+                            <div className="w-full max-w-[16px] flex-1 bg-muted/40 rounded overflow-hidden flex items-end">
                               <div
-                                style={{ height: `${day.planned ? Math.max(20, day.pct) : 0}%` }}
-                                className={`w-full rounded-md transition-all duration-300 ${
+                                style={{ height: `${day.planned ? Math.max(22, day.pct) : 0}%` }}
+                                className={`w-full rounded transition-all duration-300 ${
                                   day.reviewed
                                     ? "bg-emerald-500"
                                     : day.planned
@@ -2052,309 +2085,772 @@ export function DisciplineBoardClient() {
                         ))}
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
-                {todayPlan.checklist && todayPlan.checklist.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
-                    {todayPlan.checklist.slice(0, 4).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          if (isAccountReadOnly) {
-                            toast.error("This account is read-only on your current plan.");
-                            return;
-                          }
-                          playSound("toggle");
-                          const nextChecklist = todayPlan.checklist.map((c) =>
-                            c.id === item.id ? { ...c, done: !c.done } : c
-                          );
-                          const allDone =
-                            nextChecklist.length > 0 && nextChecklist.every((c) => c.done);
-                          saveDailyPlan({
-                            ...todayPlan,
-                            dayCompleted: allDone,
-                            checklist: nextChecklist,
-                          });
-                        }}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border/60 bg-secondary/25 hover:bg-secondary/50 text-left transition-colors cursor-pointer"
-                      >
-                        <span
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            item.done
-                              ? "bg-emerald-500 border-emerald-500 text-white"
-                              : "border-muted-foreground/40"
-                          }`}
-                        >
-                          {item.done && <Check size={10} strokeWidth={3} />}
-                        </span>
-                        <span
-                          className={`text-[11px] truncate ${
-                            item.done ? "line-through text-muted-foreground" : "text-foreground"
-                          }`}
-                        >
-                          {item.text}
-                        </span>
-                      </button>
-                    ))}
+                {/* Inner sub-section: Today's plan (checkmarks + Edit button) */}
+                <div className="pt-3 border-t border-border/70 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-foreground">Today&apos;s plan</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click");
+                        setIsDailyPlanOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-foreground text-background text-[11px] font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <PenLine size={11} />
+                      <span>{(todayPlan.planText?.trim() || todayPlan.updatedAt) ? "Edit" : "Create"}</span>
+                    </button>
                   </div>
-                )}
+
+                  {todayPlan.checklist && todayPlan.checklist.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {todayPlan.checklist.slice(0, 5).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            if (isAccountReadOnly) {
+                              toast.error("This account is read-only on your current plan.");
+                              return;
+                            }
+                            playSound("toggle");
+                            const nextChecklist = todayPlan.checklist.map((c) =>
+                              c.id === item.id ? { ...c, done: !c.done } : c
+                            );
+                            const allDone =
+                              nextChecklist.length > 0 && nextChecklist.every((c) => c.done);
+                            saveDailyPlan({
+                              ...todayPlan,
+                              dayCompleted: allDone,
+                              checklist: nextChecklist,
+                            });
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-border/60 bg-secondary/20 hover:bg-secondary/45 text-left transition-colors cursor-pointer"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                              item.done
+                                ? "bg-emerald-500 border-emerald-500 text-white"
+                                : "border-muted-foreground/40"
+                            }`}
+                          >
+                            {item.done && <Check size={10} strokeWidth={3} />}
+                          </span>
+                          <span
+                            className={`text-xs truncate ${
+                              item.done ? "line-through text-muted-foreground" : "text-foreground"
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground italic py-1">
+                      No checklist items yet. Tap Edit to add your plan for today.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           )}
+          </div>
           </LazyViewportSection>
 
-          {/* ROW 4: What you write when it matters & Recent trades and verdicts */}
+          {/* ROW 4: Commitments & Recent trade reviews */}
           <LazyViewportSection minHeight="260px">
-          <div className={`${(mobileOverviewSlide === "rings" || mobileOverviewSlide === "patterns") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2`}>
-            {/* Left Card: What you write when it matters */}
-            <div className={`${mobileOverviewSlide === "rings" ? "block" : "hidden md:block"} lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-5 shadow-xs`}>
-              <div>
-                <h3 className="text-sm font-bold text-foreground">What you write when it matters</h3>
-              </div>
-
-              {/* Followed plan tags */}
-              <div className="space-y-2.5">
-                <span className="text-xs font-bold text-emerald-700 dark:text-[#4ade80] block">
-                  When you followed the plan
-                </span>
-
-                <div className="space-y-2">
-                  {(userDisc?.noteTags?.whenFollowed || []).map((t) => (
-                    <div key={t.tag} className="space-y-1">
-                      <div className="flex justify-between text-xs text-foreground">
-                        <span>{t.tag}</span>
-                        <span className="font-mono text-muted-foreground font-semibold">{t.count}</span>
-                      </div>
-                      <div className="w-full bg-secondary/70 h-1.5 rounded-full overflow-hidden border border-border">
-                        <div
-                          className="bg-[#22c55e] h-full rounded-full"
-                          style={{ width: `${Math.min(100, (t.count / 15) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Broke a rule tags */}
-              <div className="space-y-2.5 pt-2 border-t border-border">
-                <span className="text-xs font-bold text-rose-700 dark:text-[#f87171] block">
-                  When you broke a rule
-                </span>
-
-                <div className="space-y-2">
-                  {(userDisc?.noteTags?.whenBrokeRule || []).map((t) => (
-                    <div key={t.tag} className="space-y-1">
-                      <div className="flex justify-between text-xs text-foreground">
-                        <span>{t.tag}</span>
-                        <span className="font-mono text-muted-foreground font-semibold">{t.count}</span>
-                      </div>
-                      <div className="w-full bg-secondary/70 h-1.5 rounded-full overflow-hidden border border-border">
-                        <div
-                          className="bg-[#ef4444] h-full rounded-full"
-                          style={{ width: `${Math.min(100, (t.count / 10) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Right Card: Recent trades and verdicts - ALL REAL CLOSED TRADES */}
-            <div id="recent-verdicts-section" className="lg:col-span-7 p-6 rounded-2xl border border-border bg-card space-y-4 shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3">
+          <div className={`${(mobileOverviewSlide === "commitments" || mobileOverviewSlide === "patterns") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2`}>
+            {/* Left Card: Commitments */}
+            <div className={`${mobileOverviewSlide === "commitments" ? "flex" : "hidden md:flex"} lg:col-span-5 p-4 sm:p-6 rounded-2xl border border-border bg-card flex-col space-y-4 shadow-xs max-w-full overflow-hidden h-full`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Recent trades and verdicts</h3>
+                  <h3 className="text-sm font-bold text-foreground">Commitments</h3>
                   <p className="text-xs text-muted-foreground">
-                    Real trades from your journal with notes and plan adherence audit.
+                    Active rules audited against your trades for the selected week.
                   </p>
                 </div>
-
-                {/* Filter buttons - Mobile Carousel (<sm) */}
-                <div className="flex sm:hidden w-full">
-                  <MobileCarousel
-                    items={[
-                      { id: "all", label: `All (${userDisc?.recentVerdicts?.length || 0})` },
-                      { id: "followed", label: "Followed Plan" },
-                      { id: "breach", label: "Broke a Rule" },
-                    ]}
-                    activeId={verdictFilter}
-                    onChange={(f) => {
-                      playSound("click");
-                      setVerdictFilter(f as VerdictFilter);
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setSelectedCommitmentWeek("");
+                      setSelectedWeek("");
+                      selectedWeekRef.current = "";
+                      setIsUpdatingWeek(true);
+                      try {
+                        await fetchDisciplineData(undefined, true);
+                      } finally {
+                        setIsUpdatingWeek(false);
+                      }
                     }}
-                    showArrows={true}
-                    layoutId="discipline-verdict-filter-mobile-carousel"
-                    className="w-full"
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                      !selectedCommitmentWeek
+                        ? "bg-foreground text-background border-foreground"
+                        : "border-border bg-secondary/60 hover:bg-secondary text-foreground"
+                    }`}
+                  >
+                    This week
+                  </button>
+                  <input
+                    type="date"
+                    aria-label="Choose week"
+                    value={selectedCommitmentWeek}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={async (e) => {
+                      const val = e.target.value;
+                      setSelectedCommitmentWeek(val);
+                      if (val) {
+                        setSelectedWeek(val);
+                        selectedWeekRef.current = val;
+                        setIsUpdatingWeek(true);
+                        try {
+                          await fetchDisciplineData(val, true);
+                        } finally {
+                          setIsUpdatingWeek(false);
+                        }
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg border border-border bg-secondary/60 text-[11px] font-medium text-foreground outline-none focus:border-emerald-500 cursor-pointer"
                   />
                 </div>
+              </div>
 
-                {/* Filter buttons - Desktop Magnetic Pill (sm+) */}
-                <div className="hidden sm:flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border text-xs relative self-start sm:self-auto shadow-2xs">
-                  {([
-                    { id: "all", label: `All ${userDisc?.recentVerdicts?.length || 0}` },
-                    { id: "followed", label: "Followed" },
-                    { id: "breach", label: "Broke a rule" },
-                  ] as const).map((f) => {
-                    const isActive = verdictFilter === f.id;
-                    return (
+              {/* Commitments summary ring (100% real from active commitments) */}
+              {(() => {
+                const comms = userDisc?.commitments || [];
+                const totalKept = comms.reduce(
+                  (sum, c) => sum + c.days.filter((d) => d.status === "kept").length,
+                  0
+                );
+                const totalViolations = comms.reduce(
+                  (sum, c) => sum + c.days.filter((d) => d.status === "missed").length,
+                  0
+                );
+                const denom = totalKept + totalViolations;
+                const pct = denom > 0 ? Math.round((totalKept / denom) * 100) : 0;
+                const radius = 34;
+                const circ = 2 * Math.PI * radius;
+                const offset = circ - (pct / 100) * circ;
+                return (
+                  <div className="rounded-2xl border border-border/80 bg-secondary/25 p-3.5 sm:p-4 flex items-center gap-4">
+                    <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                      <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
+                        <circle
+                          cx="40"
+                          cy="40"
+                          r={radius}
+                          fill="none"
+                          stroke="currentColor"
+                          className="text-secondary"
+                          strokeWidth="7"
+                        />
+                        <circle
+                          cx="40"
+                          cy="40"
+                          r={radius}
+                          fill="none"
+                          stroke="#10b981"
+                          strokeWidth="7"
+                          strokeLinecap="round"
+                          strokeDasharray={circ}
+                          strokeDashoffset={denom > 0 ? offset : circ}
+                          className="transition-all duration-500"
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+                        <span className="text-base font-black font-mono text-foreground">
+                          {denom > 0 ? `${pct}%` : "—"}
+                        </span>
+                        <span className="text-[8px] font-semibold text-muted-foreground mt-0.5">
+                          Plan followed
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+                      <div className="text-[11px] font-semibold text-muted-foreground">
+                        Selected week&apos;s performance
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 size={13} />
+                          <span>Followed</span>
+                        </span>
+                        <span className="font-mono font-black text-foreground">{totalKept}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
+                          <X size={13} />
+                          <span>Violations</span>
+                        </span>
+                        <span className="font-mono font-black text-foreground">{totalViolations}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground font-medium">
+                          Active commitments
+                        </span>
+                        <span className="font-mono font-black text-foreground">{comms.length}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Filter tabs: All / Auto / Manual + Manual Add button */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "auto", label: "Auto" },
+                      { id: "manual", label: "Manual" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCommitmentFilter(tab.id)}
+                      className={`px-3 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        commitmentFilter === tab.id
+                          ? "bg-foreground text-background"
+                          : "bg-secondary/60 text-muted-foreground hover:text-foreground border border-border/60"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddCommitmentForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>{showAddCommitmentForm ? "Close" : "Add commitment"}</span>
+                </button>
+              </div>
+
+              {showAddCommitmentForm && (
+                <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.04] space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={manualCommitmentText}
+                      onChange={(e) => setManualCommitmentText(e.target.value)}
+                      onKeyDown={async (e) => {
+                        if (e.key === "Enter" && manualCommitmentText.trim()) {
+                          e.preventDefault();
+                          setSavingManualCommitment(true);
+                          try {
+                            const res = await fetch("/api/user/rules", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                text: manualCommitmentText.trim(),
+                                accountId: activeAccountId,
+                              }),
+                            });
+                            if (!res.ok) {
+                              toast.error("Could not add commitment.");
+                              return;
+                            }
+                            toast.success("Commitment added!");
+                            setManualCommitmentText("");
+                            setShowAddCommitmentForm(false);
+                            setCommitmentFilter("all");
+                            await fetchDisciplineData(undefined, true);
+                          } finally {
+                            setSavingManualCommitment(false);
+                          }
+                        }
+                      }}
+                      placeholder="e.g. Max 3 trades per day, Risk <= 1%..."
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-foreground outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingManualCommitment || !manualCommitmentText.trim()}
+                      onClick={async () => {
+                        const text = manualCommitmentText.trim();
+                        if (!text) return;
+                        setSavingManualCommitment(true);
+                        try {
+                          const res = await fetch("/api/user/rules", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              text,
+                              accountId: activeAccountId,
+                            }),
+                          });
+                          if (!res.ok) {
+                            toast.error("Could not add commitment.");
+                            return;
+                          }
+                          toast.success("Commitment added!");
+                          setManualCommitmentText("");
+                          setShowAddCommitmentForm(false);
+                          setCommitmentFilter("all");
+                          await fetchDisciplineData(undefined, true);
+                        } finally {
+                          setSavingManualCommitment(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      {savingManualCommitment ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "Max 3 trades per day",
+                      "Stop after 2 consecutive losses",
+                      "Risk <= 1% per trade",
+                      "Wait for candle close",
+                    ].map((preset) => (
                       <button
-                        key={f.id}
+                        key={preset}
+                        type="button"
+                        onClick={() => setManualCommitmentText(preset)}
+                        className="px-2 py-0.5 rounded-md border border-border bg-card hover:bg-secondary text-[10px] font-medium text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                      >
+                        + {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Commitments list (exact Mon–Sun grid matching reference, with working inline Edit) */}
+              {(() => {
+                const filteredCommitments = (userDisc?.commitments || []).filter((c: any) => {
+                  if (commitmentFilter === "all") return true;
+                  const isManual = String(c.type || "auto").toLowerCase() === "manual";
+                  return commitmentFilter === "manual" ? isManual : !isManual;
+                });
+                const visibleCommitments = filteredCommitments;
+                return (
+                  <>
+              <div className={`space-y-3 flex-1 min-h-0 max-h-[440px] overflow-y-auto pr-1 transition-opacity duration-200 ${isUpdatingWeek ? "opacity-50 pointer-events-none animate-pulse" : "opacity-100"}`}>
+                {visibleCommitments.map((comm) => {
+                  const keptCount = comm.days.filter((d) => d.status === "kept").length;
+                  const violationCount = comm.days.filter((d) => d.status === "missed").length;
+                  const dayLabelsFull = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+                  const isEditingThis = editingCommId === comm.id;
+                  const matchingRule = (data?.userRules || []).find(
+                    (r) => r.text.toLowerCase().trim() === comm.title.toLowerCase().trim()
+                  );
+                  return (
+                    <div key={comm.id} className="p-3.5 rounded-2xl bg-secondary/25 border border-border/70 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          {isEditingThis ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editingCommText}
+                                onChange={(e) => setEditingCommText(e.target.value)}
+                                className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-border bg-card text-xs text-foreground outline-none focus:border-emerald-500"
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const trimmed = editingCommText.trim();
+                                  if (!trimmed) return;
+                                  try {
+                                    if (matchingRule) {
+                                      await fetch(`/api/user/rules/${matchingRule.id}`, {
+                                        method: "DELETE",
+                                      }).catch(() => {});
+                                    }
+                                    const res = await fetch("/api/user/rules", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ text: trimmed }),
+                                    });
+                                    if (res.ok) {
+                                      toast.success("Commitment updated!");
+                                      setEditingCommId(null);
+                                      fetchDisciplineData(selectedWeekRef.current || undefined, true);
+                                    } else {
+                                      toast.error("Could not update commitment.");
+                                    }
+                                  } catch {
+                                    toast.error("Network error updating commitment.");
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                                title="Save"
+                              >
+                                <Check size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCommId(null)}
+                                className="p-1.5 rounded-lg border border-border bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                                title="Cancel"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <h4 className="text-xs sm:text-[13px] font-bold text-foreground leading-snug">
+                                {comm.title}
+                              </h4>
+                              <span className="text-[10px] text-muted-foreground font-medium">
+                                Auto-tracked
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {!isEditingThis && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`text-xs font-mono font-extrabold ${
+                              comm.hasData === false
+                                ? "text-muted-foreground"
+                                : (comm.compliancePct ?? 0) >= 80
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : (comm.compliancePct ?? 0) >= 50
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-rose-600 dark:text-rose-400"
+                            }`}>
+                              {comm.hasData === false ? "—" : `${comm.compliancePct ?? 0}%`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCommId(comm.id);
+                                setEditingCommText(comm.title);
+                              }}
+                              title="Edit commitment"
+                              aria-label="Edit commitment"
+                              className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            >
+                              <PenLine size={13} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Full Mon–Sun rounded status squares (always 7 days, hyphen when no trades) */}
+                      <div className="grid grid-cols-7 gap-1.5 text-center">
+                        {dayLabelsFull.map((dayName, dIdx) => {
+                          const d = comm.days[dIdx] || { day: dayName[0], status: "upcoming" as const };
+                          let tileClass = "border border-border/70 bg-secondary/40 text-muted-foreground/60";
+                          let symbol = "–";
+                          if (d.status === "kept") {
+                            tileClass = "bg-emerald-500/15 border border-emerald-500/35 text-emerald-600 dark:text-emerald-400 font-bold";
+                            symbol = "✓";
+                          } else if (d.status === "missed") {
+                            tileClass = "bg-rose-500/15 border border-rose-500/35 text-rose-600 dark:text-rose-400 font-bold";
+                            symbol = "✕";
+                          } else if (d.status === "today") {
+                            tileClass = "border border-primary/50 bg-primary/10 text-primary font-bold";
+                            symbol = "–";
+                          }
+                          return (
+                            <div key={dayName} className="space-y-1">
+                              <div className="text-[10px] font-medium text-muted-foreground">
+                                {dayName}
+                              </div>
+                              <div className={`h-8 rounded-lg flex items-center justify-center text-xs ${tileClass}`}>
+                                {symbol}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Footer summary: days followed & violations */}
+                      <div className="flex items-center justify-between text-[11px] pt-0.5">
+                        <span className="text-muted-foreground font-medium">
+                          {keptCount} day{keptCount === 1 ? "" : "s"} followed
+                        </span>
+                        <span className={`font-medium ${violationCount > 0 ? "text-rose-500" : "text-muted-foreground"}`}>
+                          {violationCount} violation{violationCount === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Legend */}
+              <div className="pt-3 border-t border-border text-[11px] text-muted-foreground flex items-center justify-between gap-2">
+                <span>✓ Followed · ✕ Violation · – No trades logged.</span>
+                <span className="font-mono shrink-0">{visibleCommitments.length} shown</span>
+              </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Right Card: Recent trade reviews - EXACT reference layout with real trades */}
+            <div id="recent-verdicts-section" className="lg:col-span-7 p-4 sm:p-6 rounded-2xl border border-border bg-card flex flex-col space-y-4 shadow-xs h-full">
+              {(() => {
+                const allV = userDisc?.recentVerdicts || [];
+                const isNeedsReview = (v: RecentVerdict) =>
+                  v.verdict === "FOLLOWED" &&
+                  (!v.note || v.note.trim().length === 0 || /no note|auto/i.test(v.note));
+                const followedCnt = allV.filter((v) => v.verdict === "FOLLOWED" && !isNeedsReview(v)).length;
+                const brokenCnt = allV.filter((v) => v.verdict !== "FOLLOWED").length;
+                const reviewCnt = allV.filter(isNeedsReview).length;
+
+                const visibleList = filteredVerdicts.filter((v) => {
+                  if (verdictFilter === "review") return isNeedsReview(v);
+                  if (verdictFilter === "followed") return v.verdict === "FOLLOWED" && !isNeedsReview(v);
+                  return true;
+                });
+
+                return (
+                  <>
+                    <div className="space-y-0.5">
+                      <h3 className="text-base font-bold text-foreground">Recent trade reviews</h3>
+                      <p className="text-xs text-muted-foreground">
+                        See how well you executed your trading plan.
+                      </p>
+                    </div>
+
+                    {/* 3 Summary Counter Cards: Followed / Rule breaks / Needs review */}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <button
                         type="button"
                         onClick={() => {
                           playSound("click");
-                          setVerdictFilter(f.id);
+                          setVerdictFilter("followed");
                         }}
-                        className={`relative px-3 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer select-none ${
-                          isActive
-                            ? "text-foreground font-bold"
-                            : "text-muted-foreground hover:text-foreground"
+                        className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+                          verdictFilter === "followed"
+                            ? "border-emerald-500/50 bg-emerald-500/10"
+                            : "border-border bg-secondary/40 hover:border-foreground/20"
                         }`}
                       >
-                        {isActive && (
-                          <motion.div
-                            layoutId="discipline-verdict-magnetic-pill"
-                            className="absolute inset-0 bg-card rounded-lg border border-border shadow-xs"
-                            transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                          />
-                        )}
-                        <span className="relative z-10">{f.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Active Pattern Filter Banner if selected */}
-              {activePattern && (
-                <div className="p-3 rounded-xl border border-border bg-secondary/50 flex items-center justify-between text-xs text-foreground shadow-2xs">
-                  <div className="flex items-center gap-2">
-                    <Filter size={14} strokeWidth={1.75} className="text-emerald-700 dark:text-[#4ade80]" />
-                    <span>
-                      Filtered by Pattern: <strong>{activePattern.title}</strong> ({filteredVerdicts.length} trades)
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setActivePatternId(null)}
-                    className="text-xs font-semibold text-emerald-700 dark:text-[#4ade80] hover:underline cursor-pointer flex items-center gap-1"
-                  >
-                    <X size={12} strokeWidth={1.75} /> Clear Filter
-                  </button>
-                </div>
-              )}
-
-              {/* Trade verdicts list */}
-              <div className={`divide-y divide-border space-y-3 ${showAllVerdicts ? "max-h-[600px]" : "max-h-[360px]"} overflow-y-auto pr-1`}>
-                {filteredVerdicts.length > 0 ? (
-                  (showAllVerdicts ? filteredVerdicts : filteredVerdicts.slice(0, 3)).map((v) => {
-                    const isFollowed = v.verdict === "FOLLOWED";
-
-                    return (
-                      <div
-                        key={v.id}
-                        className="pt-3 first:pt-0 space-y-2 rounded-xl transition-colors hover:bg-secondary/50 dark:hover:bg-[#141514]/60 p-2 -mx-2"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[11px] font-mono text-muted-foreground font-semibold">
-                                {v.date} {v.time}
-                              </span>
-                              <span className="font-bold text-foreground text-xs">
-                                {v.symbol}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground font-medium">
-                                {v.side}
-                              </span>
-                              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-card text-muted-foreground border border-border">
-                                {v.accountName || "Primary Account"}
-                              </span>
-                              {v.verificationStatus === "FLAGGED" ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20">
-                                  <AlertTriangle size={10} className="stroke-[2.5]" />
-                                  <span>Found Anomalies</span>
-                                </span>
-                              ) : v.verificationStatus === "VERIFIED" ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-[#6ccba0] border border-emerald-500/20">
-                                  <Check size={10} className="stroke-[2.5]" />
-                                  <span>Verified</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded bg-card text-muted-foreground border border-border">
-                                  <span>Unverified</span>
-                                </span>
-                              )}
-                              <Link
-                                href={`/dashboard/journal?trade=${v.id}&tradeId=${v.id}&account=${activeAccountId}&search=${encodeURIComponent(v.symbol || "")}`}
-                                className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 underline cursor-pointer"
-                                title="Open in Trade Logs"
-                              >
-                                View log <ArrowUpRight size={10} />
-                              </Link>
-                            </div>
-
-                            <p className="text-xs text-foreground/90 leading-relaxed italic line-clamp-2">
-                              &ldquo;{v.note}&rdquo;
-                            </p>
-
-                            {/* Rule tags */}
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {v.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-card text-muted-foreground border border-border"
-                                >
-                                  #{tag}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* P&L & Verdict badge */}
-                          <div className="text-right shrink-0 space-y-1">
-                            <span className={`text-sm font-bold font-mono block ${
-                              v.realizedPnl >= 0 ? "text-emerald-700 dark:text-[#6ccba0]" : "text-rose-700 dark:text-[#ee8a7e]"
-                            }`}>
-                              {formatAmount(v.realizedPnl, v.currency)}
-                            </span>
-
-                            <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
-                              isFollowed
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#6ccba0] border-emerald-500/20"
-                                : "bg-rose-500/10 text-rose-700 dark:text-[#ee8a7e] border-rose-500/20"
-                            }`}>
-                              {isFollowed ? "Followed the plan" : "Broke a rule"}
-                            </span>
-                          </div>
+                        <div className="text-[11px] font-medium text-muted-foreground">Followed</div>
+                        <div className="text-xl font-black font-mono text-emerald-500 mt-1 leading-none">
+                          {followedCnt}
                         </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("click");
+                          setVerdictFilter("breach");
+                        }}
+                        className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+                          verdictFilter === "breach"
+                            ? "border-rose-500/50 bg-rose-500/10"
+                            : "border-border bg-secondary/40 hover:border-foreground/20"
+                        }`}
+                      >
+                        <div className="text-[11px] font-medium text-muted-foreground">Rule breaks</div>
+                        <div className="text-xl font-black font-mono text-rose-500 mt-1 leading-none">
+                          {brokenCnt}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("click");
+                          setVerdictFilter("review");
+                        }}
+                        className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+                          verdictFilter === "review"
+                            ? "border-amber-500/50 bg-amber-500/10"
+                            : "border-border bg-secondary/40 hover:border-foreground/20"
+                        }`}
+                      >
+                        <div className="text-[11px] font-medium text-muted-foreground">Needs review</div>
+                        <div className="text-xl font-black font-mono text-foreground mt-1 leading-none">
+                          {reviewCnt}
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* Filter tabs: All (N) / Followed / Broken / Review */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(
+                        [
+                          { id: "all", label: `All (${allV.length})` },
+                          { id: "followed", label: "Followed" },
+                          { id: "breach", label: "Broken" },
+                          { id: "review", label: "Review" },
+                        ] as const
+                      ).map((tab) => {
+                        const isActive = verdictFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              playSound("click");
+                              setVerdictFilter(tab.id);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                              isActive
+                                ? "bg-foreground text-background"
+                                : "bg-secondary/60 text-muted-foreground hover:text-foreground border border-border/60"
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Active Pattern Filter Banner if selected */}
+                    {activePattern && (
+                      <div className="p-3 rounded-xl border border-border bg-secondary/50 flex items-center justify-between text-xs text-foreground shadow-2xs">
+                        <div className="flex items-center gap-2">
+                          <Filter size={14} strokeWidth={1.75} className="text-emerald-700 dark:text-[#4ade80]" />
+                          <span>
+                            Filtered by Pattern: <strong>{activePattern.title}</strong> ({visibleList.length} trades)
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setActivePatternId(null)}
+                          className="text-xs font-semibold text-emerald-700 dark:text-[#4ade80] hover:underline cursor-pointer flex items-center gap-1"
+                        >
+                          <X size={12} strokeWidth={1.75} /> Clear Filter
+                        </button>
                       </div>
-                    );
-                  })
-                ) : (
-                  <div className="text-center py-10 text-xs text-muted-foreground">
-                    No closed trades found matching this filter.
+                    )}
+
+                    {/* Expandable Trade Review Cards */}
+                    <div className="space-y-2.5 flex-1 min-h-0 max-h-[440px] overflow-y-auto pr-1">
+                      {visibleList.length > 0 ? (
+                        visibleList.map((v) => {
+                          const needsRev = isNeedsReview(v);
+                          const isBroken = v.verdict !== "FOLLOWED";
+                          const isExpanded = expandedVerdictId === v.id;
+
+                          return (
+                            <div
+                              key={v.id}
+                              className="rounded-2xl border border-border bg-secondary/20 p-3.5 sm:p-4 space-y-2 transition-colors hover:border-foreground/20"
+                            >
+                              {/* Top row: SYMBOL | P&L */}
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="font-extrabold text-sm text-foreground tracking-tight truncate">
+                                  {v.symbol}
+                                </span>
+                                <span
+                                  className={`text-sm font-black font-mono shrink-0 ${
+                                    v.realizedPnl >= 0
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : "text-rose-600 dark:text-rose-400"
+                                  }`}
+                                >
+                                  {formatAmount(v.realizedPnl, v.currency)}
+                                </span>
+                              </div>
+
+                              {/* Middle row: Date · Time · SIDE */}
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                <span className="font-mono">
+                                  {v.date} · {v.time} · {v.side}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedVerdictId(isExpanded ? null : v.id)}
+                                  className="p-0.5 rounded hover:bg-secondary text-muted-foreground cursor-pointer"
+                                  aria-label="Toggle review details"
+                                >
+                                  <ChevronDown
+                                    size={14}
+                                    className={`transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                                  />
+                                </button>
+                              </div>
+
+                              {/* Bottom row: Status badge | View details */}
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                                    isBroken
+                                      ? "text-rose-600 dark:text-rose-400"
+                                      : needsRev
+                                      ? "text-amber-600 dark:text-amber-400"
+                                      : "text-emerald-600 dark:text-emerald-400"
+                                  }`}
+                                >
+                                  {isBroken ? (
+                                    <X size={12} />
+                                  ) : needsRev ? (
+                                    <AlertTriangle size={12} />
+                                  ) : (
+                                    <CheckCircle2 size={12} />
+                                  )}
+                                  <span>
+                                    {isBroken
+                                      ? "Rule broken"
+                                      : needsRev
+                                      ? "Needs review"
+                                      : "Followed the plan"}
+                                  </span>
+                                </span>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedVerdictId(isExpanded ? null : v.id)}
+                                  className="text-[11px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  {isExpanded ? "Hide details" : "View details"}
+                                </button>
+                              </div>
+
+                              {/* Expanded Details + Open in Trade Log */}
+                              {isExpanded && (
+                                <div className="pt-2.5 mt-1 border-t border-border/70 space-y-2.5">
+                                  <p className="text-xs text-foreground/90 leading-relaxed italic">
+                                    &ldquo;{v.note || "No execution note logged for this trade."}&rdquo;
+                                  </p>
+                                  {v.tags && v.tags.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {v.tags.map((tag) => (
+                                        <span
+                                          key={tag}
+                                          className="text-[10px] font-medium px-2 py-0.5 rounded bg-card text-muted-foreground border border-border"
+                                        >
+                                          #{tag}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <Link
+                                    href={`/dashboard/journal?trade=${v.id}&tradeId=${v.id}&account=${activeAccountId}&search=${encodeURIComponent(v.symbol || "")}`}
+                                    className="w-full py-2 px-3 rounded-xl bg-foreground text-background hover:opacity-90 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-opacity"
+                                  >
+                                    <span>Open in Trade Log</span>
+                                    <ArrowUpRight size={13} />
+                                  </Link>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="text-center py-10 text-xs text-muted-foreground">
+                          No closed trades found matching this filter.
                   </div>
                 )}
               </div>
-
-              {filteredVerdicts.length > 3 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllVerdicts((prev) => !prev)}
-                  className="w-full py-1.5 rounded-lg border border-border bg-secondary/40 hover:bg-secondary/70 text-xs font-medium text-foreground transition-colors cursor-pointer"
-                >
-                  {showAllVerdicts ? "Show less" : `Show more (${filteredVerdicts.length - 3} more)`}
-                </button>
-              )}
 
               {/* Bottom status note */}
               <div className="pt-3 border-t border-border text-[11px] text-muted-foreground flex items-center justify-between">
                 <span>Scores audited from notes &amp; rule tags logged with your trades.</span>
-                <span className="font-mono">{filteredVerdicts.length} trades shown</span>
+                <span className="font-mono">{visibleList.length} trades shown</span>
               </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
           </LazyViewportSection>
@@ -2388,6 +2884,9 @@ export function DisciplineBoardClient() {
               <TradingPsychologyTracker
                 currency={currency}
                 activeAccountId={activeAccountId}
+                timeframe={timeframe}
+                customStartDate={customStartDate}
+                customEndDate={customEndDate}
               />
             )}
           </motion.div>

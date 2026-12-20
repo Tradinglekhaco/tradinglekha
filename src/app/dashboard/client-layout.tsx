@@ -127,12 +127,22 @@ function DashboardClientLayoutInner({
   }, [pathname]);
 
   const handleMainScroll = useCallback((e: React.UIEvent<HTMLElement>) => {
-    const st = e.currentTarget.scrollTop;
+    const el = e.currentTarget;
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    const st = Math.max(0, Math.min(el.scrollTop, maxScroll));
     const prev = lastMainScrollTopRef.current;
-    if (st < 20 || st < prev - 6) {
-      setMobileNavHidden(false);
-    } else if (st > 48 && st > prev + 8) {
-      setMobileNavHidden(true);
+    // Ignore rubber-band / bottom-boundary jitter so header never bounces at page end
+    if (st >= maxScroll - 24 && maxScroll > 80) {
+      lastMainScrollTopRef.current = st;
+      return;
+    }
+    const delta = st - prev;
+    if (st <= 16) {
+      setMobileNavHidden((h) => (h ? false : h));
+    } else if (delta < -12) {
+      setMobileNavHidden((h) => (h ? false : h));
+    } else if (st > 56 && delta > 12) {
+      setMobileNavHidden((h) => (h ? h : true));
     }
     lastMainScrollTopRef.current = st;
   }, []);

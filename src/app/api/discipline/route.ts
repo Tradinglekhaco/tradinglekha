@@ -1312,10 +1312,8 @@ export async function GET(req: Request) {
       const dow = getDayInTz(new Date(t.openedAt), marketCfg.timeZone);
       return dow === 0 || dow === 6;
     });
-    const includeWeekend = detectedMarket === "crypto" || hasWeekendTrades;
-    const dayLabels = includeWeekend
-      ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-      : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    const includeWeekend = true;
+    const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
     const sessionMatrix: Record<string, { total: number; disciplined: number }[]> = {
       open: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
@@ -1362,78 +1360,565 @@ export async function GET(req: Request) {
       });
     };
 
+    const FULL_DAY_NAMES: Record<string, string> = {
+      Mon: "Monday",
+      Tue: "Tuesday",
+      Wed: "Wednesday",
+      Thu: "Thursday",
+      Fri: "Friday",
+      Sat: "Saturday",
+      Sun: "Sunday",
+    };
+
+    const heatmapRows = marketCfg.rows.map((r) => ({
+      id: r.id,
+      label: r.label,
+      timeRange: r.timeRange,
+      scores: computeRowScores(r.id, r.label),
+    }));
+
+    // Daily Discipline summary row & avg discipline
+    const dailyScores: (number | null)[] = dayLabels.map((_, dayIdx) => {
+      let tot = 0;
+      let disc = 0;
+      (["open", "midday", "close"] as const).forEach((sk) => {
+        tot += sessionMatrix[sk][dayIdx].total;
+        disc += sessionMatrix[sk][dayIdx].disciplined;
+      });
+      return tot === 0 ? null : Math.round((disc / tot) * 100);
+    });
+
+    const populatedDaily = dailyScores
+      .map((score, idx) => ({ score, day: dayLabels[idx] }))
+      .filter((d): d is { score: number; day: string } => d.score !== null);
+
+    const avgDiscipline = populatedDaily.length > 0
+      ? Math.round(populatedDaily.reduce((s, d) => s + d.score, 0) / populatedDaily.length)
+      : null;
+
+    const bestDayEntry = populatedDaily.length > 0
+      ? [...populatedDaily].sort((a, b) => b.score - a.score)[0]
+      : null;
+    const strongestDay = bestDayEntry ? (FULL_DAY_NAMES[bestDayEntry.day] || bestDayEntry.day) : null;
+
+    const keyTakeaways: string[] = [];
+    if (bestDayEntry) {
+      keyTakeaways.push(`Strongest day: ${FULL_DAY_NAMES[bestDayEntry.day] || bestDayEntry.day} (${bestDayEntry.score}%).`);
+    }
+    if (weakestWindow && weakestScore <= 100) {
+      keyTakeaways.push(`Weakest session: ${weakestWindow} (${weakestScore}%).`);
+    }
+    if (relevantUserTrades.length > 0) {
+      const breachTotal = relevantUserTrades.filter(
+        (t) => t.followedPlan === false || (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+      ).length;
+      keyTakeaways.push(
+        breachTotal > 0
+          ? `${breachTotal} rule violation${breachTotal === 1 ? "" : "s"} across ${relevantUserTrades.length} trades.`
+          : `Clean run: 0 rule violations across ${relevantUserTrades.length} trades.`
+      );
+    }
+
     const sessionHeatmap = {
       market: detectedMarket,
       marketLabel: marketCfg.marketLabel,
       timeZone: marketCfg.timeZone,
       days: dayLabels,
-      rows: marketCfg.rows.map((r) => ({
-        id: r.id,
-        label: r.label,
-        timeRange: r.timeRange,
-        scores: computeRowScores(r.id, r.label),
-      })),
+      rows: heatmapRows,
+      dailyScores,
+      avgDiscipline,
+      strongestDay,
+      strongestDayScore: bestDayEntry?.score ?? null,
+      keyTakeaways,
       insight: weakestWindow && steadiestWindow && weakestWindow !== steadiestWindow
-        ? `Your weakest window is ${weakestWindow}, averaging ${weakestScore}. Your steadiest is ${steadiestWindow}, averaging ${steadiestScore}.`
+        ? `Your weakest window is ${weakestWindow}, averaging ${weakestScore}%. Your steadiest is ${steadiestWindow}, averaging ${steadiestScore}%.`
         : `${relevantUserTrades.length} trades analyzed across your active ${marketCfg.marketLabel} sessions.`,
     };
 
-    // This Week's Commitments - Filtered strictly for the current active week
-    const rulesToTrack = userRules.length > 0 
-      ? userRules.slice(0, 3).map(r => r.text)
+    // Real Discipline Trend (7d, 14d, 30d daily bars + delta vs previous period)
+    // Strictly scoped to the selected account's trades (`accountScopedTrades` / `relevantUserTrades`)
+    const buildTrendForDays = (numDays: number) => {
+      const nowD = new Date();
+      const dayBuckets = new Map<string, { total: number; followed: number; hasStop: number; cleanEmo: number; breaches: number }>();
+      for (const t of relevantUserTrades) {
+        const dt = t.openedAt || t.closedAt;
+        if (!dt) continue;
+        const dObj = new Date(dt);
+        if (isNaN(dObj.getTime())) continue;
+        const ymd = dObj.toISOString().slice(0, 10);
+        const cur = dayBuckets.get(ymd) || { total: 0, followed: 0, hasStop: 0, cleanEmo: 0, breaches: 0 };
+        cur.total++;
+        const isFol = t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0);
+        if (isFol) cur.followed++;
+        else cur.breaches++;
+        if (t.hasStop || t.stopLoss !== null) cur.hasStop++;
+        if (!["FEAR", "GREED", "ANGER", "FOMO", "REVENGE", "TILT"].includes(String(t.emotion || "").toUpperCase())) {
+          cur.cleanEmo++;
+        }
+        dayBuckets.set(ymd, cur);
+      }
+
+      const calcDayScore = (b?: { total: number; followed: number; hasStop: number; cleanEmo: number }) => {
+        if (!b || b.total === 0) return null;
+        return Math.round(
+          (b.followed / b.total) * 45 +
+          (b.hasStop / b.total) * 35 +
+          (b.cleanEmo / b.total) * 20
+        );
+      };
+
+      const bars = [];
+      const currentScores: number[] = [];
+      const prevScores: number[] = [];
+      for (let i = numDays - 1; i >= 0; i--) {
+        const d = new Date(nowD);
+        d.setDate(nowD.getDate() - i);
+        const ymd = d.toISOString().slice(0, 10);
+        const b = dayBuckets.get(ymd);
+        const score = calcDayScore(b);
+        if (score !== null) currentScores.push(score);
+        bars.push({
+          date: ymd,
+          label: numDays <= 7
+            ? d.toLocaleDateString("en-US", { weekday: "short" })
+            : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          score,
+          tradeCount: b?.total || 0,
+          breaches: b?.breaches || 0,
+        });
+      }
+      for (let i = numDays * 2 - 1; i >= numDays; i--) {
+        const d = new Date(nowD);
+        d.setDate(nowD.getDate() - i);
+        const score = calcDayScore(dayBuckets.get(d.toISOString().slice(0, 10)));
+        if (score !== null) prevScores.push(score);
+      }
+
+      const avg = currentScores.length > 0
+        ? Math.round(currentScores.reduce((a, b) => a + b, 0) / currentScores.length)
+        : 0;
+      const prevAvg = prevScores.length > 0
+        ? Math.round(prevScores.reduce((a, b) => a + b, 0) / prevScores.length)
+        : null;
+
+      return {
+        avgScore: avg,
+        deltaVsPrev: prevAvg !== null ? avg - prevAvg : null,
+        bars,
+      };
+    };
+
+    const buildAllTimeTrend = () => {
+      const dayBuckets = new Map<string, { total: number; followed: number; hasStop: number; cleanEmo: number; breaches: number }>();
+      for (const t of relevantUserTrades) {
+        const dt = t.openedAt || t.closedAt;
+        if (!dt) continue;
+        const dObj = new Date(dt);
+        if (isNaN(dObj.getTime())) continue;
+        const ymd = dObj.toISOString().slice(0, 10);
+        const cur = dayBuckets.get(ymd) || { total: 0, followed: 0, hasStop: 0, cleanEmo: 0, breaches: 0 };
+        cur.total++;
+        const isFol = t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0);
+        if (isFol) cur.followed++;
+        else cur.breaches++;
+        if (t.hasStop || t.stopLoss !== null) cur.hasStop++;
+        if (!["FEAR", "GREED", "ANGER", "FOMO", "REVENGE", "TILT"].includes(String(t.emotion || "").toUpperCase())) {
+          cur.cleanEmo++;
+        }
+        dayBuckets.set(ymd, cur);
+      }
+
+      const sortedDates = Array.from(dayBuckets.keys()).sort();
+      const bars = sortedDates.map((ymd) => {
+        const b = dayBuckets.get(ymd)!;
+        const score = Math.round(
+          (b.followed / b.total) * 45 +
+          (b.hasStop / b.total) * 35 +
+          (b.cleanEmo / b.total) * 20
+        );
+        const d = new Date(ymd + "T00:00:00");
+        return {
+          date: ymd,
+          label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          score,
+          tradeCount: b.total,
+          breaches: b.breaches,
+        };
+      });
+
+      const avg = bars.length > 0
+        ? Math.round(bars.reduce((a, b) => a + b.score, 0) / bars.length)
+        : 0;
+      const half = Math.floor(bars.length / 2);
+      const firstHalf = half > 0 ? bars.slice(0, half).reduce((a, b) => a + b.score, 0) / half : null;
+      const secondHalf = half > 0 ? bars.slice(half).reduce((a, b) => a + b.score, 0) / (bars.length - half) : null;
+
+      return {
+        avgScore: avg,
+        deltaVsPrev: firstHalf !== null && secondHalf !== null ? Math.round(secondHalf - firstHalf) : null,
+        bars,
+      };
+    };
+
+    const disciplineTrend = {
+      "7d": buildTrendForDays(7),
+      "14d": buildTrendForDays(14),
+      "30d": buildTrendForDays(30),
+      "all": buildAllTimeTrend(),
+    };
+
+    // Enrich patterns with category, wins/losses, actionable tip, and awaitingData state
+    const enrichedPatterns = patterns.map((p: any) => {
+      const matchedTrades = relevantUserTrades.filter((t) => Array.isArray(p.tradeIds) && p.tradeIds.includes(t.id));
+      const wins = matchedTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+      const losses = matchedTrades.filter((t) => Number(t.realizedPnl || 0) < 0).length;
+      const category: "improve" | "positive" | "watch" =
+        p.type === "working"
+          ? "positive"
+          : String(p.title || "").toLowerCase().includes("high number") || String(p.title || "").toLowerCase().includes("overtrading")
+          ? "watch"
+          : "improve";
+      const tip =
+        category === "positive"
+          ? "Keep executing this setup with the same discipline and position sizing."
+          : category === "watch"
+          ? "Set a daily trade cap in Today's trading rules to protect focus."
+          : "Review your entry checklist and wait for confirmation before entering.";
+      return {
+        ...p,
+        category,
+        wins,
+        losses,
+        tip,
+        awaitingData: false,
+      };
+    });
+
+    // If no positive plan-following pattern is present yet, show honest Awaiting data card
+    if (!enrichedPatterns.some((p: any) => p.category === "positive")) {
+      const planFollowedTrades = relevantUserTrades.filter((t) => t.followedPlan === true);
+      if (planFollowedTrades.length > 0) {
+        const pfPnl = planFollowedTrades.reduce((s, t) => s + Number(t.realizedPnl || 0), 0);
+        const pfWins = planFollowedTrades.filter((t) => Number(t.realizedPnl || 0) > 0).length;
+        const pfLosses = planFollowedTrades.filter((t) => Number(t.realizedPnl || 0) < 0).length;
+        enrichedPatterns.push({
+          id: "plan_followed_positive",
+          type: "working",
+          category: "positive",
+          title: "Following your trading plan",
+          desc: `${planFollowedTrades.length} trade${planFollowedTrades.length === 1 ? "" : "s"} followed your plan rules.`,
+          pnl: Math.round(pfPnl),
+          currency: planFollowedTrades[0]?.currency || "INR",
+          tradeCount: planFollowedTrades.length,
+          period: activePeriodLabel,
+          tradeIds: planFollowedTrades.map((t) => t.id),
+          wins: pfWins,
+          losses: pfLosses,
+          tip: "Keep logging plan adherence on every trade to track your edge.",
+          awaitingData: false,
+        });
+      } else {
+        enrichedPatterns.push({
+          id: "plan_followed_awaiting",
+          type: "working",
+          category: "positive",
+          title: "Following your trading plan",
+          desc: "Track the results of trades that follow your rules.",
+          pnl: 0,
+          currency: relevantUserTrades[0]?.currency || "INR",
+          tradeCount: 0,
+          period: activePeriodLabel,
+          tradeIds: [],
+          wins: 0,
+          losses: 0,
+          tip: "Mark whether you followed your plan when logging trades to unlock this insight.",
+          awaitingData: true,
+        });
+      }
+    }
+
+    const patternCounts = {
+      improve: enrichedPatterns.filter((p: any) => p.category === "improve" && !p.awaitingData).length,
+      positive: enrichedPatterns.filter((p: any) => p.category === "positive" && !p.awaitingData).length,
+      watch: enrichedPatterns.filter((p: any) => p.category === "watch" && !p.awaitingData).length,
+    };
+
+    // Real Focus for Improvement derived from weakest pillar + top costing pattern + real counts
+    const noPlanCount = relevantUserTrades.filter((t) => t.followedPlan === false).length;
+    const noStopCount = relevantUserTrades.filter((t) => !t.hasStop && t.stopLoss === null).length;
+    const topCostingPattern = enrichedPatterns.find((p: any) => p.category === "improve" && !p.awaitingData);
+
+    const focusForImprovement =
+      relevantUserTrades.length === 0
+        ? {
+            title: "Log your first trade",
+            reason: "Start logging trades to unlock personalized discipline insights.",
+            nextStep: "Record your entry, stop loss, and whether you followed your plan.",
+            commitmentText: "Log every trade with entry reason and stop loss",
+            category: "start",
+          }
+        : topCostingPattern
+        ? {
+            title: topCostingPattern.title,
+            reason: topCostingPattern.desc,
+            nextStep: topCostingPattern.tip,
+            commitmentText: `Fix: ${topCostingPattern.title}`,
+            category: "pattern",
+          }
+        : noStopCount >= noPlanCount && noStopCount > 0
+        ? {
+            title: "Always place a stop loss",
+            reason: `${noStopCount} of ${relevantUserTrades.length} trades were logged without a defined stop loss.`,
+            nextStep: "Set your stop loss level before entering your next trade.",
+            commitmentText: "Never enter a trade without a defined stop loss",
+            category: "stopLoss",
+          }
+        : noPlanCount > 0
+        ? {
+            title: "Avoid unplanned entries",
+            reason: `You entered ${noPlanCount} trade${noPlanCount === 1 ? "" : "s"} without following your trading plan.`,
+            nextStep: "Complete your checklist before taking your next trade.",
+            commitmentText: "Complete the pre-trade checklist before every trade",
+            category: "strategy",
+          }
+        : {
+            title: "Maintain your edge",
+            reason: `Great work — ${relevantUserTrades.length} trades logged with strong rule adherence.`,
+            nextStep: "Keep reviewing your weakest session window on the heatmap.",
+            commitmentText: "Review session heatmap before market open",
+            category: "maintain",
+          };
+
+    // This Week's Commitments - Tracks ALL user rules across Mon-Sun for the exact selected weekBounds
+    const hasCustomRules = userRules.length > 0;
+    const rulesToTrack = hasCustomRules
+      ? userRules.slice(0, 10).map((r) => ({
+          id: r.id,
+          text: r.text,
+          type: (r as any).category === "AUTO" ? ("auto" as const) : ("manual" as const),
+        }))
       : [
-          "Never risk > 1.5% of account per trade",
-          "Wait for proper candle closing",
-          "1:2 minimum risk-to-reward ratio on every setup",
+          { id: "auto-risk", text: "Never risk > 1.5% of account per trade", type: "auto" as const },
+          { id: "auto-candle", text: "Wait for proper candle closing", type: "auto" as const },
+          { id: "auto-rr", text: "1:2 minimum risk-to-reward ratio on every setup", type: "auto" as const },
         ];
 
-    const todayDate = new Date();
-    const todayDayOfWeek = todayDate.getDay();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
 
-    const commitments = rulesToTrack.map((ruleTitle, rIdx) => {
+    // Filter trades strictly to the selected account (NOT narrowed by top timeframe so past weeks always load real trades!)
+    const commitmentAccountTrades = accountIdParam && accountIdParam !== "all"
+      ? userTrades.filter((t) => {
+          const cat = String(
+            getTradeAccountCategory(t) || "profile_1"
+          ).toLowerCase();
+          return cat === accountIdParam.toLowerCase() || t.accountId === accountIdParam;
+        })
+      : userTrades;
+
+    const commitments = rulesToTrack.map((ruleObj, rIdx) => {
+      const ruleTitle = ruleObj.text;
       let keptDays = 0;
       let activeDaysCount = 0;
 
-      const days = ["M", "T", "W", "T", "F"].map((dayLetter, dIdx) => {
-        const dayNumber = dIdx + 1;
-        if (dayNumber === todayDayOfWeek) {
-          return { day: dayLetter, status: "today" as const };
-        }
-        if (dayNumber > todayDayOfWeek) {
+      // Parse measurable rules directly from commitment text so EVERY day is genuinely audited
+      const maxTradesMatch = ruleTitle.match(/(?:max|limit|no more than|<=|≤)\s*(\d+)\s*trades?/i);
+      const maxTradesPerDay = maxTradesMatch ? parseInt(maxTradesMatch[1], 10) : null;
+
+      const consecLossMatch = ruleTitle.match(
+        /(?:stop|quit|halt|pause|done|max|no more than|limit)[^0-9]{0,25}(\d+)\s*(?:consecutive|straight|back[- ]to[- ]back|in a row)?\s*(?:loss(?:es)?|red\s*trades?|losing\s*trades?)/i
+      ) || ruleTitle.match(
+        /(\d+)\s*(?:consecutive|straight|back[- ]to[- ]back)\s*(?:loss(?:es)?|red\s*trades?|losing\s*trades?)/i
+      );
+      const maxConsecLosses = consecLossMatch ? parseInt(consecLossMatch[1], 10) : null;
+
+      const stopLossRule = /\b(stop\s*loss|always\s*use\s*sl|use\s*sl|never\s*trade\s*without\s*sl)\b/i.test(ruleTitle);
+      const revengeRule = /\b(revenge|tilt|cool\s*down|after\s*(?:a\s*)?loss)\b/i.test(ruleTitle);
+      const rrMatch = ruleTitle.match(/1\s*:\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*r\b/i);
+      const minRR = rrMatch ? parseFloat(rrMatch[1] || rrMatch[2]) : null;
+      const riskPctMatch = ruleTitle.match(/risk[^0-9]{0,15}(\d+(?:\.\d+)?)\s*%/i);
+      const maxRiskPct = riskPctMatch ? parseFloat(riskPctMatch[1]) : null;
+      const dailyLossNumMatch = ruleTitle.match(/(?:daily\s*loss|max\s*loss|loss\s*limit)[^0-9]{0,15}(?:₹|rs\.?|\$)?\s*([\d,]+(?:\.\d+)?)/i);
+      const maxDailyLoss = dailyLossNumMatch ? parseFloat(dailyLossNumMatch[1].replace(/,/g, "")) : null;
+
+      const isSpecificallyEvaluated =
+        maxTradesPerDay !== null ||
+        maxConsecLosses !== null ||
+        stopLossRule ||
+        revengeRule ||
+        maxDailyLoss !== null;
+
+      const days = ["M", "T", "W", "T", "F", "S", "S"].map((dayLetter, dIdx) => {
+        const cellDate = new Date(weekBounds.start);
+        cellDate.setDate(weekBounds.start.getDate() + dIdx);
+        cellDate.setHours(0, 0, 0, 0);
+        const cellEnd = new Date(cellDate);
+        cellEnd.setHours(23, 59, 59, 999);
+
+        const isFutureDay = cellDate.getTime() > todayStart.getTime();
+        const isToday = cellDate.getTime() === todayStart.getTime();
+
+        if (isFutureDay) {
           return { day: dayLetter, status: "upcoming" as const };
         }
 
-        // Strictly check trades belonging to this active week
-        const dayTrades = relevantUserTrades.filter(t => {
-          if (!t.openedAt) return false;
-          const d = new Date(t.openedAt);
-          return d >= weekBounds.start && d <= weekBounds.end && d.getDay() === dayNumber;
-        });
+        // Sort chronologically so sequence-based rules (consecutive losses, revenge re-entry) evaluate accurately
+        const dayTrades = commitmentAccountTrades
+          .filter((t) => {
+            const raw = t.openedAt || t.closedAt;
+            if (!raw) return false;
+            const d = new Date(raw);
+            return !isNaN(d.getTime()) && d >= cellDate && d <= cellEnd;
+          })
+          .sort((a, b) => {
+            const ta = new Date(a.openedAt || a.closedAt || 0).getTime();
+            const tb = new Date(b.openedAt || b.closedAt || 0).getTime();
+            return ta - tb;
+          });
 
         if (dayTrades.length > 0) {
           activeDaysCount++;
-          const hasBreach = dayTrades.some(t => t.followedPlan === false || (t.brokenRuleIds && t.brokenRuleIds.length > 0));
-          if (hasBreach) {
+          let hasRuleViolation = false;
+
+          // 1. Explicit manual rule tag breach for THIS commitment
+          if (
+            dayTrades.some(
+              (t) => Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.includes(ruleObj.id)
+            )
+          ) {
+            hasRuleViolation = true;
+          }
+
+          // 2. Max trades per day
+          if (!hasRuleViolation && maxTradesPerDay !== null && dayTrades.length > maxTradesPerDay) {
+            hasRuleViolation = true;
+          }
+
+          // 3. Stop after N consecutive losses (checks if another trade was taken AFTER hitting N losses in a row)
+          if (!hasRuleViolation && maxConsecLosses !== null && maxConsecLosses > 0) {
+            let consecLosses = 0;
+            for (let i = 0; i < dayTrades.length; i++) {
+              const t = dayTrades[i];
+              const pnl = Number(t.realizedPnl ?? 0);
+              if (consecLosses >= maxConsecLosses) {
+                // User already hit N consecutive losses and STILL placed another trade this day!
+                hasRuleViolation = true;
+                break;
+              }
+              if (pnl < 0) {
+                consecLosses++;
+              } else if (pnl > 0) {
+                consecLosses = 0;
+              }
+            }
+          }
+
+          // 4. Max daily loss threshold
+          if (!hasRuleViolation && maxDailyLoss !== null && maxDailyLoss > 0) {
+            const dayNetPnl = dayTrades.reduce((sum, t) => sum + Number(t.realizedPnl ?? 0), 0);
+            if (dayNetPnl < -maxDailyLoss) {
+              hasRuleViolation = true;
+            }
+          }
+
+          // 5. Stop-loss presence rule
+          if (!hasRuleViolation && stopLossRule) {
+            const missingSl = dayTrades.some(
+              (t) =>
+                (t.stopLoss === null || t.stopLoss === undefined || Number(t.stopLoss) <= 0) &&
+                (t as any).hasStop !== true
+            );
+            if (missingSl) hasRuleViolation = true;
+          }
+
+          // 6. Revenge trading / rapid re-entry after a loss (within 15 mins) or revenge/tilt emotion/note
+          if (!hasRuleViolation && revengeRule) {
+            for (let i = 0; i < dayTrades.length; i++) {
+              const t = dayTrades[i];
+              const textBlob = `${t.emotion || ""} ${(t as any).note || (t as any).notes || ""}`.toLowerCase();
+              if (/revenge|tilt|angry|frustrat/.test(textBlob)) {
+                hasRuleViolation = true;
+                break;
+              }
+              if (i > 0) {
+                const prev = dayTrades[i - 1];
+                const prevPnl = Number(prev.realizedPnl ?? 0);
+                const prevClose = new Date(prev.closedAt || prev.openedAt || 0).getTime();
+                const currOpen = new Date(t.openedAt || t.closedAt || 0).getTime();
+                if (
+                  prevPnl < 0 &&
+                  !isNaN(prevClose) &&
+                  !isNaN(currOpen) &&
+                  currOpen >= prevClose &&
+                  currOpen - prevClose <= 15 * 60 * 1000
+                ) {
+                  hasRuleViolation = true;
+                  break;
+                }
+              }
+            }
+          }
+
+          // 7. Minimum R:R check (only when data exists on the trade)
+          if (!hasRuleViolation && minRR !== null && minRR > 0) {
+            const failedRR = dayTrades.some((t) => {
+              const pnl = Number(t.realizedPnl ?? 0);
+              const risk = Math.abs(Number(t.riskAmount ?? 0));
+              if (pnl > 0 && risk > 0) {
+                const actualR = pnl / risk;
+                if (actualR < minRR * 0.9) return true;
+              }
+              return false;
+            });
+            if (failedRR) hasRuleViolation = true;
+          }
+
+          // 8. Risk % per trade check (when riskPct exists)
+          if (!hasRuleViolation && maxRiskPct !== null && maxRiskPct > 0) {
+            const exceededRisk = dayTrades.some((t) => {
+              const rp = Number((t as any).riskPct ?? 0);
+              return rp > 0 && rp > maxRiskPct * 1.05;
+            });
+            if (exceededRisk) hasRuleViolation = true;
+          }
+
+          // 9. Generic fallback for non-numeric qualitative rules
+          if (
+            !hasRuleViolation &&
+            !isSpecificallyEvaluated &&
+            dayTrades.some(
+              (t) =>
+                t.followedPlan === false ||
+                (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+            )
+          ) {
+            hasRuleViolation = true;
+          }
+
+          if (hasRuleViolation) {
             return { day: dayLetter, status: "missed" as const };
           } else {
             keptDays++;
             return { day: dayLetter, status: "kept" as const };
           }
-        } else {
-          return { day: dayLetter, status: "upcoming" as const };
         }
+
+        return { day: dayLetter, status: isToday ? ("today" as const) : ("upcoming" as const) };
       });
 
-      const complianceRate = activeDaysCount > 0 ? Math.round((keptDays / activeDaysCount) * 100) : 100;
+      const complianceRate = activeDaysCount > 0 ? Math.round((keptDays / activeDaysCount) * 100) : null;
 
       return {
-        id: `c-${rIdx}`,
+        id: ruleObj.id || `c-${rIdx}`,
+        ruleId: hasCustomRules ? ruleObj.id : undefined,
+        type: ruleObj.type,
         title: ruleTitle,
         days,
-        compliancePct: complianceRate,
-        summary: activeDaysCount > 0 
+        compliancePct: complianceRate ?? 0,
+        hasData: activeDaysCount > 0,
+        summary: activeDaysCount > 0
           ? `${complianceRate}% plan followed across ${activeDaysCount} active trading day${activeDaysCount === 1 ? "" : "s"}.`
-          : "No trades logged yet this week.",
+          : "No trades logged in this week.",
       };
     });
 
@@ -1578,7 +2063,10 @@ export async function GET(req: Request) {
         },
         disciplineTape,
         fiveAreas,
-        patterns,
+        patterns: enrichedPatterns,
+        patternCounts,
+        disciplineTrend,
+        focusForImprovement,
         sessionHeatmap,
         commitments,
         noteTags,
