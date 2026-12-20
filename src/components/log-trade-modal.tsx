@@ -3820,7 +3820,7 @@ export function LogTradeModal({
         marketType,
         grossPnl: effectiveGrossPnl,
         plannedReward: tradePayload.plannedReward,
-        ...(allShots.length > 1 || (allShots.length === 1 && !allShots[0].startsWith("data:")) ? { screenshotUrls: allShots } : {}),
+        screenshotUrls: allShots,
         ...(tradeType ? { tradeType } : {}),
         ...(marketType === "Others" ? { othersPnlMode } : {}),
         ...(manualGrossPnl.trim() !== "" ? { manualGrossPnl: parseFloat(manualGrossPnl) } : {}),
@@ -3878,7 +3878,7 @@ export function LogTradeModal({
         accountCategory: targetAccount,
         accountId: targetAccount,
         accountName: targetAccName,
-        ...(allShots.length > 1 || (allShots.length === 1 && !allShots[0].startsWith("data:")) ? { screenshotUrls: allShots } : {}),
+        screenshotUrls: allShots,
       };
     }
 

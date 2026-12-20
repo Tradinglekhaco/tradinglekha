@@ -459,11 +459,33 @@ export function upsertTradeInCache(trade: any): void {
   recentlyDeletedTradeIds.delete(trade.id);
   const now = Date.now();
 
+  const mergeTrade = (existing: any, incoming: any) => {
+    const mergedMeta = {
+      ...(typeof existing?.tradeMetadata === "object" && existing.tradeMetadata !== null ? existing.tradeMetadata : {}),
+      ...(typeof incoming?.tradeMetadata === "object" && incoming.tradeMetadata !== null ? incoming.tradeMetadata : {}),
+    };
+    // Ensure cleared screenshots are immediately purged from cached tradeMetadata
+    if (
+      incoming?.screenshotUrl === null ||
+      incoming?.screenshotUrl === "" ||
+      Array.isArray(incoming?.tradeMetadata?.screenshotUrls)
+    ) {
+      mergedMeta.screenshotUrls = Array.isArray(incoming?.tradeMetadata?.screenshotUrls)
+        ? incoming.tradeMetadata.screenshotUrls
+        : [];
+    }
+    return {
+      ...existing,
+      ...incoming,
+      tradeMetadata: mergedMeta,
+    };
+  };
+
   // 1. Mutate memoryTradesCache
   if (Array.isArray(memoryTradesCache)) {
     const idx = memoryTradesCache.findIndex((t) => t.id === trade.id);
     if (idx !== -1) {
-      memoryTradesCache[idx] = { ...memoryTradesCache[idx], ...trade };
+      memoryTradesCache[idx] = mergeTrade(memoryTradesCache[idx], trade);
     } else {
       memoryTradesCache = [trade, ...memoryTradesCache];
     }
@@ -476,7 +498,7 @@ export function upsertTradeInCache(trade: any): void {
       if (Array.isArray(entry.data)) {
         const idx = entry.data.findIndex((t: any) => t.id === trade.id);
         if (idx !== -1) {
-          entry.data[idx] = { ...entry.data[idx], ...trade };
+          entry.data[idx] = mergeTrade(entry.data[idx], trade);
         } else {
           entry.data = [trade, ...entry.data];
         }
@@ -497,7 +519,7 @@ export function upsertTradeInCache(trade: any): void {
             if (Array.isArray(parsed?.data)) {
               const idx = parsed.data.findIndex((t: any) => t.id === trade.id);
               if (idx !== -1) {
-                parsed.data[idx] = { ...parsed.data[idx], ...trade };
+                parsed.data[idx] = mergeTrade(parsed.data[idx], trade);
               } else {
                 parsed.data = [trade, ...parsed.data];
               }
@@ -517,7 +539,7 @@ export function upsertTradeInCache(trade: any): void {
       if (Array.isArray(list)) {
         const idx = list.findIndex((t: any) => t.id === trade.id);
         if (idx !== -1) {
-          list[idx] = { ...list[idx], ...trade };
+          list[idx] = mergeTrade(list[idx], trade);
         } else {
           list.unshift(trade);
         }
@@ -531,7 +553,7 @@ export function upsertTradeInCache(trade: any): void {
     if (k.startsWith("/api/trades")) etagMap.delete(k);
   }
   markUserChangePending();
-  invalidateClientCache(["trades", "journal", "discipline", "analytics", "dashboard", "leaderboard"]);
+  invalidateClientCache(["trades", "screenshots", "journal", "discipline", "analytics", "dashboard", "leaderboard"]);
 }
 
 export function getClientCache<T>(key: string, maxAgeMs: number = 5 * 60 * 1000, allowStale: boolean = true): T | null {

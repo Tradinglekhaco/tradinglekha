@@ -136,7 +136,7 @@ export async function POST(req: Request) {
     // 4. Record promo code usage & partner commission if a promo code was applied
     if (promoCode && typeof promoCode === "string" && promoCode.trim()) {
       const tx = await prisma.paymentTransaction.findFirst({
-        where: { orderId: razorpay_order_id },
+        where: { orderId: trackingOrderId },
         select: { amount: true },
       });
       await recordPromoCodeUsage({
@@ -222,7 +222,8 @@ export async function POST(req: Request) {
         refundEligibleUntil: refundEligibleUntil.toISOString(),
       },
       paymentId: razorpay_payment_id,
-      orderId: razorpay_order_id,
+      orderId: trackingOrderId,
+      subscriptionId: razorpay_subscription_id || undefined,
     });
   } catch (error: any) {
     console.error("Payment verification error:", error);

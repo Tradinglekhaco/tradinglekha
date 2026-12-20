@@ -1196,34 +1196,142 @@ export async function GET(req: Request) {
 
     const patterns = selectedPatterns.map(({ impactScore: _impact, ...rest }) => rest);
 
-    // Weekday x Session Discipline Slip Heatmap - REAL ANALYSIS
-    const dayIndices = [1, 2, 3, 4, 5];
-    const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    // Weekday x Session Discipline Slip Heatmap - Multi-Market REAL ANALYSIS
+    const detectHeatmapMarket = (trades: any[]): "india" | "us" | "crypto" | "forex" | "global" => {
+      if (!trades || trades.length === 0) return "global";
+      const counts = { india: 0, us: 0, crypto: 0, forex: 0 };
+      const indiaRe = /NIFTY|BANKNIFTY|FINNIFTY|SENSEX|MIDCPNIFTY|\.NS$|\.BO$|RELIANCE|TCS|HDFC|INFY|ICICI|SBIN|TATAMOTORS/i;
+      const cryptoRe = /BTC|ETH|SOL|BNB|XRP|DOGE|ADA|AVAX|MATIC|LINK|USDT|USDC|PERP/i;
+      const forexRe = /^(EUR|GBP|USD|JPY|AUD|CAD|CHF|NZD|XAU|XAG){2}$|XAUUSD|XAGUSD|GOLD|SILVER|FOREX|FX/i;
+      const usRe = /^(SPY|QQQ|AAPL|TSLA|NVDA|MSFT|AMZN|META|GOOGL|AMD|NFLX|ES|NQ|YM|RTY|SPX|NDX|US30|NAS100|US100|US500)/i;
 
-    const getSessionIndex = (date: Date) => {
-      const istHours = (date.getUTCHours() + 5.5 + date.getUTCMinutes() / 60) % 24;
-      if (istHours >= 9.25 && istHours < 10.5) return "open";
-      if (istHours >= 10.5 && istHours < 13.5) return "midday";
-      if (istHours >= 13.5 && istHours <= 16.0) return "close";
-      const localHour = date.getHours();
-      if (localHour <= 10) return "open";
-      if (localHour <= 13) return "midday";
-      return "close";
+      trades.forEach((t) => {
+        const sym = String(t.symbol || "").toUpperCase().replace(/[^A-Z0-9.]/g, "");
+        const curr = String(t.currency || "").toUpperCase();
+        const mkt = String(t.market || t.assetClass || t.accountCategory || "").toUpperCase();
+
+        if (mkt.includes("CRYPTO") || cryptoRe.test(sym)) {
+          counts.crypto++;
+        } else if (mkt.includes("FOREX") || mkt.includes("FX") || forexRe.test(sym)) {
+          counts.forex++;
+        } else if (curr === "INR" || mkt.includes("INDIA") || mkt.includes("NSE") || mkt.includes("BSE") || indiaRe.test(sym)) {
+          counts.india++;
+        } else if (usRe.test(sym) || mkt.includes("US") || mkt.includes("NASDAQ") || mkt.includes("NYSE") || mkt.includes("PROP") || mkt.includes("FUTURES")) {
+          counts.us++;
+        }
+      });
+
+      const entries = Object.entries(counts) as [keyof typeof counts, number][];
+      entries.sort((a, b) => b[1] - a[1]);
+      return entries[0][1] > 0 ? entries[0][0] : "global";
     };
 
+    const getHourInTz = (date: Date, timeZone: string): number => {
+      try {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(date);
+        const h = Number(parts.find((p) => p.type === "hour")?.value || 0) % 24;
+        const m = Number(parts.find((p) => p.type === "minute")?.value || 0);
+        return h + m / 60;
+      } catch {
+        return date.getUTCHours() + date.getUTCMinutes() / 60;
+      }
+    };
+
+    const getDayInTz = (date: Date, timeZone: string): number => {
+      try {
+        const wd = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date);
+        const map: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+        return map[wd] ?? date.getUTCDay();
+      } catch {
+        return date.getUTCDay();
+      }
+    };
+
+    const detectedMarket = detectHeatmapMarket(relevantUserTrades);
+    const MARKET_SESSION_CONFIG = {
+      india: {
+        marketLabel: "India · IST",
+        timeZone: "Asia/Kolkata",
+        rows: [
+          { id: "open", label: "Open", timeRange: "9:15–10:30" },
+          { id: "midday", label: "Midday", timeRange: "10:30–13:30" },
+          { id: "close", label: "Close", timeRange: "13:30–15:30" },
+        ],
+        classify: (h: number) => (h < 10.5 ? "open" : h < 13.5 ? "midday" : "close"),
+      },
+      us: {
+        marketLabel: "US · ET",
+        timeZone: "America/New_York",
+        rows: [
+          { id: "open", label: "Open", timeRange: "9:30–11:00" },
+          { id: "midday", label: "Midday", timeRange: "11:00–14:00" },
+          { id: "close", label: "Close", timeRange: "14:00–16:00" },
+        ],
+        classify: (h: number) => (h < 11.0 ? "open" : h < 14.0 ? "midday" : "close"),
+      },
+      crypto: {
+        marketLabel: "Crypto · UTC",
+        timeZone: "UTC",
+        rows: [
+          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
+          { id: "midday", label: "Europe", timeRange: "08:00–16:00" },
+          { id: "close", label: "US", timeRange: "16:00–24:00" },
+        ],
+        classify: (h: number) => (h < 8 ? "open" : h < 16 ? "midday" : "close"),
+      },
+      forex: {
+        marketLabel: "Forex · UTC",
+        timeZone: "UTC",
+        rows: [
+          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
+          { id: "midday", label: "London", timeRange: "08:00–13:00" },
+          { id: "close", label: "NY", timeRange: "13:00–22:00" },
+        ],
+        classify: (h: number) => (h < 8 ? "open" : h < 13 ? "midday" : "close"),
+      },
+      global: {
+        marketLabel: "Global · UTC",
+        timeZone: "UTC",
+        rows: [
+          { id: "open", label: "Asia", timeRange: "00:00–08:00" },
+          { id: "midday", label: "London", timeRange: "08:00–13:00" },
+          { id: "close", label: "NY", timeRange: "13:00–21:00" },
+        ],
+        classify: (h: number) => (h < 8 ? "open" : h < 13 ? "midday" : "close"),
+      },
+    } as const;
+
+    const marketCfg = MARKET_SESSION_CONFIG[detectedMarket];
+    const hasWeekendTrades = relevantUserTrades.some((t) => {
+      if (!t.openedAt) return false;
+      const dow = getDayInTz(new Date(t.openedAt), marketCfg.timeZone);
+      return dow === 0 || dow === 6;
+    });
+    const includeWeekend = detectedMarket === "crypto" || hasWeekendTrades;
+    const dayLabels = includeWeekend
+      ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+      : ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
     const sessionMatrix: Record<string, { total: number; disciplined: number }[]> = {
-      open: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
-      midday: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
-      close: dayIndices.map(() => ({ total: 0, disciplined: 0 })),
+      open: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
+      midday: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
+      close: dayLabels.map(() => ({ total: 0, disciplined: 0 })),
     };
 
     relevantUserTrades.forEach((t) => {
       if (!t.openedAt) return;
       const d = new Date(t.openedAt);
-      const dayOfWeek = d.getDay();
-      if (dayOfWeek === 0 || dayOfWeek === 6) return;
-      const dayIdx = dayOfWeek - 1;
-      const sess = getSessionIndex(d);
+      const dayOfWeek = getDayInTz(d, marketCfg.timeZone);
+      // Map Mon=0 .. Fri=4, Sat=5, Sun=6
+      const dayIdx = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      if (!includeWeekend && dayIdx > 4) return;
+      const tzHour = getHourInTz(d, marketCfg.timeZone);
+      const sess = marketCfg.classify(tzHour);
 
       const followed = t.followedPlan !== false && (!t.brokenRuleIds || t.brokenRuleIds.length === 0);
       const hasStop = Boolean(t.hasStop || t.stopLoss !== null);
@@ -1255,30 +1363,19 @@ export async function GET(req: Request) {
     };
 
     const sessionHeatmap = {
+      market: detectedMarket,
+      marketLabel: marketCfg.marketLabel,
+      timeZone: marketCfg.timeZone,
       days: dayLabels,
-      rows: [
-        {
-          id: "open",
-          label: "Open",
-          timeRange: "9:15 to 10:30",
-          scores: computeRowScores("open", "Open"),
-        },
-        {
-          id: "midday",
-          label: "Midday",
-          timeRange: "10:30 to 1:30",
-          scores: computeRowScores("midday", "Midday"),
-        },
-        {
-          id: "close",
-          label: "Close",
-          timeRange: "1:30 to 3:30",
-          scores: computeRowScores("close", "Close"),
-        },
-      ],
+      rows: marketCfg.rows.map((r) => ({
+        id: r.id,
+        label: r.label,
+        timeRange: r.timeRange,
+        scores: computeRowScores(r.id, r.label),
+      })),
       insight: weakestWindow && steadiestWindow && weakestWindow !== steadiestWindow
         ? `Your weakest window is ${weakestWindow}, averaging ${weakestScore}. Your steadiest is ${steadiestWindow}, averaging ${steadiestScore}.`
-        : `${relevantUserTrades.length} trades analyzed across your active weekday market sessions.`,
+        : `${relevantUserTrades.length} trades analyzed across your active ${marketCfg.marketLabel} sessions.`,
     };
 
     // This Week's Commitments - Filtered strictly for the current active week

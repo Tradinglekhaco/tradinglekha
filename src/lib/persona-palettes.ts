@@ -1,12 +1,19 @@
 export type StatBlockKey = "pnl" | "winRate" | "profitFactor" | "discipline" | "trades";
 export type SocialPlatformKey = "youtube" | "instagram" | "x" | "telegram" | "whatsapp";
-export type TimelineMode = "ALL" | "30D" | "90D" | "YTD" | "CUSTOM";
+export type TimelineMode =
+  | "TODAY"
+  | "WEEK"
+  | "MONTH"
+  | "30D"
+  | "90D"
+  | "ALL"
+  | "SPECIFIC_MONTH"
+  | "CUSTOM"
+  | "YTD";
 
 export const DEFAULT_STATS_ORDER: StatBlockKey[] = [
   "pnl",
   "winRate",
-  "profitFactor",
-  "discipline",
   "trades",
 ];
 
@@ -30,6 +37,7 @@ export interface PersonaTimelineConfig {
   mode: TimelineMode;
   startDate?: string;
   endDate?: string;
+  month?: string; // YYYY-MM for SPECIFIC_MONTH
 }
 
 export interface PublicProfileConfigState {

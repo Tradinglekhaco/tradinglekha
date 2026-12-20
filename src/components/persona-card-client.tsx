@@ -38,8 +38,13 @@ import {
   LayoutDashboard,
   ChevronDown,
 } from "lucide-react";
-import Grainient from "@/components/Grainient";
+import dynamic from "next/dynamic";
 import { formatSmartCompactPnl } from "@/lib/utils";
+
+const Grainient = dynamic(() => import("@/components/Grainient"), {
+  ssr: false,
+  loading: () => null,
+});
 import {
   PERSONA_COLOR_PALETTES,
   PERSONA_AVATAR_LIST,
@@ -176,17 +181,78 @@ function SocialIcon({ platform }: { platform: SocialPlatformKey }) {
   }
 }
 
-function formatTimelineLabel(timeline?: { mode: TimelineMode; startDate?: string; endDate?: string }) {
+function formatTimelineLabel(timeline?: { mode: TimelineMode; startDate?: string; endDate?: string; month?: string }) {
   const mode = timeline?.mode || "ALL";
+  if (mode === "TODAY") return "Today";
+  if (mode === "WEEK") return "This Week";
+  if (mode === "MONTH") return "This Month";
   if (mode === "30D") return "Last 30 Days";
   if (mode === "90D") return "Last 90 Days";
   if (mode === "YTD") return `YTD ${new Date().getFullYear()}`;
+  if (mode === "SPECIFIC_MONTH" && timeline?.month) {
+    const [y, m] = timeline.month.split("-").map(Number);
+    if (y && m) {
+      return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    }
+  }
   if (mode === "CUSTOM") {
+    if (timeline?.startDate && timeline?.endDate && timeline.startDate === timeline.endDate) {
+      return new Date(timeline.startDate + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+    }
     const s = timeline?.startDate ? new Date(timeline.startDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Start";
     const e = timeline?.endDate ? new Date(timeline.endDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Today";
     return `${s} – ${e}`;
   }
   return "All Time";
+}
+
+function getPersonaHeroTitle(timeline?: { mode: TimelineMode; startDate?: string; endDate?: string; month?: string }): string {
+  const mode = timeline?.mode || "ALL";
+  if (mode === "TODAY") return "DAILY";
+  if (mode === "WEEK") return "WEEKLY";
+  if (mode === "MONTH") return "MONTHLY";
+  if (mode === "30D") return "30-DAY";
+  if (mode === "90D") return "90-DAY";
+  if (mode === "YTD") return "YTD";
+  if (mode === "SPECIFIC_MONTH" && timeline?.month) {
+    const [y, m] = timeline.month.split("-").map(Number);
+    if (y && m) {
+      return new Date(y, m - 1, 1)
+        .toLocaleDateString("en-US", { month: "short", year: "numeric" })
+        .toUpperCase();
+    }
+  }
+  if (mode === "CUSTOM" && timeline?.startDate && timeline.startDate === timeline?.endDate) {
+    return "DAILY";
+  }
+  return "TRADING";
+}
+
+function getPersonaPillDate(timeline?: { mode: TimelineMode; startDate?: string; endDate?: string; month?: string }): string {
+  const mode = timeline?.mode || "ALL";
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
+  if (mode === "TODAY") return fmt(new Date());
+  if (mode === "WEEK") return "THIS WEEK";
+  if (mode === "MONTH") return new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" }).toUpperCase();
+  if (mode === "30D") return "LAST 30 DAYS";
+  if (mode === "90D") return "LAST 90 DAYS";
+  if (mode === "ALL") return "ALL TIME";
+  if (mode === "SPECIFIC_MONTH" && timeline?.month) {
+    const [y, m] = timeline.month.split("-").map(Number);
+    if (y && m) {
+      return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase();
+    }
+  }
+  if (mode === "CUSTOM") {
+    if (timeline?.startDate && timeline?.endDate && timeline.startDate === timeline.endDate) {
+      return fmt(new Date(timeline.startDate + "T00:00:00"));
+    }
+    const s = timeline?.startDate ? fmt(new Date(timeline.startDate + "T00:00:00")) : "START";
+    const e = timeline?.endDate ? fmt(new Date(timeline.endDate + "T00:00:00")) : "TODAY";
+    return `${s} – ${e}`;
+  }
+  return fmt(new Date());
 }
 
 function swapItems<T>(arr: T[], idxA: number, idxB: number): T[] {
@@ -294,30 +360,49 @@ export function PersonaCardClient({
     [accounts, activeAccountId]
   );
 
-  // Filter trades by selected account (defaulting to most-traded main account) and timeline
+  // Filter trades strictly by selected account and timeline
   const filteredTrades = useMemo(() => {
-    const rawAccountFiltered =
+    const accountFiltered =
       !isDemo && activeAccountId && activeAccountId !== "ALL" && accounts.length > 0
         ? trades.filter((t) => t.accountId === activeAccountId)
         : trades;
-    // If the saved account has no trades yet, fall back to all real trades so the card never looks empty
-    const accountFiltered =
-      rawAccountFiltered.length > 0 || trades.length === 0 ? rawAccountFiltered : trades;
 
     const mode = config.timeline?.mode || "ALL";
     if (mode === "ALL") return accountFiltered;
 
-    const now = Date.now();
-    const currentYear = new Date().getFullYear();
+    const nowDate = new Date();
+    const now = nowDate.getTime();
+    const currentYear = nowDate.getFullYear();
+    const currentMonth = nowDate.getMonth();
+    const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+
+    // Start of current week (Monday 00:00 local)
+    const weekStartDate = new Date(nowDate);
+    const dayOfWeek = weekStartDate.getDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    weekStartDate.setDate(weekStartDate.getDate() + diffToMon);
+    weekStartDate.setHours(0, 0, 0, 0);
+    const weekStartMs = weekStartDate.getTime();
 
     return accountFiltered.filter((t) => {
       if (!t.date) return false;
-      const time = new Date(t.date).getTime();
+      const d = new Date(t.date);
+      const time = d.getTime();
       if (isNaN(time)) return false;
 
+      if (mode === "TODAY") {
+        const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return ymd === todayStr || t.date.slice(0, 10) === todayStr;
+      }
+      if (mode === "WEEK") return time >= weekStartMs;
+      if (mode === "MONTH") return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
       if (mode === "30D") return time >= now - 30 * 86400000;
       if (mode === "90D") return time >= now - 90 * 86400000;
-      if (mode === "YTD") return new Date(t.date).getFullYear() === currentYear;
+      if (mode === "YTD") return d.getFullYear() === currentYear;
+      if (mode === "SPECIFIC_MONTH" && config.timeline?.month) {
+        const [y, m] = config.timeline.month.split("-").map(Number);
+        return d.getFullYear() === y && d.getMonth() === m - 1;
+      }
       if (mode === "CUSTOM") {
         const ymd = t.date.slice(0, 10);
         if (config.timeline?.startDate && ymd < config.timeline.startDate) return false;
@@ -340,6 +425,7 @@ export function PersonaCardClient({
         losses: 45,
         grossProfit: 31450,
         grossLoss: 13030,
+        bestTrade: 4850,
       };
     }
 
@@ -348,10 +434,12 @@ export function PersonaCardClient({
     let losses = 0;
     let grossProfit = 0;
     let grossLoss = 0;
+    let bestTrade = 0;
 
     filteredTrades.forEach((t) => {
       const p = Number(t.realizedPnl ?? 0);
       netPnl += p;
+      if (p > bestTrade) bestTrade = p;
       if (p > 0) {
         wins++;
         grossProfit += p;
@@ -379,6 +467,7 @@ export function PersonaCardClient({
       losses,
       grossProfit,
       grossLoss,
+      bestTrade,
     };
   }, [isDemo, filteredTrades]);
 
@@ -488,8 +577,11 @@ export function PersonaCardClient({
   }, [isDemo, isOwner, filteredTrades]);
 
   const orderedStats = useMemo(() => {
-    const base = config.statsOrder && config.statsOrder.length > 0 ? config.statsOrder : DEFAULT_STATS_ORDER;
-    const missing = DEFAULT_STATS_ORDER.filter((k) => !base.includes(k));
+    const allowed: StatBlockKey[] = ["pnl", "winRate", "trades"];
+    const base = (config.statsOrder && config.statsOrder.length > 0 ? config.statsOrder : DEFAULT_STATS_ORDER).filter((k) =>
+      allowed.includes(k)
+    );
+    const missing = allowed.filter((k) => !base.includes(k));
     return [...base, ...missing];
   }, [config.statsOrder]);
 
@@ -566,21 +658,12 @@ export function PersonaCardClient({
 
   const buildShareMetadataText = useCallback(() => {
     const shareUrl = getShareUrl();
-    return `Trading with discipline on TradingLekha — check out @${username}'s verified trading persona, execution analytics & ${liveDisciplineScore}/100 discipline score.\n\nTradingLekha helps serious traders journal every trade, master risk & track trading psychology.\n\n${shareUrl}`;
-  }, [username, liveDisciplineScore, getShareUrl]);
+    return `See how @${username} is trading on TradingLekha.\nLog your trades, track your edge, and start building real consistency at www.tradinglekha.com\n\nView @${username}'s page: ${shareUrl}`;
+  }, [username, getShareUrl]);
 
   const generatePersonaScreenshotBlob = useCallback(async (): Promise<Blob | null> => {
-    const cardEl = cardRef.current;
-    if (!cardEl) return null;
-
-    const rect = cardEl.getBoundingClientRect();
-    // Ultra-HD pixel ratio: 4x on mobile (~1400px+ card width), 3x on desktop (~2700px+)
-    const scale = Math.min(4, Math.max(3, Math.ceil(1600 / Math.max(rect.width, 320))));
-    const cardW = Math.round(rect.width * scale);
-    const cardH = Math.round(rect.height * scale);
-    const pad = Math.round(24 * scale);
-    const W = cardW + pad * 2;
-    const H = cardH + pad * 2;
+    const W = 1080;
+    const H = 1920;
 
     const loadImage = (src: string) =>
       new Promise<HTMLImageElement | null>((resolve) => {
@@ -591,35 +674,10 @@ export function PersonaCardClient({
         img.src = src;
       });
 
-    // 1. Capture the exact live card DOM at its actual 1:1 layout
-    let cardPngUrl: string;
-    try {
-      cardPngUrl = await toPng(cardEl, {
-        pixelRatio: scale,
-        includeQueryParams: true,
-        skipAutoScale: true,
-        filter: (node) =>
-          !(node instanceof HTMLElement && node.dataset?.captureIgnore === "true"),
-      });
-    } catch (err) {
-      console.error("Failed to capture card DOM:", err);
-      return null;
-    }
-
-    // 2. Capture the live Grainient WebGL background canvas
-    const grainientCanvas = grainientWrapRef.current?.querySelector("canvas");
-    let bgDataUrl: string | null = null;
-    try {
-      if (grainientCanvas) {
-        bgDataUrl = grainientCanvas.toDataURL("image/png");
-      }
-    } catch {}
-
-    const [cardImg, bgImg] = await Promise.all([
-      loadImage(cardPngUrl),
-      bgDataUrl ? loadImage(bgDataUrl) : Promise.resolve(null),
+    const [trophyImg, logoImg] = await Promise.all([
+      loadImage("/images/persona-trophy.png?v=cutout"),
+      loadImage("/images/logo.png?v=20261207"),
     ]);
-    if (!cardImg) return null;
 
     const canvas = document.createElement("canvas");
     canvas.width = W;
@@ -629,68 +687,227 @@ export function PersonaCardClient({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    // 3. Draw Grainient background (cover fit) or fallback to selected preset gradient
-    if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
-      const imgRatio = bgImg.width / bgImg.height;
-      const canvasRatio = W / H;
-      let dw = W;
-      let dh = H;
-      let dx = 0;
-      let dy = 0;
-      if (imgRatio > canvasRatio) {
-        dh = H;
-        dw = H * imgRatio;
-        dx = (W - dw) / 2;
-      } else {
-        dw = W;
-        dh = W / imgRatio;
-        dy = (H - dh) / 2;
+    // Wait briefly for web fonts so typography matches the app
+    try {
+      await document.fonts?.ready;
+    } catch {}
+
+    const fontFamily = '"Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const currSym = currency === "INR" ? "₹" : "$";
+    const fmtPnl = (val: number) => {
+      const abs = Math.abs(Math.round(val));
+      const formatted = abs.toLocaleString(currency === "INR" ? "en-IN" : "en-US");
+      const sign = val > 0 ? "+" : val < 0 ? "-" : "";
+      return `${sign}${currSym}${formatted}`;
+    };
+
+    // 1. Clean studio off-white background
+    ctx.fillStyle = "#F4F5F7";
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Top brand logo (enlarged light-mode wordmark)
+    if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+      const maxLogoW = 720;
+      const maxLogoH = 164;
+      const ratio = logoImg.width / logoImg.height;
+      let lw = maxLogoW;
+      let lh = lw / ratio;
+      if (lh > maxLogoH) {
+        lh = maxLogoH;
+        lw = lh * ratio;
       }
-      ctx.drawImage(bgImg, dx, dy, dw, dh);
+      ctx.drawImage(logoImg, (W - lw) / 2, 134 - lh / 2, lw, lh);
     } else {
-      const palette = isDark ? activeGrainient.dark : activeGrainient.light;
-      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-      palette.forEach((hex, idx) => {
-        bgGrad.addColorStop(idx / Math.max(1, palette.length - 1), hex);
-      });
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.fillStyle = "#0F172A";
+      ctx.font = `800 38px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("T R A D I N G   L E K H A", W / 2, 140);
+      ctx.restore();
     }
 
-    // 4. Draw exact frosted-glass card: blurred Grainient behind + exact captured card on top (no extra tint overlays)
-    const radius = Math.round(28 * scale);
+    // 3. Bold Hero Title
+    const line1 = getPersonaHeroTitle(config.timeline);
+    const line2 = "P&L CARD";
+
     ctx.save();
-    ctx.shadowColor = isDark ? "rgba(0, 0, 0, 0.5)" : "rgba(15, 23, 42, 0.18)";
-    ctx.shadowBlur = Math.round(24 * scale);
-    ctx.shadowOffsetY = Math.round(12 * scale);
+    ctx.fillStyle = "#0B0F17";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 124px ${fontFamily}`;
+    ctx.fillText(line1, W / 2, 272);
+    ctx.fillText(line2, W / 2, 404);
+    ctx.restore();
+
+    // 4. Auto-sized Dark Name & Date Pill (never clips text!)
+    const displayName = (fullName || username || "TRADER").trim().toUpperCase();
+    const dateLabel = getPersonaPillDate(config.timeline);
+    const pillText = `${displayName}  •  ${dateLabel}`;
+
+    ctx.save();
+    let pillFontSize = 30;
+    ctx.font = `700 ${pillFontSize}px ${fontFamily}`;
+    let pillTextW = ctx.measureText(pillText).width;
+    const maxPillW = W - 120;
+    while (pillTextW + 96 > maxPillW && pillFontSize > 18) {
+      pillFontSize -= 2;
+      ctx.font = `700 ${pillFontSize}px ${fontFamily}`;
+      pillTextW = ctx.measureText(pillText).width;
+    }
+    const pillW = Math.min(maxPillW, Math.max(420, pillTextW + 96));
+    const pillH = 72;
+    const pillX = (W - pillW) / 2;
+    const pillY = 486;
+
+    ctx.fillStyle = "#1F2329";
     ctx.beginPath();
-    ctx.roundRect(pad, pad, cardW, cardH, radius);
-    ctx.fillStyle = isDark ? "rgba(15, 15, 20, 0.25)" : "rgba(255, 255, 255, 0.25)";
+    ctx.roundRect(pillX, pillY, pillW, pillH, 16);
+    ctx.fill();
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pillText, W / 2, pillY + pillH / 2 + 1);
+    ctx.restore();
+
+    // 4b. Subtle @username directly below the name/date pill
+    ctx.save();
+    ctx.fillStyle = "#475569";
+    ctx.font = `700 28px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`@${username}`, W / 2, pillY + pillH + 34);
+    ctx.restore();
+
+    // 5. Diagonal White Footer Sweep (placed behind the trophy base for natural depth)
+    ctx.save();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.moveTo(0, 1592);
+    ctx.lineTo(W, 1492);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 6. Centered Transparent TL Trophy directly on card (no gray box!)
+    if (trophyImg && trophyImg.width > 0 && trophyImg.height > 0) {
+      const targetH = 920;
+      const tRatio = trophyImg.width / trophyImg.height;
+      const drawH = targetH;
+      const drawW = Math.round(drawH * tRatio);
+      const drawX = Math.round((W - drawW) / 2);
+      const drawY = 612;
+
+      // Soft contact shadow directly under the pedestal
+      ctx.save();
+      const shadowGrad = ctx.createRadialGradient(
+        W / 2,
+        drawY + drawH - 12,
+        12,
+        W / 2,
+        drawY + drawH - 12,
+        drawW * 0.56
+      );
+      shadowGrad.addColorStop(0, "rgba(15, 23, 42, 0.24)");
+      shadowGrad.addColorStop(0.55, "rgba(15, 23, 42, 0.10)");
+      shadowGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+      ctx.fillStyle = shadowGrad;
+      ctx.beginPath();
+      ctx.ellipse(W / 2, drawY + drawH - 8, drawW * 0.54, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.drawImage(trophyImg, drawX, drawY, drawW, drawH);
+    }
+
+    // 7. Clean Balanced Editorial Metrics tucked closer to the transparent trophy
+    const isProfit = metrics.netPnl >= 0;
+    const pnlColor = isProfit ? "#16A34A" : "#E11D48";
+    const midY = 995;
+    const leftX = 96;
+    const rightX = W - 96;
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+
+    ctx.fillStyle = "#334155";
+    ctx.font = `700 32px ${fontFamily}`;
+    ctx.fillText("Net P&L", leftX, midY);
+
+    const netPnlStr = fmtPnl(metrics.netPnl);
+    let pnlSize = 74;
+    ctx.font = `900 ${pnlSize}px ${fontFamily}`;
+    while (ctx.measureText(netPnlStr).width > 330 && pnlSize > 38) {
+      pnlSize -= 2;
+      ctx.font = `900 ${pnlSize}px ${fontFamily}`;
+    }
+    ctx.fillStyle = pnlColor;
+    ctx.fillText(netPnlStr, leftX, midY + 70);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = `600 28px ${fontFamily}`;
+    ctx.fillText("Best Trade", leftX, midY + 148);
+
+    const bestStr = fmtPnl(metrics.bestTrade);
+    let bestSize = 48;
+    ctx.font = `900 ${bestSize}px ${fontFamily}`;
+    while (ctx.measureText(bestStr).width > 320 && bestSize > 28) {
+      bestSize -= 2;
+      ctx.font = `900 ${bestSize}px ${fontFamily}`;
+    }
+    ctx.fillStyle = "#0F172A";
+    ctx.fillText(bestStr, leftX, midY + 202);
+
+    // Right side: Win Rate + Trade Count
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#334155";
+    ctx.font = `700 32px ${fontFamily}`;
+    ctx.fillText("Win Rate", rightX, midY);
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = `900 78px ${fontFamily}`;
+    ctx.fillText(`${metrics.winRate}%`, rightX, midY + 72);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = `600 34px ${fontFamily}`;
+    ctx.fillText(
+      `${metrics.totalTrades} ${metrics.totalTrades === 1 ? "Trade" : "Trades"}`,
+      rightX,
+      midY + 148
+    );
+    ctx.restore();
+
+    // 8. Bottom Emerald CTA Pill: tradinglekha.com
+    const ctaW = 590;
+    const ctaH = 112;
+    const ctaX = (W - ctaW) / 2;
+    const ctaY = 1690;
+    ctx.save();
+    ctx.shadowColor = "rgba(22, 163, 74, 0.25)";
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = "#16A34A";
+    ctx.beginPath();
+    ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 56);
     ctx.fill();
     ctx.restore();
 
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(pad, pad, cardW, cardH, radius);
-    ctx.clip();
-    if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
-      const imgRatio = bgImg.width / bgImg.height;
-      const canvasRatio = W / H;
-      const dw = imgRatio > canvasRatio ? H * imgRatio : W;
-      const dh = imgRatio > canvasRatio ? H : W / imgRatio;
-      const dx = imgRatio > canvasRatio ? (W - dw) / 2 : 0;
-      const dy = imgRatio > canvasRatio ? 0 : (H - dh) / 2;
-      ctx.filter = `blur(${Math.round(24 * scale)}px) saturate(1.8)`;
-      ctx.drawImage(bgImg, dx, dy, dw, dh);
-      ctx.filter = "none";
-    }
-    ctx.drawImage(cardImg, pad, pad, cardW, cardH);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `800 44px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("tradinglekha.com", W / 2, ctaY + ctaH / 2 + 1);
     ctx.restore();
 
     return new Promise<Blob | null>((resolve) => {
       canvas.toBlob((blob) => resolve(blob), "image/png");
     });
-  }, [isDark, activeGrainient]);
+  }, [config.timeline, currency, fullName, username, metrics]);
 
   useEffect(() => {
     if (!shareModalOpen) return;
@@ -1062,9 +1279,9 @@ export function PersonaCardClient({
         />
       </div>
 
-      <div className={`relative z-10 w-full max-w-5xl mx-auto ${embedded ? "px-2.5 sm:px-5 py-3 sm:py-4" : "px-3 sm:px-6 py-2.5 sm:py-8"} flex-1 flex flex-col`}>
+      <div className={`relative z-10 w-full max-w-5xl mx-auto ${embedded ? "px-2.5 sm:px-5 py-2 sm:py-3" : "px-3 sm:px-6 py-2 sm:py-4"} flex-1 flex flex-col`}>
         {/* Top Navigation & Controls */}
-        <div className={`flex flex-nowrap items-center ${embedded ? "justify-end" : "justify-between"} gap-1.5 sm:gap-3 ${embedded ? "mb-2.5 sm:mb-3" : "mb-2.5 sm:mb-7"}`}>
+        <div className={`flex flex-nowrap items-center ${embedded ? "justify-end" : "justify-between"} gap-1.5 sm:gap-3 ${embedded ? "mb-2" : "mb-2 sm:mb-3"}`}>
           {!embedded && (
             <Link href="/" className="flex items-center gap-2 opacity-95 hover:opacity-100 scale-[1.2] sm:scale-[1.15] origin-left ml-1.5 sm:ml-1 shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1255,57 +1472,146 @@ export function PersonaCardClient({
                 <span>{config.enabled !== false ? "Public Persona" : "Private Persona"}</span>
               </button>
             </div>
-
-            <div className="space-y-2 pt-1 border-t border-white/10">
-              <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                  Card Stats (choose up to 3)
-                </span>
-                <span className={`text-[11px] font-mono font-semibold ${visibleStatsCount > 3 ? "text-amber-500" : "text-emerald-500"}`}>
-                  {Math.min(visibleStatsCount, 3)} / 3 shown
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {orderedStats.map((key) => {
-                  const shown = isStatVisible(key);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => toggleStatVisibility(key)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
-                        shown
-                          ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/35"
-                          : isDark
-                          ? "bg-zinc-950/60 text-zinc-400 border-white/10 hover:text-zinc-200"
-                          : "bg-slate-50 text-slate-500 border-slate-200 hover:text-slate-800"
-                      }`}
-                    >
-                      {shown ? <Eye size={12} /> : <EyeOff size={12} />}
-                      <span>{STAT_LABELS[key]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-              Click any element on the card below to edit text, swap your profile picture, set the data timeline, or reorder stat blocks and social links.
-            </div>
           </div>
         )}
 
-        {/* Main @aicanvas Glassmorphic Persona Card (Distinct Mobile & Desktop Layouts with Opaque Stat Tiles) */}
-        <div className="flex-1 flex flex-col items-center justify-center py-2 sm:py-4">
+        {/* Compact Owner Quick Switcher: Account + Period / Specific Date */}
+        {isOwner && !editing && (
+          <div className="w-full max-w-[468px] mx-auto flex flex-wrap items-center justify-center gap-2 pb-2">
+            {accounts.length > 0 && (
+              <div className="relative inline-flex items-center">
+                <select
+                  value={activeAccountId || "ALL"}
+                  onChange={(e) =>
+                    setConfig((p) => ({
+                      ...p,
+                      selectedAccountId: e.target.value,
+                    }))
+                  }
+                  aria-label="Select trading account"
+                  className={`appearance-none pl-3.5 pr-8 py-2 rounded-xl text-xs font-bold border outline-none cursor-pointer backdrop-blur-md transition-colors shadow-xs ${
+                    isDark
+                      ? "bg-zinc-950/85 border-white/15 text-zinc-100 hover:border-white/30 focus:border-emerald-500"
+                      : "bg-white/95 border-slate-200/90 text-slate-800 hover:border-slate-300 focus:border-emerald-500"
+                  }`}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({acc.tradeCount})
+                    </option>
+                  ))}
+                  {accounts.length > 1 && <option value="ALL">All Accounts</option>}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className={`pointer-events-none absolute right-2.5 ${
+                    isDark ? "text-zinc-400" : "text-slate-500"
+                  }`}
+                />
+              </div>
+            )}
+
+            <div className="relative inline-flex items-center">
+              <select
+                value={config.timeline?.mode || "ALL"}
+                onChange={(e) => {
+                  const nextMode = e.target.value as TimelineMode;
+                  const today = new Date();
+                  const todayYmd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+                  const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+                  setConfig((p) => ({
+                    ...p,
+                    timeline: {
+                      ...(p.timeline || {}),
+                      mode: nextMode,
+                      ...(nextMode === "CUSTOM" && !p.timeline?.startDate
+                        ? { startDate: todayYmd, endDate: todayYmd }
+                        : {}),
+                      ...(nextMode === "SPECIFIC_MONTH" && !p.timeline?.month
+                        ? { month: thisMonth }
+                        : {}),
+                    },
+                  }));
+                }}
+                aria-label="Select period"
+                className={`appearance-none pl-3.5 pr-8 py-2 rounded-xl text-xs font-bold border outline-none cursor-pointer backdrop-blur-md transition-colors shadow-xs ${
+                  isDark
+                    ? "bg-zinc-950/85 border-white/15 text-zinc-100 hover:border-white/30 focus:border-emerald-500"
+                    : "bg-white/95 border-slate-200/90 text-slate-800 hover:border-slate-300 focus:border-emerald-500"
+                }`}
+              >
+                <option value="TODAY">Today</option>
+                <option value="WEEK">This Week</option>
+                <option value="MONTH">This Month</option>
+                <option value="30D">30 Days</option>
+                <option value="90D">90 Days</option>
+                <option value="ALL">All Time</option>
+                <option value="SPECIFIC_MONTH">Pick Month</option>
+                <option value="CUSTOM">Pick Date</option>
+              </select>
+              <ChevronDown
+                size={14}
+                className={`pointer-events-none absolute right-2.5 ${
+                  isDark ? "text-zinc-400" : "text-slate-500"
+                }`}
+              />
+            </div>
+
+            {config.timeline?.mode === "SPECIFIC_MONTH" && (
+              <input
+                type="month"
+                value={config.timeline?.month || ""}
+                onChange={(e) =>
+                  setConfig((p) => ({
+                    ...p,
+                    timeline: { mode: "SPECIFIC_MONTH", month: e.target.value },
+                  }))
+                }
+                aria-label="Choose month"
+                className={`px-3 py-2 rounded-xl text-xs font-bold border outline-none backdrop-blur-md shadow-xs transition-colors ${
+                  isDark
+                    ? "bg-zinc-950/85 border-white/15 text-zinc-100 focus:border-emerald-500 [color-scheme:dark]"
+                    : "bg-white/95 border-slate-200/90 text-slate-800 focus:border-emerald-500"
+                }`}
+              />
+            )}
+
+            {config.timeline?.mode === "CUSTOM" && (
+              <input
+                type="date"
+                value={config.timeline?.startDate || ""}
+                onChange={(e) =>
+                  setConfig((p) => ({
+                    ...p,
+                    timeline: {
+                      mode: "CUSTOM",
+                      startDate: e.target.value,
+                      endDate: e.target.value,
+                    },
+                  }))
+                }
+                aria-label="Choose specific date"
+                className={`px-3 py-2 rounded-xl text-xs font-bold border outline-none backdrop-blur-md shadow-xs transition-colors ${
+                  isDark
+                    ? "bg-zinc-950/85 border-white/15 text-zinc-100 focus:border-emerald-500 [color-scheme:dark]"
+                    : "bg-white/95 border-slate-200/90 text-slate-800 focus:border-emerald-500"
+                }`}
+              />
+            )}
+          </div>
+        )}
+
+        {/* Main @aicanvas Glassmorphic Persona Card */}
+        <div className="flex-1 flex flex-col items-center justify-center py-0.5 sm:py-1">
           <div
             ref={cardRef}
             className={`relative isolate ${
               !editing
-                ? "w-[356px] max-w-[calc(100vw-24px)]"
+                ? "w-full max-w-[420px] sm:max-w-[468px]"
                 : forceMobile
                 ? "w-full max-w-[440px]"
                 : "w-full max-w-[440px] lg:max-w-[880px]"
-            } rounded-[24px] overflow-hidden transition-colors duration-300 ${
+            } rounded-[28px] overflow-hidden transition-colors duration-300 ${
               isDark ? "dark text-zinc-100" : "text-slate-950"
             }`}
             style={{
@@ -1318,292 +1624,159 @@ export function PersonaCardClient({
                 : "0 20px 50px rgba(15, 23, 42, 0.14)",
             }}
           >
-            {/* Card Top Bar: Slim header, larger centered logo (no background) */}
-            <div
-              className="relative z-10 flex items-center justify-center px-4 h-11 overflow-visible"
-              style={{
-                borderBottom: isDark
-                  ? "1px solid rgba(255, 255, 255, 0.07)"
-                  : "1px solid rgba(15, 23, 42, 0.07)",
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
-                alt="TradingLekha"
-                className="h-14 sm:h-[60px] w-auto object-contain pointer-events-none select-none shrink-0"
-              />
+            {/* Card Top Bar (hidden in trophy view mode because logo is integrated in the card hero) */}
+            {editing && (
+              <div
+                className="relative z-10 flex items-center justify-center px-4 h-11 overflow-visible"
+                style={{
+                  borderBottom: isDark
+                    ? "1px solid rgba(255, 255, 255, 0.07)"
+                    : "1px solid rgba(15, 23, 42, 0.07)",
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={isDark ? "/images/logo1.png?v=20261206" : "/images/logo.png?v=20261206"}
+                  alt="TradingLekha"
+                  className="h-14 sm:h-[60px] w-auto object-contain pointer-events-none select-none shrink-0"
+                />
 
-              {activeAccount && editing && (
-                <span
-                  className={`absolute right-3.5 text-[10px] font-mono truncate max-w-[110px] ${
-                    isDark ? "text-zinc-500" : "text-slate-400"
-                  }`}
-                >
-                  {activeAccount.name}
-                </span>
-              )}
-            </div>
+                {activeAccount && (
+                  <span
+                    className={`absolute right-3.5 text-[10px] font-mono truncate max-w-[110px] ${
+                      isDark ? "text-zinc-500" : "text-slate-400"
+                    }`}
+                  >
+                    {activeAccount.name}
+                  </span>
+                )}
+              </div>
+            )}
 
-            {/* Card Body: Compact Portrait Card (same dimensions on desktop & mobile) */}
+            {/* Card Body: Exact Trophy P&L Card Format (matches share card 1:1) */}
             {!editing ? (
               (() => {
-                const otherStatKeys = orderedStats
-                  .filter((k) => k !== "pnl" && isStatVisible(k))
-                  .slice(0, 2);
-                const activeSocials = orderedSocials
-                  .map((key) => ({ key, raw: config.socials?.[key] || "" }))
-                  .filter((s) => s.raw.trim().length > 0);
-                const getStatMeta = (key: StatBlockKey) => {
-                  if (key === "winRate") {
-                    return {
-                      value: `${metrics.winRate}%`,
-                      label: "Win Rate",
-                    };
-                  }
-                  if (key === "profitFactor") {
-                    return {
-                      value: `${metrics.profitFactor}x`,
-                      label: "Profit Factor",
-                    };
-                  }
-                  if (key === "discipline") {
-                    return {
-                      value: `${liveDisciplineScore}/100`,
-                      label: "Discipline",
-                    };
-                  }
-                  return {
-                    value: `${metrics.totalTrades}`,
-                    label: "Trades",
-                  };
+                const mode = config.timeline?.mode || "ALL";
+                const heroLine1 = getPersonaHeroTitle(config.timeline);
+                const currSym = currency === "INR" ? "₹" : "$";
+                const fmtFullPnl = (val: number) => {
+                  const abs = Math.abs(Math.round(val));
+                  const num = abs.toLocaleString(currency === "INR" ? "en-IN" : "en-US");
+                  const sign = val > 0 ? "+" : val < 0 ? "-" : "";
+                  return `${sign}${currSym}${num}`;
                 };
-
-                const curveColor = equityCurve.isPositive ? "#10b981" : "#f43f5e";
-                const curveGradId = `persona-curve-grad-${username}`;
+                const displayName = (fullName || username || "TRADER").trim().toUpperCase();
+                const dateLabel = getPersonaPillDate(config.timeline);
+                const isProfit = metrics.netPnl >= 0;
 
                 return (
                   <motion.div
-                    key={`${activeAccountId}-${config.timeline?.mode || "ALL"}-${metrics.totalTrades}`}
+                    key={`${activeAccountId}-${mode}-${metrics.totalTrades}`}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative z-10 w-full px-6 py-4 flex flex-col gap-3.5"
+                    transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative w-full bg-[#F4F5F7] text-[#0B0F17] overflow-hidden select-none flex flex-col items-center pt-5 sm:pt-7"
                   >
-                    {/* Top: Centered Avatar + Name + @handle + Tagline + Socials */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-                      className="flex flex-col items-center text-center gap-2"
-                    >
-                      <div
-                        className={`w-[76px] h-[76px] rounded-[20px] p-[2px] ${
-                          isVerifiedTrader
-                            ? "bg-gradient-to-tr from-emerald-500 via-sky-500 to-violet-500"
-                            : isDark
-                            ? "bg-white/15"
-                            : "bg-slate-200"
-                        }`}
-                      >
+                    {/* Top Enlarged Logo */}
+                    <div className="w-full px-6 flex justify-center mb-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/logo.png?v=20261207"
+                        alt="TradingLekha"
+                        className="h-12 sm:h-14 w-auto object-contain select-none pointer-events-none"
+                      />
+                    </div>
+
+                    {/* Bold Hero Title */}
+                    <div className="text-center leading-[0.96] tracking-tight px-4 mt-1">
+                      <div className="text-[34px] sm:text-[42px] font-black text-[#0B0F17]">
+                        {heroLine1}
+                      </div>
+                      <div className="text-[34px] sm:text-[42px] font-black text-[#0B0F17]">
+                        P&amp;L CARD
+                      </div>
+                    </div>
+
+                    {/* Auto-sized Dark Name • Date Pill (never clips!) + @username below */}
+                    <div className="mt-3 px-4 w-full flex flex-col items-center gap-1.5">
+                      <div className="max-w-full px-4 py-1.5 rounded-lg bg-[#1F2329] text-white text-[11px] sm:text-xs font-bold tracking-wider uppercase whitespace-nowrap truncate">
+                        {displayName} • {dateLabel}
+                      </div>
+                      <div className="text-xs sm:text-[13px] font-mono font-bold text-slate-600">
+                        @{username}
+                      </div>
+                    </div>
+
+                    {/* Dead-center Transparent TL Trophy + Left/Right Anchored Metrics */}
+                    <div className="relative w-full mt-4 sm:mt-5 flex items-center justify-center z-10">
+                      {/* Left Metrics (Net P&L + Best Trade) anchored to left side */}
+                      <div className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 text-left space-y-3 z-20">
+                        <div className="space-y-0.5">
+                          <div className="text-xs sm:text-[13px] font-bold text-slate-700 leading-none">
+                            Net P&amp;L
+                          </div>
+                          <div
+                            className={`text-2xl sm:text-[30px] font-black leading-tight tabular-nums tracking-tight whitespace-nowrap ${
+                              isProfit ? "text-[#16A34A]" : "text-rose-600"
+                            }`}
+                          >
+                            {fmtFullPnl(metrics.netPnl)}
+                          </div>
+                        </div>
+                        <div className="space-y-0.5">
+                          <div className="text-[11px] sm:text-xs font-semibold text-slate-500 leading-none">
+                            Best Trade
+                          </div>
+                          <div className="text-base sm:text-lg font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
+                            {fmtFullPnl(metrics.bestTrade)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Transparent TL Trophy Cutout - ALWAYS 100% dead center */}
+                      <div className="relative mx-auto flex flex-col items-center justify-center shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={
-                            avatarUrl ||
-                            `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`
-                          }
-                          alt={fullName || `@${username}`}
-                          onError={(e) => {
-                            e.currentTarget.src = `https://api.dicebear.com/7.x/notionists/svg?seed=${username}&backgroundColor=transparent`;
-                          }}
-                          className={`w-full h-full rounded-[18px] object-cover ${
-                            isDark ? "bg-zinc-900" : "bg-white"
-                          }`}
+                          src="/images/persona-trophy.png?v=cutout"
+                          alt="Trading Award Trophy"
+                          className="h-[clamp(245px,39vh,360px)] w-auto object-contain select-none pointer-events-none relative z-10 drop-shadow-[0_14px_22px_rgba(15,23,42,0.18)]"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="-mt-3 w-28 h-3.5 rounded-full bg-slate-900/20 blur-[6px]"
                         />
                       </div>
 
-                      <div className="space-y-0.5 min-w-0 w-full">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <h1 className="text-lg font-bold tracking-tight truncate">
-                            {fullName || `@${username}`}
-                          </h1>
-                          {isVerifiedTrader && (
-                            <ShieldCheck size={14} className="text-sky-500 shrink-0" />
-                          )}
+                      {/* Right Metrics (Win Rate + Trade Count) anchored to right side */}
+                      <div className="absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 text-right space-y-2 z-20">
+                        <div className="text-xs sm:text-[13px] font-bold text-slate-700 leading-none">
+                          Win Rate
                         </div>
-                        <p className={`text-[11px] font-mono ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                          @{username}
-                        </p>
+                        <div className="text-[26px] sm:text-[32px] font-black text-slate-950 leading-tight tabular-nums tracking-tight">
+                          {metrics.winRate}%
+                        </div>
+                        <div className="text-xs sm:text-sm font-semibold text-slate-600 leading-none whitespace-nowrap">
+                          {metrics.totalTrades} {metrics.totalTrades === 1 ? "Trade" : "Trades"}
+                        </div>
                       </div>
+                    </div>
 
-                      {config.headline && (
-                        <p
-                          className={`text-[11px] leading-snug line-clamp-1 max-w-[280px] ${
-                            isDark ? "text-zinc-400" : "text-slate-600"
-                          }`}
-                        >
-                          {config.headline}
-                        </p>
-                      )}
-
-                      {/* Social Links Row (Directly below username & tagline) */}
-                      {activeSocials.length > 0 && (
-                        <div className="flex items-center justify-center gap-2 pt-0.5 flex-wrap">
-                          {activeSocials.map((s) => (
-                            <a
-                              key={s.key}
-                              href={normalizeSocialUrl(s.key, s.raw)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={SOCIAL_META[s.key].short}
-                              className={`inline-flex items-center justify-center p-1.5 rounded-full transition-colors ${
-                                isDark
-                                  ? "text-zinc-400 hover:text-white"
-                                  : "text-slate-500 hover:text-slate-950"
-                              }`}
-                            >
-                              <SocialIcon platform={s.key} />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </motion.div>
-
-                    {/* Line 1: Prominent Centered Net P&L */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                      className={`pt-3 border-t ${
-                        isDark ? "border-white/10" : "border-black/10"
-                      } text-center space-y-2.5`}
-                    >
-                      {isStatVisible("pnl") && (
-                        <div className="space-y-0.5">
-                          <div
-                            className={`text-3xl font-extrabold font-mono tracking-tight tabular-nums leading-none ${
-                              metrics.netPnl >= 0 ? "text-emerald-500" : "text-rose-500"
-                            }`}
-                          >
-                            {formatSmartCompactPnl(metrics.netPnl, currency, false)}
-                          </div>
-                          <div className={`text-[10px] uppercase tracking-wider font-medium ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
-                            Net P&amp;L
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Line 2: Secondary Stats Inline Below (Left & Right aligned, zero boxed divs) */}
-                      {otherStatKeys.length > 0 && (
-                        <div
-                          className={`pt-2 border-t ${
-                            isDark ? "border-white/10" : "border-black/10"
-                          } flex items-end ${
-                            otherStatKeys.length === 1 ? "justify-center" : "justify-between"
-                          } gap-4 w-full`}
-                        >
-                          {otherStatKeys.map((key, idx) => {
-                            const st = getStatMeta(key);
-                            const alignClass =
-                              otherStatKeys.length === 1
-                                ? "text-center"
-                                : idx === 0
-                                ? "text-left"
-                                : "text-right";
-                            return (
-                              <div key={key} className={`space-y-0.5 min-w-0 ${alignClass}`}>
-                                <div className={`text-base font-bold font-mono tabular-nums truncate ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
-                                  {st.value}
-                                </div>
-                                <div className={`text-[9px] uppercase tracking-wider font-medium truncate ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
-                                  {st.label}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </motion.div>
-
-                    {/* Bottom: Real Animated Equity Curve Graph for Selected Period */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.4, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                      className={`pt-2.5 border-t space-y-1 ${isDark ? "border-white/10" : "border-black/10"}`}
-                    >
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className={`uppercase tracking-wider font-medium ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
-                          Equity curve
-                        </span>
-                        <span className={`font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-                          {metrics.totalTrades} trade{metrics.totalTrades === 1 ? "" : "s"}
-                        </span>
-                      </div>
-
-                      {equityCurve.hasData ? (
-                        <div className="space-y-1">
-                          <svg
-                            viewBox={`0 0 ${equityCurve.W} ${equityCurve.H}`}
-                            className="w-full h-[76px] overflow-visible"
-                            preserveAspectRatio="none"
-                            aria-label="Cumulative equity curve"
-                          >
-                            <defs>
-                              <linearGradient id={curveGradId} x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor={curveColor} stopOpacity="0.26" />
-                                <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
-                              </linearGradient>
-                            </defs>
-                            <line
-                              x1={0}
-                              y1={equityCurve.zeroY}
-                              x2={equityCurve.W}
-                              y2={equityCurve.zeroY}
-                              stroke={isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}
-                              strokeDasharray="3 3"
-                              strokeWidth="1"
-                            />
-                            <motion.path
-                              d={equityCurve.areaPath}
-                              fill={`url(#${curveGradId})`}
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              transition={{ duration: 0.7, delay: 0.45, ease: "easeOut" }}
-                            />
-                            <motion.path
-                              d={equityCurve.linePath}
-                              fill="none"
-                              stroke={curveColor}
-                              strokeWidth="2.4"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              initial={{ pathLength: 0, opacity: 0.4 }}
-                              animate={{ pathLength: 1, opacity: 1 }}
-                              transition={{ duration: 1.0, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                            />
-                            <motion.circle
-                              cx={equityCurve.lastX}
-                              cy={equityCurve.lastY}
-                              r="3.5"
-                              fill={curveColor}
-                              initial={{ scale: 0, opacity: 0 }}
-                              animate={{ scale: 1, opacity: 1 }}
-                              transition={{ duration: 0.25, delay: 1.15, ease: "backOut" }}
-                            />
-                          </svg>
-
-                          <div className={`flex items-center justify-between text-[9px] font-mono ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-                            <span>{equityCurve.startLabel}</span>
-                            <span>{equityCurve.endLabel}</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className={`h-14 flex items-center justify-center text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-                          No trades in this period
-                        </div>
-                      )}
-                    </motion.div>
+                    {/* Diagonal White Footer Sweep + Green CTA Pill */}
+                    <div className="relative w-full -mt-5 pt-10 pb-7 bg-white flex flex-col items-center">
+                      <div
+                        aria-hidden="true"
+                        className="absolute -top-6 left-0 right-0 h-12 bg-white"
+                        style={{ clipPath: "polygon(0 65%, 100% 0, 100% 100%, 0% 100%)" }}
+                      />
+                      <a
+                        href="https://tradinglekha.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative z-10 px-9 py-2.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-extrabold tracking-tight shadow-md shadow-emerald-600/20 transition-colors"
+                      >
+                        tradinglekha.com
+                      </a>
+                    </div>
                   </motion.div>
                 );
               })()
@@ -1798,7 +1971,7 @@ export function PersonaCardClient({
                       </p>
                     )}
 
-                    {/* Inline Timeline Editor */}
+                    {/* Inline Simplified Timeline Editor */}
                     {editing && (
                       <div
                         className={`rounded-xl border p-2.5 flex flex-wrap items-center gap-1.5 mt-2 ${
@@ -1806,29 +1979,72 @@ export function PersonaCardClient({
                         }`}
                       >
                         <span className="text-[10px] font-bold uppercase tracking-wider opacity-70 mr-1">
-                          Timeline:
+                          Period:
                         </span>
-                        {(["ALL", "30D", "90D", "YTD", "CUSTOM"] as TimelineMode[]).map((m) => (
+                        {(
+                          [
+                            { id: "TODAY", label: "Today" },
+                            { id: "WEEK", label: "This Week" },
+                            { id: "MONTH", label: "This Month" },
+                            { id: "30D", label: "30 Days" },
+                            { id: "90D", label: "90 Days" },
+                            { id: "ALL", label: "All Time" },
+                            { id: "SPECIFIC_MONTH", label: "Pick Month" },
+                            { id: "CUSTOM", label: "Custom" },
+                          ] as Array<{ id: TimelineMode; label: string }>
+                        ).map((item) => (
                           <button
-                            key={m}
+                            key={item.id}
                             type="button"
                             onClick={() =>
                               setConfig((p) => ({
                                 ...p,
-                                timeline: { ...(p.timeline || {}), mode: m },
+                                timeline: {
+                                  ...(p.timeline || {}),
+                                  mode: item.id,
+                                  ...(item.id === "SPECIFIC_MONTH" && !p.timeline?.month
+                                    ? {
+                                        month: `${new Date().getFullYear()}-${String(
+                                          new Date().getMonth() + 1
+                                        ).padStart(2, "0")}`,
+                                      }
+                                    : {}),
+                                },
                               }))
                             }
                             className={`px-2 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer ${
-                              (config.timeline?.mode || "ALL") === m
+                              (config.timeline?.mode || "ALL") === item.id
                                 ? "bg-emerald-500 text-white"
                                 : isDark
                                 ? "bg-white/5 text-zinc-300 hover:bg-white/10"
                                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                             }`}
                           >
-                            {m === "ALL" ? "All Time" : m === "CUSTOM" ? "Custom" : m}
+                            {item.label}
                           </button>
                         ))}
+                        {config.timeline?.mode === "SPECIFIC_MONTH" && (
+                          <div className="flex items-center gap-1.5 w-full pt-1">
+                            <input
+                              type="month"
+                              value={config.timeline?.month || ""}
+                              onChange={(e) =>
+                                setConfig((p) => ({
+                                  ...p,
+                                  timeline: {
+                                    mode: "SPECIFIC_MONTH",
+                                    month: e.target.value,
+                                  },
+                                }))
+                              }
+                              className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                                isDark
+                                  ? "bg-zinc-950 border-white/15 text-zinc-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-900"
+                              }`}
+                            />
+                          </div>
+                        )}
                         {config.timeline?.mode === "CUSTOM" && (
                           <div className="flex items-center gap-1.5 flex-wrap w-full pt-1">
                             <input
@@ -1917,110 +2133,7 @@ export function PersonaCardClient({
                 </div>
               </div>
 
-              {/* Mobile Socials & Edit Socials (always visible on mobile, and during edit on desktop) */}
-              <div className={editing ? (forceMobile ? "" : "lg:col-span-12") : (forceMobile ? "" : "lg:hidden")}>
-                {!editing ? (
-                  (() => {
-                    const activeSocials = orderedSocials
-                      .map((key) => ({ key, raw: config.socials?.[key] || "" }))
-                      .filter((s) => s.raw.trim().length > 0);
-                    if (activeSocials.length === 0) return null;
-                    return (
-                      <div
-                        className={`flex items-center justify-center gap-2 sm:gap-3 pt-2.5 sm:pt-3 border-t ${
-                          isDark ? "border-white/10" : "border-black/5"
-                        }`}
-                      >
-                        {activeSocials.map((s) => (
-                          <a
-                            key={s.key}
-                            href={normalizeSocialUrl(s.key, s.raw)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={SOCIAL_META[s.key].short}
-                            className={`inline-flex items-center justify-center p-1.5 sm:p-2 rounded-xl border transition-colors ${
-                              isDark
-                                ? "bg-[#121216] border-white/10 text-zinc-300 hover:text-white"
-                                : "bg-white border-slate-200 text-slate-600 hover:text-slate-950"
-                            }`}
-                          >
-                            <SocialIcon platform={s.key} />
-                          </a>
-                        ))}
-                      </div>
-                    );
-                  })()
-                ) : (
-                  <div
-                    className={`w-full rounded-2xl border p-3.5 space-y-2 text-left ${
-                      isDark
-                        ? "bg-[#121216] border-white/15"
-                        : "bg-white border-slate-200"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-                      Social Links &amp; Order
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
-                      {orderedSocials.map((key, idx) => (
-                        <div key={key} className="flex items-center gap-1.5 min-w-0">
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() =>
-                                setConfig((p) => ({
-                                  ...p,
-                                  socialsOrder: swapItems(orderedSocials, idx, idx - 1),
-                                }))
-                              }
-                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
-                              title="Move Up"
-                            >
-                              <ArrowLeft size={10} className="rotate-90" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === orderedSocials.length - 1}
-                              onClick={() =>
-                                setConfig((p) => ({
-                                  ...p,
-                                  socialsOrder: swapItems(orderedSocials, idx, idx + 1),
-                                }))
-                              }
-                              className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer"
-                              title="Move Down"
-                            >
-                              <ArrowRight size={10} className="rotate-90" />
-                            </button>
-                          </div>
-                          <span className="w-6 flex justify-center shrink-0 opacity-80">
-                            <SocialIcon platform={key} />
-                          </span>
-                          <input
-                            type="text"
-                            value={config.socials?.[key] || ""}
-                            onChange={(e) =>
-                              setConfig((p) => ({
-                                ...p,
-                                socials: { ...(p.socials || {}), [key]: e.target.value },
-                              }))
-                            }
-                            placeholder={SOCIAL_META[key].placeholder}
-                            className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[11px] outline-none ${
-                              isDark
-                                ? "bg-zinc-950 border-white/15 text-zinc-100"
-                                : "bg-slate-50 border-slate-200 text-slate-900"
-                            }`}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Trading Edge & Risk Rules removed — keep Persona card clean & focused */}
+              {/* Trading Edge, Risk Rules & Social Links removed — keep Persona card clean & focused */}
             </div>
             )}
           </div>
@@ -2073,7 +2186,7 @@ export function PersonaCardClient({
                 <div className="min-w-0">
                   <h3 className="text-sm font-bold truncate">Share Persona</h3>
                   <p className={`text-[10px] sm:text-[11px] truncate ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                    {activeGrainient.label} card &amp; live stats
+                    Trophy P&amp;L card &amp; live stats
                   </p>
                 </div>
               </div>
@@ -2108,7 +2221,7 @@ export function PersonaCardClient({
                   <img
                     src={sharePreviewUrl}
                     alt="Persona Screenshot Preview"
-                    className="max-h-[200px] sm:max-h-[340px] w-auto mx-auto block rounded-xl object-contain"
+                    className="max-h-[340px] sm:max-h-[420px] w-auto mx-auto block rounded-xl object-contain"
                   />
                 )}
               </div>

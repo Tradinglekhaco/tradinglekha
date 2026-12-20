@@ -153,13 +153,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       : trade.screenshotUrl;
     const rawMetaScreenshotUrls = typeof body.tradeMetadata === "object" && body.tradeMetadata !== null && Array.isArray(body.tradeMetadata.screenshotUrls)
       ? body.tradeMetadata.screenshotUrls
-      : undefined;
+      : (body.screenshotUrl !== undefined && !rawPrimaryScreenshot ? [] : undefined);
     const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawMetaScreenshotUrls);
 
+    const existingMetaObj = typeof trade.tradeMetadata === "object" && trade.tradeMetadata !== null ? (trade.tradeMetadata as any) : {};
+    const bodyMetaObj = typeof body.tradeMetadata === "object" && body.tradeMetadata !== null ? body.tradeMetadata : {};
     const mergedTradeMetadata = {
-      ...(typeof trade.tradeMetadata === "object" && trade.tradeMetadata !== null ? (trade.tradeMetadata as any) : {}),
-      ...(typeof body.tradeMetadata === "object" && body.tradeMetadata !== null ? body.tradeMetadata : {}),
-      ...(resolvedShots.screenshotUrls !== undefined ? { screenshotUrls: resolvedShots.screenshotUrls } : {}),
+      ...existingMetaObj,
+      ...bodyMetaObj,
+      ...(resolvedShots.screenshotUrls !== undefined
+        ? { screenshotUrls: resolvedShots.screenshotUrls }
+        : body.screenshotUrl !== undefined && !resolvedShots.screenshotUrl
+        ? { screenshotUrls: [] }
+        : {}),
       accountCategory: targetCategory,
       accountId: targetCategory,
       accountName: targetAccountName,

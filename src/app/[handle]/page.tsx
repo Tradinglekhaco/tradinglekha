@@ -13,7 +13,27 @@ import { Lock, ArrowUpRight } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 let cachedUsdToInr: { rate: number; ts: number } | null = null;
+let fxRefreshInFlight: Promise<void> | null = null;
 const FX_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function refreshFxRateInBackground() {
+  if (fxRefreshInFlight) return;
+  fxRefreshInFlight = fetch("https://open.er-api.com/v6/latest/USD", {
+    next: { revalidate: 600 },
+    signal: AbortSignal.timeout(2500),
+  })
+    .then(async (rateRes) => {
+      if (!rateRes.ok) return;
+      const rateData = await rateRes.json().catch(() => null);
+      if (typeof rateData?.rates?.INR === "number") {
+        cachedUsdToInr = { rate: Number(rateData.rates.INR.toFixed(2)), ts: Date.now() };
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      fxRefreshInFlight = null;
+    });
+}
 
 function parseHandle(raw: string): string | null {
   const decoded = decodeURIComponent(raw || "").trim();
@@ -41,6 +61,7 @@ const getPersonaUserByUsername = cache(async (username: string) => {
         where: { status: { in: ["active", "trialing"] } },
         orderBy: { createdAt: "desc" },
         take: 1,
+        select: { planType: true },
       },
       accounts: {
         select: {
@@ -58,8 +79,6 @@ const getPersonaUserByUsername = cache(async (username: string) => {
           symbol: true,
           openedAt: true,
           closedAt: true,
-          entryTime: true,
-          exitTime: true,
           createdAt: true,
           followedPlan: true,
         },
@@ -90,22 +109,23 @@ export async function generateMetadata({
   const pageUrl = `${origin}/@${username}${sp?.bg || sp?.mode ? `?bg=${encodeURIComponent(sp?.bg || "orange")}&mode=${encodeURIComponent(sp?.mode || "dark")}` : ""}`;
 
   if (username === "demo_trader") {
-    const demoOg = `${origin}/api/og?name=demo_trader&pnl=%2B%2418.4K&wr=68%25&pf=2.41x&disc=89%2F100&trades=142${presetQ}${modeQ}`;
+    const demoOg = `${origin}/api/og?name=demo_trader&pnl=%2B%2418.4K&wr=68%25&pf=2.41x&trades=142${presetQ}${modeQ}`;
+    const demoDesc = "See how traders track their journey on TradingLekha. Start yours at www.tradinglekha.com";
     return {
-      title: "@demo_trader — TradingLekha Persona",
-      description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
+      title: "@demo_trader on TradingLekha",
+      description: demoDesc,
       openGraph: {
         type: "website",
         siteName: "TradingLekha",
         url: pageUrl,
-        title: "@demo_trader — TradingLekha Persona",
-        description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
-        images: [{ url: demoOg, width: 1200, height: 630, alt: "@demo_trader TradingLekha Persona" }],
+        title: "@demo_trader on TradingLekha",
+        description: demoDesc,
+        images: [{ url: demoOg, width: 1200, height: 630, alt: "@demo_trader on TradingLekha" }],
       },
       twitter: {
         card: "summary_large_image",
-        title: "@demo_trader — TradingLekha Persona",
-        description: "Verified execution telemetry & trading discipline persona on TradingLekha.",
+        title: "@demo_trader on TradingLekha",
+        description: demoDesc,
         images: [demoOg],
       },
     };
@@ -116,25 +136,23 @@ export async function generateMetadata({
   if (!user) return { title: `@${username} | TradingLekha` };
 
   const ogUrl = `${origin}/api/og?u=${encodeURIComponent(user.username || username)}${presetQ}${modeQ}`;
-  const sitePitch =
-    "Track your edge, risk, and psychology with TradingLekha — the trading journal built for serious traders.";
   const metaDesc = user.bio
-    ? `${user.bio} · ${sitePitch}`
-    : `Verified trading performance, execution analytics & discipline score for @${user.username}. ${sitePitch}`;
+    ? `${user.bio} · See the full page & start yours at www.tradinglekha.com`
+    : `See how @${user.username} is trading on TradingLekha. Log your trades and build consistency at www.tradinglekha.com`;
   return {
-    title: `@${user.username} — TradingLekha Persona`,
+    title: `@${user.username} on TradingLekha`,
     description: metaDesc,
     openGraph: {
       type: "website",
       siteName: "TradingLekha",
       url: pageUrl,
-      title: `@${user.username} — TradingLekha Persona`,
+      title: `@${user.username} on TradingLekha`,
       description: metaDesc,
-      images: [{ url: ogUrl, width: 1200, height: 630, alt: `@${user.username} TradingLekha Persona` }],
+      images: [{ url: ogUrl, width: 1200, height: 630, alt: `@${user.username} on TradingLekha` }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `@${user.username} — TradingLekha Persona`,
+      title: `@${user.username} on TradingLekha`,
       description: metaDesc,
       images: [ogUrl],
     },
@@ -245,26 +263,15 @@ export default async function PublicTraderProfilePage({
   const currency = (user?.defaultCurrency || "USD").toUpperCase() === "INR" ? "INR" : "USD";
   const disciplineScore = isDemo ? 89 : user?.disciplineScore ?? 50;
 
-  let usdToInr = cachedUsdToInr?.rate ?? 95.0;
+  const usdToInr = cachedUsdToInr?.rate ?? 95.0;
   const needsFx =
     !isDemo &&
     user &&
     user.trades.some((t) => (t.currency || "USD").toUpperCase() !== currency);
   const fxFresh = cachedUsdToInr && Date.now() - cachedUsdToInr.ts < FX_CACHE_TTL_MS;
   if (needsFx && !fxFresh) {
-    try {
-      const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", {
-        next: { revalidate: 600 },
-        signal: AbortSignal.timeout(700),
-      });
-      if (rateRes.ok) {
-        const rateData = await rateRes.json();
-        if (typeof rateData?.rates?.INR === "number") {
-          usdToInr = Number(rateData.rates.INR.toFixed(2));
-          cachedUsdToInr = { rate: usdToInr, ts: Date.now() };
-        }
-      }
-    } catch {}
+    // Non-blocking refresh so SSR never stalls waiting on external FX API
+    refreshFxRateInBackground();
   }
 
   const convertPnl = (val: number, fromCurr: string, toCurr: string) => {
@@ -304,7 +311,7 @@ export default async function PublicTraderProfilePage({
   const serializedTrades =
     !isDemo && user
       ? user.trades.map((t) => {
-          const d = t.closedAt || t.openedAt || t.exitTime || t.entryTime || t.createdAt;
+          const d = t.closedAt || t.openedAt || t.createdAt;
           const nativeCurr = (
             t.currency || (t.symbol?.endsWith(".NS") || t.symbol?.endsWith(".BO") ? "INR" : "USD")
           ).toUpperCase();

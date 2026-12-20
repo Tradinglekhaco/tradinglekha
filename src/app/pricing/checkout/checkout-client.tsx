@@ -306,6 +306,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
       }
 
       const { subscriptionId, orderId, amount, currency, razorpayKeyId, isConfigured } = orderData;
+      const trackingId = subscriptionId || orderId;
       const isLiveOrTestConfigured =
         Boolean(isConfigured) && !String(razorpayKeyId || "").includes("placeholder");
 
@@ -373,14 +374,46 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
               setPaymentReceipt({
                 plan: selectedPlan,
                 paymentId: response.razorpay_payment_id,
-                orderId: response.razorpay_order_id,
+                orderId: response.razorpay_order_id || trackingId,
               });
             } catch (vErr: any) {
               console.error("Verification error:", vErr);
+              // Before showing failure, double-check if webhook/server already captured this subscription/order
+              try {
+                const statusRes = await fetch("/api/payments/razorpay/order-status", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    orderId: trackingId,
+                    subscriptionId,
+                    plan: selectedPlan,
+                    promoCode: appliedPromo?.code || undefined,
+                    discountInr,
+                  }),
+                });
+                const statusData = await statusRes.json().catch(() => null);
+                if (statusRes.ok && statusData?.status === "captured") {
+                  localStorage.setItem("tradinglekha_tier", selectedPlan);
+                  localStorage.removeItem("tradinglekha_profiles_synced_at");
+                  window.dispatchEvent(new CustomEvent("subscriptionUpdated", { detail: { tier: selectedPlan } }));
+                  window.dispatchEvent(new CustomEvent("accountProfilesUpdated"));
+                  toast.success(`Welcome to Tradinglekha ${selectedPlan.toUpperCase()}!`);
+                  setIsProcessing(false);
+                  setPaymentCheckState("idle");
+                  setPaymentReceipt({
+                    plan: selectedPlan,
+                    paymentId: statusData.paymentId || response.razorpay_payment_id,
+                    orderId: response.razorpay_order_id || trackingId,
+                  });
+                  return;
+                }
+              } catch {
+                // Fall through to failure screen if fallback status check also fails
+              }
               toast.error(vErr.message || "Payment verification failed");
               setIsProcessing(false);
               setPaymentFailureInfo({
-                orderId: response.razorpay_order_id || orderId,
+                orderId: response.razorpay_order_id || trackingId,
                 reason: vErr.message || "Payment verification failed.",
               });
               setPaymentCheckState("failed");
@@ -399,7 +432,8 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
-                    orderId,
+                    orderId: trackingId,
+                    subscriptionId,
                     plan: selectedPlan,
                     promoCode: appliedPromo?.code || undefined,
                     discountInr,
@@ -415,18 +449,18 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
                   setPaymentReceipt({
                     plan: selectedPlan,
                     paymentId: statusData.paymentId,
-                    orderId,
+                    orderId: trackingId,
                   });
                   return;
                 }
                 setPaymentFailureInfo({
-                  orderId,
+                  orderId: trackingId,
                   reason: statusData?.reason || "Payment was not completed before closing checkout.",
                 });
                 setPaymentCheckState("failed");
               } catch {
                 setPaymentFailureInfo({
-                  orderId,
+                  orderId: trackingId,
                   reason: "Could not confirm payment completion.",
                 });
                 setPaymentCheckState("failed");
@@ -441,7 +475,7 @@ export function CheckoutClient({ user }: CheckoutClientProps) {
           const reason = resp.error?.description || "Payment failed. Please try another method.";
           toast.error(reason);
           setIsProcessing(false);
-          setPaymentFailureInfo({ orderId, reason });
+          setPaymentFailureInfo({ orderId: trackingId, reason });
           setPaymentCheckState("failed");
         });
         rzp.open();

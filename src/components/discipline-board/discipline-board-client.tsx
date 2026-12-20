@@ -170,6 +170,9 @@ interface HeatmapRow {
 }
 
 interface SessionHeatmap {
+  market?: string;
+  marketLabel?: string;
+  timeZone?: string;
   days: string[];
   rows: HeatmapRow[];
   insight: string;
@@ -1752,67 +1755,93 @@ export function DisciplineBoardClient() {
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: When your discipline slips (Session & Weekday Heatmap) */}
             <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} lg:col-span-7 p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3 shadow-xs max-w-full overflow-hidden`}>
-              <div>
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-foreground">When your discipline slips</h3>
+                {userDisc?.sessionHeatmap?.marketLabel && (
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/60 shrink-0">
+                    {userDisc.sessionHeatmap.marketLabel}
+                  </span>
+                )}
               </div>
 
-              {/* Heatmap Grid */}
-              <div className="overflow-x-auto custom-scrollbar pb-2 -mx-1 px-1">
-                <div className="min-w-[440px] space-y-2">
-                  {/* Header row: Days of week */}
-                  <div className="grid grid-cols-6 gap-2 text-center text-xs text-muted-foreground font-semibold font-mono">
-                  <span />
-                  {userDisc?.sessionHeatmap?.days.map((day) => (
-                    <span key={day}>{day}</span>
-                  ))}
-                </div>
-
-                {/* Session rows: Open, Midday, Close */}
-                {(userDisc?.sessionHeatmap?.rows || []).map((row) => (
-                  <div key={row.id} className="grid grid-cols-6 gap-2 items-center">
-                    <div className="text-left">
-                      <span className="text-xs font-bold text-foreground block">{row.label}</span>
-                      <span className="text-[10px] text-muted-foreground leading-none">{row.timeRange}</span>
+              {/* Heatmap Grid - fully visible on mobile without clipping */}
+              {(() => {
+                const days = userDisc?.sessionHeatmap?.days || ["Mon", "Tue", "Wed", "Thu", "Fri"];
+                const gridStyle: React.CSSProperties = {
+                  gridTemplateColumns: `minmax(54px, 78px) repeat(${days.length}, minmax(0, 1fr))`,
+                };
+                const shortDay = (d: string) => (days.length > 5 ? d.slice(0, 2) : d.slice(0, 3));
+                return (
+                  <div className="w-full space-y-1.5 sm:space-y-2">
+                    {/* Header row: Days of week */}
+                    <div
+                      className="grid gap-1 sm:gap-2 text-center text-[10px] sm:text-xs text-muted-foreground font-semibold font-mono"
+                      style={gridStyle}
+                    >
+                      <span />
+                      {days.map((day) => (
+                        <span key={day} className="truncate">
+                          <span className="sm:hidden">{shortDay(day)}</span>
+                          <span className="hidden sm:inline">{day}</span>
+                        </span>
+                      ))}
                     </div>
 
-                    {row.scores.map((scoreVal, colIdx) => {
-                      if (scoreVal === null || scoreVal === undefined) {
-                        return (
-                          <div
-                            key={colIdx}
-                            className="h-11 rounded-xl flex items-center justify-center font-mono font-medium text-xs border border-dashed border-border/50 bg-secondary/15 text-muted-foreground/40 select-none"
-                            title="No trades executed during this session"
-                          >
-                            —
-                          </div>
-                        );
-                      }
-
-                      // Balanced luminance dual-theme classes with high contrast in both Light & Dark modes
-                      let bgClass = "bg-rose-100/80 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/50 dark:text-rose-300";
-                      if (scoreVal >= 85) {
-                        bgClass = "bg-emerald-200/80 border-emerald-300 text-emerald-900 dark:bg-emerald-900/50 dark:border-emerald-600/50 dark:text-emerald-200 font-extrabold shadow-2xs";
-                      } else if (scoreVal >= 70) {
-                        bgClass = "bg-emerald-100/70 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800/40 dark:text-emerald-300";
-                      } else if (scoreVal >= 60) {
-                        bgClass = "bg-amber-100/80 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800/50 dark:text-amber-300";
-                      } else if (scoreVal >= 50) {
-                        bgClass = "bg-orange-100/80 border-orange-200 text-orange-800 dark:bg-orange-950/40 dark:border-orange-800/50 dark:text-orange-300";
-                      }
-
-                      return (
-                        <div
-                          key={colIdx}
-                          className={`h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm border transition-all duration-150 hover:scale-[1.04] hover:shadow-xs cursor-pointer ${bgClass}`}
-                        >
-                          {scoreVal}
+                    {/* Session rows */}
+                    {(userDisc?.sessionHeatmap?.rows || []).map((row) => (
+                      <div
+                        key={row.id}
+                        className="grid gap-1 sm:gap-2 items-center"
+                        style={gridStyle}
+                      >
+                        <div className="text-left min-w-0 pr-0.5">
+                          <span className="text-[11px] sm:text-xs font-bold text-foreground block truncate leading-tight">
+                            {row.label}
+                          </span>
+                          <span className="text-[9px] sm:text-[10px] text-muted-foreground leading-tight block truncate">
+                            {row.timeRange}
+                          </span>
                         </div>
-                      );
-                    })}
+
+                        {row.scores.map((scoreVal, colIdx) => {
+                          if (scoreVal === null || scoreVal === undefined) {
+                            return (
+                              <div
+                                key={colIdx}
+                                className="h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono font-medium text-[11px] sm:text-xs border border-dashed border-border/50 bg-secondary/15 text-muted-foreground/40 select-none"
+                                title="No trades executed during this session"
+                              >
+                                —
+                              </div>
+                            );
+                          }
+
+                          // Balanced luminance dual-theme classes with high contrast in both Light & Dark modes
+                          let bgClass = "bg-rose-100/80 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/50 dark:text-rose-300";
+                          if (scoreVal >= 85) {
+                            bgClass = "bg-emerald-200/80 border-emerald-300 text-emerald-900 dark:bg-emerald-900/50 dark:border-emerald-600/50 dark:text-emerald-200 font-extrabold shadow-2xs";
+                          } else if (scoreVal >= 70) {
+                            bgClass = "bg-emerald-100/70 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800/40 dark:text-emerald-300";
+                          } else if (scoreVal >= 60) {
+                            bgClass = "bg-amber-100/80 border-amber-200 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800/50 dark:text-amber-300";
+                          } else if (scoreVal >= 50) {
+                            bgClass = "bg-orange-100/80 border-orange-200 text-orange-800 dark:bg-orange-950/40 dark:border-orange-800/50 dark:text-orange-300";
+                          }
+
+                          return (
+                            <div
+                              key={colIdx}
+                              className={`h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono font-bold text-[11px] sm:text-sm border transition-all duration-150 hover:scale-[1.04] hover:shadow-xs cursor-pointer ${bgClass}`}
+                            >
+                              {scoreVal}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
                   </div>
-                ))}
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Heatmap Legend & Analytical insight */}
               <div className="space-y-3 pt-2 border-t border-border">

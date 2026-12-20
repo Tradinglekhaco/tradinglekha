@@ -1581,31 +1581,33 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     </button>
                   </div>
 
-                  {/* Direct Avatar Selection Grid */}
-                  <div className="grid grid-cols-5 sm:grid-cols-8 gap-2 max-h-44 overflow-y-auto p-1.5 custom-scrollbar">
-                    {displayedPersonas.map((p) => {
-                      const isSelected = p.seed.toLowerCase() === avatarSeed.toLowerCase();
-                      return (
-                        <button
-                          key={p.seed}
-                          type="button"
-                          onClick={() => setAvatarSeed(p.seed)}
-                          title={p.style}
-                          className={`aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer flex items-center justify-center p-0.5 ${
-                            isSelected
-                              ? "border-emerald-500 ring-2 ring-inset ring-emerald-500/40 bg-emerald-500/10"
-                              : "border-border bg-secondary/40 hover:border-foreground/40"
-                          }`}
-                          style={{ backgroundColor: resolvedAvatarBgHex }}
-                        >
-                          <img
-                            src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(p.seed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${p.gender === "female" ? "&beardProbability=0" : ""}`}
-                            alt={p.style}
-                            className="w-full h-full object-cover rounded-lg"
-                          />
-                        </button>
-                      );
-                    })}
+                  {/* Direct Avatar Selection Grid (scroll wrapper separated from grid to prevent iOS/Android row collapse) */}
+                  <div className="max-h-52 sm:max-h-48 overflow-y-auto overscroll-contain p-1.5 -mx-0.5 custom-scrollbar">
+                    <div className="grid grid-cols-5 sm:grid-cols-8 gap-2 auto-rows-max items-start">
+                      {displayedPersonas.map((p) => {
+                        const isSelected = p.seed.toLowerCase() === avatarSeed.toLowerCase();
+                        return (
+                          <button
+                            key={p.seed}
+                            type="button"
+                            onClick={() => setAvatarSeed(p.seed)}
+                            title={p.style}
+                            className={`relative w-full pb-[100%] h-0 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0 ${
+                              isSelected
+                                ? "border-emerald-500 ring-2 ring-inset ring-emerald-500/40 bg-emerald-500/10"
+                                : "border-border bg-secondary/40 hover:border-foreground/40"
+                            }`}
+                            style={{ backgroundColor: resolvedAvatarBgHex }}
+                          >
+                            <img
+                              src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(p.seed)}&backgroundColor=${avatarBgColor.replace(/^#/, "")}${p.gender === "female" ? "&beardProbability=0" : ""}`}
+                              alt={p.style}
+                              className="absolute inset-0.5 w-[calc(100%-4px)] h-[calc(100%-4px)] object-cover rounded-lg pointer-events-none"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Custom Seed Input Option */}
