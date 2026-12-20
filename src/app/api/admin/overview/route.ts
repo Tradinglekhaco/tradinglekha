@@ -140,7 +140,7 @@ export async function GET() {
       }),
       prisma.trade.findMany({
         orderBy: { createdAt: "desc" },
-        take: 10,
+        take: 100,
         select: {
           id: true,
           symbol: true,
@@ -307,20 +307,70 @@ export async function GET() {
         createdAt: p.createdAt.toISOString(),
         type: "success" as const,
       })),
-      ...recentTradesForActivity.map((t) => {
-        const pnl = Number(t.realizedPnl || 0);
-        const sym = t.currency === "USD" ? "$" : "₹";
-        const pnlStr = pnl === 0 ? "Breakeven" : `${pnl > 0 ? "+" : "-"}${sym}${Math.abs(pnl).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-        const src = (t.source || "manual").toUpperCase();
-        return {
-          id: `trd-${t.id}`,
-          user: t.user?.fullName || t.user?.email?.split("@")[0] || "Trader",
-          email: t.user?.email || "",
-          event: `Logged ${t.side || "TRADE"} ${t.symbol || ""} (${pnlStr} · ${src})`,
-          createdAt: t.createdAt.toISOString(),
-          type: pnl >= 0 ? ("success" as const) : ("warn" as const),
-        };
-      }),
+      ...(() => {
+        const buckets = new Map<
+          string,
+          {
+            id: string;
+            user: string;
+            email: string;
+            source: string;
+            currency: string;
+            count: number;
+            totalPnl: number;
+            latestAt: Date;
+            firstSymbol: string;
+            firstSide: string;
+          }
+        >();
+        for (const t of recentTradesForActivity) {
+          const email = t.user?.email || "";
+          const user = t.user?.fullName || email.split("@")[0] || "Trader";
+          const source = (t.source || "manual").toUpperCase();
+          const currency = (t.currency || "INR").toUpperCase() === "USD" ? "USD" : "INR";
+          const dayKey = toIstDayKey(t.createdAt);
+          const tenMinBucket = Math.floor(t.createdAt.getTime() / (10 * 60 * 1000));
+          const key = `${email || user}|${dayKey}|${source}|${currency}|${tenMinBucket}`;
+          const pnl = Number(t.realizedPnl || 0);
+          const existing = buckets.get(key);
+          if (existing) {
+            existing.count += 1;
+            existing.totalPnl += pnl;
+            if (t.createdAt > existing.latestAt) existing.latestAt = t.createdAt;
+          } else {
+            buckets.set(key, {
+              id: `trd-grp-${t.id}`,
+              user,
+              email,
+              source,
+              currency,
+              count: 1,
+              totalPnl: pnl,
+              latestAt: t.createdAt,
+              firstSymbol: t.symbol || "",
+              firstSide: t.side || "TRADE",
+            });
+          }
+        }
+        return Array.from(buckets.values()).map((g) => {
+          const sym = g.currency === "USD" ? "$" : "₹";
+          const pnlStr =
+            g.totalPnl === 0
+              ? "Breakeven"
+              : `${g.totalPnl > 0 ? "+" : "-"}${sym}${Math.abs(g.totalPnl).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+          return {
+            id: g.id,
+            user: g.user,
+            email: g.email,
+            event:
+              g.count === 1
+                ? `Logged ${g.firstSide} ${g.firstSymbol} (${pnlStr} · ${g.source})`
+                : `Logged ${g.count} trades (Total P&L: ${pnlStr} · ${g.source})`,
+            createdAt: g.latestAt.toISOString(),
+            type: g.totalPnl >= 0 ? ("success" as const) : ("warn" as const),
+          };
+        });
+      })(),
       ...recentUsers.map((u) => ({
         id: `usr-${u.id}`,
         user: u.fullName || u.email.split("@")[0],

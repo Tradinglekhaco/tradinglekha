@@ -141,7 +141,7 @@ export async function GET(req: NextRequest) {
       prisma.trade.findMany({
         where: { createdAt: { gte: tableStartUtc, lte: tableEndUtc } },
         orderBy: { createdAt: "desc" },
-        take: 250,
+        take: 500,
         select: {
           id: true,
           symbol: true,
@@ -318,27 +318,75 @@ export async function GET(req: NextRequest) {
         : [];
     const journalUserMap = new Map(journalUsers.map((u) => [u.id, u]));
 
+    // Group concurrent trade logs (same user, IST day, source, currency, 10-min window)
+    const groupedTradeActivities = (() => {
+      const buckets = new Map<
+        string,
+        {
+          id: string;
+          user: string;
+          email: string;
+          source: string;
+          currency: string;
+          count: number;
+          totalPnl: number;
+          latestAt: Date;
+          firstSymbol: string;
+          firstSide: string;
+        }
+      >();
+      for (const t of tableTrades) {
+        const email = t.user?.email || "";
+        const user = t.user?.fullName || email.split("@")[0] || "Trader";
+        const source = (t.source || "manual").toUpperCase();
+        const currency = (t.currency || "INR").toUpperCase() === "USD" ? "USD" : "INR";
+        const dayKey = toIstDayKey(t.createdAt);
+        const tenMinBucket = Math.floor(t.createdAt.getTime() / (10 * 60 * 1000));
+        const key = `${email || user}|${dayKey}|${source}|${currency}|${tenMinBucket}`;
+        const pnl = Number(t.realizedPnl || 0);
+        const existing = buckets.get(key);
+        if (existing) {
+          existing.count += 1;
+          existing.totalPnl += pnl;
+          if (t.createdAt > existing.latestAt) existing.latestAt = t.createdAt;
+        } else {
+          buckets.set(key, {
+            id: `trd-grp-${t.id}`,
+            user,
+            email,
+            source,
+            currency,
+            count: 1,
+            totalPnl: pnl,
+            latestAt: t.createdAt,
+            firstSymbol: t.symbol || "",
+            firstSide: t.side || "TRADE",
+          });
+        }
+      }
+      return Array.from(buckets.values()).map((g) => {
+        const sym = g.currency === "USD" ? "$" : "₹";
+        const pnlText =
+          g.totalPnl === 0
+            ? "Breakeven"
+            : `${g.totalPnl > 0 ? "+" : "-"}${sym}${Math.abs(g.totalPnl).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+        return {
+          id: g.id,
+          kind: "trades" as const,
+          user: g.user,
+          email: g.email,
+          action: g.count === 1 ? `Logged ${g.firstSide} ${g.firstSymbol}` : `Logged ${g.count} trades`,
+          detail: g.count === 1 ? pnlText : `Total P&L: ${pnlText}`,
+          meta: g.count === 1 ? g.source : `${g.source} · ${g.count}`,
+          status: g.totalPnl >= 0 ? ("positive" as const) : ("negative" as const),
+          createdAt: g.latestAt.toISOString(),
+        };
+      });
+    })();
+
     // Build unified activity log
     let activities = [
-      ...tableTrades.map((t) => {
-        const pnl = Number(t.realizedPnl || 0);
-        const sym = t.currency === "USD" ? "$" : "₹";
-        const pnlText =
-          pnl === 0
-            ? "Breakeven"
-            : `${pnl > 0 ? "+" : "-"}${sym}${Math.abs(pnl).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-        return {
-          id: `trd-${t.id}`,
-          kind: "trades" as const,
-          user: t.user?.fullName || t.user?.email?.split("@")[0] || "Trader",
-          email: t.user?.email || "",
-          action: `Logged ${t.side || "TRADE"} ${t.symbol || ""}`,
-          detail: pnlText,
-          meta: (t.source || "manual").toUpperCase(),
-          status: pnl >= 0 ? ("positive" as const) : ("negative" as const),
-          createdAt: t.createdAt.toISOString(),
-        };
-      }),
+      ...groupedTradeActivities,
       ...tablePayments.map((p) => {
         const sym = (p.currency || "INR").toUpperCase() === "USD" ? "$" : "₹";
         return {
