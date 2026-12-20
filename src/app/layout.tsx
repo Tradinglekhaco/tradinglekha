@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { ClickBurstEffect } from "@/components/click-burst";
 import { ReferralTracker } from "@/components/referral-tracker";
+import { VisitorTracker } from "@/components/visitor-tracker";
 import { Toaster } from "sonner";
 
 const geistSans = Geist({
@@ -107,6 +108,7 @@ export default function RootLayout({
         >
           <SmoothScroll>
             <ReferralTracker />
+            <VisitorTracker />
             <ClickBurstEffect />
             {children}
           </SmoothScroll>

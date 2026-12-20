@@ -16,14 +16,17 @@ export async function GET() {
     }
 
     const now = new Date();
-    // Compute start of today in IST (UTC+05:30) so DAU / trades_today match India's calendar day
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const toIstDayKey = (date: Date) =>
+      new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
     const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+    const todayIstKey = toIstDayKey(now);
     const startOfToday = new Date(
       Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) - IST_OFFSET_MS
     );
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgoIstKey = toIstDayKey(thirtyDaysAgo);
 
     const dbStart = Date.now();
     await prisma.$queryRaw`SELECT 1`;
@@ -35,9 +38,12 @@ export async function GET() {
       capturedTransactions,
       recentUsers,
       recentPayments,
+      recentTradesForActivity,
+      recentFeedback,
       recentTickets,
       recentTradesForChart,
       recentUsersForChart,
+      visitorRows,
     ] = await Promise.all([
       prisma.$queryRaw<
         Array<{
@@ -132,6 +138,32 @@ export async function GET() {
           user: { select: { fullName: true, email: true } },
         },
       }),
+      prisma.trade.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          symbol: true,
+          side: true,
+          realizedPnl: true,
+          currency: true,
+          source: true,
+          createdAt: true,
+          user: { select: { fullName: true, email: true } },
+        },
+      }),
+      prisma.userFeedback.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          createdAt: true,
+          userEmail: true,
+          userName: true,
+        },
+      }),
       prisma.supportTicket.findMany({
         orderBy: { createdAt: "desc" },
         take: 5,
@@ -145,6 +177,12 @@ export async function GET() {
         where: { createdAt: { gte: thirtyDaysAgo } },
         select: { createdAt: true },
       }),
+      prisma.$queryRaw<Array<{ day_key: string; cnt: number }>>`
+        SELECT day_key, COUNT(*)::int AS cnt
+        FROM daily_unique_visitors
+        WHERE day_key >= ${thirtyDaysAgoIstKey}
+        GROUP BY day_key
+      `.catch(() => [] as Array<{ day_key: string; cnt: number }>),
     ]);
 
     const c = countsRows[0];
@@ -197,7 +235,7 @@ export async function GET() {
       totalRevenueInr += inrAmt;
       if (tx.createdAt >= thirtyDaysAgo) {
         revenue30dInr += inrAmt;
-        const dayKey = tx.createdAt.toISOString().slice(0, 10);
+        const dayKey = toIstDayKey(tx.createdAt);
         revenueByDay.set(dayKey, (revenueByDay.get(dayKey) || 0) + inrAmt);
       }
       if (tx.createdAt >= sevenDaysAgo) {
@@ -209,7 +247,7 @@ export async function GET() {
     const sourceCounts = { manual: 0, csv: 0, ocr: 0, broker: 0 };
     const tradesByDay = new Map<string, number>();
     for (const t of recentTradesForChart) {
-      const dayKey = t.createdAt.toISOString().slice(0, 10);
+      const dayKey = toIstDayKey(t.createdAt);
       tradesByDay.set(dayKey, (tradesByDay.get(dayKey) || 0) + 1);
 
       const src = (t.source || "manual").toLowerCase();
@@ -221,42 +259,79 @@ export async function GET() {
 
     const usersByDay = new Map<string, number>();
     for (const u of recentUsersForChart) {
-      const dayKey = u.createdAt.toISOString().slice(0, 10);
+      const dayKey = toIstDayKey(u.createdAt);
       usersByDay.set(dayKey, (usersByDay.get(dayKey) || 0) + 1);
     }
 
-    // Build continuous 30-day chart array
+    const visitorsByDay = new Map<string, number>();
+    let uniqueVisitors30d = 0;
+    for (const row of visitorRows) {
+      const cnt = Number(row.cnt || 0);
+      visitorsByDay.set(row.day_key, cnt);
+      uniqueVisitors30d += cnt;
+    }
+    const uniqueVisitorsToday = visitorsByDay.get(todayIstKey) || 0;
+
+    // Build continuous 30-day chart array (IST calendar days)
     const dailySeries = [];
     for (let i = 29; i >= 0; i--) {
       const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+      const key = toIstDayKey(d);
+      const istDisplay = new Date(d.getTime() + IST_OFFSET_MS);
+      const label = istDisplay.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      });
       dailySeries.push({
         date: key,
         label,
         users: usersByDay.get(key) || 0,
+        visitors: visitorsByDay.get(key) || 0,
         trades: tradesByDay.get(key) || 0,
         revenue: Math.round(revenueByDay.get(key) || 0),
       });
     }
 
-    // Merge recent activity stream
+    // Merge live recent activity stream (payments, logged trades, signups, feedback, support tickets)
     const activityStream = [
       ...recentPayments.map((p) => ({
         id: `pay-${p.id}`,
         user: p.user?.fullName || p.user?.email || "Trader",
         email: p.user?.email || "",
-        event: `Captured ${p.plan.toUpperCase()} (${p.billingCycle}) payment — ${p.currency === "USD" ? "$" : "₹"}${Number(p.amount).toLocaleString("en-IN")}`,
+        event: `Paid ${p.plan.toUpperCase()} (${p.billingCycle}) — ${p.currency === "USD" ? "$" : "₹"}${Number(p.amount).toLocaleString("en-IN")}`,
         createdAt: p.createdAt.toISOString(),
         type: "success" as const,
       })),
+      ...recentTradesForActivity.map((t) => {
+        const pnl = Number(t.realizedPnl || 0);
+        const sym = t.currency === "USD" ? "$" : "₹";
+        const pnlStr = pnl === 0 ? "Breakeven" : `${pnl > 0 ? "+" : "-"}${sym}${Math.abs(pnl).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+        const src = (t.source || "manual").toUpperCase();
+        return {
+          id: `trd-${t.id}`,
+          user: t.user?.fullName || t.user?.email?.split("@")[0] || "Trader",
+          email: t.user?.email || "",
+          event: `Logged ${t.side || "TRADE"} ${t.symbol || ""} (${pnlStr} · ${src})`,
+          createdAt: t.createdAt.toISOString(),
+          type: pnl >= 0 ? ("success" as const) : ("warn" as const),
+        };
+      }),
       ...recentUsers.map((u) => ({
         id: `usr-${u.id}`,
         user: u.fullName || u.email.split("@")[0],
         email: u.email,
-        event: u.isVerifiedTrader ? "Registered & verified trader" : "New account registered",
+        event: u.isVerifiedTrader ? "Signed up & verified trader" : "New user signup",
         createdAt: u.createdAt.toISOString(),
         type: "info" as const,
+      })),
+      ...recentFeedback.map((f) => ({
+        id: `fb-${f.id}`,
+        user: f.userName || f.userEmail?.split("@")[0] || "User",
+        email: f.userEmail || "",
+        event: `Feedback (${f.type}): ${(f.title || "").slice(0, 60)}`,
+        createdAt: f.createdAt.toISOString(),
+        type: "neutral" as const,
       })),
       ...recentTickets.map((t) => ({
         id: `tkt-${t.id}`,
@@ -268,7 +343,7 @@ export async function GET() {
       })),
     ]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 8);
+      .slice(0, 15);
 
     const cloudinary = getCloudinaryConfig();
 
@@ -298,6 +373,8 @@ export async function GET() {
         brokerConnectionsCount,
         dau,
         mau,
+        uniqueVisitorsToday,
+        uniqueVisitors30d,
       },
       dailySeries,
       tierDistribution: [

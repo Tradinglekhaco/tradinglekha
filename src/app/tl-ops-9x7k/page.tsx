@@ -64,11 +64,14 @@ interface AdminOverviewData {
     brokerConnectionsCount: number;
     dau: number;
     mau: number;
+    uniqueVisitorsToday?: number;
+    uniqueVisitors30d?: number;
   };
   dailySeries: {
     date: string;
     label: string;
     users: number;
+    visitors?: number;
     trades: number;
     revenue: number;
   }[];
@@ -103,7 +106,7 @@ export default function AdminOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [chartMetric, setChartMetric] = useState<"trades" | "users" | "revenue">("trades");
+  const [chartMetric, setChartMetric] = useState<"trades" | "users" | "visitors" | "revenue">("trades");
 
   const fetchOverview = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -165,7 +168,12 @@ export default function AdminOverviewPage() {
     users: {
       label: "New Signups",
       color: "#3b82f6",
-      formatter: (v: number) => `${v} users`,
+      formatter: (v: number) => `${v} signups`,
+    },
+    visitors: {
+      label: "Unique Visitors",
+      color: "#06b6d4",
+      formatter: (v: number) => `${v} visitors`,
     },
     revenue: {
       label: "Daily Revenue",
@@ -289,12 +297,8 @@ export default function AdminOverviewPage() {
             </span>
           </div>
           <div className="text-[11px] text-muted-foreground mt-2 pt-2 border-t border-border/40 flex items-center justify-between">
-            <span>
-              {(kpis?.mau ?? 0) > 0
-                ? `${Math.round(((kpis?.dau ?? 0) / (kpis?.mau ?? 1)) * 100)}% stickiness`
-                : "0% stickiness"}
-            </span>
-            <span className="text-cyan-500/90 font-medium">Live · Today (IST)</span>
+            <span>{kpis?.uniqueVisitorsToday ?? 0} visitors today</span>
+            <span className="text-cyan-500/90 font-medium">Live · IST</span>
           </div>
         </MagicCard>
 
@@ -376,18 +380,25 @@ export default function AdminOverviewPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/80 border border-border/60 w-fit">
-              {(["trades", "users", "revenue"] as const).map((m) => (
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/80 border border-border/60 w-fit flex-wrap">
+              {(
+                [
+                  { id: "trades", label: "Trades" },
+                  { id: "users", label: "Signups" },
+                  { id: "visitors", label: "Visitors" },
+                  { id: "revenue", label: "Revenue" },
+                ] as const
+              ).map((m) => (
                 <button
-                  key={m}
-                  onClick={() => setChartMetric(m)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer capitalize ${
-                    chartMetric === m
+                  key={m.id}
+                  onClick={() => setChartMetric(m.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    chartMetric === m.id
                       ? "bg-card text-foreground shadow-xs border border-border/50"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {m}
+                  {m.label}
                 </button>
               ))}
             </div>
@@ -604,7 +615,7 @@ export default function AdminOverviewPage() {
             <span className="text-[11px] font-mono text-muted-foreground">Live Postgres Feed</span>
           </div>
 
-          <div className="divide-y divide-border/40">
+          <div className="divide-y divide-border/40 max-h-[420px] overflow-y-auto pr-1">
             {(data?.activityStream || []).length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 No recent platform events recorded yet.

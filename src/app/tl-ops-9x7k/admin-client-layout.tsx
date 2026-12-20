@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
+  History,
   Users,
   Flag,
   ArrowLeft,
@@ -54,6 +55,7 @@ export function AdminClientLayout({
       title: "Command Center",
       items: [
         { href: "/tl-ops-9x7k", icon: <LayoutDashboard size={16} />, label: "Overview" },
+        { href: "/tl-ops-9x7k/activity", icon: <History size={16} />, label: "History & Activity" },
       ],
     },
     {
