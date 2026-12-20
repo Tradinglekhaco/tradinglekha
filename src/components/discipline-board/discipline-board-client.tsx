@@ -462,7 +462,6 @@ export function DisciplineBoardClient() {
   const [commitmentFilter, setCommitmentFilter] = useState<"all" | "auto" | "manual">("all");
   const [heatmapTz, setHeatmapTz] = useState<string>("Asia/Kolkata");
   const heatmapTzRef = useRef<string>("Asia/Kolkata");
-  const [heatmapView, setHeatmapView] = useState<"heatmap" | "calendar">("heatmap");
   const [isUpdatingTz, setIsUpdatingTz] = useState(false);
 
   useEffect(() => {
@@ -632,8 +631,8 @@ export function DisciplineBoardClient() {
       if (json) {
         clearUserChangePending();
         setData(json);
-        setClientCache(cacheKey, json, ["discipline"]);
-        setClientCache(`discipline_data_${timeframe}${customPart}_${currentAcc}`, json, ["discipline"]);
+        setClientCache(`${cacheKey}_${tzVal}`, json, ["discipline"]);
+        setClientCache(`discipline_data_${timeframe}${customPart}_${currentAcc}_${tzVal}`, json, ["discipline"]);
         if (force) toast.success("Discipline data refreshed");
       }
     } catch (err) {
@@ -1835,82 +1834,52 @@ export function DisciplineBoardClient() {
           <div className={`${(mobileOverviewSlide === "heatmap" || mobileOverviewSlide === "commitments") ? "grid" : "hidden md:grid"} grid-cols-1 lg:grid-cols-12 gap-5 items-stretch pt-2 max-w-full`}>
             {/* Left Card: Global Trading Session Heatmap (matches reference, no right ring panel) */}
             <div className={`${mobileOverviewSlide === "heatmap" ? "flex" : "hidden md:flex"} ${todayPlan ? "lg:col-span-7" : "lg:col-span-12"} p-4 sm:p-5 rounded-2xl border border-border bg-card flex-col space-y-3.5 shadow-xs max-w-full overflow-hidden`}>
-              {/* Top Bar: Title + Timezone Selector + Heatmap/Calendar Toggle */}
+              {/* Top Bar: Title + Timezone Selector */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <h3 className="text-sm font-bold text-foreground truncate">When your discipline slips</h3>
                   <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
-                    Global
+                    {userDisc?.sessionHeatmap?.marketLabel || "Global"}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  {/* Timezone Selector */}
-                  <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border border-border bg-secondary/40 text-[11px]">
-                    <span className="text-muted-foreground hidden sm:inline">TZ</span>
-                    <select
-                      aria-label="Heatmap timezone"
-                      value={heatmapTz}
-                      onChange={async (e) => {
-                        const nextTz = e.target.value;
-                        setHeatmapTz(nextTz);
-                        heatmapTzRef.current = nextTz;
-                        try {
-                          localStorage.setItem("tradinglekha_heatmap_tz", nextTz);
-                        } catch {}
-                        setIsUpdatingTz(true);
-                        try {
-                          await fetchDisciplineData(undefined, true);
-                        } finally {
-                          setIsUpdatingTz(false);
-                        }
-                      }}
-                      className="bg-transparent text-foreground font-medium outline-none cursor-pointer text-[11px]"
-                    >
-                      <option value="Asia/Kolkata">(GMT+5:30) Asia/Kolkata</option>
-                      <option value="UTC">(GMT+0:00) UTC</option>
-                      <option value="Europe/London">(GMT+0:00) Europe/London</option>
-                      <option value="America/New_York">(GMT-5:00) America/New_York</option>
-                      <option value="Asia/Dubai">(GMT+4:00) Asia/Dubai</option>
-                      <option value="Asia/Singapore">(GMT+8:00) Asia/Singapore</option>
-                      <option value="Asia/Tokyo">(GMT+9:00) Asia/Tokyo</option>
-                    </select>
-                  </div>
-
-                  {/* Heatmap | Calendar Toggle */}
-                  <div className="inline-flex items-center p-0.5 rounded-xl border border-border bg-secondary/50 text-[11px] font-semibold shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setHeatmapView("heatmap")}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                        heatmapView === "heatmap"
-                          ? "bg-emerald-600 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Heatmap
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHeatmapView("calendar")}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                        heatmapView === "calendar"
-                          ? "bg-emerald-600 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Calendar
-                    </button>
-                  </div>
+                {/* Timezone Selector */}
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-border bg-secondary/40 text-[11px] shrink-0 w-fit">
+                  <span className="text-muted-foreground hidden sm:inline">TZ</span>
+                  <select
+                    aria-label="Heatmap timezone"
+                    value={heatmapTz}
+                    onChange={async (e) => {
+                      const nextTz = e.target.value;
+                      setHeatmapTz(nextTz);
+                      heatmapTzRef.current = nextTz;
+                      try {
+                        localStorage.setItem("tradinglekha_heatmap_tz", nextTz);
+                      } catch {}
+                      setIsUpdatingTz(true);
+                      try {
+                        await fetchDisciplineData(undefined, true);
+                      } finally {
+                        setIsUpdatingTz(false);
+                      }
+                    }}
+                    className="bg-transparent text-foreground font-medium outline-none cursor-pointer text-[11px]"
+                  >
+                    <option value="Asia/Kolkata">(GMT+5:30) Asia/Kolkata</option>
+                    <option value="UTC">(GMT+0:00) UTC</option>
+                    <option value="Europe/London">(GMT+0:00) Europe/London</option>
+                    <option value="America/New_York">(GMT-5:00) America/New_York</option>
+                    <option value="Asia/Dubai">(GMT+4:00) Asia/Dubai</option>
+                    <option value="Asia/Singapore">(GMT+8:00) Asia/Singapore</option>
+                    <option value="Asia/Tokyo">(GMT+9:00) Asia/Tokyo</option>
+                  </select>
                 </div>
               </div>
 
-              {/* Heatmap / Calendar Body */}
+              {/* Heatmap Grid */}
               {(() => {
                 const days = userDisc?.sessionHeatmap?.days || ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
                 const dailyScores = userDisc?.sessionHeatmap?.dailyScores || [];
-                const dailyCounts = userDisc?.sessionHeatmap?.dailyCounts || [];
-                const violationsByDay = userDisc?.sessionHeatmap?.violationsByDay || [];
                 const shortDay = (d: string) => d.slice(0, 2);
 
                 const getScoreCellStyle = (scoreVal: number | null | undefined) => {
@@ -1931,37 +1900,6 @@ export function DisciplineBoardClient() {
                   }
                   return "bg-rose-200/80 border-rose-300 text-rose-950 dark:bg-rose-900/45 dark:border-rose-700/60 dark:text-rose-200 font-semibold";
                 };
-
-                if (heatmapView === "calendar") {
-                  return (
-                    <div className={`grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 transition-opacity ${isUpdatingTz ? "opacity-50" : "opacity-100"}`}>
-                      {days.map((day, idx) => {
-                        const sc = dailyScores[idx];
-                        const cnt = dailyCounts[idx] ?? 0;
-                        const viol = violationsByDay[idx] ?? 0;
-                        return (
-                          <div
-                            key={day}
-                            className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 min-h-[92px] ${getScoreCellStyle(sc)}`}
-                          >
-                            <div className="flex items-center justify-between text-[11px] font-bold">
-                              <span>{day}</span>
-                              {cnt > 0 && <span className="font-mono opacity-80">{cnt}t</span>}
-                            </div>
-                            <div>
-                              <div className="text-lg font-black font-mono leading-none">
-                                {sc !== null && sc !== undefined ? `${sc}%` : "—"}
-                              </div>
-                              <div className="text-[10px] opacity-80 mt-1">
-                                {cnt === 0 ? "No trades" : viol > 0 ? `${viol} violation${viol === 1 ? "" : "s"}` : "Clean day"}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                }
 
                 const gridStyle: React.CSSProperties = {
                   gridTemplateColumns: `minmax(92px, 138px) repeat(${days.length}, minmax(0, 1fr))`,
@@ -1996,19 +1934,31 @@ export function DisciplineBoardClient() {
                             </span>
                           </div>
 
-                          {row.scores.map((scoreVal, colIdx) => (
-                            <div
-                              key={colIdx}
-                              className={`h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono text-[10px] sm:text-xs border transition-all duration-150 hover:scale-[1.03] ${getScoreCellStyle(scoreVal)}`}
-                              title={
-                                scoreVal !== null && scoreVal !== undefined
-                                  ? `${row.label} · ${days[colIdx]}: ${scoreVal}% adherence`
-                                  : `${row.label} · ${days[colIdx]}: No trading`
-                              }
-                            >
-                              {scoreVal !== null && scoreVal !== undefined ? `${scoreVal}%` : "—"}
-                            </div>
-                          ))}
+                          {row.scores.map((scoreVal, colIdx) => {
+                            const isWeekend = days[colIdx] === "Sat" || days[colIdx] === "Sun";
+                            const hasVal = scoreVal !== null && scoreVal !== undefined;
+                            return (
+                              <div
+                                key={colIdx}
+                                className={`h-9 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center font-mono text-[10px] sm:text-xs border transition-all duration-150 hover:scale-[1.03] ${getScoreCellStyle(scoreVal)}`}
+                                title={
+                                  hasVal
+                                    ? `${row.label} · ${days[colIdx]}: ${scoreVal}% adherence`
+                                    : isWeekend
+                                    ? `${row.label} · ${days[colIdx]}: Market Closed`
+                                    : `${row.label} · ${days[colIdx]}: No trading`
+                                }
+                              >
+                                {hasVal ? (
+                                  `${scoreVal}%`
+                                ) : isWeekend ? (
+                                  <span className="text-[9px] font-sans font-medium opacity-75">Closed</span>
+                                ) : (
+                                  "—"
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       ))}
 
@@ -2021,17 +1971,27 @@ export function DisciplineBoardClient() {
                         </div>
                         {days.map((day, colIdx) => {
                           const sc = dailyScores[colIdx];
+                          const isWeekend = day === "Sat" || day === "Sun";
+                          const hasVal = sc !== null && sc !== undefined;
                           return (
                             <div
                               key={day}
                               className={`h-9 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center font-mono text-[10px] sm:text-xs border ${getScoreCellStyle(sc)}`}
                               title={
-                                sc !== null && sc !== undefined
+                                hasVal
                                   ? `${day} Daily Discipline: ${sc}%`
+                                  : isWeekend
+                                  ? `${day}: Market Closed`
                                   : `${day}: No trades`
                               }
                             >
-                              {sc !== null && sc !== undefined ? `${sc}%` : "—"}
+                              {hasVal ? (
+                                `${sc}%`
+                              ) : isWeekend ? (
+                                <span className="text-[9px] font-sans font-medium opacity-75">Closed</span>
+                              ) : (
+                                "—"
+                              )}
                             </div>
                           );
                         })}
