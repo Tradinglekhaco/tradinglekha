@@ -675,7 +675,7 @@ export function PersonaCardClient({
       });
 
     const [trophyImg, logoImg] = await Promise.all([
-      loadImage("/images/persona-trophy.png?v=cutout"),
+      loadImage("/images/persona-trophy-studio.jpg?v=studio"),
       loadImage("/images/logo.png?v=20261207"),
     ]);
 
@@ -780,7 +780,18 @@ export function PersonaCardClient({
     ctx.fillText(`@${username}`, W / 2, pillY + pillH + 34);
     ctx.restore();
 
-    // 5. Diagonal White Footer Sweep (placed behind the trophy base for natural depth)
+    // 5. Centered Studio TL Trophy with its marble plinth & backdrop (matches reference exactly)
+    if (trophyImg && trophyImg.width > 0 && trophyImg.height > 0) {
+      const targetH = 920;
+      const tRatio = trophyImg.width / trophyImg.height;
+      const drawH = targetH;
+      const drawW = Math.round(drawH * tRatio);
+      const drawX = Math.round((W - drawW) / 2);
+      const drawY = 612;
+      ctx.drawImage(trophyImg, drawX, drawY, drawW, drawH);
+    }
+
+    // 6. Diagonal White Footer Sweep drawn OVER bottom of trophy photo (exact reference look)
     ctx.save();
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
@@ -792,100 +803,56 @@ export function PersonaCardClient({
     ctx.fill();
     ctx.restore();
 
-    // 6. Centered Transparent TL Trophy directly on card (no gray box!)
-    if (trophyImg && trophyImg.width > 0 && trophyImg.height > 0) {
-      const targetH = 920;
-      const tRatio = trophyImg.width / trophyImg.height;
-      const drawH = targetH;
-      const drawW = Math.round(drawH * tRatio);
-      const drawX = Math.round((W - drawW) / 2);
-      const drawY = 612;
-
-      // Soft contact shadow directly under the pedestal
-      ctx.save();
-      const shadowGrad = ctx.createRadialGradient(
-        W / 2,
-        drawY + drawH - 12,
-        12,
-        W / 2,
-        drawY + drawH - 12,
-        drawW * 0.56
-      );
-      shadowGrad.addColorStop(0, "rgba(15, 23, 42, 0.24)");
-      shadowGrad.addColorStop(0.55, "rgba(15, 23, 42, 0.10)");
-      shadowGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
-      ctx.fillStyle = shadowGrad;
-      ctx.beginPath();
-      ctx.ellipse(W / 2, drawY + drawH - 8, drawW * 0.54, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.drawImage(trophyImg, drawX, drawY, drawW, drawH);
-    }
-
-    // 7. Exact Box-Aligned Editorial Metrics flanking the dead-center transparent trophy
+    // 7. Exact Box-Aligned Editorial Metrics flanking the twisted silver ribbon
     // Row 1 (Box 3 Left ↔ Box 4 Right): Net P&L | Win Rate
     // Row 2 (Box 5 Left ↔ Box 6 Right): Best Trade | Trades
     const isProfit = metrics.netPnl >= 0;
     const pnlColor = isProfit ? "#16A34A" : "#E11D48";
-    const row1Y = 1005;
-    const row2Y = 1170;
-    const leftX = 90;
-    const rightX = W - 90;
+    const boxPadX = 28;
+    const boxH = 140;
+    const row1Y = 955;
+    const row2Y = 1125;
 
-    ctx.save();
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
+    const drawStatBox = (
+      x: number,
+      y: number,
+      w: number,
+      label: string,
+      value: string,
+      valueColor: string,
+      maxValueSize: number,
+      align: "left" | "right"
+    ) => {
+      ctx.save();
+      ctx.textAlign = align;
+      ctx.textBaseline = "middle";
+      const tx = align === "left" ? x : x + w;
 
-    // Box 3: Net P&L
-    ctx.fillStyle = "#334155";
-    ctx.font = `700 32px ${fontFamily}`;
-    ctx.fillText("Net P&L", leftX, row1Y);
+      ctx.fillStyle = "#334155";
+      ctx.font = `700 30px ${fontFamily}`;
+      ctx.fillText(label, tx, y + 36);
 
-    const netPnlStr = fmtPnl(metrics.netPnl);
-    let pnlSize = 68;
-    ctx.font = `900 ${pnlSize}px ${fontFamily}`;
-    while (ctx.measureText(netPnlStr).width > 300 && pnlSize > 36) {
-      pnlSize -= 2;
-      ctx.font = `900 ${pnlSize}px ${fontFamily}`;
-    }
-    ctx.fillStyle = pnlColor;
-    ctx.fillText(netPnlStr, leftX, row1Y + 66);
+      let fSize = maxValueSize;
+      ctx.font = `900 ${fSize}px ${fontFamily}`;
+      while (ctx.measureText(value).width > w && fSize > 30) {
+        fSize -= 2;
+        ctx.font = `900 ${fSize}px ${fontFamily}`;
+      }
+      ctx.fillStyle = valueColor;
+      ctx.fillText(value, tx, y + 92);
+      ctx.restore();
+    };
 
-    // Box 5: Best Trade
-    ctx.fillStyle = "#475569";
-    ctx.font = `700 30px ${fontFamily}`;
-    ctx.fillText("Best Trade", leftX, row2Y);
+    const leftX = 56;
+    const box3W = 370;
+    const box5W = 320;
+    const box4W = 370;
+    const box6W = 320;
 
-    const bestStr = fmtPnl(metrics.bestTrade);
-    let bestSize = 52;
-    ctx.font = `900 ${bestSize}px ${fontFamily}`;
-    while (ctx.measureText(bestStr).width > 290 && bestSize > 28) {
-      bestSize -= 2;
-      ctx.font = `900 ${bestSize}px ${fontFamily}`;
-    }
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText(bestStr, leftX, row2Y + 58);
-
-    // Box 4: Win Rate (exact same Y as Box 3)
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#334155";
-    ctx.font = `700 32px ${fontFamily}`;
-    ctx.fillText("Win Rate", rightX, row1Y);
-
-    ctx.fillStyle = "#0F172A";
-    ctx.font = `900 72px ${fontFamily}`;
-    ctx.fillText(`${metrics.winRate}%`, rightX, row1Y + 66);
-
-    // Box 6: Trades count (exact same Y as Box 5)
-    ctx.fillStyle = "#475569";
-    ctx.font = `700 30px ${fontFamily}`;
-    ctx.fillText("Trades", rightX, row2Y);
-
-    ctx.fillStyle = "#0F172A";
-    ctx.font = `900 58px ${fontFamily}`;
-    ctx.fillText(`${metrics.totalTrades}`, rightX, row2Y + 58);
-    ctx.restore();
+    drawStatBox(leftX, row1Y, box3W, "Net P&L", fmtPnl(metrics.netPnl), pnlColor, 62, "left");
+    drawStatBox(leftX, row2Y, box5W, "Best Trade", fmtPnl(metrics.bestTrade), "#0F172A", 50, "left");
+    drawStatBox(W - 56 - box4W, row1Y, box4W, "Win Rate", `${metrics.winRate}%`, "#0F172A", 66, "right");
+    drawStatBox(W - 56 - box6W, row2Y, box6W, "Trades", `${metrics.totalTrades}`, "#0F172A", 56, "right");
 
     // 8. Bottom Emerald CTA Pill: tradinglekha.com
     const ctaW = 590;
@@ -1713,12 +1680,12 @@ export function PersonaCardClient({
                       </div>
                     </div>
 
-                    {/* Dead-center Transparent TL Trophy + Exact Box-Aligned Left/Right Metrics */}
+                    {/* Center Studio TL Trophy + Exact 4-Position Bare Stats (no containers) */}
                     <div className="relative w-full mt-4 sm:mt-5 flex items-center justify-center z-10">
                       {/* Left Column: Box 3 (Net P&L) & Box 5 (Best Trade) */}
-                      <div className="absolute left-3.5 sm:left-5 top-[56%] -translate-y-1/2 text-left flex flex-col gap-5 sm:gap-6 z-20">
+                      <div className="absolute left-3.5 sm:left-5 top-[57%] -translate-y-1/2 flex flex-col gap-5 sm:gap-6 z-20 items-start text-left">
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
                             Net P&amp;L
                           </div>
                           <div
@@ -1730,7 +1697,7 @@ export function PersonaCardClient({
                           </div>
                         </div>
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
                             Best Trade
                           </div>
                           <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
@@ -1739,24 +1706,20 @@ export function PersonaCardClient({
                         </div>
                       </div>
 
-                      {/* Transparent TL Trophy Cutout - ALWAYS 100% dead center */}
+                      {/* Studio TL Trophy with Marble Plinth & Backdrop - ALWAYS dead center */}
                       <div className="relative mx-auto flex flex-col items-center justify-center shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src="/images/persona-trophy.png?v=cutout"
+                          src="/images/persona-trophy-studio.jpg?v=studio"
                           alt="Trading Award Trophy"
-                          className="h-[clamp(245px,39vh,360px)] w-auto object-contain select-none pointer-events-none relative z-10 drop-shadow-[0_14px_22px_rgba(15,23,42,0.18)]"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="-mt-3 w-28 h-3.5 rounded-full bg-slate-900/20 blur-[6px]"
+                          className="h-[clamp(245px,39vh,360px)] w-auto object-contain select-none pointer-events-none relative z-10"
                         />
                       </div>
 
-                      {/* Right Column: Box 4 (Win Rate) & Box 6 (Trades) - exact same vertical rows as Left */}
-                      <div className="absolute right-3.5 sm:right-5 top-[56%] -translate-y-1/2 text-right flex flex-col gap-5 sm:gap-6 z-20">
+                      {/* Right Column: Box 4 (Win Rate) & Box 6 (Trades) */}
+                      <div className="absolute right-3.5 sm:right-5 top-[57%] -translate-y-1/2 flex flex-col gap-5 sm:gap-6 z-20 items-end text-right">
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
                             Win Rate
                           </div>
                           <div className="text-xl sm:text-[26px] font-black text-slate-950 leading-tight tabular-nums tracking-tight whitespace-nowrap">
@@ -1764,7 +1727,7 @@ export function PersonaCardClient({
                           </div>
                         </div>
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-600 leading-none">
+                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
                             Trades
                           </div>
                           <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
@@ -1775,11 +1738,11 @@ export function PersonaCardClient({
                     </div>
 
                     {/* Diagonal White Footer Sweep + Green CTA Pill */}
-                    <div className="relative w-full -mt-5 pt-10 pb-7 bg-white flex flex-col items-center">
+                    <div className="relative w-full -mt-6 pt-9 pb-7 bg-white flex flex-col items-center z-20">
                       <div
                         aria-hidden="true"
-                        className="absolute -top-6 left-0 right-0 h-12 bg-white"
-                        style={{ clipPath: "polygon(0 65%, 100% 0, 100% 100%, 0% 100%)" }}
+                        className="absolute -top-6 left-0 right-0 h-12 bg-white pointer-events-none"
+                        style={{ clipPath: "polygon(0 72%, 100% 0, 100% 100%, 0% 100%)" }}
                       />
                       <a
                         href="https://tradinglekha.com"
