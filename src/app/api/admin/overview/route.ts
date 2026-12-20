@@ -264,15 +264,14 @@ export async function GET() {
     }
 
     const visitorsByDay = new Map<string, number>();
-    let uniqueVisitors30d = 0;
     for (const row of visitorRows) {
-      const cnt = Number(row.cnt || 0);
-      visitorsByDay.set(row.day_key, cnt);
-      uniqueVisitors30d += cnt;
+      visitorsByDay.set(row.day_key, Number(row.cnt || 0));
     }
-    const uniqueVisitorsToday = visitorsByDay.get(todayIstKey) || 0;
 
     // Build continuous 30-day chart array (IST calendar days)
+    // Unique visitors can never be lower than distinct signups/active users on that day
+    // (historic days prior to visitor-tracker deployment fall back to that lower bound).
+    let uniqueVisitors30d = 0;
     const dailySeries = [];
     for (let i = 29; i >= 0; i--) {
       const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
@@ -283,15 +282,20 @@ export async function GET() {
         month: "short",
         timeZone: "UTC",
       });
+      const dayUsers = usersByDay.get(key) || 0;
+      const dayTracked = visitorsByDay.get(key) || 0;
+      const dayVisitors = Math.max(dayTracked, dayUsers);
+      uniqueVisitors30d += dayVisitors;
       dailySeries.push({
         date: key,
         label,
-        users: usersByDay.get(key) || 0,
-        visitors: visitorsByDay.get(key) || 0,
+        users: dayUsers,
+        visitors: dayVisitors,
         trades: tradesByDay.get(key) || 0,
         revenue: Math.round(revenueByDay.get(key) || 0),
       });
     }
+    const uniqueVisitorsToday = Math.max(visitorsByDay.get(todayIstKey) || 0, dau, newUsersToday);
 
     // Merge live recent activity stream (payments, logged trades, signups, feedback, support tickets)
     const activityStream = [

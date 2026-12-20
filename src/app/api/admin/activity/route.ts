@@ -276,13 +276,17 @@ export async function GET(req: NextRequest) {
     let cursor = startKey;
     let safety = 0;
     while (cursor <= endKey && safety < 366) {
+      const activeCount = activeUserSets.get(cursor)?.size || 0;
+      const trackedVisitors = visitorMap.get(cursor) || 0;
+      const newSignups = signupMap.get(cursor) || 0;
       dailySummary.push({
         date: cursor,
         label: formatShortLabel(cursor),
         fullDate: formatDayLabel(cursor),
-        uniqueVisitors: visitorMap.get(cursor) || 0,
-        newSignups: signupMap.get(cursor) || 0,
-        activeUsers: activeUserSets.get(cursor)?.size || 0,
+        // Never report fewer unique visitors than distinct active/new users on that day
+        uniqueVisitors: Math.max(trackedVisitors, activeCount, newSignups),
+        newSignups,
+        activeUsers: activeCount,
         trades: tradeMap.get(cursor) || 0,
         paymentsCount: paymentCountMap.get(cursor) || 0,
         revenueInr: Math.round(revenueMap.get(cursor) || 0),
