@@ -3523,8 +3523,18 @@ export function LogTradeModal({
             );
 
             if (dupData.systemDuplicates.length > 0) {
+              const otherAccCount = dupData.systemDuplicates.filter(
+                (item: any) => item?.status?.isOtherAccount
+              ).length;
+              const sameAccCount = dupData.systemDuplicates.length - otherAccCount;
+              const desc =
+                otherAccCount > 0 && sameAccCount === 0
+                  ? `${otherAccCount} trade${otherAccCount === 1 ? " is" : "s are"} already logged in another of your trading accounts and have been unchecked.`
+                  : otherAccCount > 0
+                  ? `${sameAccCount} already in this account and ${otherAccCount} already in another of your accounts — unchecked to prevent duplicate logging.`
+                  : `${dupData.systemDuplicates.length} trades are already logged in this account and have been automatically unchecked to prevent redundancy.`;
               toast.info("Existing Trades Detected", {
-                description: `${dupData.systemDuplicates.length} trades are already logged in your journal and have been automatically unchecked to prevent redundancy.`,
+                description: desc,
               });
             }
           }

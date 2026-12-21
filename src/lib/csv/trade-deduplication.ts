@@ -35,6 +35,9 @@ export interface DuplicateStatus {
   duplicateOfRow?: number;
   duplicateOfTicket?: string;
   matchedTradeId?: string;
+  matchedAccountId?: string | null;
+  matchedAccountName?: string | null;
+  isOtherAccount?: boolean;
   message?: string;
 }
 
@@ -153,7 +156,8 @@ export async function findExistingDbTrades(
 
   const accountFilter = targetAccountId ? { accountId: targetAccountId } : {};
 
-  // 1. Check by brokerTradeId (Ultra-fast index scan, scoped to target account when provided)
+  // 1. Check by brokerTradeId strictly within this user (never cross-user / different email)
+  //    Flags both same-account duplicates AND trades already logged in another of this user's accounts
   const cleanTicket = (raw?: string | null) => (raw || "").trim().replace(/^[#\s]+/, "").toLowerCase();
   const ticketsToCandidateIndices = new Map<string, number[]>();
   candidates.forEach((c, idx) => {
@@ -170,7 +174,6 @@ export async function findExistingDbTrades(
     const existingByTicket = await prismaClient.trade.findMany({
       where: {
         userId,
-        ...accountFilter,
         OR: [
           { brokerTradeId: { in: ticketKeys, mode: "insensitive" } },
           { brokerTradeId: { in: ticketKeys.map((k) => `#${k}`), mode: "insensitive" } },
@@ -178,6 +181,8 @@ export async function findExistingDbTrades(
       },
       select: {
         id: true,
+        accountId: true,
+        account: { select: { name: true } },
         brokerTradeId: true,
         brokerName: true,
         symbol: true,
@@ -189,14 +194,24 @@ export async function findExistingDbTrades(
       const matchTicket = cleanTicket(match.brokerTradeId);
       const indices = ticketsToCandidateIndices.get(matchTicket) || [];
       const formattedDate = match.openedAt ? new Date(match.openedAt).toLocaleDateString() : "";
-
+      const isOtherAccount = Boolean(targetAccountId && match.accountId && match.accountId !== targetAccountId);
+      const accountName = match.account?.name || (isOtherAccount ? "Another Account" : "this account");
       const brokerSuffix = match.brokerName ? ` • ${match.brokerName}` : "";
+
       for (const idx of indices) {
+        // Prefer same-account match if we already have an other-account match
+        const existing = duplicateMap.get(idx);
+        if (existing && !existing.isOtherAccount && isOtherAccount) continue;
         duplicateMap.set(idx, {
           isDuplicate: true,
           duplicateType: "ALREADY_LOGGED",
           matchedTradeId: match.id,
-          message: `Already logged in Journal on ${formattedDate} (Trade ID: #${match.brokerTradeId}${brokerSuffix})`,
+          matchedAccountId: match.accountId || null,
+          matchedAccountName: match.account?.name || null,
+          isOtherAccount,
+          message: isOtherAccount
+            ? `Already logged in your other account (${accountName}) on ${formattedDate} (Trade ID: #${match.brokerTradeId}${brokerSuffix})`
+            : `Already logged in this account on ${formattedDate} (Trade ID: #${match.brokerTradeId}${brokerSuffix})`,
         });
       }
     }
