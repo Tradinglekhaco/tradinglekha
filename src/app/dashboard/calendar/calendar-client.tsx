@@ -27,6 +27,8 @@ import {
   setTradesInMemory,
   hasUserChangePending,
   clearUserChangePending,
+  isPageDataStale,
+  markPageDataSynced,
   DB_SYNC_INTERVAL_MS,
   getStoredTrades,
   setStoredTrades,
@@ -409,16 +411,19 @@ export function CalendarClient({
 
     async function syncTrades() {
       lastFetchedRef.current = Date.now();
+      const isStale = isPageDataStale("calendar");
       try {
         const data = await dedupedFetch<any[]>('/api/trades', { 
           tags: ["trades"],
+          forceRefresh: isStale,
           cacheTtlMs: DB_SYNC_INTERVAL_MS,
         });
         if (Array.isArray(data)) {
           clearUserChangePending();
+          markPageDataSynced("calendar");
           setTradeList((current) => {
             const { items, changed } = reconcileTrades(current, data);
-            if (!changed) return current;
+            if (!changed && !isStale) return current;
             setStoredTrades(items);
             return items;
           });
@@ -432,7 +437,7 @@ export function CalendarClient({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+        if (hasUserChangePending() || isPageDataStale("calendar") || timeSince >= AUTO_REFRESH_INTERVAL) {
           syncTrades();
         }
       }
@@ -441,7 +446,7 @@ export function CalendarClient({
     // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
       const timeSince = Date.now() - lastFetchedRef.current;
-      if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+      if (hasUserChangePending() || isPageDataStale("calendar") || timeSince >= AUTO_REFRESH_INTERVAL) {
         syncTrades();
       }
     }, AUTO_REFRESH_INTERVAL);

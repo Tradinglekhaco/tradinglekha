@@ -176,6 +176,9 @@ export function AccountSwitcher({
     window.addEventListener('accountChanged', handleSync);
     window.addEventListener('globalTradeSaved', handleSync);
     window.addEventListener('tradeSaved', handleSync);
+    window.addEventListener('tradeDeleted', handleSync);
+    window.addEventListener('tradesBatchDeleted', handleSync);
+    window.addEventListener('tradesBatchMoved', handleSync);
     window.addEventListener('currencyChanged', handleSync);
     window.addEventListener('storage', handleSync);
 
@@ -185,6 +188,9 @@ export function AccountSwitcher({
       window.removeEventListener('accountChanged', handleSync);
       window.removeEventListener('globalTradeSaved', handleSync);
       window.removeEventListener('tradeSaved', handleSync);
+      window.removeEventListener('tradeDeleted', handleSync);
+      window.removeEventListener('tradesBatchDeleted', handleSync);
+      window.removeEventListener('tradesBatchMoved', handleSync);
       window.removeEventListener('currencyChanged', handleSync);
       window.removeEventListener('storage', handleSync);
     };

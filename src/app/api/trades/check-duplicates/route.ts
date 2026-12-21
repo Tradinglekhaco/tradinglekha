@@ -12,6 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const trades: CandidateTrade[] = Array.isArray(body.trades) ? body.trades : [];
+    const targetAccount: string | undefined = typeof body.targetAccount === "string" ? body.targetAccount : undefined;
 
     if (trades.length === 0) {
       return NextResponse.json({
@@ -23,11 +24,27 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Resolve target account UUID when caller passes a slot/id so dedup never cross-blocks other accounts
+    let resolvedAccountId: string | null = null;
+    if (targetAccount) {
+      const userAccounts = await prisma.account.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      const rawLower = targetAccount.toLowerCase();
+      const direct = userAccounts.find((a) => a.id.toLowerCase() === rawLower);
+      if (direct) resolvedAccountId = direct.id;
+      else if (rawLower === "profile_2" || rawLower === "secondary") resolvedAccountId = userAccounts[1]?.id || null;
+      else if (rawLower === "profile_3" || rawLower === "additional" || rawLower === "other") resolvedAccountId = userAccounts[2]?.id || null;
+      else if (rawLower === "profile_1" || rawLower === "main" || rawLower === "primary") resolvedAccountId = userAccounts[0]?.id || null;
+    }
+
     // 1. Detect duplicates occurring within the batch itself
     const intraAnalysis = detectIntraBatchDuplicates(trades);
 
-    // 2. Query DB to detect duplicates already logged in the user's journal
-    const existingDbMap = await findExistingDbTrades(user.id, trades, prisma);
+    // 2. Query DB to detect duplicates already logged in the target account
+    const existingDbMap = await findExistingDbTrades(user.id, trades, prisma, resolvedAccountId);
 
     // 3. Combine duplicate statuses
     const systemDuplicates: { index: number; rowNumber?: number; status: DuplicateStatus }[] = [];

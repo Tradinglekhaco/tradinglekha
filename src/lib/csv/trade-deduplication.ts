@@ -145,12 +145,15 @@ export function detectIntraBatchDuplicates<T extends CandidateTrade>(trades: T[]
 export async function findExistingDbTrades(
   userId: string,
   candidates: CandidateTrade[],
-  prismaClient: any
+  prismaClient: any,
+  targetAccountId?: string | null
 ): Promise<Map<number, DuplicateStatus>> {
   const duplicateMap = new Map<number, DuplicateStatus>();
   if (!candidates || candidates.length === 0) return duplicateMap;
 
-  // 1. Check by brokerTradeId (Ultra-fast index scan)
+  const accountFilter = targetAccountId ? { accountId: targetAccountId } : {};
+
+  // 1. Check by brokerTradeId (Ultra-fast index scan, scoped to target account when provided)
   const cleanTicket = (raw?: string | null) => (raw || "").trim().replace(/^[#\s]+/, "").toLowerCase();
   const ticketsToCandidateIndices = new Map<string, number[]>();
   candidates.forEach((c, idx) => {
@@ -167,6 +170,7 @@ export async function findExistingDbTrades(
     const existingByTicket = await prismaClient.trade.findMany({
       where: {
         userId,
+        ...accountFilter,
         OR: [
           { brokerTradeId: { in: ticketKeys, mode: "insensitive" } },
           { brokerTradeId: { in: ticketKeys.map((k) => `#${k}`), mode: "insensitive" } },
@@ -232,6 +236,7 @@ export async function findExistingDbTrades(
       const dbCandidates = await prismaClient.trade.findMany({
         where: {
           userId,
+          ...accountFilter,
           symbol: { in: symbols, mode: "insensitive" },
           openedAt: { gte: windowStart, lte: windowEnd },
         },
@@ -239,8 +244,11 @@ export async function findExistingDbTrades(
           id: true,
           symbol: true,
           side: true,
+          size: true,
           entryPrice: true,
+          realizedPnl: true,
           openedAt: true,
+          closedAt: true,
           brokerTradeId: true,
         },
       });
@@ -249,21 +257,40 @@ export async function findExistingDbTrades(
         const cSym = candidate.symbol.toUpperCase().trim();
         const cSide = (candidate.side || "LONG").toUpperCase() === "SHORT" ? "SHORT" : "LONG";
         const cPrice = Number(candidate.entryPrice || 0);
+        const cSize = candidate.size !== null && candidate.size !== undefined ? Number(candidate.size) : null;
+        const cPnl = candidate.realizedPnl !== null && candidate.realizedPnl !== undefined ? Number(candidate.realizedPnl) : null;
         const rawT = candidate.entryTime || candidate.openedAt;
         const cIso = rawT ? safeParseDateToIso(rawT) : null;
         const cTime = cIso ? new Date(cIso).getTime() : null;
+        const rawExitT = candidate.exitTime || candidate.closedAt;
+        const cExitIso = rawExitT ? safeParseDateToIso(rawExitT) : null;
+        const cExitTime = cExitIso ? new Date(cExitIso).getTime() : null;
 
         const match = dbCandidates.find((dbT: any) => {
           if (dbT.symbol.toUpperCase().trim() !== cSym) return false;
           if (dbT.side !== cSide) return false;
+          // Exact second-level open time match (within 2s) so rapid re-entries are preserved
           if (cTime && dbT.openedAt) {
             const timeDiff = Math.abs(new Date(dbT.openedAt).getTime() - cTime);
-            if (timeDiff > 5 * 60 * 1000) return false;
+            if (timeDiff > 2 * 1000) return false;
           }
-          if (cPrice > 0 && dbT.entryPrice) {
+          // Close time must also align when both are present
+          if (cExitTime && dbT.closedAt) {
+            const exitDiff = Math.abs(new Date(dbT.closedAt).getTime() - cExitTime);
+            if (exitDiff > 2 * 1000) return false;
+          }
+          // Entry price must match closely (no wide 0.5% fuzzy collisions)
+          if (cPrice > 0 && dbT.entryPrice !== null && dbT.entryPrice !== undefined) {
             const dbPrice = Number(dbT.entryPrice);
-            const diff = Math.abs(dbPrice - cPrice);
-            if (diff > Math.max(0.05, cPrice * 0.005)) return false;
+            if (Math.abs(dbPrice - cPrice) > 0.0001) return false;
+          }
+          // Size must match when both are present
+          if (cSize !== null && dbT.size !== null && dbT.size !== undefined) {
+            if (Math.abs(Number(dbT.size) - cSize) > 0.0001) return false;
+          }
+          // Realized P&L must match when both are present
+          if (cPnl !== null && dbT.realizedPnl !== null && dbT.realizedPnl !== undefined) {
+            if (Math.abs(Number(dbT.realizedPnl) - cPnl) > 0.01) return false;
           }
           return true;
         });

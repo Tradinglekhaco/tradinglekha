@@ -117,22 +117,75 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       const rawTarget = String(body.accountId || body.accountCategory).toLowerCase();
       const direct = userAccounts.find((a) => a.id === body.accountId);
       if (direct) {
-        targetAccountId = direct.id;
         const idx = userAccounts.findIndex((a) => a.id === direct.id);
         targetCategory = idx === 1 ? "profile_2" : idx === 2 ? "profile_3" : "profile_1";
-        targetAccountName = direct.name;
       } else if (rawTarget === "profile_2" || rawTarget === "secondary") {
-        targetAccountId = userAccounts[1]?.id || targetAccountId;
         targetCategory = "profile_2";
-        targetAccountName = userAccounts[1]?.name || "Secondary Account";
       } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
-        targetAccountId = userAccounts[2]?.id || targetAccountId;
         targetCategory = "profile_3";
-        targetAccountName = userAccounts[2]?.name || "Additional Account";
       } else if (rawTarget === "profile_1" || rawTarget === "main") {
-        targetAccountId = userAccounts[0]?.id || targetAccountId;
         targetCategory = "profile_1";
-        targetAccountName = userAccounts[0]?.name || "Primary Account";
+      }
+
+      const requestedSlot = getSlotNumberForAccountId(targetCategory);
+      if (requestedSlot > accountLimit) {
+        return NextResponse.json(
+          { error: "Target account is read-only on your current plan. Upgrade to move trades there." },
+          { status: 403 }
+        );
+      }
+
+      if (direct) {
+        targetAccountId = direct.id;
+        targetAccountName = direct.name;
+      } else if (targetCategory === "profile_2") {
+        if (userAccounts[1]) {
+          targetAccountId = userAccounts[1].id;
+          targetAccountName = userAccounts[1].name;
+        } else {
+          const created = await prisma.account.create({
+            data: {
+              userId: user.id,
+              name: "Secondary Account",
+              accountType: "Secondary",
+              currency: user.defaultCurrency || "USD",
+            },
+          });
+          targetAccountId = created.id;
+          targetAccountName = created.name;
+        }
+      } else if (targetCategory === "profile_3") {
+        if (userAccounts[2]) {
+          targetAccountId = userAccounts[2].id;
+          targetAccountName = userAccounts[2].name;
+        } else {
+          const created = await prisma.account.create({
+            data: {
+              userId: user.id,
+              name: "Additional Account",
+              accountType: "Additional",
+              currency: user.defaultCurrency || "USD",
+            },
+          });
+          targetAccountId = created.id;
+          targetAccountName = created.name;
+        }
+      } else if (targetCategory === "profile_1") {
+        if (userAccounts[0]) {
+          targetAccountId = userAccounts[0].id;
+          targetAccountName = userAccounts[0].name;
+        } else {
+          const created = await prisma.account.create({
+            data: {
+              userId: user.id,
+              name: "Primary Account",
+              accountType: "Primary",
+              currency: user.defaultCurrency || "INR",
+            },
+          });
+          targetAccountId = created.id;
+          targetAccountName = created.name;
+        }
       }
     } else if (targetAccountId) {
       const idx = userAccounts.findIndex((a) => a.id === targetAccountId);

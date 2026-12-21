@@ -14,6 +14,8 @@ import {
   clearTradesMemory,
   hasUserChangePending,
   clearUserChangePending,
+  isPageDataStale,
+  markPageDataSynced,
   DB_SYNC_INTERVAL_MS,
   getStoredTrades,
   setStoredTrades,
@@ -511,19 +513,21 @@ export default function AnalyticsPage() {
     }
 
     try {
+      const isStale = isPageDataStale("analytics");
       const tradesData = await dedupedFetch<any[]>("/api/trades", { 
         tags: ["trades"],
-        forceRefresh: force,
+        forceRefresh: force || isStale,
         cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
       if (Array.isArray(tradesData)) {
         clearUserChangePending();
+        markPageDataSynced("analytics");
         tradesRef.current = tradesData;
         setTradesInMemory(tradesData);
         syncDominantCurrency(tradesData);
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, tradesData);
-          if (!changed && !force) return current;
+          if (!changed && !force && !isStale) return current;
           setStoredTrades(items);
           return items;
         });
@@ -568,7 +572,7 @@ export default function AnalyticsPage() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
+        if (hasUserChangePending() || isPageDataStale("analytics") || timeSince >= DB_SYNC_INTERVAL_MS) {
           fetchTrades(false);
         }
       }
@@ -577,7 +581,7 @@ export default function AnalyticsPage() {
     // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
       const timeSince = Date.now() - lastFetchedRef.current;
-      if (hasUserChangePending() || timeSince >= AUTO_REFRESH_INTERVAL) {
+      if (hasUserChangePending() || isPageDataStale("analytics") || timeSince >= AUTO_REFRESH_INTERVAL) {
         fetchTrades(false);
       }
     }, AUTO_REFRESH_INTERVAL);

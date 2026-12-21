@@ -507,6 +507,7 @@ export function LogTradeModal({
   const [isSaving, setIsSaving] = useState(false);
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [mobileActiveTab, setMobileActiveTab] = useState<"manual" | "csv" | "ai">("manual");
+  const [isFastLog, setIsFastLog] = useState<boolean>(false);
   const [userTier, setUserTier] = useState<string>("basic");
   const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
 
@@ -948,8 +949,9 @@ export function LogTradeModal({
       const pnl = t.realizedPnl ?? 0;
       const tCurr = t.currency || tradeCurrency;
       if (tCurr === tradeCurrency) return sum + pnl;
-      if (tradeCurrency === "INR" && tCurr === "USD") return sum + pnl * 84.0;
-      if (tradeCurrency === "USD" && tCurr === "INR") return sum + pnl / 84.0;
+      const tradeRate = Number((t as any).usdInrRate || (t as any).fxRate) || 95.0;
+      if (tradeCurrency === "INR" && tCurr === "USD") return sum + pnl * tradeRate;
+      if (tradeCurrency === "USD" && tCurr === "INR") return sum + pnl / tradeRate;
       return sum + pnl;
     }, 0);
 
@@ -3224,6 +3226,7 @@ export function LogTradeModal({
     try {
       const CLIENT_BATCH_CHUNK = 75;
       const confirmedTrades: any[] = [];
+      let totalSkippedByServer = 0;
       const totalChunks = Math.ceil(payloads.length / CLIENT_BATCH_CHUNK);
 
       for (let c = 0; c < payloads.length; c += CLIENT_BATCH_CHUNK) {
@@ -3281,6 +3284,9 @@ export function LogTradeModal({
         const data = await res.json();
         const chunkConfirmed = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
         confirmedTrades.push(...chunkConfirmed);
+        if (typeof data.skippedDuplicates === "number" && data.skippedDuplicates > 0) {
+          totalSkippedByServer += data.skippedDuplicates;
+        }
 
         const afterPct = Math.round(22 + (confirmedTrades.length / Math.max(1, totalToLog)) * 68);
         showBatchProgress(
@@ -3346,9 +3352,18 @@ export function LogTradeModal({
           ? "1 trade logged successfully!"
           : `${confirmedTrades.length} trades logged successfully!`,
         "success",
-        capturedFileName ? `Imported from ${capturedFileName}` : "Journal & analytics updated",
-        3800
+        totalSkippedByServer > 0
+          ? `${totalSkippedByServer} duplicate${totalSkippedByServer === 1 ? "" : "s"} skipped by server`
+          : capturedFileName
+          ? `Imported from ${capturedFileName}`
+          : "Journal & analytics updated",
+        totalSkippedByServer > 0 ? 5500 : 3800
       );
+      if (totalSkippedByServer > 0) {
+        toast.warning(
+          `${totalSkippedByServer} of ${totalToLog} trade${totalToLog === 1 ? "" : "s"} were skipped as duplicates already in this account.`
+        );
+      }
     } catch (err: any) {
       console.error("Batch save error:", err);
       setIsBatchSaving(false);
@@ -3469,14 +3484,18 @@ export function LogTradeModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          targetAccount,
           trades: parsed.trades.map((t) => ({
             brokerTradeId: t.brokerTradeId,
             symbol: t.symbol,
             side: t.side,
             entryPrice: t.entryPrice,
             size: t.size,
+            realizedPnl: t.realizedPnl,
             entryTime: safeParseDateToIso(t.entryTime),
             openedAt: safeParseDateToIso(t.entryTime),
+            exitTime: t.exitTime ? safeParseDateToIso(t.exitTime) : null,
+            closedAt: t.exitTime ? safeParseDateToIso(t.exitTime) : null,
             rowNumber: t.rowNumber,
           })),
         }),
@@ -4427,7 +4446,7 @@ export function LogTradeModal({
   const openTriggerWithDraftCheck = () => {
     const latestDrafts = getTradeDrafts();
     setDrafts(latestDrafts);
-    if (!existingTrade && latestDrafts.length > 0 && externalIsOpen === undefined) {
+    if (!existingTrade && externalIsOpen === undefined) {
       setShowDraftPicker((prev) => !prev);
       return;
     }
@@ -4438,73 +4457,118 @@ export function LogTradeModal({
     <>
       <div className="px-3.5 py-2.5 border-b border-border/60 flex items-center justify-between bg-muted/40">
         <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-          Saved Drafts ({drafts.length})
+          Log Trade
         </span>
         {customTrigger && (
           <button
             type="button"
             onClick={() => setShowDraftPicker(false)}
             className="p-1 rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
-            aria-label="Close drafts menu"
+            aria-label="Close log trade menu"
           >
             <X size={14} />
           </button>
         )}
       </div>
-      <div className="max-h-56 overflow-y-auto divide-y divide-border/50">
-        {drafts.map((d) => (
-          <div
-            key={d.id}
-            onClick={() => {
-              applyDraft(d);
-              setShowDraftPicker(false);
-              setIsOpen(true);
-            }}
-            className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-foreground truncate">
-                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
-                  ? `${d.csvFileName || "CSV Batch"} (${d.csvTrades.length} trades)`
-                  : d.symbol?.trim() || "Untitled Trade"}
-              </p>
-              <p className="text-[10px] text-muted-foreground truncate">
-                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
-                  ? `CSV Batch · ${d.csvTrades.length} trades`
-                  : d.tradeMode === "BINARY"
-                  ? d.optionType || "Binary"
-                  : d.side}{" "}
-                · {formatDraftTimestamp(d.savedAt)}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                const next = deleteTradeDraft(d.id);
-                setDrafts(next);
-                if (next.length === 0) setShowDraftPicker(false);
-              }}
-              className="p-1.5 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-              aria-label="Delete draft"
-            >
-              <Trash2 size={13} />
-            </button>
+
+      {/* Primary Log Mode Choices: Fast Log vs Normal Log */}
+      <div className="p-2 space-y-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            resetNewTradeForm();
+            setIsFastLog(true);
+            setMobileActiveTab("manual");
+            setShowDraftPicker(false);
+            setIsOpen(true);
+          }}
+          className="w-full px-3 py-2.5 rounded-lg bg-primary/10 hover:bg-primary/15 border border-primary/25 text-left flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <div className="w-7 h-7 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <Zap size={15} />
           </div>
-        ))}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-foreground">Fast Log</p>
+            <p className="text-[10px] text-muted-foreground truncate">
+              Market, asset, currency, side, entry/exit &amp; image
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            resetNewTradeForm();
+            setIsFastLog(false);
+            setMobileActiveTab("manual");
+            setShowDraftPicker(false);
+            setIsOpen(true);
+          }}
+          className="w-full px-3 py-2.5 rounded-lg bg-secondary/50 hover:bg-secondary border border-border/70 text-left flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <div className="w-7 h-7 rounded-md bg-secondary text-foreground flex items-center justify-center shrink-0">
+            <FileText size={15} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-foreground">Normal Log</p>
+            <p className="text-[10px] text-muted-foreground truncate">
+              Full details, risk, psychology, notes &amp; CSV
+            </p>
+          </div>
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          resetNewTradeForm();
-          setShowDraftPicker(false);
-          setIsOpen(true);
-        }}
-        className="w-full px-3.5 py-3 border-t border-border bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-      >
-        <Plus size={14} />
-        <span>New Trade</span>
-      </button>
+
+      {drafts.length > 0 && (
+        <>
+          <div className="px-3.5 py-1.5 border-t border-b border-border/60 bg-muted/30">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Saved Drafts ({drafts.length})
+            </span>
+          </div>
+          <div className="max-h-48 overflow-y-auto divide-y divide-border/50">
+            {drafts.map((d) => (
+              <div
+                key={d.id}
+                onClick={() => {
+                  applyDraft(d);
+                  setIsFastLog(false);
+                  setShowDraftPicker(false);
+                  setIsOpen(true);
+                }}
+                className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground truncate">
+                    {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                      ? `${d.csvFileName || "CSV Batch"} (${d.csvTrades.length} trades)`
+                      : d.symbol?.trim() || "Untitled Trade"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground truncate">
+                    {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                      ? `CSV Batch · ${d.csvTrades.length} trades`
+                      : d.tradeMode === "BINARY"
+                      ? d.optionType || "Binary"
+                      : d.side}{" "}
+                    · {formatDraftTimestamp(d.savedAt)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const next = deleteTradeDraft(d.id);
+                    setDrafts(next);
+                  }}
+                  className="p-1.5 rounded-md text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  aria-label="Delete draft"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 
@@ -4539,7 +4603,7 @@ export function LogTradeModal({
       </button>
 
       <AnimatePresence>
-        {showDraftPicker && drafts.length > 0 && (
+        {showDraftPicker && (
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -4561,7 +4625,6 @@ export function LogTradeModal({
         typeof document !== "undefined" &&
         Boolean(customTrigger) &&
         showDraftPicker &&
-        drafts.length > 0 &&
         createPortal(
           <div
             className="fixed inset-0 z-[998] bg-black/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4"
@@ -4865,7 +4928,31 @@ export function LogTradeModal({
 
               {/* Mode Tabs: Manual Entry | CSV Import | (AI Scan) (Shown for fresh trades) */}
               {!existingTrade && (
-                <div className="flex items-center justify-between border-b border-border bg-card px-3 sm:px-4 py-2 shrink-0">
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4 py-2 shrink-0">
+                  {isFastLog ? (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/25 text-xs font-bold text-primary">
+                          <Zap size={13} />
+                          <span>Fast Log</span>
+                        </span>
+                        <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                          Essential fields &amp; screenshot only
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound("toggle");
+                          setIsFastLog(false);
+                        }}
+                        className="text-xs font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-lg border border-border bg-secondary/60 hover:bg-secondary transition-colors cursor-pointer"
+                      >
+                        Switch to Normal Log
+                      </button>
+                    </>
+                  ) : (
+                  <div className="flex items-center justify-between gap-2 w-full">
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:inline">
                       Entry Mode:
@@ -4915,6 +5002,20 @@ export function LogTradeModal({
                       })}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("toggle");
+                      setMobileActiveTab("manual");
+                      setIsFastLog(true);
+                    }}
+                    className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 px-2.5 py-1 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Zap size={12} />
+                    <span>Fast Log</span>
+                  </button>
+                  </div>
+                  )}
                 </div>
               )}
 
@@ -5865,7 +5966,8 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* Timeframe (1 col) */}
+                      {/* Timeframe (1 col) - Normal Log only */}
+                      {(!isFastLog || Boolean(existingTrade)) && (
                       <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center justify-between">
                           <span>Timeframe *</span>
@@ -5897,6 +5999,7 @@ export function LogTradeModal({
                           </div>
                         </div>
                       </div>
+                      )}
 
                       {/* Direction / Side (1 col) */}
                       <div className="sm:col-span-1 lg:col-span-1">
@@ -6101,7 +6204,9 @@ export function LogTradeModal({
                         </div>
                       )}
 
-                      {/* Row 3: Stop Loss, Take Profit, Fees, Calculated P&L Preview */}
+                      {/* Row 3: Stop Loss, Take Profit, Fees, Calculated P&L Preview (Normal Log only) */}
+                      {(!isFastLog || Boolean(existingTrade)) && (
+                      <>
                       <div>
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Stop Loss (SL)
@@ -6336,6 +6441,8 @@ export function LogTradeModal({
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
+                      </>
+                      )}
                     </div>
                   </motion.div>
                   ) : (
@@ -6416,7 +6523,8 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* Expiry Duration (1 col) */}
+                      {/* Expiry Duration (1 col) - Normal Log only */}
+                      {(!isFastLog || Boolean(existingTrade)) && (
                       <div className="sm:col-span-1 lg:col-span-1">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
                           Expiry Duration
@@ -6429,6 +6537,7 @@ export function LogTradeModal({
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
+                      )}
 
                       {/* Option Type (1 col) */}
                       <div className="sm:col-span-1 lg:col-span-1">
@@ -6536,7 +6645,9 @@ export function LogTradeModal({
                         </div>
                       </div>
 
-                      {/* Row 3: Timestamps (2 cols each on lg) */}
+                      {/* Row 3: Timestamps (2 cols each on lg) - Normal Log only */}
+                      {(!isFastLog || Boolean(existingTrade)) && (
+                      <>
                       <div className="sm:col-span-1 lg:col-span-2">
                         <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider flex items-center gap-1">
                           <Clock size={12} className="text-primary" /> Entry Timestamp
@@ -6564,12 +6675,15 @@ export function LogTradeModal({
                           className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs outline-none focus:border-primary text-foreground font-mono"
                         />
                       </div>
+                      </>
+                      )}
                     </div>
                   </motion.div>
                   )}
                 </AnimatePresence>
 
-                {/* JOURNALING, REASONING & DISCIPLINE CHECKLIST (KEPT MANUAL AS REQUESTED) */}
+                {/* JOURNALING, REASONING & DISCIPLINE CHECKLIST (Normal Log or Edit only) */}
+                {(!isFastLog || Boolean(existingTrade)) && (
                 <div className="space-y-4 pt-2">
                   <div className="border-b border-border/60 pb-1 flex justify-between items-center">
                     <h4 className="text-xs font-bold text-foreground uppercase tracking-widest flex items-center gap-1.5">
@@ -7330,6 +7444,7 @@ export function LogTradeModal({
                     </div>
                   )}
                 </div>
+                )}
               </div>
 
               {/* Modal Footer */}

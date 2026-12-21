@@ -852,13 +852,23 @@ export function PersonaCardClient({
     drawStatBox(leftX, row1Y, box3W, "Net P&L", fmtPnl(metrics.netPnl), pnlColor, 62, "left");
     drawStatBox(leftX, row2Y, box5W, "Best Trade", fmtPnl(metrics.bestTrade), "#0F172A", 50, "left");
     drawStatBox(W - 56 - box4W, row1Y, box4W, "Win Rate", `${metrics.winRate}%`, "#0F172A", 66, "right");
-    drawStatBox(W - 56 - box6W, row2Y, box6W, "Trades", `${metrics.totalTrades}`, "#0F172A", 56, "right");
+    ctx.save();
+    ctx.fillStyle = "#475569";
+    ctx.font = `600 32px ${fontFamily}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      `${metrics.totalTrades} ${metrics.totalTrades === 1 ? "Trade" : "Trades"}`,
+      W - 56,
+      row2Y + 46
+    );
+    ctx.restore();
 
-    // 8. Bottom Emerald CTA Pill: tradinglekha.com
+    // 8. Bottom Emerald CTA Pill: tradinglekha.com + Tagline
     const ctaW = 590;
     const ctaH = 112;
     const ctaX = (W - ctaW) / 2;
-    const ctaY = 1690;
+    const ctaY = 1665;
     ctx.save();
     ctx.shadowColor = "rgba(22, 163, 74, 0.25)";
     ctx.shadowBlur = 28;
@@ -875,6 +885,14 @@ export function PersonaCardClient({
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("tradinglekha.com", W / 2, ctaY + ctaH / 2 + 1);
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = "#475569";
+    ctx.font = `500 34px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Discipline is forever.", W / 2, ctaY + ctaH + 60);
     ctx.restore();
 
     return new Promise<Blob | null>((resolve) => {
@@ -1727,11 +1745,8 @@ export function PersonaCardClient({
                           </div>
                         </div>
                         <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
-                            Trades
-                          </div>
-                          <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
-                            {metrics.totalTrades}
+                          <div className="text-xs sm:text-sm font-semibold text-slate-600 leading-tight tabular-nums whitespace-nowrap">
+                            {metrics.totalTrades} {metrics.totalTrades === 1 ? "Trade" : "Trades"}
                           </div>
                         </div>
                       </div>
@@ -1752,6 +1767,9 @@ export function PersonaCardClient({
                       >
                         tradinglekha.com
                       </a>
+                      <p className="relative z-10 mt-2.5 text-xs sm:text-[13px] font-medium text-slate-600 tracking-wide">
+                        Discipline is forever.
+                      </p>
                     </div>
                   </motion.div>
                 );

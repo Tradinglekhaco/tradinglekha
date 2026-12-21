@@ -111,17 +111,23 @@ export async function GET(req: NextRequest) {
 
   // Ultra-fast conditional check if browser provided ETag
   if (ifNoneMatch) {
-    const [tradeCount, latestTrade] = await Promise.all([
+    const [tradeCount, latestTrade, latestSyncedTrade] = await Promise.all([
       prisma.trade.count({ where: tradeWhere }),
       prisma.trade.findFirst({
         where: tradeWhere,
         orderBy: { createdAt: "desc" },
         select: { id: true, createdAt: true },
       }),
+      prisma.trade.findFirst({
+        where: { ...tradeWhere, syncedAt: { not: null } },
+        orderBy: { syncedAt: "desc" },
+        select: { syncedAt: true },
+      }),
     ]);
 
     const latestTime = latestTrade?.createdAt ? latestTrade.createdAt.getTime() : 0;
-    const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestTrade?.id || 'none'}_${latestTime}"`;
+    const latestSyncedTime = latestSyncedTrade?.syncedAt ? latestSyncedTrade.syncedAt.getTime() : 0;
+    const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestTrade?.id || 'none'}_${latestTime}_${latestSyncedTime}"`;
 
     if (ifNoneMatch === etag) {
       return new NextResponse(null, {
@@ -153,6 +159,7 @@ export async function GET(req: NextRequest) {
 
   const tradeCount = trades.length;
   let maxCreatedAt = 0;
+  let maxSyncedAt = 0;
   let latestId = 'none';
   for (const t of trades) {
     const tTime = t.createdAt ? t.createdAt.getTime() : 0;
@@ -160,8 +167,12 @@ export async function GET(req: NextRequest) {
       maxCreatedAt = tTime;
       latestId = t.id;
     }
+    const sTime = t.syncedAt ? t.syncedAt.getTime() : 0;
+    if (sTime > maxSyncedAt) {
+      maxSyncedAt = sTime;
+    }
   }
-  const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestId}_${maxCreatedAt}"`;
+  const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestId}_${maxCreatedAt}_${maxSyncedAt}"`;
 
   const mappedTrades = trades.map((t) => {
     let cat = "profile_1";
@@ -743,20 +754,53 @@ async function processBatchTrades(user: any, items: any[]) {
     return Number(clamped.toFixed(decimals));
   };
 
-  // Cross-check against existing database records to block redundant imports
-  const existingDbMatches = await findExistingDbTrades(user.id, items, prisma);
+  // Resolve target account scope for dedup check when all items target the same account
+  const distinctTargets = new Set(
+    items.map((it: any) => String(it.accountId || it.accountCategory || "profile_1").toLowerCase())
+  );
+  let dedupAccountId: string | null = null;
+  if (distinctTargets.size === 1) {
+    const onlyTarget = Array.from(distinctTargets)[0];
+    const directAcc = userAccounts.find((a) => a.id.toLowerCase() === onlyTarget);
+    if (directAcc) dedupAccountId = directAcc.id;
+    else if (onlyTarget === "profile_2" || onlyTarget === "secondary") dedupAccountId = secondaryAcc?.id || null;
+    else if (onlyTarget === "profile_3" || onlyTarget === "additional" || onlyTarget === "other") dedupAccountId = additionalAcc?.id || null;
+    else dedupAccountId = primaryAcc?.id || null;
+  }
+
+  // Cross-check against existing database records scoped to the target account
+  const existingDbMatches = await findExistingDbTrades(user.id, items, prisma, dedupAccountId);
   const seenBatchFingerprints = new Set<string>();
   const preparedTrades: any[] = [];
   let skippedDuplicatesCount = 0;
 
-  // Pre-fetch a single fast FX rate for the batch (avoids 12+ external HTTP calls stalling batch save)
+  // Lock exact historical USD/INR FX rates per unique trade date before inserting
   const todayKeyBatch = new Date().toISOString().slice(0, 10);
-  const needsFxFetch = items.some(
-    (it: any) => !(Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0)
-  );
-  const defaultBatchFxRate = needsFxFetch ? await getHistoricalUsdInrRate(todayKeyBatch) : 95.0;
   const fxByDate = new Map<string, number>();
-  fxByDate.set(todayKeyBatch, defaultBatchFxRate);
+  const uniqueDateKeys = new Set<string>();
+  for (const it of items) {
+    if (Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0) continue;
+    const rawDate = it.entryTime || it.openedAt;
+    const parsed = rawDate ? new Date(rawDate) : new Date();
+    const valid = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    const rawKey = valid.toISOString().slice(0, 10);
+    uniqueDateKeys.add(rawKey > todayKeyBatch ? todayKeyBatch : rawKey);
+  }
+  const dateKeyList = Array.from(uniqueDateKeys);
+  const FX_FETCH_CONCURRENCY = 5;
+  for (let i = 0; i < dateKeyList.length; i += FX_FETCH_CONCURRENCY) {
+    const slice = dateKeyList.slice(i, i + FX_FETCH_CONCURRENCY);
+    const rates = await Promise.all(slice.map((dk) => getHistoricalUsdInrRate(dk)));
+    slice.forEach((dk, idx) => fxByDate.set(dk, rates[idx]));
+  }
+  if (!fxByDate.has(todayKeyBatch)) {
+    const needsTodayFallback = items.some(
+      (it: any) => !(Number(it.tradeMetadata?.usdInrRate || it.tradeMetadata?.fxRate) > 0)
+    );
+    if (needsTodayFallback) {
+      fxByDate.set(todayKeyBatch, await getHistoricalUsdInrRate(todayKeyBatch));
+    }
+  }
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -1078,7 +1122,10 @@ async function processBatchTrades(user: any, items: any[]) {
           }),
         2
       );
-      createdRecords.push(...chunk);
+      const inserted = await prisma.trade.findMany({
+        where: { id: { in: chunk.map((c) => c.id) } },
+      });
+      createdRecords.push(...inserted);
     }
   }
 
@@ -1435,17 +1482,56 @@ export async function PATCH(req: NextRequest) {
       targetCategory = idx === 1 ? "profile_2" : idx === 2 ? "profile_3" : "profile_1";
       targetAccountName = direct.name;
     } else if (rawTarget === "profile_2" || rawTarget === "secondary") {
-      targetDbAccountId = userAccounts[1]?.id || targetDbAccountId;
       targetCategory = "profile_2";
-      targetAccountName = userAccounts[1]?.name || "Secondary Account";
+      if (userAccounts[1]) {
+        targetDbAccountId = userAccounts[1].id;
+        targetAccountName = userAccounts[1].name;
+      } else {
+        const created = await prisma.account.create({
+          data: {
+            userId: user.id,
+            name: "Secondary Account",
+            accountType: "Secondary",
+            currency: user.defaultCurrency || "USD",
+          },
+        });
+        targetDbAccountId = created.id;
+        targetAccountName = created.name;
+      }
     } else if (rawTarget === "profile_3" || rawTarget === "additional" || rawTarget === "other") {
-      targetDbAccountId = userAccounts[2]?.id || targetDbAccountId;
       targetCategory = "profile_3";
-      targetAccountName = userAccounts[2]?.name || "Additional Account";
+      if (userAccounts[2]) {
+        targetDbAccountId = userAccounts[2].id;
+        targetAccountName = userAccounts[2].name;
+      } else {
+        const created = await prisma.account.create({
+          data: {
+            userId: user.id,
+            name: "Additional Account",
+            accountType: "Additional",
+            currency: user.defaultCurrency || "USD",
+          },
+        });
+        targetDbAccountId = created.id;
+        targetAccountName = created.name;
+      }
     } else {
-      targetDbAccountId = userAccounts[0]?.id || targetDbAccountId;
       targetCategory = "profile_1";
-      targetAccountName = userAccounts[0]?.name || "Primary Account";
+      if (userAccounts[0]) {
+        targetDbAccountId = userAccounts[0].id;
+        targetAccountName = userAccounts[0].name;
+      } else {
+        const created = await prisma.account.create({
+          data: {
+            userId: user.id,
+            name: "Primary Account",
+            accountType: "Primary",
+            currency: user.defaultCurrency || "INR",
+          },
+        });
+        targetDbAccountId = created.id;
+        targetAccountName = created.name;
+      }
     }
 
     // Verify ownership and fetch existing trades to merge metadata
@@ -1478,6 +1564,7 @@ export async function PATCH(req: NextRequest) {
           data: {
             accountId: targetDbAccountId,
             tradeMetadata: updatedMeta,
+            syncedAt: new Date(),
           },
         });
       })

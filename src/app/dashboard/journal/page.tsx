@@ -58,6 +58,9 @@ import {
   upsertTradeInCache,
   hasUserChangePending,
   clearUserChangePending,
+  markUserChangePending,
+  isPageDataStale,
+  markPageDataSynced,
   isBrowserReload,
   DB_SYNC_INTERVAL_MS,
   getStoredTrades,
@@ -100,6 +103,8 @@ function JournalContent() {
   const [verificationFilter, setVerificationFilter] = useState<"all" | "verified" | "unverified" | "anomalies">("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState<boolean>(true);
+  const [isAccountSwitching, setIsAccountSwitching] = useState<boolean>(false);
+  const accountSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Batch trade selection & deletion state
   const [selectedTradeIds, setSelectedTradeIds] = useState<Set<string>>(new Set());
@@ -256,6 +261,7 @@ function JournalContent() {
 
   const fetchTradesFromDB = async (force: boolean | "initial" = false) => {
     const isForce = force === true;
+    const isStale = isPageDataStale("journal");
     lastFetchedRef.current = Date.now();
     if (isForce) {
       setIsRefreshing(true);
@@ -274,16 +280,17 @@ function JournalContent() {
     try {
       const data = await dedupedFetch<any[]>('/api/trades', { 
         tags: ["trades"],
-        forceRefresh: isForce,
+        forceRefresh: isForce || isStale,
         cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
       if (Array.isArray(data)) {
         clearUserChangePending();
+        markPageDataSynced("journal");
         setTrades((current) => {
           const { items, changed } = reconcileTrades(current, data);
           tradesRef.current = items;
           setTradesInMemory(items);
-          if (!changed && !isForce) return current;
+          if (!changed && !isForce && !isStale) return current;
           try {
             setStoredTrades(items);
             
@@ -322,7 +329,7 @@ function JournalContent() {
       setTrades(initialTrades);
       setLoading(false); // Instantly render cached trades at 0.0ms!
       // Silent SWR background revalidation if reloaded or user mutations occurred
-      if (isBrowserReload() || hasUserChangePending()) {
+      if (isBrowserReload() || hasUserChangePending() || isPageDataStale("journal")) {
         fetchTradesFromDB(false);
       }
     } else {
@@ -334,7 +341,7 @@ function JournalContent() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
-        if (hasUserChangePending() || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
+        if (hasUserChangePending() || isPageDataStale("journal") || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
           fetchTradesFromDB(false);
         }
       }
@@ -343,7 +350,7 @@ function JournalContent() {
     // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
       const timeSinceLastFetch = Date.now() - lastFetchedRef.current;
-      if (hasUserChangePending() || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
+      if (hasUserChangePending() || isPageDataStale("journal") || timeSinceLastFetch >= DB_SYNC_INTERVAL_MS) {
         fetchTradesFromDB(false);
       }
     }, DB_SYNC_INTERVAL_MS);
@@ -386,7 +393,15 @@ function JournalContent() {
 
     const onAccountChanged = (e: any) => {
       if (e.detail?.id) {
+        setIsAccountSwitching(true);
         setActiveAccountId(e.detail.id);
+        setSelectedTradeIds(new Set());
+        setIsBatchMode(false);
+        setExpandedId(null);
+        if (accountSwitchTimerRef.current) clearTimeout(accountSwitchTimerRef.current);
+        accountSwitchTimerRef.current = setTimeout(() => {
+          setIsAccountSwitching(false);
+        }, 180);
       }
     };
 
@@ -512,6 +527,7 @@ function JournalContent() {
     
     return () => {
       clearInterval(autoRefreshTimer);
+      if (accountSwitchTimerRef.current) clearTimeout(accountSwitchTimerRef.current);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
       window.removeEventListener('remoteTradesChanged', handleVisibilityChange);
@@ -780,7 +796,6 @@ function JournalContent() {
           detail: { ids: idsToMove, targetCategory, targetAccountName },
         })
       );
-      window.dispatchEvent(new CustomEvent("accountChanged", { detail: { id: targetCategory } }));
     }
 
     // 2. Background Database Sync
@@ -804,6 +819,10 @@ function JournalContent() {
         setTradesInMemory(previousTrades);
         setStoredTrades(previousTrades);
         toast.error(errData.error || "Failed to shift trades. Changes reverted.");
+      } else {
+        // Notify all other pages that the DB write finished so they pull fresh stats on next visit
+        markUserChangePending();
+        invalidateClientCache(["trades", "journal", "dashboard", "analytics", "leaderboard"]);
       }
     } catch (err: any) {
       console.error("Batch move account network error:", err);
@@ -1365,9 +1384,9 @@ function JournalContent() {
       </div>
 
       {/* Diary Entries List */}
-      <div className={`space-y-6 sm:space-y-10 transition-all duration-300 ${loading && trades.length > 0 ? "opacity-50 pointer-events-none animate-pulse" : "opacity-100"}`}>
-          {loading && filteredTrades.length === 0 ? (
-             <TradeSkeleton />
+      <div className="space-y-6 sm:space-y-10 transition-all duration-300 opacity-100">
+        {loading || isRefreshing || isAccountSwitching ? (
+          <TradeSkeleton />
         ) : filteredTrades.length === 0 ? (
            <div className="flex flex-col items-center justify-center py-24 text-center">
              <div className="text-muted-foreground mb-2">No trade logs found.</div>

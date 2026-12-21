@@ -68,7 +68,7 @@ import {
   getAccountName, 
   getUserProfiles 
 } from "@/lib/trade-accounts";
-import { useExchangeRate, detectTradeCurrency, convertPnl as convertTradePnl, getTradeFxRate } from "@/lib/exchange-rate";
+import { useExchangeRate, detectTradeCurrency, getLockedTradePnl, getTradeFxRate } from "@/lib/exchange-rate";
 import { getCurrencyBreakdown, getActiveCurrency, setActiveCurrency, syncDominantCurrency } from "@/lib/currency";
 import { 
   getClientCache, 
@@ -81,6 +81,8 @@ import {
   clearTradesMemory,
   hasUserChangePending,
   clearUserChangePending,
+  isPageDataStale,
+  markPageDataSynced,
   isBrowserReload,
   DB_SYNC_INTERVAL_MS,
   getStoredTrades,
@@ -305,6 +307,7 @@ export default function Home() {
 
   const fetchDashboardData = async (force = false) => {
     lastFetchedRef.current = Date.now();
+    const isStale = isPageDataStale("dashboard");
     if (force) {
       setIsRefreshing(true);
       invalidateClientCache(["trades", "dashboard"]);
@@ -320,19 +323,20 @@ export default function Home() {
     try {
       const tradesData = await dedupedFetch<any[]>(`/api/trades`, { 
         tags: ["trades"],
-        forceRefresh: force,
+        forceRefresh: force || isStale,
         cacheTtlMs: DB_SYNC_INTERVAL_MS,
       });
 
       if (Array.isArray(tradesData)) {
         clearUserChangePending();
+        markPageDataSynced("dashboard");
         setTradesInMemory(tradesData);
         syncDominantCurrency(tradesData);
         const normalized = tradesData.map(normalizeTrade);
         rawTradesRef.current = normalized;
         setRawTrades((current: any[]) => {
           const { items, changed } = reconcileTrades(current, normalized);
-          if (!changed && !force) return current;
+          if (!changed && !force && !isStale) return current;
           setStoredTrades(items);
           return items;
         });
@@ -372,8 +376,8 @@ export default function Home() {
       rawTradesRef.current = normalized;
       setRawTrades(normalized);
       setLoading(false); // Instantly display without delay!
-      if (isBrowserReload() || hasUserChangePending()) {
-        fetchDashboardData(false); // Silent background 304/SWR revalidation
+      if (isBrowserReload() || hasUserChangePending() || isPageDataStale("dashboard")) {
+        fetchDashboardData(false); // Immediate revalidation if data changed elsewhere
       }
     } else {
       setLoading(true);
@@ -384,7 +388,7 @@ export default function Home() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' || document.hasFocus()) {
         const timeSince = Date.now() - lastFetchedRef.current;
-        if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
+        if (hasUserChangePending() || isPageDataStale("dashboard") || timeSince >= DB_SYNC_INTERVAL_MS) {
           fetchDashboardData(false);
         }
       }
@@ -393,7 +397,7 @@ export default function Home() {
     // 2-Minute Smart Auto-Refresh: Only queries DB if user changes occurred or cache expired
     const autoRefreshTimer = setInterval(() => {
       const timeSince = Date.now() - lastFetchedRef.current;
-      if (hasUserChangePending() || timeSince >= DB_SYNC_INTERVAL_MS) {
+      if (hasUserChangePending() || isPageDataStale("dashboard") || timeSince >= DB_SYNC_INTERVAL_MS) {
         fetchDashboardData(false);
       }
     }, DB_SYNC_INTERVAL_MS);
@@ -615,11 +619,8 @@ export default function Home() {
     });
 
     return dateFilteredTrades.map((t: any) => {
-      const origCurr = detectTradeCurrency(t);
-      const rawPnl = Number(t.originalPnl ?? t.realizedPnl ?? t.pnl ?? 0);
-      const converted = convertTradePnl(
-        rawPnl,
-        origCurr,
+      const converted = getLockedTradePnl(
+        t,
         currency as "INR" | "USD",
         getTradeFxRate(t, liveUsdToInr)
       );
@@ -1611,7 +1612,16 @@ export default function Home() {
             
                           <ScrollArea className="w-full h-[220px]">
               <div className="pr-3 flex flex-col">
-                {recentDailyPnl.length === 0 ? (
+                {loading ? (
+                  <div className="flex flex-col gap-1 animate-pulse">
+                    {[1, 2, 3, 4].map((row) => (
+                      <div key={row} className="flex justify-between items-center p-3 rounded-lg">
+                        <div className="h-4 w-24 rounded bg-secondary/60" />
+                        <div className="h-4 w-20 rounded bg-secondary/75" />
+                      </div>
+                    ))}
+                  </div>
+                ) : recentDailyPnl.length === 0 ? (
                   <div className="text-center text-sm text-muted-foreground py-12">No recent daily P&L data</div>
                 ) : (
                   <BlurGlideHover

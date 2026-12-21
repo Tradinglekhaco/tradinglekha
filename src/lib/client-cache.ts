@@ -90,13 +90,16 @@ function getScopedCacheKey(key: string, userId?: string | null): string {
 
 export const DB_SYNC_INTERVAL_MS = 10 * 1000; // 10 seconds for fast cross-device sync
 
-// Track user mutations so background DB revalidations only trigger when necessary
+// Track user mutations so every dashboard page knows independently when data changed
 let hasPendingUserChanges = false;
 let lastUserMutationTimestamp = 0;
+let dataMutationVersion = 0;
+const pageSyncedVersion = new Map<string, number>();
 
 export function markUserChangePending(): void {
   hasPendingUserChanges = true;
   lastUserMutationTimestamp = Date.now();
+  dataMutationVersion += 1;
 }
 
 export function hasUserChangePending(): boolean {
@@ -109,6 +112,20 @@ export function clearUserChangePending(): void {
 
 export function getLastUserMutationTimestamp(): number {
   return lastUserMutationTimestamp;
+}
+
+export function getDataMutationVersion(): number {
+  return dataMutationVersion;
+}
+
+export function isPageDataStale(pageKey: string): boolean {
+  const synced = pageSyncedVersion.get(pageKey);
+  if (synced === undefined) return false;
+  return synced < dataMutationVersion;
+}
+
+export function markPageDataSynced(pageKey: string, version: number = dataMutationVersion): void {
+  pageSyncedVersion.set(pageKey, version);
 }
 
 /**
