@@ -701,14 +701,14 @@ export function PersonaCardClient({
       return `${sign}${currSym}${formatted}`;
     };
 
-    // 1. Clean studio off-white background
-    ctx.fillStyle = "#F4F5F7";
+    // 1. Clean studio off-white background (exact reference #F3F4F5)
+    ctx.fillStyle = "#F3F4F5";
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Top brand logo (enlarged light-mode wordmark)
+    // 2. Top brand logo (compact, balanced — replaces TRADING LEKHA text)
     if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
-      const maxLogoW = 720;
-      const maxLogoH = 164;
+      const maxLogoW = 460;
+      const maxLogoH = 96;
       const ratio = logoImg.width / logoImg.height;
       let lw = maxLogoW;
       let lh = lw / ratio;
@@ -716,53 +716,53 @@ export function PersonaCardClient({
         lh = maxLogoH;
         lw = lh * ratio;
       }
-      ctx.drawImage(logoImg, (W - lw) / 2, 134 - lh / 2, lw, lh);
+      ctx.drawImage(logoImg, (W - lw) / 2, 118 - lh / 2, lw, lh);
     } else {
       ctx.save();
-      ctx.fillStyle = "#0F172A";
+      ctx.fillStyle = "#141619";
       ctx.font = `800 38px ${fontFamily}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("T R A D I N G   L E K H A", W / 2, 140);
+      ctx.fillText("T R A D I N G   L E K H A", W / 2, 118);
       ctx.restore();
     }
 
-    // 3. Bold Hero Title
+    // 3. Bold Hero Title (DAILY / P&L CARD)
     const line1 = getPersonaHeroTitle(config.timeline);
     const line2 = "P&L CARD";
 
     ctx.save();
-    ctx.fillStyle = "#0B0F17";
+    ctx.fillStyle = "#141619";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `900 124px ${fontFamily}`;
-    ctx.fillText(line1, W / 2, 272);
-    ctx.fillText(line2, W / 2, 404);
+    ctx.font = `900 118px ${fontFamily}`;
+    ctx.fillText(line1, W / 2, 260);
+    ctx.fillText(line2, W / 2, 388);
     ctx.restore();
 
-    // 4. Auto-sized Dark Name & Date Pill (never clips text!)
+    // 4. Auto-sized Dark Name & Date Pill (exact reference proportions)
     const displayName = (fullName || username || "TRADER").trim().toUpperCase();
     const dateLabel = getPersonaPillDate(config.timeline);
     const pillText = `${displayName}  •  ${dateLabel}`;
 
     ctx.save();
-    let pillFontSize = 30;
+    let pillFontSize = 27;
     ctx.font = `700 ${pillFontSize}px ${fontFamily}`;
     let pillTextW = ctx.measureText(pillText).width;
-    const maxPillW = W - 120;
+    const maxPillW = 860;
     while (pillTextW + 96 > maxPillW && pillFontSize > 18) {
-      pillFontSize -= 2;
+      pillFontSize -= 1;
       ctx.font = `700 ${pillFontSize}px ${fontFamily}`;
       pillTextW = ctx.measureText(pillText).width;
     }
-    const pillW = Math.min(maxPillW, Math.max(420, pillTextW + 96));
-    const pillH = 72;
+    const pillW = Math.min(maxPillW, Math.max(520, pillTextW + 96));
+    const pillH = 60;
     const pillX = (W - pillW) / 2;
-    const pillY = 486;
+    const pillY = 472;
 
-    ctx.fillStyle = "#1F2329";
+    ctx.fillStyle = "#22252A";
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 16);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 14);
     ctx.fill();
 
     ctx.fillStyle = "#FFFFFF";
@@ -771,128 +771,111 @@ export function PersonaCardClient({
     ctx.fillText(pillText, W / 2, pillY + pillH / 2 + 1);
     ctx.restore();
 
-    // 4b. Subtle @username directly below the name/date pill
+    // 4b. Subtle @username directly below the name/date pill with clean gap above trophy
     ctx.save();
     ctx.fillStyle = "#475569";
-    ctx.font = `700 28px ${fontFamily}`;
+    ctx.font = `600 26px ${fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(`@${username}`, W / 2, pillY + pillH + 34);
     ctx.restore();
 
-    // 5. Centered Studio TL Trophy with its marble plinth & backdrop (matches reference exactly)
+    // 5. Centered Studio TL Trophy rectangular frame (~71% width, exact reference placement)
     if (trophyImg && trophyImg.width > 0 && trophyImg.height > 0) {
-      const targetH = 920;
+      const targetH = 1005;
       const tRatio = trophyImg.width / trophyImg.height;
       const drawH = targetH;
       const drawW = Math.round(drawH * tRatio);
       const drawX = Math.round((W - drawW) / 2);
-      const drawY = 612;
+      const drawY = 598;
       ctx.drawImage(trophyImg, drawX, drawY, drawW, drawH);
     }
 
-    // 6. Diagonal White Footer Sweep drawn OVER bottom of trophy photo (exact reference look)
+    // 6. Diagonal White Footer Sweep drawn OVER bottom of trophy marble plinth (exact angle)
     ctx.save();
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
-    ctx.moveTo(0, 1592);
-    ctx.lineTo(W, 1492);
+    ctx.moveTo(0, 1622);
+    ctx.lineTo(W, 1510);
     ctx.lineTo(W, H);
     ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // 7. Exact Box-Aligned Editorial Metrics flanking the twisted silver ribbon
-    // Row 1 (Box 3 Left ↔ Box 4 Right): Net P&L | Win Rate
-    // Row 2 (Box 5 Left ↔ Box 6 Right): Best Trade | Trades
+    // 7. Exact 4-Position Bare Editorial Stats aligned identically left & right
     const isProfit = metrics.netPnl >= 0;
-    const pnlColor = isProfit ? "#16A34A" : "#E11D48";
-    const boxPadX = 28;
-    const boxH = 140;
-    const row1Y = 955;
-    const row2Y = 1125;
+    const pnlColor = isProfit ? "#10A34A" : "#E11D48";
+    const leftX = 68;
+    const rightX = 740;
+    const row1LabelY = 1038;
+    const row1ValY = 1118;
+    const row2LabelY = 1200;
+    const row2ValY = 1268;
 
-    const drawStatBox = (
-      x: number,
-      y: number,
-      w: number,
-      label: string,
-      value: string,
-      valueColor: string,
-      maxValueSize: number,
-      align: "left" | "right"
-    ) => {
-      ctx.save();
-      ctx.textAlign = align;
-      ctx.textBaseline = "middle";
-      const tx = align === "left" ? x : x + w;
-
-      ctx.fillStyle = "#334155";
-      ctx.font = `700 30px ${fontFamily}`;
-      ctx.fillText(label, tx, y + 36);
-
-      let fSize = maxValueSize;
-      ctx.font = `900 ${fSize}px ${fontFamily}`;
-      while (ctx.measureText(value).width > w && fSize > 30) {
-        fSize -= 2;
-        ctx.font = `900 ${fSize}px ${fontFamily}`;
-      }
-      ctx.fillStyle = valueColor;
-      ctx.fillText(value, tx, y + 92);
-      ctx.restore();
-    };
-
-    const leftX = 56;
-    const box3W = 370;
-    const box5W = 320;
-    const box4W = 370;
-    const box6W = 320;
-
-    drawStatBox(leftX, row1Y, box3W, "Net P&L", fmtPnl(metrics.netPnl), pnlColor, 62, "left");
-    drawStatBox(leftX, row2Y, box5W, "Best Trade", fmtPnl(metrics.bestTrade), "#0F172A", 50, "left");
-    drawStatBox(W - 56 - box4W, row1Y, box4W, "Win Rate", `${metrics.winRate}%`, "#0F172A", 66, "right");
+    // Row 1 Left: Net P&L
     ctx.save();
-    ctx.fillStyle = "#475569";
-    ctx.font = `600 32px ${fontFamily}`;
-    ctx.textAlign = "right";
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
+    ctx.fillStyle = "#1E242B";
+    ctx.font = `500 36px ${fontFamily}`;
+    ctx.fillText("Net P&L", leftX, row1LabelY);
+    ctx.fillStyle = pnlColor;
+    ctx.font = `800 66px ${fontFamily}`;
+    ctx.fillText(fmtPnl(metrics.netPnl), leftX, row1ValY);
+
+    // Row 2 Left: Best Trade
+    ctx.fillStyle = "#5B626B";
+    ctx.font = `500 32px ${fontFamily}`;
+    ctx.fillText("Best Trade", leftX, row2LabelY);
+    ctx.fillStyle = "#141619";
+    ctx.font = `800 44px ${fontFamily}`;
+    ctx.fillText(fmtPnl(metrics.bestTrade), leftX, row2ValY);
+
+    // Row 1 Right: Win Rate (exact matching Y with Net P&L, left-aligned column)
+    ctx.fillStyle = "#1E242B";
+    ctx.font = `500 36px ${fontFamily}`;
+    ctx.fillText("Win Rate", rightX, row1LabelY);
+    ctx.fillStyle = "#0B0F17";
+    ctx.font = `800 66px ${fontFamily}`;
+    ctx.fillText(`${metrics.winRate}%`, rightX, row1ValY);
+
+    // Row 2 Right: X Trades (exact matching Y with Best Trade label)
+    ctx.fillStyle = "#5B626B";
+    ctx.font = `500 32px ${fontFamily}`;
     ctx.fillText(
       `${metrics.totalTrades} ${metrics.totalTrades === 1 ? "Trade" : "Trades"}`,
-      W - 56,
-      row2Y + 46
+      rightX,
+      row2LabelY
     );
     ctx.restore();
 
-    // 8. Bottom Emerald CTA Pill: tradinglekha.com + Tagline
-    const ctaW = 590;
-    const ctaH = 112;
+    // 8. Bottom Green CTA Pill: tradinglekha.com + Tagline
+    const ctaW = 600;
+    const ctaH = 116;
     const ctaX = (W - ctaW) / 2;
-    const ctaY = 1665;
+    const ctaY = 1656;
     ctx.save();
-    ctx.shadowColor = "rgba(22, 163, 74, 0.25)";
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 10;
-    ctx.fillStyle = "#16A34A";
+    ctx.fillStyle = "#10A34A";
     ctx.beginPath();
-    ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 56);
+    ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 58);
     ctx.fill();
     ctx.restore();
 
     ctx.save();
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = `800 44px ${fontFamily}`;
+    ctx.font = `800 46px ${fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("tradinglekha.com", W / 2, ctaY + ctaH / 2 + 1);
     ctx.restore();
 
     ctx.save();
-    ctx.fillStyle = "#475569";
-    ctx.font = `500 34px ${fontFamily}`;
+    ctx.fillStyle = "#4B5563";
+    ctx.font = `500 32px ${fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Discipline is forever.", W / 2, ctaY + ctaH + 60);
+    ctx.fillText("Discipline is forever.", W / 2, 1832);
     ctx.restore();
 
     return new Promise<Blob | null>((resolve) => {
@@ -1666,108 +1649,122 @@ export function PersonaCardClient({
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative w-full bg-[#F4F5F7] text-[#0B0F17] overflow-hidden select-none flex flex-col items-center pt-5 sm:pt-7"
+                    className="relative w-full aspect-[9/16] max-h-[760px] mx-auto bg-[#F3F4F5] text-[#141619] overflow-hidden select-none"
                   >
-                    {/* Top Enlarged Logo */}
-                    <div className="w-full px-6 flex justify-center mb-1">
+                    {/* Top Brand Logo (compact, replaces TRADING LEKHA text) */}
+                    <div
+                      className="absolute inset-x-0 flex justify-center items-center px-6"
+                      style={{ top: "3.6%", height: "5.2%" }}
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src="/images/logo.png?v=20261207"
                         alt="TradingLekha"
-                        className="h-12 sm:h-14 w-auto object-contain select-none pointer-events-none"
+                        className="h-full w-auto max-w-[44%] object-contain select-none pointer-events-none"
                       />
                     </div>
 
-                    {/* Bold Hero Title */}
-                    <div className="text-center leading-[0.96] tracking-tight px-4 mt-1">
-                      <div className="text-[34px] sm:text-[42px] font-black text-[#0B0F17]">
+                    {/* Bold Hero Title: DAILY / P&L CARD */}
+                    <div
+                      className="absolute inset-x-0 flex flex-col items-center justify-center text-center leading-[0.98] tracking-tight px-4"
+                      style={{ top: "9.8%", height: "14.2%" }}
+                    >
+                      <div className="text-[clamp(28px,6.2vw,48px)] font-black text-[#141619]">
                         {heroLine1}
                       </div>
-                      <div className="text-[34px] sm:text-[42px] font-black text-[#0B0F17]">
+                      <div className="text-[clamp(28px,6.2vw,48px)] font-black text-[#141619]">
                         P&amp;L CARD
                       </div>
                     </div>
 
-                    {/* Auto-sized Dark Name • Date Pill (never clips!) + @username below */}
-                    <div className="mt-3 px-4 w-full flex flex-col items-center gap-1.5">
-                      <div className="max-w-full px-4 py-1.5 rounded-lg bg-[#1F2329] text-white text-[11px] sm:text-xs font-bold tracking-wider uppercase whitespace-nowrap truncate">
+                    {/* Dark Name • Date Pill + @username directly below */}
+                    <div
+                      className="absolute inset-x-0 flex flex-col items-center px-5"
+                      style={{ top: "24.6%" }}
+                    >
+                      <div className="max-w-[82%] px-5 py-1.5 rounded-lg bg-[#22252A] text-white text-[clamp(9.5px,2.1vw,12px)] font-bold tracking-wider uppercase whitespace-nowrap truncate">
                         {displayName} • {dateLabel}
                       </div>
-                      <div className="text-xs sm:text-[13px] font-mono font-bold text-slate-600">
+                      <div className="mt-1 text-[clamp(9.5px,2vw,11.5px)] font-semibold text-slate-600 leading-tight">
                         @{username}
                       </div>
                     </div>
 
-                    {/* Center Studio TL Trophy + Exact 4-Position Bare Stats (no containers) */}
-                    <div className="relative w-full mt-4 sm:mt-5 flex items-center justify-center z-10">
-                      {/* Left Column: Box 3 (Net P&L) & Box 5 (Best Trade) */}
-                      <div className="absolute left-3.5 sm:left-5 top-[57%] -translate-y-1/2 flex flex-col gap-5 sm:gap-6 z-20 items-start text-left">
-                        <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
-                            Net P&amp;L
-                          </div>
-                          <div
-                            className={`text-xl sm:text-[26px] font-black leading-tight tabular-nums tracking-tight whitespace-nowrap ${
-                              isProfit ? "text-[#16A34A]" : "text-rose-600"
-                            }`}
-                          >
-                            {fmtFullPnl(metrics.netPnl)}
-                          </div>
-                        </div>
-                        <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
-                            Best Trade
-                          </div>
-                          <div className="text-base sm:text-xl font-black text-slate-900 leading-tight tabular-nums whitespace-nowrap">
-                            {fmtFullPnl(metrics.bestTrade)}
-                          </div>
-                        </div>
-                      </div>
+                    {/* Centered Studio TL Trophy Frame (~71% width, exact reference proportions) */}
+                    <div
+                      className="absolute inset-x-0 flex justify-center z-10 pointer-events-none"
+                      style={{ top: "31.1%", height: "52.3%" }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/persona-trophy-studio.jpg?v=studio"
+                        alt="Trading Award Trophy"
+                        className="h-full w-auto max-w-[74%] object-cover select-none pointer-events-none"
+                      />
+                    </div>
 
-                      {/* Studio TL Trophy with Marble Plinth & Backdrop - ALWAYS dead center */}
-                      <div className="relative mx-auto flex flex-col items-center justify-center shrink-0">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src="/images/persona-trophy-studio.jpg?v=studio"
-                          alt="Trading Award Trophy"
-                          className="h-[clamp(245px,39vh,360px)] w-auto object-contain select-none pointer-events-none relative z-10"
-                        />
+                    {/* Exact 4-Position Bare Stats aligned horizontally on both sides */}
+                    <div
+                      className="absolute z-20 text-left"
+                      style={{ left: "6.3%", top: "53.0%" }}
+                    >
+                      <div className="text-[clamp(11px,2.5vw,15px)] font-medium text-[#1E242B] leading-tight">
+                        Net P&amp;L
                       </div>
-
-                      {/* Right Column: Box 4 (Win Rate) & Box 6 (Trades) */}
-                      <div className="absolute right-3.5 sm:right-5 top-[57%] -translate-y-1/2 flex flex-col gap-5 sm:gap-6 z-20 items-end text-right">
-                        <div className="space-y-0.5">
-                          <div className="text-[11px] sm:text-xs font-bold text-slate-700 leading-none">
-                            Win Rate
-                          </div>
-                          <div className="text-xl sm:text-[26px] font-black text-slate-950 leading-tight tabular-nums tracking-tight whitespace-nowrap">
-                            {metrics.winRate}%
-                          </div>
-                        </div>
-                        <div className="space-y-0.5">
-                          <div className="text-xs sm:text-sm font-semibold text-slate-600 leading-tight tabular-nums whitespace-nowrap">
-                            {metrics.totalTrades} {metrics.totalTrades === 1 ? "Trade" : "Trades"}
-                          </div>
-                        </div>
+                      <div
+                        className={`text-[clamp(18px,4.5vw,27px)] font-extrabold leading-tight tabular-nums tracking-tight whitespace-nowrap mt-0.5 ${
+                          isProfit ? "text-[#10A34A]" : "text-rose-600"
+                        }`}
+                      >
+                        {fmtFullPnl(metrics.netPnl)}
+                      </div>
+                      <div className="text-[clamp(10px,2.2vw,13.5px)] font-medium text-[#5B626B] leading-tight mt-2.5">
+                        Best Trade
+                      </div>
+                      <div className="text-[clamp(13px,3vw,18.5px)] font-extrabold text-[#141619] leading-tight tabular-nums whitespace-nowrap mt-0.5">
+                        {fmtFullPnl(metrics.bestTrade)}
                       </div>
                     </div>
 
-                    {/* Diagonal White Footer Sweep + Green CTA Pill */}
-                    <div className="relative w-full -mt-6 pt-9 pb-7 bg-white flex flex-col items-center z-20">
-                      <div
-                        aria-hidden="true"
-                        className="absolute -top-6 left-0 right-0 h-12 bg-white pointer-events-none"
-                        style={{ clipPath: "polygon(0 72%, 100% 0, 100% 100%, 0% 100%)" }}
-                      />
+                    <div
+                      className="absolute z-20 text-left"
+                      style={{ left: "68.5%", top: "53.0%" }}
+                    >
+                      <div className="text-[clamp(11px,2.5vw,15px)] font-medium text-[#1E242B] leading-tight">
+                        Win Rate
+                      </div>
+                      <div className="text-[clamp(18px,4.5vw,27px)] font-extrabold text-[#0B0F17] leading-tight tabular-nums tracking-tight whitespace-nowrap mt-0.5">
+                        {metrics.winRate}%
+                      </div>
+                      <div className="text-[clamp(10px,2.2vw,13.5px)] font-medium text-[#5B626B] leading-tight tabular-nums whitespace-nowrap mt-2.5">
+                        {metrics.totalTrades} {metrics.totalTrades === 1 ? "Trade" : "Trades"}
+                      </div>
+                    </div>
+
+                    {/* Diagonal White Footer Sweep drawn OVER bottom of trophy plinth */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 bg-white z-20 pointer-events-none"
+                      style={{
+                        top: "78.6%",
+                        clipPath: "polygon(0 27%, 100% 0, 100% 100%, 0 100%)",
+                      }}
+                    />
+
+                    {/* Green CTA Pill + Tagline */}
+                    <div
+                      className="absolute inset-x-0 z-30 flex flex-col items-center justify-center"
+                      style={{ top: "86.2%" }}
+                    >
                       <a
                         href="https://tradinglekha.com"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="relative z-10 px-9 py-2.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-sm sm:text-base font-extrabold tracking-tight shadow-md shadow-emerald-600/20 transition-colors"
+                        className="w-[55.5%] py-[2.8%] rounded-full bg-[#10A34A] hover:bg-[#0e8c3f] text-white text-center text-[clamp(13px,3.2vw,19px)] font-extrabold tracking-tight transition-colors"
                       >
                         tradinglekha.com
                       </a>
-                      <p className="relative z-10 mt-2.5 text-xs sm:text-[13px] font-medium text-slate-600 tracking-wide">
+                      <p className="mt-2.5 text-[clamp(10px,2.2vw,13px)] font-medium text-[#4B5563] tracking-wide">
                         Discipline is forever.
                       </p>
                     </div>
