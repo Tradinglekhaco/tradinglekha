@@ -202,10 +202,10 @@ export async function findExistingDbTrades(
     }
   }
 
-  // 2. For candidates without brokerTradeId, check by symbol + side + openedAt window (+/- 5 mins)
+  // 2. Strictly for candidates WITHOUT brokerTradeId, check by composite fields
   const remainingCandidates: { candidate: CandidateTrade; index: number }[] = [];
   candidates.forEach((c, idx) => {
-    if (!duplicateMap.has(idx)) {
+    if (!duplicateMap.has(idx) && cleanTicket(c.brokerTradeId).length === 0) {
       remainingCandidates.push({ candidate: c, index: idx });
     }
   });
@@ -267,6 +267,8 @@ export async function findExistingDbTrades(
         const cExitTime = cExitIso ? new Date(cExitIso).getTime() : null;
 
         const match = dbCandidates.find((dbT: any) => {
+          // Never fuzzy-match against a DB trade that has its own distinct broker ticket ID
+          if (cleanTicket(dbT.brokerTradeId).length > 0) return false;
           if (dbT.symbol.toUpperCase().trim() !== cSym) return false;
           if (dbT.side !== cSide) return false;
           // Exact second-level open time match (within 2s) so rapid re-entries are preserved
