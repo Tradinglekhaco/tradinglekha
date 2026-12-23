@@ -75,7 +75,7 @@ import { MobileDrawer } from "@/components/mobile/mobile-drawer";
 import { FloatingActionButton } from "@/components/mobile/floating-action-btn";
 import { playSound } from "@/lib/sound";
 import { useNotifications, formatRelativeTime } from "@/lib/notifications";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splash";
 import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
 import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-user-context";
@@ -147,6 +147,8 @@ function DashboardClientLayoutInner({
     lastMainScrollTopRef.current = st;
   }, []);
   const [isLogTradeModalOpen, setIsLogTradeModalOpen] = useState(false);
+  const [logTradeFastMode, setLogTradeFastMode] = useState<boolean>(false);
+  const [showMobileLogModeSheet, setShowMobileLogModeSheet] = useState(false);
   const [selectedTradeDraft, setSelectedTradeDraft] = useState<TradeDraft | null>(null);
   const [tradeDrafts, setTradeDrafts] = useState<TradeDraft[]>([]);
   const [showTradeDraftMenu, setShowTradeDraftMenu] = useState(false);
@@ -194,6 +196,11 @@ function DashboardClientLayoutInner({
       toast.error("This account is in Read-Only mode on your current plan. Switch to Primary Account or upgrade to log trades.");
       return;
     }
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setTradeDrafts(getTradeDrafts(user?.id));
+      setShowMobileLogModeSheet(true);
+      return;
+    }
     const latest = getTradeDrafts(user?.id);
     setTradeDrafts(latest);
     if (latest.length > 0) {
@@ -201,6 +208,7 @@ function DashboardClientLayoutInner({
       return;
     }
     setSelectedTradeDraft(null);
+    setLogTradeFastMode(false);
     setIsLogTradeModalOpen(true);
   }, [user?.id, activeAccountReadOnly]);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -272,22 +280,80 @@ function DashboardClientLayoutInner({
   const [showBellPointer, setShowBellPointer] = useState(false);
   const seenBroadcastIdsRef = useRef<Set<string>>(new Set());
   const initialBroadcastLoadRef = useRef(false);
+  const lastBroadcastFetchAtRef = useRef(0);
 
-  const fetchBroadcastNotifications = useCallback(async () => {
+  const readBroadcastStorageSet = useCallback((kind: "read" | "dismissed"): Set<string> => {
+    if (typeof window === "undefined" || !user?.id) return new Set();
+    try {
+      const raw = localStorage.getItem(`tl_${kind}_broadcasts_${user.id}`);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }, [user?.id]);
+
+  const writeBroadcastStorageSet = useCallback((kind: "read" | "dismissed", ids: Set<string>) => {
+    if (typeof window === "undefined" || !user?.id) return;
+    try {
+      localStorage.setItem(`tl_${kind}_broadcasts_${user.id}`, JSON.stringify(Array.from(ids)));
+    } catch {}
+  }, [user?.id]);
+
+  const fetchBroadcastNotifications = useCallback(async (force = false) => {
+    if (!user?.id) return;
+    const now = Date.now();
+    if (!force && now - lastBroadcastFetchAtRef.current < 10000) return;
+    lastBroadcastFetchAtRef.current = now;
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
       if (!res.ok) return;
       const json = await res.json();
-      const rows = Array.isArray(json.notifications) ? json.notifications : [];
-      setBroadcasts(rows);
+      const serverRows = Array.isArray(json.notifications) ? json.notifications : [];
+      const activeIds = new Set(serverRows.map((r: any) => String(r.id)));
 
-      const unreadRows = rows.filter((r: any) => !r.read);
+      // Prune deleted admin broadcast IDs from local read/dismissed caches so deleted alerts never linger
+      const readSet = readBroadcastStorageSet("read");
+      const dismissedSet = readBroadcastStorageSet("dismissed");
+      let prunedRead = false;
+      let prunedDismissed = false;
+      for (const id of Array.from(readSet)) {
+        if (!activeIds.has(id)) {
+          readSet.delete(id);
+          prunedRead = true;
+        }
+      }
+      for (const id of Array.from(dismissedSet)) {
+        if (!activeIds.has(id)) {
+          dismissedSet.delete(id);
+          prunedDismissed = true;
+        }
+      }
+      if (prunedRead) writeBroadcastStorageSet("read", readSet);
+      if (prunedDismissed) writeBroadcastStorageSet("dismissed", dismissedSet);
+
+      // Remove deleted IDs from seen ref too
+      for (const id of Array.from(seenBroadcastIdsRef.current)) {
+        if (!activeIds.has(id)) seenBroadcastIdsRef.current.delete(id);
+      }
+
+      // Apply local read/dismissed flags on top of server state so seen/cleared alerts never reappear
+      const visibleRows = serverRows
+        .filter((r: any) => !dismissedSet.has(String(r.id)))
+        .map((r: any) => ({
+          ...r,
+          read: Boolean(r.read || readSet.has(String(r.id))),
+        }));
+
+      setBroadcasts(visibleRows);
+
+      const unreadRows = visibleRows.filter((r: any) => !r.read);
       if (unreadRows.length === 0) {
         setShowBellPointer(false);
       }
       if (!initialBroadcastLoadRef.current) {
         initialBroadcastLoadRef.current = true;
-        rows.forEach((r: any) => seenBroadcastIdsRef.current.add(r.id));
+        visibleRows.forEach((r: any) => seenBroadcastIdsRef.current.add(r.id));
         if (unreadRows.length > 0) {
           setShowBellPointer(true);
         }
@@ -301,7 +367,7 @@ function DashboardClientLayoutInner({
         });
       }
     } catch {}
-  }, []);
+  }, [user?.id, readBroadcastStorageSet, writeBroadcastStorageSet]);
 
   const syncVersionsRef = useRef<{
     tradesVersion?: string;
@@ -312,13 +378,24 @@ function DashboardClientLayoutInner({
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchBroadcastNotifications();
+    fetchBroadcastNotifications(true);
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
-        fetchBroadcastNotifications();
+        fetchBroadcastNotifications(true);
       }
-    }, 120000);
-    return () => clearInterval(interval);
+    }, 30000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        fetchBroadcastNotifications(false);
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
   }, [user?.id, fetchBroadcastNotifications]);
 
   // Cross-device real-time sync check: detects DB changes from other devices/tabs and refreshes only affected page content
@@ -485,14 +562,50 @@ function DashboardClientLayoutInner({
         setSubExpiryRead(true);
       } catch {}
     }
-    const unreadIds = broadcasts.filter((b) => !b.read).map((b) => b.id);
-    if (unreadIds.length > 0) {
+    const allIds = broadcasts.map((b) => String(b.id));
+    if (allIds.length > 0) {
+      const readSet = readBroadcastStorageSet("read");
+      allIds.forEach((id) => readSet.add(id));
+      writeBroadcastStorageSet("read", readSet);
       setBroadcasts((prev) => prev.map((b) => ({ ...b, read: true })));
       try {
         await fetch("/api/notifications/read", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: unreadIds }),
+          body: JSON.stringify({ ids: allIds }),
+        });
+      } catch {}
+    }
+  };
+
+  const handleClearAllNotifications = async () => {
+    clearAll();
+    setShowBellPointer(false);
+    const allIds = broadcasts.map((b) => String(b.id));
+    if (allIds.length > 0) {
+      const dismissedSet = readBroadcastStorageSet("dismissed");
+      const readSet = readBroadcastStorageSet("read");
+      allIds.forEach((id) => {
+        dismissedSet.add(id);
+        readSet.add(id);
+      });
+      writeBroadcastStorageSet("dismissed", dismissedSet);
+      writeBroadcastStorageSet("read", readSet);
+    }
+    setBroadcasts([]);
+    if (user?.subscriptionPeriodEnd && typeof window !== "undefined") {
+      try {
+        const endKey = String(user.subscriptionPeriodEnd).slice(0, 10);
+        localStorage.setItem(`tl_sub_exp_read_${endKey}`, "1");
+        setSubExpiryRead(true);
+      } catch {}
+    }
+    if (allIds.length > 0) {
+      try {
+        await fetch("/api/notifications/read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: allIds }),
         });
       } catch {}
     }
@@ -838,7 +951,14 @@ function DashboardClientLayoutInner({
           <MobileTopBar
             isDrawerOpen={isMobileMenuOpen}
             onToggleDrawer={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            onOpenLogTrade={() => setIsLogTradeModalOpen(true)}
+            onOpenLogTrade={() => {
+              if (activeAccountReadOnly) {
+                toast.error("This account is in Read-Only mode on your current plan. Switch to Primary Account or upgrade to log trades.");
+                return;
+              }
+              setTradeDrafts(getTradeDrafts(user?.id));
+              setShowMobileLogModeSheet(true);
+            }}
             user={user}
             currentAvatar={currentAvatar}
             mergedNotifications={mergedNotifications}
@@ -944,10 +1064,7 @@ function DashboardClientLayoutInner({
                             <span className="text-muted-foreground/40">•</span>
                             <button
                               type="button"
-                              onClick={() => {
-                                clearAll();
-                                handleMarkAllNotificationsRead();
-                              }}
+                              onClick={handleClearAllNotifications}
                               className="text-[11px] text-muted-foreground cursor-pointer hover:text-foreground hover:underline bg-transparent border-none p-0"
                             >
                               Clear
@@ -1098,7 +1215,7 @@ function DashboardClientLayoutInner({
           {/* Scrollable Page Content with Smooth Directional Vertical Slide */}
           <main
             onScroll={handleMainScroll}
-            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 p-4 md:p-8 relative z-10 custom-scrollbar"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0 px-4 pb-4 pt-[calc(3.5rem+env(safe-area-inset-top,0px)+1rem)] md:p-8 relative z-10 custom-scrollbar"
             data-lenis-prevent="true"
           >
             <motion.div
@@ -1231,10 +1348,141 @@ function DashboardClientLayoutInner({
             </div>
           )}
 
+          {/* Mobile Bottom Sheet: Choose Fast Log vs Normal Log */}
+          <AnimatePresence>
+            {showMobileLogModeSheet && (
+              <div
+                className="fixed inset-0 z-[10020] md:hidden bg-black/50 backdrop-blur-xs flex items-end"
+                onClick={() => setShowMobileLogModeSheet(false)}
+              >
+                <motion.div
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", stiffness: 380, damping: 34 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full rounded-t-3xl border-t border-border bg-card shadow-2xl px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3"
+                >
+                  <div className="w-10 h-1 rounded-full bg-border mx-auto" />
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-bold text-foreground">Log a Trade</p>
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileLogModeSheet(false)}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                      aria-label="Close"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedTradeDraft(null);
+                        setLogTradeFastMode(true);
+                        setShowMobileLogModeSheet(false);
+                        setIsLogTradeModalOpen(true);
+                      }}
+                      className="w-full px-3.5 py-3 rounded-2xl bg-primary/10 hover:bg-primary/15 border border-primary/25 text-left flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                        <Zap size={17} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-foreground leading-tight">Fast Log</p>
+                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                          Market, asset, currency, side, entry/exit &amp; brokerage
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedTradeDraft(null);
+                        setLogTradeFastMode(false);
+                        setShowMobileLogModeSheet(false);
+                        setIsLogTradeModalOpen(true);
+                      }}
+                      className="w-full px-3.5 py-3 rounded-2xl bg-secondary/50 hover:bg-secondary border border-border/80 text-left flex items-center gap-3 transition-colors cursor-pointer"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-secondary text-foreground flex items-center justify-center shrink-0">
+                        <FileText size={17} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-foreground leading-tight">Normal Log</p>
+                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                          Full details, risk, psychology, notes, screenshot &amp; CSV
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Saved Trade Drafts (shown directly beneath Fast Log / Normal Log when present) */}
+                  {tradeDrafts.length > 0 && (
+                    <div className="pt-2 border-t border-border/70 space-y-2">
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                          <FileEdit size={12} className="text-amber-500" />
+                          Trade Drafts ({tradeDrafts.length})
+                        </span>
+                      </div>
+                      <div className="max-h-48 overflow-y-auto divide-y divide-border/50 rounded-2xl border border-border/80 bg-secondary/20">
+                        {tradeDrafts.map((d) => (
+                          <div
+                            key={d.id}
+                            onClick={() => {
+                              setSelectedTradeDraft(d);
+                              setLogTradeFastMode(false);
+                              setShowMobileLogModeSheet(false);
+                              setIsLogTradeModalOpen(true);
+                            }}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-secondary/60 cursor-pointer transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">
+                                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                                  ? `${d.csvFileName || "CSV Batch"} (${d.csvTrades.length} trades)`
+                                  : d.symbol?.trim() || "Untitled Trade"}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground truncate">
+                                {Array.isArray(d.csvTrades) && d.csvTrades.length > 0
+                                  ? `CSV Batch · ${d.csvTrades.length} trades`
+                                  : d.tradeMode === "BINARY"
+                                  ? d.optionType || "Binary"
+                                  : d.side}{" "}
+                                · {formatDraftTimestamp(d.savedAt)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const next = deleteTradeDraft(d.id, user?.id);
+                                setTradeDrafts(next);
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                              aria-label="Delete draft"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
           {/* Controlled Log Trade Bottom Sheet for Mobile & Header Actions */}
           <LogTradeModal
             customTrigger={<span className="hidden" aria-hidden="true" />}
             initialDraft={selectedTradeDraft}
+            initialFastLog={logTradeFastMode}
             isOpen={isLogTradeModalOpen}
             onClose={() => {
               setIsLogTradeModalOpen(false);

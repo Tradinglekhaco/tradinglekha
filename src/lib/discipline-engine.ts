@@ -6,6 +6,7 @@ export interface DisciplinePillarResult {
   score: number;
   desc: string;
   color: string;
+  hasData?: boolean;
 }
 
 export interface DisciplineEngineResult {
@@ -66,12 +67,12 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
       uniqueDays: 0,
       isEligible: false,
       pillars: [
-        { key: "strategy", label: "Daily Checklist", weight: 20, earned: 0, score: 0, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981" },
-        { key: "risk", label: "Risk Management", weight: 25, earned: 0, score: 0, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4" },
-        { key: "noOvertrading", label: "Trading Rules", weight: 20, earned: 0, score: 0, desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.", color: "#8b5cf6" },
-        { key: "journaling", label: "Journaling Consistency", weight: 15, earned: 0, score: 0, desc: "Journal maintained on trading days with complete required trade details.", color: "#84cc16" },
-        { key: "stopLoss", label: "Trade Review", weight: 10, earned: 0, score: 0, desc: "Entry & exit reasons reviewed with mistakes or lessons identified.", color: "#f59e0b" },
-        { key: "psychology", label: "Commitment Tracking", weight: 10, earned: 0, score: 0, desc: "Predefined commitments, daily habits & weekly goals followed.", color: "#f43f5e" },
+        { key: "strategy", label: "Daily Checklist", weight: 20, earned: 0, score: 0, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981", hasData: false },
+        { key: "risk", label: "Risk Management", weight: 25, earned: 0, score: 0, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4", hasData: false },
+        { key: "noOvertrading", label: "Trading Rules", weight: 20, earned: 0, score: 0, desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.", color: "#8b5cf6", hasData: false },
+        { key: "journaling", label: "Journaling Consistency", weight: 15, earned: 0, score: 0, desc: "Journal maintained on trading days with complete required trade details.", color: "#84cc16", hasData: false },
+        { key: "stopLoss", label: "Trade Review", weight: 10, earned: 0, score: 0, desc: "Entry & exit reasons reviewed with mistakes or lessons identified.", color: "#f59e0b", hasData: false },
+        { key: "psychology", label: "Commitment Tracking", weight: 10, earned: 0, score: 0, desc: "Predefined commitments, daily habits & weekly goals followed.", color: "#f43f5e", hasData: false },
       ],
     };
   }
@@ -235,6 +236,30 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     Math.min(100, round1(strategyPoints + riskPoints + noOvertradingPoints + journalPoints + stopLossPoints + psychologyPoints))
   );
 
+  // Track whether the user actually engaged with each feature (to separate "No data" from 0%)
+  const hasChecklistData = checklistPassed > 0;
+  const hasRiskData = trades.some(
+    (t) =>
+      Number(t.riskAmount || 0) > 0 ||
+      (t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) ||
+      t.hasStop === true
+  );
+  const hasRulesData =
+    rules.length > 0 ||
+    trades.some(
+      (t) =>
+        Boolean(t.setupId || t.setupLegacy || t.strategyId || t.strategy?.name) ||
+        (t.followedPlan !== null && t.followedPlan !== undefined) ||
+        (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0)
+    );
+  const hasJournalingData =
+    journaledDays > 0 ||
+    trades.some((t) => typeof t.emotion === "string" && t.emotion.trim().length > 0);
+  const hasReviewData = reviewScoreSum > 0;
+  const hasCommitmentData =
+    rules.length > 0 ||
+    trades.some((t) => typeof t.emotion === "string" && t.emotion.trim().length > 0);
+
   return {
     disciplineScore,
     strategyPoints,
@@ -255,12 +280,12 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     uniqueDays,
     isEligible,
     pillars: [
-      { key: "strategy", label: "Daily Checklist", weight: 20, earned: strategyPoints, score: strategyRate, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981" },
-      { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskRate, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4" },
-      { key: "noOvertrading", label: "Trading Rules", weight: 20, earned: noOvertradingPoints, score: noOvertradingRate, desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.", color: "#8b5cf6" },
-      { key: "journaling", label: "Journaling Consistency", weight: 15, earned: journalPoints, score: journalRate, desc: "Journal maintained on trading days with complete required trade details.", color: "#84cc16" },
-      { key: "stopLoss", label: "Trade Review", weight: 10, earned: stopLossPoints, score: stopLossRate, desc: "Entry & exit reasons reviewed with mistakes or lessons identified.", color: "#f59e0b" },
-      { key: "psychology", label: "Commitment Tracking", weight: 10, earned: psychologyPoints, score: psychRate, desc: "Predefined commitments, daily habits & weekly goals followed.", color: "#f43f5e" },
+      { key: "strategy", label: "Daily Checklist", weight: 20, earned: strategyPoints, score: strategyRate, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981", hasData: hasChecklistData },
+      { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskRate, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4", hasData: hasRiskData },
+      { key: "noOvertrading", label: "Trading Rules", weight: 20, earned: noOvertradingPoints, score: noOvertradingRate, desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.", color: "#8b5cf6", hasData: hasRulesData },
+      { key: "journaling", label: "Journaling Consistency", weight: 15, earned: journalPoints, score: journalRate, desc: "Journal maintained on trading days with complete required trade details.", color: "#84cc16", hasData: hasJournalingData },
+      { key: "stopLoss", label: "Trade Review", weight: 10, earned: stopLossPoints, score: stopLossRate, desc: "Entry & exit reasons reviewed with mistakes or lessons identified.", color: "#f59e0b", hasData: hasReviewData },
+      { key: "psychology", label: "Commitment Tracking", weight: 10, earned: psychologyPoints, score: psychRate, desc: "Predefined commitments, daily habits & weekly goals followed.", color: "#f43f5e", hasData: hasCommitmentData },
     ],
   };
 }

@@ -77,6 +77,13 @@ function getStatusBadge(pct: number): {
   return { label: "Critical", tone: "neg" };
 }
 
+function getScoreNumberClass(score: number): string {
+  if (score >= 90) return "text-emerald-600 dark:text-emerald-400"; // 90-100: Excellent
+  if (score >= 75) return "text-lime-600 dark:text-lime-400"; // 75-89: Good
+  if (score >= 50) return "text-amber-600 dark:text-amber-400"; // 50-74: Needs Improvement
+  return "text-red-600 dark:text-red-400"; // 0-49: Poor
+}
+
 function getTierTone(score: number): "pos" | "mid" | "neg" {
   if (score >= 70) return "pos";
   if (score >= 40) return "mid";
@@ -449,7 +456,7 @@ export function UnifiedDisciplineHero({
                 <span className="text-[12.5px] sm:text-[13px] font-semibold text-[#646972] dark:text-[#9AA1AB]">
                   Execution score
                 </span>
-                <span className="my-1 text-[68px] sm:text-[84px] font-bold leading-none tracking-[-0.05em] tabular-nums">
+                <span className={`my-1 text-[68px] sm:text-[84px] font-bold leading-none tracking-[-0.05em] tabular-nums ${getScoreNumberClass(score)}`}>
                   <AnimatedScoreValue value={score} />
                 </span>
                 <span className="text-[13.5px] sm:text-[14px] text-[#646972] dark:text-[#9AA1AB]">
@@ -469,7 +476,7 @@ export function UnifiedDisciplineHero({
                     <span className="text-[11px] sm:text-[12.5px] font-semibold text-[#646972] dark:text-[#9AA1AB] leading-tight max-w-[120px] sm:max-w-[144px]">
                       {activePillar.label}
                     </span>
-                    <span className="my-0.5 sm:my-1 text-[38px] sm:text-[54px] font-bold leading-none tracking-[-0.04em] tabular-nums">
+                    <span className={`my-0.5 sm:my-1 text-[38px] sm:text-[54px] font-bold leading-none tracking-[-0.04em] tabular-nums ${getScoreNumberClass(pct)}`}>
                       {pct}
                       <span className="ml-0.5 text-[17px] sm:text-[22px] tracking-normal text-[#646972] dark:text-[#9AA1AB]">
                         %
@@ -529,7 +536,7 @@ export function UnifiedDisciplineHero({
             </div>
             <div className="flex items-baseline gap-1.5 text-[13px] text-[#646972] dark:text-[#9AA1AB] whitespace-nowrap">
               <span>Earned</span>
-              <span className="text-[22px] font-bold tracking-[-0.02em] text-[#15171C] dark:text-[#F2F3F5] tabular-nums">
+              <span className={`text-[22px] font-bold tracking-[-0.02em] tabular-nums ${getScoreNumberClass(score)}`}>
                 {formattedScore}
               </span>
               <span>/ 100 pts</span>

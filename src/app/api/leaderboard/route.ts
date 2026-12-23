@@ -3,12 +3,15 @@ import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateDisciplineEngine } from "@/lib/discipline-engine";
 
-// In-memory cache for fast response
-const apiCache = new Map<string, { data: any; timestamp: number }>();
-const CACHE_TTL_MS = 60 * 1000;
+// Shared community rankings pool cache (keyed ONLY by period+week, NOT userId -> <5ms hits for all users!)
+const communityPoolCache = new Map<
+  string,
+  { allRankedEntries: any[]; evaluatedById: Map<string, any>; sponsor: any; timestamp: number }
+>();
+const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export function clearLeaderboardApiCache() {
-  apiCache.clear();
+  communityPoolCache.clear();
 }
 
 function getWeekBounds(weekInput?: string | null) {
@@ -131,18 +134,12 @@ export async function GET(req: NextRequest) {
     const forceRefresh = searchParams.get("refresh") === "true";
 
     const currentUser = await getUser();
-    const currentUserId = currentUser?.id || "anon";
-
     const range = getRangeForPeriod(period, weekParam);
-    const cacheKey = `${mode}_${period}_${range.weekKey}_${category}_${currentUserId}`;
-    const cached = apiCache.get(cacheKey);
-    if (!forceRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return NextResponse.json(cached.data);
-    }
+    const poolKey = `${period}_${range.weekKey}_${category}`;
 
     // Verified Ranking is locked ("Coming soon") until broker sync launches
     if (mode === "verified") {
-      const payload = {
+      return NextResponse.json({
         mode: "verified",
         comingSoon: true,
         period,
@@ -151,147 +148,47 @@ export async function GET(req: NextRequest) {
         currentUser: null,
         sponsor: null,
         lastUpdated: new Date().toISOString(),
-      };
-      return NextResponse.json(payload);
+      });
     }
 
     // Community Ranking eligibility thresholds (from spec)
     const minTrades = period === "weekly" ? 5 : 10;
     const minActiveDays = period === "weekly" ? 3 : 5;
 
-    const users = await prisma.user.findMany({
-      where: {
-        isBanned: false,
-        leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
-      },
-      select: {
-        id: true,
-        username: true,
-        fullName: true,
-        email: true,
-        avatarUrl: true,
-        bio: true,
-        leaderboardPrivacy: true,
-        isVerifiedTrader: true,
-        subscriptions: {
-          where: { status: "active" },
-          orderBy: { createdAt: "desc" },
-          select: { planType: true },
-          take: 1,
-        },
-        disciplineRules: {
-          select: { id: true, text: true },
-        },
-        trades: {
+    let pool = communityPoolCache.get(poolKey);
+    if (forceRefresh || !pool || Date.now() - pool.timestamp >= CACHE_TTL_MS) {
+      const [users, sponsorConfig] = await Promise.all([
+        prisma.user.findMany({
           where: {
-            status: "CLOSED",
-            ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
+            isBanned: false,
+            leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
           },
           select: {
             id: true,
-            realizedPnl: true,
-            fees: true,
-            currency: true,
-            followedPlan: true,
-            brokenRuleIds: true,
-            stopLoss: true,
-            hasStop: true,
-            riskAmount: true,
-            size: true,
-            emotion: true,
-            entryReason: true,
-            exitReason: true,
-            lessonLearned: true,
-            setupId: true,
-            setupLegacy: true,
-            strategyId: true,
-            openedAt: true,
-            closedAt: true,
-            account: {
-              select: { id: true, balance: true, currency: true },
+            username: true,
+            fullName: true,
+            email: true,
+            avatarUrl: true,
+            bio: true,
+            leaderboardPrivacy: true,
+            isVerifiedTrader: true,
+            subscriptions: {
+              where: { status: "active" },
+              orderBy: { createdAt: "desc" },
+              select: { planType: true },
+              take: 1,
             },
-          },
-          orderBy: { openedAt: "desc" },
-          take: 500,
-        },
-      },
-      take: 150,
-    });
-
-    const evaluated = users.map((u) => {
-      const isSelf = currentUser?.id === u.id;
-      const isAnon = u.leaderboardPrivacy === "ANONYMOUS" && !isSelf;
-      const tier = resolveTier(u);
-      const engine = calculateDisciplineEngine(u.trades, u.disciplineRules);
-      const perf = computePerfStats(u.trades);
-      const isEligible = perf.totalTrades >= minTrades && engine.uniqueDays >= minActiveDays && engine.disciplineScore > 0;
-
-      const displayName = isAnon
-        ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
-        : u.fullName || u.email.split("@")[0];
-
-      return {
-        id: u.id,
-        userId: u.id,
-        username: isAnon ? null : u.username || null,
-        rank: "—" as number | string,
-        name: displayName,
-        avatarUrl: isAnon
-          ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
-          : u.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
-        tier,
-        disciplineScore: engine.disciplineScore,
-        consistencyScore: engine.journalScore,
-        activeDays: engine.uniqueDays,
-        totalTrades: perf.totalTrades,
-        winningTrades: perf.winningTrades,
-        winRate: perf.winRate,
-        profitFactor: perf.profitFactor,
-        returnPercent: perf.returnPercent,
-        totalProfitUsd: 0,
-        totalProfitInr: 0,
-        isVerified: false,
-        verificationBadge: "UNVERIFIED" as const,
-        accountsIncluded: [],
-        bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
-        leaderboardPrivacy: u.leaderboardPrivacy || "PUBLIC",
-        isEligible,
-        tradesNeeded: Math.max(0, minTrades - perf.totalTrades),
-        daysNeeded: Math.max(0, minActiveDays - engine.uniqueDays),
-        breakdown: engine.pillars,
-        isCurrentUser: isSelf,
-      };
-    });
-
-    const eligibleEntries = evaluated
-      .filter((e) => e.isEligible)
-      .sort((a, b) => b.disciplineScore - a.disciplineScore || b.activeDays - a.activeDays || b.winRate - a.winRate)
-      .map((e, idx) => ({ ...e, rank: idx + 1 }));
-
-    // Current user standing (always included even if private or not yet eligible)
-    let userStanding: any = null;
-    if (currentUser) {
-      const existing = eligibleEntries.find((e) => e.userId === currentUser.id);
-      if (existing) {
-        userStanding = existing;
-      } else {
-        const evalSelf = evaluated.find((e) => e.userId === currentUser.id);
-        if (evalSelf) {
-          userStanding = { ...evalSelf, rank: "—" };
-        } else {
-          // User is PRIVATE: fetch their personal stats only for their own card
-          const [selfTrades, selfRules] = await Promise.all([
-            prisma.trade.findMany({
+            disciplineRules: {
+              select: { id: true, text: true },
+            },
+            trades: {
               where: {
-                userId: currentUser.id,
                 status: "CLOSED",
                 ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
               },
               select: {
                 id: true,
                 realizedPnl: true,
-                fees: true,
-                currency: true,
                 followedPlan: true,
                 brokenRuleIds: true,
                 stopLoss: true,
@@ -307,10 +204,123 @@ export async function GET(req: NextRequest) {
                 strategyId: true,
                 openedAt: true,
                 closedAt: true,
-                account: { select: { id: true, balance: true, currency: true } },
               },
               orderBy: { openedAt: "desc" },
-              take: 500,
+              take: 250,
+            },
+          },
+          take: 150,
+        }),
+        prisma.sponsorConfig.findFirst({
+          where: {
+            isActive: true,
+            category: { in: [category, "unified"] },
+          },
+        }),
+      ]);
+
+      const evaluatedById = new Map<string, any>();
+      const evaluated = users.map((u) => {
+        const isAnon = u.leaderboardPrivacy === "ANONYMOUS";
+        const tier = resolveTier(u);
+        const engine = calculateDisciplineEngine(u.trades, u.disciplineRules);
+        const totalTrades = u.trades.length;
+        const isEligible = totalTrades >= minTrades && engine.uniqueDays >= minActiveDays && engine.disciplineScore > 0;
+        const displayName = isAnon
+          ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
+          : u.fullName || u.email.split("@")[0];
+
+        const row = {
+          id: u.id,
+          userId: u.id,
+          username: isAnon ? null : u.username || null,
+          rank: "—" as number | string,
+          name: displayName,
+          avatarUrl: isAnon
+            ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
+            : u.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
+          tier,
+          disciplineScore: engine.disciplineScore,
+          consistencyScore: engine.journalScore,
+          activeDays: engine.uniqueDays,
+          totalTrades,
+          winningTrades: 0,
+          winRate: 0,
+          profitFactor: null,
+          returnPercent: 0,
+          totalProfitUsd: 0,
+          totalProfitInr: 0,
+          isVerified: false,
+          verificationBadge: "UNVERIFIED" as const,
+          accountsIncluded: [],
+          bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
+          leaderboardPrivacy: u.leaderboardPrivacy || "PUBLIC",
+          isEligible,
+          tradesNeeded: Math.max(0, minTrades - totalTrades),
+          daysNeeded: Math.max(0, minActiveDays - engine.uniqueDays),
+          breakdown: engine.pillars,
+          isCurrentUser: false,
+        };
+        evaluatedById.set(u.id, row);
+        return row;
+      });
+
+      const allRankedEntries = evaluated
+        .filter((e) => e.isEligible)
+        .sort((a, b) => b.disciplineScore - a.disciplineScore || b.activeDays - a.activeDays || b.totalTrades - a.totalTrades)
+        .map((e, idx) => ({ ...e, rank: idx + 1 }));
+
+      pool = { allRankedEntries, evaluatedById, sponsor: sponsorConfig || null, timestamp: Date.now() };
+      communityPoolCache.set(poolKey, pool);
+    }
+
+    const { allRankedEntries, evaluatedById, sponsor } = pool;
+
+    // Public leaderboard listing is capped at Top 99; ranks 100+ appear on the user's own card
+    const eligibleEntries = allRankedEntries
+      .slice(0, 99)
+      .map((e) => (currentUser?.id === e.userId ? { ...e, isCurrentUser: true } : e));
+
+    // Current user standing (always included with true rank even if #100+, private, or unranked)
+    let userStanding: any = null;
+    if (currentUser) {
+      const existing = allRankedEntries.find((e) => e.userId === currentUser.id);
+      if (existing) {
+        userStanding = { ...existing, isCurrentUser: true };
+      } else {
+        const evalSelf = evaluatedById.get(currentUser.id);
+        if (evalSelf) {
+          userStanding = { ...evalSelf, rank: "—", isCurrentUser: true };
+        } else {
+          // User is PRIVATE: fetch their personal stats only for their own card
+          const [selfTrades, selfRules] = await Promise.all([
+            prisma.trade.findMany({
+              where: {
+                userId: currentUser.id,
+                status: "CLOSED",
+                ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
+              },
+              select: {
+                id: true,
+                realizedPnl: true,
+                followedPlan: true,
+                brokenRuleIds: true,
+                stopLoss: true,
+                hasStop: true,
+                riskAmount: true,
+                size: true,
+                emotion: true,
+                entryReason: true,
+                exitReason: true,
+                lessonLearned: true,
+                setupId: true,
+                setupLegacy: true,
+                strategyId: true,
+                openedAt: true,
+                closedAt: true,
+              },
+              orderBy: { openedAt: "desc" },
+              take: 250,
             }),
             prisma.disciplineRule.findMany({
               where: { userId: currentUser.id },
@@ -318,7 +328,6 @@ export async function GET(req: NextRequest) {
             }),
           ]);
           const engine = calculateDisciplineEngine(selfTrades, selfRules);
-          const perf = computePerfStats(selfTrades);
           const displayName = currentUser.fullName || currentUser.email.split("@")[0];
           userStanding = {
             id: currentUser.id,
@@ -331,11 +340,11 @@ export async function GET(req: NextRequest) {
             disciplineScore: engine.disciplineScore,
             consistencyScore: engine.journalScore,
             activeDays: engine.uniqueDays,
-            totalTrades: perf.totalTrades,
-            winningTrades: perf.winningTrades,
-            winRate: perf.winRate,
-            profitFactor: perf.profitFactor,
-            returnPercent: perf.returnPercent,
+            totalTrades: selfTrades.length,
+            winningTrades: 0,
+            winRate: 0,
+            profitFactor: null,
+            returnPercent: 0,
             totalProfitUsd: 0,
             totalProfitInr: 0,
             isVerified: false,
@@ -344,7 +353,7 @@ export async function GET(req: NextRequest) {
             bio: currentUser.bio || "Disciplined trader on TradingLekha.",
             leaderboardPrivacy: currentUser.leaderboardPrivacy || "PRIVATE",
             isEligible: false,
-            tradesNeeded: Math.max(0, minTrades - perf.totalTrades),
+            tradesNeeded: Math.max(0, minTrades - selfTrades.length),
             daysNeeded: Math.max(0, minActiveDays - engine.uniqueDays),
             breakdown: engine.pillars,
             isCurrentUser: true,
@@ -352,13 +361,6 @@ export async function GET(req: NextRequest) {
         }
       }
     }
-
-    const sponsorConfig = await prisma.sponsorConfig.findFirst({
-      where: {
-        isActive: true,
-        category: { in: [category, "unified"] },
-      },
-    });
 
     const responsePayload = {
       mode: "community",
@@ -368,11 +370,10 @@ export async function GET(req: NextRequest) {
       eligibility: { minTrades, minActiveDays },
       entries: eligibleEntries,
       currentUser: userStanding,
-      sponsor: sponsorConfig || null,
-      lastUpdated: new Date().toISOString(),
+      sponsor,
+      lastUpdated: new Date(pool.timestamp).toISOString(),
     };
 
-    apiCache.set(cacheKey, { data: responsePayload, timestamp: Date.now() });
     return NextResponse.json(responsePayload);
   } catch (error: any) {
     console.error("Leaderboard API error:", error);

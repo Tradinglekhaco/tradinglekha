@@ -142,11 +142,20 @@ export async function POST(req: Request) {
       const rzpSubId = sub?.id ? String(sub.id) : "";
 
       if (rzpSubId) {
-        const existingSub = await prisma.userSubscription.findFirst({
+        const isAutopayOnly = String(sub?.notes?.activateAutopayOnly || "") === "true";
+        let existingSub = await prisma.userSubscription.findFirst({
           where: { stripeCustomerId: rzpSubId },
           orderBy: { createdAt: "desc" },
         });
         const userId = String(sub?.notes?.userId || existingSub?.userId || "").trim();
+
+        // When activating Autopay on an already-paid plan, attach the mandate to the active subscription
+        if (!existingSub && isAutopayOnly && userId) {
+          existingSub = await prisma.userSubscription.findFirst({
+            where: { userId, status: "active" },
+            orderBy: { createdAt: "desc" },
+          });
+        }
 
         if (userId) {
           const now = new Date();
@@ -162,14 +171,14 @@ export async function POST(req: Request) {
           );
           const periodEnd = sub?.current_end
             ? new Date(Number(sub.current_end) * 1000)
-            : fallbackEnd;
+            : existingSub?.currentPeriodEnd || fallbackEnd;
 
           await prisma.$transaction(async (tx) => {
             await tx.userSubscription.updateMany({
               where: {
                 userId,
                 status: "active",
-                NOT: { stripeCustomerId: rzpSubId },
+                ...(existingSub ? { NOT: { id: existingSub.id } } : { NOT: { stripeCustomerId: rzpSubId } }),
               },
               data: { status: "superseded" },
             });
@@ -181,7 +190,8 @@ export async function POST(req: Request) {
                 data: {
                   planType: tier,
                   status: "active",
-                  currentPeriodEnd: periodEnd,
+                  stripeCustomerId: rzpSubId,
+                  currentPeriodEnd: isAutopayOnly && existingSub.currentPeriodEnd ? existingSub.currentPeriodEnd : periodEnd,
                   cancelAtPeriodEnd: false,
                   cancelledAt: null,
                 },

@@ -10,7 +10,7 @@ let cachedCommunityUsers: { data: any[]; timestamp: number } | null = null;
 const COMMUNITY_CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache
 
 const disciplineResponseCache = new Map<string, { data: any; timestamp: number }>();
-const DISCIPLINE_CACHE_TTL = 30 * 1000; // 30s fast response cache
+const DISCIPLINE_CACHE_TTL = 2 * 60 * 1000; // 2m fast response cache (bypassed on refresh=true)
 
 export function clearDisciplineApiCache() {
   cachedCommunityUsers = null;

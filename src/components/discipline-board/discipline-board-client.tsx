@@ -1126,15 +1126,15 @@ export function DisciplineBoardClient() {
   return (
     <div className="min-h-screen bg-background text-foreground space-y-3 md:space-y-6 pb-20 w-full max-w-full overflow-x-hidden transition-colors duration-200">
       {/* Page Header: Common Bold Title (Consistent with Trade Logs & Analytics) + Pro badge + Timeframe controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 md:gap-4 border-b border-border pb-3 md:pb-5">
-        <div>
-          <div className="flex items-center gap-2 sm:gap-3 mb-0.5 flex-wrap">
+      <div className="flex flex-row items-center justify-between gap-2 md:gap-4 border-b border-border pb-3 md:pb-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 mb-0.5">
             <HeadingTooltip tip="Track your 6 weighted execution pillars, daily rule adherence, and psychological discipline. Hover on desktop or tap on mobile." side="bottom">
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-foreground">
+              <h1 className="text-xl sm:text-4xl font-black tracking-tight text-foreground truncate">
                 Discipline Tracker
               </h1>
             </HeadingTooltip>
-            <span className="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-secondary text-foreground border border-border flex items-center gap-1.5" suppressHydrationWarning>
+            <span className="hidden sm:flex px-2 py-0.5 rounded-lg text-xs font-semibold bg-secondary text-foreground border border-border items-center gap-1.5" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span suppressHydrationWarning>{mounted ? getAccountName(activeAccountId) : ""}</span>
             </span>
@@ -1142,7 +1142,7 @@ export function DisciplineBoardClient() {
         </div>
 
         {/* Right Tools: Single Unified Date Range Filter & Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 self-start sm:self-auto">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <div className="flex items-center gap-1.5">
             <MobileDropdown
               iconOnly

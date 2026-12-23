@@ -294,6 +294,7 @@ export function LogTradeModal({
   customTrigger,
   existingTrade,
   initialDraft,
+  initialFastLog,
   onTradeSaved,
   isOpen: externalIsOpen,
   onClose: externalOnClose,
@@ -302,6 +303,7 @@ export function LogTradeModal({
   customTrigger?: React.ReactNode;
   existingTrade?: any;
   initialDraft?: TradeDraft | null;
+  initialFastLog?: boolean;
   onTradeSaved?: (trade: any) => void;
   isOpen?: boolean;
   onClose?: () => void;
@@ -507,7 +509,14 @@ export function LogTradeModal({
   const [isSaving, setIsSaving] = useState(false);
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [mobileActiveTab, setMobileActiveTab] = useState<"manual" | "csv" | "ai">("manual");
-  const [isFastLog, setIsFastLog] = useState<boolean>(false);
+  const [isFastLog, setIsFastLog] = useState<boolean>(Boolean(initialFastLog));
+
+  useEffect(() => {
+    if (externalIsOpen && !existingTrade && typeof initialFastLog === "boolean") {
+      setIsFastLog(initialFastLog);
+      setMobileActiveTab("manual");
+    }
+  }, [externalIsOpen, existingTrade, initialFastLog]);
   const [userTier, setUserTier] = useState<string>("basic");
   const [aiHighlightedFields, setAiHighlightedFields] = useState<string[]>([]);
 
@@ -4500,7 +4509,7 @@ export function LogTradeModal({
           <div className="min-w-0">
             <p className="text-xs font-bold text-foreground">Fast Log</p>
             <p className="text-[10px] text-muted-foreground truncate">
-              Market, asset, currency, side &amp; entry/exit
+              Market, asset, currency, side, entry/exit &amp; brokerage
             </p>
           </div>
         </button>
@@ -6214,7 +6223,22 @@ export function LogTradeModal({
                         </div>
                       )}
 
-                      {/* Row 3: Stop Loss, Take Profit, Fees, Calculated P&L Preview (Normal Log only) */}
+                      {/* Brokerage & Fees — always shown in both Fast Log and Normal Log so Analytics stays accurate */}
+                      <div>
+                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                          Brokerage &amp; Fees ({tradeCurrency === "USD" ? "$" : "₹"})
+                        </label>
+                        <input
+                          value={fees}
+                          onChange={(e) => setFees(e.target.value)}
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
+                        />
+                      </div>
+
+                      {/* Row 3: Stop Loss, Take Profit, Calculated P&L Preview (Normal Log only) */}
                       {(!isFastLog || Boolean(existingTrade)) && (
                       <>
                       <div>
@@ -6295,20 +6319,6 @@ export function LogTradeModal({
                             className="w-full pl-9 pr-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono font-semibold"
                           />
                         </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Brokerage &amp; Fees ({tradeCurrency === "USD" ? "$" : "₹"})
-                        </label>
-                        <input
-                          value={fees}
-                          onChange={(e) => setFees(e.target.value)}
-                          type="number"
-                          step="0.01"
-                          placeholder="0.00"
-                          className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-base sm:text-sm outline-none focus:border-primary text-foreground font-mono"
-                        />
                       </div>
 
                       <div>

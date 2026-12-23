@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getUser } from "@/lib/auth";
+import { getUser, invalidateUserSessionCache } from "@/lib/auth";
+import { getRazorpayKeys } from "@/lib/razorpay";
 
 export const dynamic = "force-dynamic";
 
@@ -11,13 +12,79 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const subscription = await prisma.userSubscription.findFirst({
+    let subscription = await prisma.userSubscription.findFirst({
       where: {
         userId: user.id,
         status: "active",
       },
       orderBy: { createdAt: "desc" },
     });
+
+    // Self-heal delayed/missed Razorpay Autopay webhooks when user returns from Google Pay / UPI app
+    if (subscription && !subscription.stripeCustomerId?.startsWith("sub_")) {
+      const { keyId, keySecret, isConfigured } = getRazorpayKeys();
+      if (isConfigured && !keyId.includes("placeholder")) {
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const pendingSubTx = await prisma.paymentTransaction.findFirst({
+          where: {
+            userId: user.id,
+            orderId: { startsWith: "sub_" },
+            status: { in: ["created", "captured"] },
+            createdAt: { gte: since },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, orderId: true, paymentId: true },
+        });
+
+        if (pendingSubTx?.orderId && !pendingSubTx.orderId.startsWith("sub_sandbox_")) {
+          try {
+            const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            const rzpRes = await fetch(
+              `https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(pendingSubTx.orderId)}`,
+              {
+                headers: { Authorization: `Basic ${basicAuth}` },
+                cache: "no-store",
+                signal: controller.signal,
+              }
+            ).finally(() => clearTimeout(timeout));
+
+            if (rzpRes.ok) {
+              const subData = await rzpRes.json().catch(() => null);
+              const subStatus = String(subData?.status || "").toLowerCase();
+              if (
+                subStatus === "authenticated" ||
+                subStatus === "active" ||
+                subStatus === "completed"
+              ) {
+                subscription = await prisma.userSubscription.update({
+                  where: { id: subscription.id },
+                  data: {
+                    stripeCustomerId: pendingSubTx.orderId,
+                    cancelAtPeriodEnd: false,
+                    cancelledAt: null,
+                  },
+                });
+                await prisma.paymentTransaction
+                  .updateMany({
+                    where: { id: pendingSubTx.id },
+                    data: {
+                      status: "captured",
+                      paymentId: pendingSubTx.paymentId || pendingSubTx.orderId,
+                      subscriptionId: subscription.id,
+                    },
+                  })
+                  .catch(() => {});
+                invalidateUserSessionCache(user.id);
+              }
+            }
+          } catch (err) {
+            console.warn("Autopay status sync from Razorpay failed:", err);
+          }
+        }
+      }
+    }
 
     const isExpired = subscription?.currentPeriodEnd
       ? new Date(subscription.currentPeriodEnd) < new Date()

@@ -499,7 +499,24 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         },
         theme: { color: "#10B981" },
         modal: {
-          ondismiss: () => setIsActivatingAutopay(false),
+          ondismiss: async () => {
+            try {
+              const statusRes = await fetch("/api/payments/razorpay/order-status", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  subscriptionId: data.subscriptionId,
+                  plan: data.plan || "pro",
+                }),
+              });
+              const statusData = await statusRes.json().catch(() => null);
+              if (statusRes.ok && statusData?.status === "captured") {
+                toast.success("Autopay activated! Your plan will renew automatically.");
+                await loadSubscriptionStatus();
+              }
+            } catch {}
+            setIsActivatingAutopay(false);
+          },
         },
         handler: async (response: any) => {
           try {
@@ -1821,42 +1838,6 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     <p className="text-[11px] text-muted-foreground">
                       Visible while you participate in public rankings.
                     </p>
-                  </div>
-
-                  {/* Optional Public Card Controls */}
-                  <div className="space-y-2.5 pt-2 border-t border-border/60">
-                    <h4 className="text-xs font-bold text-foreground">Optional stats</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        { key: "shareWinRate", title: "Share Win Rate %", val: privacySettings.shareWinRate },
-                        { key: "shareProfitFactor", title: "Share Profit Factor", val: privacySettings.shareProfitFactor },
-                        { key: "shareBio", title: "Share Bio & Motto", val: privacySettings.shareBio },
-                      ].map((item) => (
-                        <div key={item.key} className="p-3.5 rounded-xl border border-border/70 bg-card flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-foreground block">{item.title}</span>
-                            <span className="text-[11px] text-muted-foreground block truncate">
-                              {item.val ? "Visible" : "Hidden"}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={item.val}
-                            onClick={() => setPrivacySettings(prev => ({ ...prev, [item.key]: !(prev as any)[item.key] }))}
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              item.val ? "bg-emerald-500" : "bg-secondary border-border"
-                            }`}
-                          >
-                            <span
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                                item.val ? "translate-x-4" : "translate-x-0"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
                   </div>
                 </div>
                 )}

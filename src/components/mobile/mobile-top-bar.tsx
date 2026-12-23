@@ -57,7 +57,7 @@ export function MobileTopBar({
 
   return (
     <header
-      className={`sticky top-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-transform duration-200 ease-out will-change-transform ${
+      className={`fixed top-0 left-0 right-0 z-40 md:hidden w-full border-b border-border bg-background/95 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] transition-transform duration-200 ease-out will-change-transform ${
         isHidden
           ? "-translate-y-full pointer-events-none"
           : "translate-y-0"
