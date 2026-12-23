@@ -114,14 +114,14 @@ function AnimatedScoreValue({
 
   useEffect(() => {
     let startTimestamp: number | null = null;
-    const targetValue = Math.round(value);
+    const targetValue = Math.round(value * 10) / 10;
     let animationFrameId: number;
 
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
       const easeProgress = 1 - Math.pow(1 - progress, 3);
-      setDisplayValue(Math.round(targetValue * easeProgress));
+      setDisplayValue(Math.round(targetValue * easeProgress * 10) / 10);
       if (progress < 1) {
         animationFrameId = requestAnimationFrame(step);
       }
@@ -131,7 +131,7 @@ function AnimatedScoreValue({
     return () => cancelAnimationFrame(animationFrameId);
   }, [value, duration]);
 
-  return <>{displayValue}</>;
+  return <>{Number.isInteger(displayValue) ? displayValue : displayValue.toFixed(1)}</>;
 }
 
 export function UnifiedDisciplineHero({
@@ -148,7 +148,8 @@ export function UnifiedDisciplineHero({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const dialRef = useRef<HTMLDivElement>(null);
 
-  const score = Math.round(propScore ?? metrics?.score ?? 0);
+  const score = Math.round((propScore ?? metrics?.score ?? 0) * 10) / 10;
+  const formattedScore = Number.isInteger(score) ? String(score) : score.toFixed(1);
   const streakDays = propStreak ?? metrics?.streakDays ?? 0;
   const tier = propTier ??
     metrics?.tier ?? {
@@ -174,11 +175,11 @@ export function UnifiedDisciplineHero({
         : [
             {
               key: "strategy",
-              label: "Strategy Adherence",
-              weight: 25,
+              label: "Daily Checklist",
+              weight: 20,
               earned: 0,
               score: 0,
-              desc: "Trades matched configured playbook setup triggers.",
+              desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.",
               color: "#1F9D6B",
             },
             {
@@ -187,44 +188,44 @@ export function UnifiedDisciplineHero({
               weight: 25,
               earned: 0,
               score: 0,
-              desc: "Losses kept within planned risk and sizing limits.",
+              desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.",
               color: "#1C93BE",
             },
             {
-              key: "stopLoss",
-              label: "Stop-Loss Discipline",
-              weight: 15,
-              earned: 0,
-              score: 0,
-              desc: "Hard stop-loss defined prior to market entry.",
-              color: "#D98200",
-            },
-            {
               key: "noOvertrading",
-              label: "No Overtrading",
-              weight: 15,
+              label: "Trading Rules",
+              weight: 20,
               earned: 0,
               score: 0,
-              desc: "Daily trade limits respected without compulsive churn.",
+              desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.",
               color: "#7B5CE0",
             },
             {
-              key: "psychology",
-              label: "Psychology Management",
-              weight: 10,
+              key: "journaling",
+              label: "Journaling Consistency",
+              weight: 15,
               earned: 0,
               score: 0,
-              desc: "Execution free of FOMO, anger, or revenge tilt.",
-              color: "#E0415B",
+              desc: "Journal maintained on trading days with complete required trade details.",
+              color: "#6C9F0E",
             },
             {
-              key: "journaling",
-              label: "Trade Journaling",
+              key: "stopLoss",
+              label: "Trade Review",
               weight: 10,
               earned: 0,
               score: 0,
-              desc: "Reflections, mistakes, and market context logged.",
-              color: "#6C9F0E",
+              desc: "Entry & exit reasons reviewed with mistakes or lessons identified.",
+              color: "#D98200",
+            },
+            {
+              key: "psychology",
+              label: "Commitment Tracking",
+              weight: 10,
+              earned: 0,
+              score: 0,
+              desc: "Predefined commitments, daily habits & weekly goals followed.",
+              color: "#E0415B",
             },
           ];
 
@@ -529,7 +530,7 @@ export function UnifiedDisciplineHero({
             <div className="flex items-baseline gap-1.5 text-[13px] text-[#646972] dark:text-[#9AA1AB] whitespace-nowrap">
               <span>Earned</span>
               <span className="text-[22px] font-bold tracking-[-0.02em] text-[#15171C] dark:text-[#F2F3F5] tabular-nums">
-                {score}
+                {formattedScore}
               </span>
               <span>/ 100 pts</span>
             </div>

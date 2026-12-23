@@ -1,1261 +1,749 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { LazyViewportSection } from "@/components/ui/lazy-viewport-section";
-import { 
-  Trophy, 
-  Crown, 
-  Medal, 
-  CheckCircle2, 
-  AlertCircle, 
-  TrendingUp, 
-  Search, 
-  Share2, 
-  Copy, 
-  ExternalLink, 
-  Check, 
-  RefreshCw,
-  Sparkles,
+import {
+  Trophy,
+  Crown,
   ShieldCheck,
-  Calendar as CalendarIcon,
-  Flame,
-  ArrowUpRight,
-  Info,
-  Gift,
-  X,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Lock,
-  User,
+  X,
   Shield,
-  Briefcase,
   ArrowRight,
-  AlertTriangle
+  Users,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import { useDashboardUser } from "@/components/dashboard-user-context";
 import Grainient from "@/components/Grainient";
-import { useExchangeRate } from "@/lib/exchange-rate";
-import { MobileCarousel, MobileDropdown } from "@/components/mobile/mobile-selectors";
 import { dedupedFetch } from "@/lib/client-cache";
-import { toast } from "sonner";
-import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
-import { getActiveCurrency } from "@/lib/currency";
+
+export interface DisciplineBreakdownPillar {
+  key: string;
+  label: string;
+  weight: number;
+  earned: number;
+  score: number;
+  desc: string;
+  color: string;
+}
 
 export interface LeaderboardItem {
   id: string;
   rank: number | string;
   userId: string;
+  username?: string | null;
   name: string;
-  email?: string;
   avatarUrl?: string | null;
   tier: string;
+  disciplineScore: number;
+  consistencyScore?: number;
+  activeDays?: number;
   returnPercent: number;
-  totalProfitInr: number;
-  totalProfitUsd: number;
-  totalStartingCapitalInr?: number;
   totalTrades: number;
   winningTrades?: number;
   winRate: number;
   profitFactor?: number | null;
   isVerified: boolean;
   verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
-  isFlagged?: boolean;
-  flagReason?: string | null;
-  accountsIncluded: string[];
-  winStreak?: number;
   bio?: string;
   leaderboardPrivacy?: string;
+  isEligible?: boolean;
+  tradesNeeded?: number;
+  daysNeeded?: number;
+  breakdown?: DisciplineBreakdownPillar[];
+  isCurrentUser?: boolean;
 }
 
-// Monthly Prize Pool Structure matching the design
-const PRIZE_POOL = [
-  { rank: "1st", amountUsd: 250, amountInr: 20000 },
-  { rank: "2nd", amountUsd: 200, amountInr: 16000 },
-  { rank: "3rd", amountUsd: 150, amountInr: 12000 },
-  { rank: "4th", amountUsd: 100, amountInr: 8000 },
-  { rank: "5th", amountUsd: 75, amountInr: 6000 },
-  { rank: "6th", amountUsd: 60, amountInr: 5000 },
-  { rank: "7th", amountUsd: 50, amountInr: 4000 },
-  { rank: "8th", amountUsd: 40, amountInr: 3200 },
-  { rank: "9th", amountUsd: 30, amountInr: 2500 },
-  { rank: "10th", amountUsd: 25, amountInr: 2000 },
-];
+function formatScore(val?: number | null): string {
+  const n = Number(val ?? 0);
+  if (isNaN(n)) return "0.0";
+  return n.toFixed(1);
+}
 
-const DEMO_VERIFIED_ENTRIES: LeaderboardItem[] = [
-  {
-    id: "demo-1",
-    rank: 1,
-    userId: "demo-1",
-    name: "Aarav Mehta",
-    tier: "premium",
-    returnPercent: 38.4,
-    totalProfitUsd: 19200,
-    totalProfitInr: 1824000,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 142,
-    winningTrades: 98,
-    winRate: 69.0,
-    profitFactor: 2.84,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["50K Funded Prop"],
-    winStreak: 8,
-    bio: "Systematic Nifty & BankNifty breakout trader.",
-  },
-  {
-    id: "demo-2",
-    rank: 2,
-    userId: "demo-2",
-    name: "Liam Carter",
-    tier: "pro",
-    returnPercent: 31.7,
-    totalProfitUsd: 15850,
-    totalProfitInr: 1505750,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 118,
-    winningTrades: 77,
-    winRate: 65.3,
-    profitFactor: 2.41,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["FTMO 50K"],
-    winStreak: 6,
-    bio: "London & NY session Gold & NQ liquidity setups.",
-  },
-  {
-    id: "demo-3",
-    rank: 3,
-    userId: "demo-3",
-    name: "Rohan Sharma",
-    tier: "pro",
-    returnPercent: 27.2,
-    totalProfitUsd: 13600,
-    totalProfitInr: 1292000,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 96,
-    winningTrades: 60,
-    winRate: 62.5,
-    profitFactor: 2.18,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["Zerodha F&O"],
-    winStreak: 5,
-    bio: "Strict 1R risk cap, zero post-loss re-entries.",
-  },
-  {
-    id: "demo-4",
-    rank: 4,
-    userId: "demo-4",
-    name: "Elena Vance",
-    tier: "premium",
-    returnPercent: 23.9,
-    totalProfitUsd: 11950,
-    totalProfitInr: 1135250,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 84,
-    winningTrades: 52,
-    winRate: 61.9,
-    profitFactor: 2.05,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["Topstep 50K"],
-    winStreak: 4,
-    bio: "ES futures mean-reversion & opening range.",
-  },
-  {
-    id: "demo-5",
-    rank: 5,
-    userId: "demo-5",
-    name: "Vikram Nair",
-    tier: "pro",
-    returnPercent: 19.6,
-    totalProfitUsd: 9800,
-    totalProfitInr: 931000,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 110,
-    winningTrades: 64,
-    winRate: 58.2,
-    profitFactor: 1.92,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["Dhan Live"],
-    winStreak: 3,
-    bio: "Intraday equity momentum & VWAP pullbacks.",
-  },
-  {
-    id: "demo-6",
-    rank: 6,
-    userId: "demo-6",
-    name: "Noah Brooks",
-    tier: "pro",
-    returnPercent: 16.4,
-    totalProfitUsd: 8200,
-    totalProfitInr: 779000,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 73,
-    winningTrades: 43,
-    winRate: 58.9,
-    profitFactor: 1.84,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["MT5 Prop"],
-    winStreak: 4,
-    bio: "EURUSD & XAUUSD structure continuation.",
-  },
-  {
-    id: "demo-7",
-    rank: 7,
-    userId: "demo-7",
-    name: "Ananya Iyer",
-    tier: "basic",
-    returnPercent: 13.8,
-    totalProfitUsd: 6900,
-    totalProfitInr: 655500,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 62,
-    winningTrades: 36,
-    winRate: 58.1,
-    profitFactor: 1.76,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["Zerodha Swing"],
-    winStreak: 3,
-    bio: "Multi-day equity swing setups.",
-  },
-  {
-    id: "demo-8",
-    rank: 8,
-    userId: "demo-8",
-    name: "Marcus Chen",
-    tier: "pro",
-    returnPercent: 11.2,
-    totalProfitUsd: 5600,
-    totalProfitInr: 532000,
-    totalStartingCapitalInr: 4750000,
-    totalTrades: 54,
-    winningTrades: 30,
-    winRate: 55.6,
-    profitFactor: 1.68,
-    isVerified: true,
-    verificationBadge: "VERIFIED",
-    accountsIncluded: ["Apex 50K"],
-    winStreak: 2,
-    bio: "MNQ scalper focused on A+ setups only.",
-  },
-];
+function getTierLabel(tier?: string | null): string {
+  const t = String(tier || "basic").toLowerCase();
+  if (t === "premium") return "Premium";
+  if (t === "pro") return "Pro";
+  return "Essential";
+}
+
+function getAvatarBg(url?: string | null): string {
+  if (!url) return "#e2e8f0";
+  const match = url.match(/backgroundColor=([a-fA-F0-9]{6})/);
+  return match ? `#${match[1]}` : "transparent";
+}
+
+function getAvatarUrl(item: LeaderboardItem, fallback: string): string {
+  return (
+    item.avatarUrl ||
+    `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(item.name || fallback)}&backgroundColor=e2e8f0`
+  );
+}
+
+function getMondayISO(date: Date): string {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  d.setDate(d.getDate() + diff);
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString().split("T")[0];
+}
+
+function formatWeekLabel(weekISO: string): string {
+  const start = new Date(`${weekISO}T00:00:00`);
+  if (isNaN(start.getTime())) return "This week";
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const sMon = start.toLocaleDateString("en-US", { month: "short" });
+  const eMon = end.toLocaleDateString("en-US", { month: "short" });
+  if (sMon === eMon) return `${sMon} ${start.getDate()}–${end.getDate()}`;
+  return `${sMon} ${start.getDate()}–${eMon} ${end.getDate()}`;
+}
+
+function getPeriodPhrase(period: "weekly" | "monthly" | "allTime"): string {
+  if (period === "weekly") return "this week";
+  if (period === "allTime") return "all time";
+  return "this month";
+}
 
 export default function LeaderboardPage() {
-  const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "allTime">("monthly");
-  const [verifiedOnly, setVerifiedOnly] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [currency, setCurrency] = useState<"USD" | "INR">("USD");
-  const [showVerificationModal, setShowVerificationModal] = useState(false);
-  const [verifyStatus, setVerifyStatus] = useState<{
-    isPro: boolean;
-    tier: string;
-    isVerifiedTrader: boolean;
-    request: any | null;
-  } | null>(null);
-  const [showRequestVerifyModal, setShowRequestVerifyModal] = useState(false);
-  const [verifyBrokerName, setVerifyBrokerName] = useState("");
-  const [verifyProofNote, setVerifyProofNote] = useState("");
-  const [submittingVerify, setSubmittingVerify] = useState(false);
+  const { user: contextUser } = useDashboardUser();
+  const viewerTier = String(
+    contextUser?.tier ||
+      (contextUser?.isPremium ? "premium" : contextUser?.isPro ? "pro" : "") ||
+      (typeof window !== "undefined" ? localStorage.getItem("tradinglekha_tier") : "") ||
+      "basic"
+  ).toLowerCase();
+  const isViewerEssential = viewerTier === "basic";
 
-  const loadVerifyStatus = useCallback(async () => {
-    try {
-      const res = await fetch("/api/leaderboard/verify", { cache: "no-store" });
-      if (res.ok) {
-        const json = await res.json();
-        setVerifyStatus(json);
-      }
-    } catch {}
-  }, []);
+  const [rankingMode, setRankingMode] = useState<"community" | "verified">("community");
+  const [period, setPeriod] = useState<"weekly" | "monthly" | "allTime">("monthly");
+  const [weekKey, setWeekKey] = useState<string>(() => getMondayISO(new Date()));
 
-  useEffect(() => {
-    loadVerifyStatus();
-  }, [loadVerifyStatus]);
-
-  const handleSubmitVerificationRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!verifyBrokerName.trim() || !verifyProofNote.trim()) {
-      toast.error("Please provide your broker/firm name and proof details.");
-      return;
-    }
-    setSubmittingVerify(true);
-    try {
-      const res = await fetch("/api/leaderboard/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          brokerName: verifyBrokerName.trim(),
-          accountProofNote: verifyProofNote.trim(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Request failed");
-      toast.success("Verification request sent to Admin for trade history review!");
-      setShowRequestVerifyModal(false);
-      setVerifyBrokerName("");
-      setVerifyProofNote("");
-      loadVerifyStatus();
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to submit verification request.");
-    } finally {
-      setSubmittingVerify(false);
-    }
-  };
-  
-  // Selected Trader Profile Popup Modal State
-  const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
-
-  // Sync currency events (Default currency for leaderboard is strictly USD)
-  useEffect(() => {
-    const onCurrencyChanged = (e: any) => {
-      if (e.detail?.currency && (e.detail.currency === "USD" || e.detail.currency === "INR")) {
-        setCurrency(e.detail.currency);
-      }
-    };
-    window.addEventListener("currencyChanged", onCurrencyChanged);
-    return () => window.removeEventListener("currencyChanged", onCurrencyChanged);
-  }, []);
-
+  const [entries, setEntries] = useState<LeaderboardItem[]>([]);
+  const [currentUserEntry, setCurrentUserEntry] = useState<LeaderboardItem | null>(null);
+  const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const periodCacheRef = useRef<Map<string, any>>(new Map());
-  const lastFetchedRef = useRef<number>(Date.now());
-  const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
 
-  // Function to load a period into state instantly from RAM or SessionStorage
-  const applyPeriodState = useCallback((p: "daily" | "weekly" | "monthly" | "allTime", v: boolean) => {
-    const key = `${p}_${v}`;
-    const mem = periodCacheRef.current.get(key);
-    if (mem) {
-      setData(mem);
-      setLoading(false);
-      return true;
-    }
-    if (typeof window !== "undefined") {
+  const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
+
+  const fetchLeaderboard = useCallback(
+    async (force = false) => {
+      if (rankingMode === "verified") {
+        setLoading(false);
+        return;
+      }
+      if (force) setIsRefreshing(true);
+      else setLoading(true);
       try {
-        const cached = sessionStorage.getItem(`tl_lb_${key}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          periodCacheRef.current.set(key, parsed);
-          setData(parsed);
-          setLoading(false);
-          return true;
-        }
-      } catch {}
-    }
-    // No cache yet: clear stale data and show skeleton immediately so UI never "sticks"
-    setData(null);
-    setLoading(true);
-    return false;
-  }, []);
-
-  const fetchLeaderboard = useCallback(async (targetPeriod: "daily" | "weekly" | "monthly" | "allTime", targetVerified: boolean, force = false) => {
-    const key = `${targetPeriod}_${targetVerified}`;
-    lastFetchedRef.current = Date.now();
-    try {
-      if (force) {
-        setIsRefreshing(true);
-        periodCacheRef.current.delete(key);
-        try {
-          sessionStorage.removeItem(`tl_lb_${key}`);
-        } catch {}
-      }
-
-      const json = await dedupedFetch<any>(`/api/leaderboard?period=${targetPeriod}&verified=${targetVerified}`, {
-        cacheTtlMs: 30000,
-        tags: ["leaderboard"],
-        forceRefresh: force,
-      });
-
-      if (json) {
-        periodCacheRef.current.set(key, json);
-        try {
-          sessionStorage.setItem(`tl_lb_${key}`, JSON.stringify(json));
-        } catch {}
-        // Only update active UI state if user is still on this period/verified filter
-        setData((currentData: any) => {
-          if (targetPeriod === period && targetVerified === verifiedOnly) {
-            return json;
-          }
-          return currentData;
+        const params = new URLSearchParams({
+          mode: "community",
+          period,
+          ...(period === "weekly" ? { week: weekKey } : {}),
+          ...(force ? { refresh: "true" } : {}),
         });
-        if (force) toast.success("Leaderboard refreshed");
-      }
-    } catch (err: any) {
-      if (targetPeriod === period) {
-        toast.error(err.message || "Failed to fetch leaderboard data");
-      }
-    } finally {
-      if (targetPeriod === period) {
+        const json = await dedupedFetch<any>(`/api/leaderboard?${params.toString()}`, {
+          tags: ["leaderboard"],
+          forceRefresh: force,
+          cacheTtlMs: 60_000,
+        });
+        setEntries(Array.isArray(json?.entries) ? json.entries : []);
+        setCurrentUserEntry(json?.currentUser || null);
+      } catch (err) {
+        console.error("Failed to fetch community leaderboard:", err);
+      } finally {
         setLoading(false);
         setIsRefreshing(false);
       }
-    }
-  }, [period, verifiedOnly]);
-
-  // Background Prefetcher: quietly warms up other periods without flooding network/mobile CPU
-  const prefetchOtherPeriods = useCallback((activeP: string, activeV: boolean) => {
-    // Optimization for mobile: disable background prefetch flood on small screens
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      return;
-    }
-
-    const otherPeriods: ("daily" | "weekly" | "monthly" | "allTime")[] = (
-      ["monthly", "weekly", "daily", "allTime"] as const
-    ).filter((p) => p !== activeP);
-
-    // Stagger sequential prefetching on desktop instead of flooding 3 parallel requests
-    otherPeriods.forEach((p, idx) => {
-      const key = `${p}_${activeV}`;
-      if (!periodCacheRef.current.has(key)) {
-        setTimeout(() => {
-          dedupedFetch<any>(`/api/leaderboard?period=${p}&verified=${activeV}`, {
-            cacheTtlMs: 120000,
-            tags: ["leaderboard"],
-          })
-            .then((res) => {
-              if (res) {
-                periodCacheRef.current.set(key, res);
-                try {
-                  sessionStorage.setItem(`tl_lb_${key}`, JSON.stringify(res));
-                } catch {}
-              }
-            })
-            .catch(() => {});
-        }, idx * 1200);
-      }
-    });
-  }, []);
+    },
+    [rankingMode, period, weekKey]
+  );
 
   useEffect(() => {
-    applyPeriodState(period, verifiedOnly);
-    fetchLeaderboard(period, verifiedOnly);
+    fetchLeaderboard(false);
+  }, [fetchLeaderboard]);
 
-    // Stagger prefetch by 800ms so active period gets 100% bandwidth first
-    const prefetchTimer = setTimeout(() => {
-      prefetchOtherPeriods(period, verifiedOnly);
-    }, 800);
+  const shiftWeek = (deltaDays: number) => {
+    const d = new Date(`${weekKey}T00:00:00`);
+    if (isNaN(d.getTime())) return;
+    d.setDate(d.getDate() + deltaDays);
+    setWeekKey(getMondayISO(d));
+  };
 
-    const autoRefreshTimer = setInterval(() => {
-      fetchLeaderboard(period, verifiedOnly, false);
-    }, AUTO_REFRESH_INTERVAL);
+  const currentWeekKey = getMondayISO(new Date());
+  const isNotCurrentWeek = weekKey !== currentWeekKey;
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        if (Date.now() - lastFetchedRef.current > AUTO_REFRESH_INTERVAL) {
-          fetchLeaderboard(period, verifiedOnly, false);
-        }
-      }
-    };
+  const top3 = entries.slice(0, 3);
+  const restEntries = entries.slice(3);
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      clearTimeout(prefetchTimer);
-      clearInterval(autoRefreshTimer);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [period, verifiedOnly, applyPeriodState, fetchLeaderboard, prefetchOtherPeriods]);
+  const minTradesReq = period === "weekly" ? 5 : 10;
+  const minDaysReq = period === "weekly" ? 3 : 5;
+  const periodPhrase = getPeriodPhrase(period);
 
-  const currSym = currency === "USD" ? "$" : "₹";
+  const openTraderCard = (trader: LeaderboardItem) => {
+    setShowBreakdown(false);
+    setSelectedTrader(trader);
+  };
 
-  const entries: LeaderboardItem[] = useMemo(() => data?.entries || [], [data?.entries]);
-  const currentUserEntry = data?.currentUser;
+  const selfTradesDone = currentUserEntry?.totalTrades ?? 0;
+  const selfDaysDone = currentUserEntry?.activeDays ?? 0;
+  const daysNeeded = Math.max(0, minDaysReq - selfDaysDone);
+  const tradesNeeded = Math.max(0, minTradesReq - selfTradesDone);
+  const totalSegments = minDaysReq;
+  const filledSegments = Math.min(totalSegments, selfDaysDone);
 
-  // Public leaderboard strictly lists verified users (isVerified === true or verificationBadge === 'VERIFIED')
-  const verifiedEntries = useMemo(() => {
-    return entries.filter((e) => e.isVerified || e.verificationBadge === "VERIFIED");
-  }, [entries]);
-
-  // Filtered entries memoized
-  const filteredEntries = useMemo(() => {
-    if (!searchQuery.trim()) return verifiedEntries;
-    const q = searchQuery.toLowerCase();
-    return verifiedEntries.filter((e) =>
-      e.name.toLowerCase().includes(q) ||
-      (e.email && e.email.toLowerCase().includes(q))
-    );
-  }, [verifiedEntries, searchQuery]);
-
-  const top3 = useMemo(() => {
-    // Strictly verified traders with qualifying positive returns appear on the winner podium
-    return verifiedEntries.filter((e) => typeof e.rank === "number" && e.rank > 0 && e.returnPercent > 0).slice(0, 3);
-  }, [verifiedEntries]);
-
-  // Notionist Avatar Helper
-  const getAvatarUrl = useCallback((userItem: LeaderboardItem, seedFallback: string) => {
-    if (userItem.avatarUrl && userItem.avatarUrl.includes("api.dicebear.com")) {
-      return userItem.avatarUrl;
+  const unrankedPrompt = (() => {
+    if (!currentUserEntry || currentUserEntry.isEligible) return "";
+    if (currentUserEntry.leaderboardPrivacy === "PRIVATE") {
+      return "Enable public participation in Settings to get ranked";
     }
-    const cleanName = (userItem.name || seedFallback).replace(/[^a-zA-Z0-9]/g, "");
-    return `https://api.dicebear.com/7.x/notionists/svg?seed=${cleanName}&backgroundColor=transparent`;
-  }, []);
-
-  // Helper to extract background color for the avatar preview container
-  const getAvatarBg = useCallback((avatarUrl?: string | null) => {
-    if (!avatarUrl) return "transparent";
-    const match = avatarUrl.match(/backgroundColor=([^&]+)/);
-    if (!match || match[1] === "transparent") return "transparent";
-    return `#${match[1]}`;
-  }, []);
-
-  // Helper to check if trader chose to hide Net PnL in privacy settings
-  const isPnlHidden = useCallback((trader: LeaderboardItem) => {
-    if (currentUserEntry?.userId && currentUserEntry.userId === trader.userId) {
-      try {
-        if (typeof window !== "undefined") {
-          const cached = localStorage.getItem("tradinglekha_privacy_settings");
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed.sharePnL === false) return true;
-          }
-        }
-      } catch (e) {}
+    if (daysNeeded > 0 && tradesNeeded > 0) {
+      return `${tradesNeeded} more trade${tradesNeeded === 1 ? "" : "s"} & ${daysNeeded} more active day${daysNeeded === 1 ? "" : "s"} to get ranked`;
     }
-    if (!trader.leaderboardPrivacy) return false;
-    try {
-      if (trader.leaderboardPrivacy.startsWith("{")) {
-        const parsed = JSON.parse(trader.leaderboardPrivacy);
-        if (parsed.sharePnL === false) return true;
-      }
-    } catch (e) {}
-    return false;
-  }, [currentUserEntry?.userId]);
-
-  const formatProfit = useCallback((item: LeaderboardItem, compact: boolean = false) => {
-    if (isPnlHidden(item)) {
-      return "Private";
+    if (daysNeeded > 0) {
+      return `${daysNeeded} more active day${daysNeeded === 1 ? "" : "s"} to get ranked`;
     }
-    const val = currency === "USD" ? item.totalProfitUsd : item.totalProfitInr;
-    const isNeg = val < 0;
-    const locale = currency === "INR" ? "en-IN" : "en-US";
-    if (compact) {
-      return `${isNeg ? "-" : ""}${currSym}${Math.abs(val) % 1 === 0 ? Math.abs(val) : Math.abs(val).toFixed(1)}`;
+    if (tradesNeeded > 0) {
+      return `${tradesNeeded} more closed trade${tradesNeeded === 1 ? "" : "s"} to get ranked`;
     }
-    return `${isNeg ? "-" : ""}${currSym}${Math.abs(val).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }, [currency, currSym, isPnlHidden]);
+    return "Log a valid discipline score to get ranked";
+  })();
 
-  // Clean Return % formatting without double signs (+-1.89%)
-  const formatReturnPercent = useCallback((returnPercent: number | null | undefined) => {
-    const num = Number(returnPercent || 0);
-    if (num > 0) return `+${num.toFixed(2)}%`;
-    if (num < 0) return `${num.toFixed(2)}%`;
-    return "0.00%";
-  }, []);
-
-  // Net P&L dynamic color (emerald for profit, rose for loss, neutral for 0 or private)
-  const getItemProfitColor = useCallback((item: LeaderboardItem) => {
-    if (isPnlHidden(item)) return "text-muted-foreground";
-    const val = currency === "USD" ? item.totalProfitUsd : item.totalProfitInr;
-    if (val > 0) return "text-emerald-500 dark:text-emerald-400";
-    if (val < 0) return "text-rose-500 dark:text-rose-400";
-    return "text-muted-foreground";
-  }, [currency, isPnlHidden]);
-
-  // Return % dynamic text color
-  const getReturnPercentColor = useCallback((returnPercent: number | null | undefined) => {
-    const num = Number(returnPercent || 0);
-    if (num > 0) return "text-emerald-500 dark:text-emerald-400";
-    if (num < 0) return "text-rose-500 dark:text-rose-400";
-    return "text-muted-foreground";
-  }, []);
-
-  // Return % badge styling
-  const getReturnPercentBadgeClass = useCallback((returnPercent: number | null | undefined) => {
-    const num = Number(returnPercent || 0);
-    if (num > 0) return "bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border border-emerald-500/20";
-    if (num < 0) return "bg-rose-500/10 text-rose-500 dark:text-rose-400 border border-rose-500/20";
-    return "bg-secondary text-muted-foreground border border-border/60";
-  }, []);
-
-  const copyProfileLink = useCallback((trader: LeaderboardItem) => {
-    const url = `${window.location.origin}/dashboard/leaderboard?trader=${encodeURIComponent(trader.userId || trader.id)}`;
-    navigator.clipboard.writeText(url);
-    toast.success(`Share link for ${trader.name} copied to clipboard!`);
-  }, []);
+  const selfRankNum =
+    typeof currentUserEntry?.rank === "number" ? currentUserEntry.rank : null;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-32 md:pb-6 relative font-sans transition-all">
-
-      {/* Subtle Leaderboard Verification Note */}
-      <p className="text-[11px] text-muted-foreground/80">
-        Note: Only users verified through broker sync (coming soon) can be listed on the public leaderboard.
-      </p>
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <Trophy className="w-6 h-6 text-amber-500 stroke-[2.2]" />
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
-              Leaderboard
-            </h1>
-            <MobileDropdown
-              iconOnly
-              hasActiveFilter={period !== "allTime"}
-              label="Leaderboard Period"
-              icon={<CalendarIcon size={14} className="text-primary shrink-0" />}
-              headerTitle="Time Period"
-              headerSubtitle="Filter leaderboard rankings"
-              items={[
-                { id: "daily", label: "Daily", isSelected: period === "daily", onSelect: () => { setPeriod("daily"); applyPeriodState("daily", verifiedOnly); } },
-                { id: "weekly", label: "Weekly", isSelected: period === "weekly", onSelect: () => { setPeriod("weekly"); applyPeriodState("weekly", verifiedOnly); } },
-                { id: "monthly", label: "Monthly", isSelected: period === "monthly", onSelect: () => { setPeriod("monthly"); applyPeriodState("monthly", verifiedOnly); } },
-                { id: "allTime", label: "All Time", isSelected: period === "allTime", onSelect: () => { setPeriod("allTime"); applyPeriodState("allTime", verifiedOnly); } },
-              ]}
-            />
-          </div>
+    <div className="max-w-[960px] mx-auto space-y-6 animate-in fade-in duration-300 pb-28 md:pb-10 font-sans">
+      {/* Centered Header — Native TradingLekha Theme */}
+      <header className="text-center space-y-3 pt-1">
+        <div className="inline-flex items-center justify-center gap-2">
+          <Trophy className="w-6 h-6 text-amber-500 stroke-[2.2]" />
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+            Leaderboard
+          </h1>
         </div>
+        <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+          Discipline earns the crown. Ranked by discipline score alone.
+        </p>
 
-        <div className="flex items-center gap-3">
-          {/* Verified Toggle */}
-          <button
-            onClick={() => {
-              const nextV = !verifiedOnly;
-              setVerifiedOnly(nextV);
-              applyPeriodState(period, nextV);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-              verifiedOnly
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 font-bold"
-                : "border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40"
-            }`}
-          >
-            <ShieldCheck size={14} className={verifiedOnly ? "text-emerald-500" : "text-muted-foreground"} />
-            <span>Verified Only</span>
-          </button>
-
-          <button
-            onClick={() => fetchLeaderboard(period, verifiedOnly, true)}
-            disabled={isRefreshing || loading}
-            className="hidden sm:inline-flex p-2 rounded-xl border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors disabled:opacity-50 cursor-pointer"
-            title="Refresh Leaderboard"
-          >
-            <RefreshCw size={15} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
-          </button>
-        </div>
-      </div>
-
-      {/* TOP SECTION: 2-COLUMN LAYOUT (Podium Left + Sponsored Block Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Column: Stepped Podium Showcase (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col justify-end pt-2 pb-2">
-          {loading ? (
-            /* ACCURATE STEPPED PODIUM SKELETON */
-            <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
-              
-              {/* Rank 2 Skeleton (Left - Medium Height) */}
-              <div className="w-1/3 flex flex-col items-center animate-pulse">
-                <div className="flex flex-col items-center mb-3">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-secondary/80 border-2 border-border/70 p-1.5 mb-2.5" />
-                  <div className="w-20 sm:w-24 h-4 bg-secondary/80 rounded-md mb-1" />
-                  <div className="w-16 sm:w-20 h-3 bg-secondary/60 rounded-md" />
-                </div>
-                <div className="w-full h-32 sm:h-36 rounded-2xl border border-border/80 bg-card dark:bg-[#0d0d10] flex flex-col items-center justify-center p-3">
-                  <div className="w-6 h-8 bg-secondary/80 rounded-md mb-2" />
-                  <div className="w-16 h-4 bg-emerald-500/20 rounded-md mb-1" />
-                  <div className="w-14 h-3 bg-secondary/60 rounded-md" />
-                </div>
-              </div>
-
-              {/* Rank 1 Skeleton (Center - Elevated & Crowned) */}
-              <div className="w-1/3 flex flex-col items-center -translate-y-2 animate-pulse">
-                <div className="flex flex-col items-center mb-3">
-                  <div className="w-6 h-6 rounded-md bg-amber-500/30 mb-1.5" />
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-500/10 border-2 border-amber-500/40 p-1.5 mb-2.5 shadow-md shadow-amber-500/5" />
-                  <div className="w-24 sm:w-28 h-4.5 bg-secondary/80 rounded-md mb-1" />
-                  <div className="w-20 sm:w-24 h-3 bg-amber-500/20 rounded-md" />
-                </div>
-                <div className="w-full h-40 sm:h-48 rounded-2xl border border-amber-500/30 bg-amber-500/5 dark:bg-[#141006] flex flex-col items-center justify-center p-4">
-                  <div className="w-8 h-10 bg-amber-500/30 rounded-md mb-2" />
-                  <div className="w-20 h-5 bg-emerald-500/30 rounded-md mb-1.5" />
-                  <div className="w-16 h-3.5 bg-amber-500/20 rounded-md" />
-                </div>
-              </div>
-
-              {/* Rank 3 Skeleton (Right - Shortest Height) */}
-              <div className="w-1/3 flex flex-col items-center animate-pulse">
-                <div className="flex flex-col items-center mb-3">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-orange-500/10 border-2 border-orange-500/40 p-1.5 mb-2.5" />
-                  <div className="w-20 sm:w-24 h-4 bg-secondary/80 rounded-md mb-1" />
-                  <div className="w-16 sm:w-20 h-3 bg-secondary/60 rounded-md" />
-                </div>
-                <div className="w-full h-28 sm:h-32 rounded-2xl border border-border/80 bg-card dark:bg-[#0d0d10] flex flex-col items-center justify-center p-3">
-                  <div className="w-6 h-8 bg-secondary/80 rounded-md mb-2" />
-                  <div className="w-16 h-4 bg-emerald-500/20 rounded-md mb-1" />
-                  <div className="w-14 h-3 bg-secondary/60 rounded-md" />
-                </div>
-              </div>
-
-            </div>
-          ) : entries.length > 0 ? (
-            <div className="flex items-end justify-center gap-3 sm:gap-5 w-full">
-              
-              {/* Rank 2 (Left) - Clickable to Open Profile */}
-              {top3[1] ? (
-                <div 
-                  onClick={() => setSelectedTrader(top3[1])}
-                  className="w-1/3 flex flex-col items-center cursor-pointer group"
-                >
-                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                    <PlanAvatarRing plan={top3[1].tier} shape="rounded-2xl" className="mb-2">
-                      <div 
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-secondary/70 dark:bg-[#18181b] p-1.5 overflow-hidden flex items-center justify-center transition-all"
-                        style={{ backgroundColor: getAvatarBg(top3[1].avatarUrl) }}
-                      >
-                        <img 
-                          src={getAvatarUrl(top3[1], "Trader2")} 
-                          alt={top3[1].name} 
-                          className="w-full h-full object-cover scale-105"
-                        />
-                      </div>
-                    </PlanAvatarRing>
-                    <div className="flex items-center gap-1.5 max-w-[130px]">
-                      <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate group-hover:text-primary transition-colors">
-                        {top3[1].name}
-                      </span>
-                      <PlanBadge plan={top3[1].tier} size="xs" />
-                    </div>
-                    <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
-                      Win Rate: {top3[1].winRate}%
-                    </span>
-                  </div>
-
-                  {/* Pedestal Box 2 (Medium Height) */}
-                  <div className="w-full h-32 sm:h-36 rounded-2xl border border-slate-300 dark:border-slate-700/80 bg-gradient-to-b from-slate-100 to-slate-50 dark:from-[#18181b] dark:to-[#0f0f12] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-slate-400 transition-colors">
-                    <span className="text-3xl sm:text-4xl font-black text-slate-600 dark:text-slate-300 font-mono leading-none">
-                      2
-                    </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[1])}`}>
-                      {formatProfit(top3[1], true)}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5 whitespace-nowrap truncate max-w-full text-center px-1">
-                      {formatReturnPercent(top3[1].returnPercent)} Return
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="w-1/3 flex flex-col items-center opacity-40">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-dashed border-border/80 mb-3 flex items-center justify-center text-xs text-muted-foreground font-mono">
-                    #2
-                  </div>
-                  <div className="w-full h-32 sm:h-36 rounded-2xl border border-dashed border-border/60 flex flex-col items-center justify-center p-3 text-[11px] text-muted-foreground text-center">
-                    Awaiting Rank 2
-                  </div>
-                </div>
-              )}
-
-              {/* Rank 1 (Center - Elevated & Crowned) - Clickable */}
-              {top3[0] ? (
-                <div 
-                  onClick={() => setSelectedTrader(top3[0])}
-                  className="w-1/3 flex flex-col items-center -translate-y-2 cursor-pointer group"
-                >
-                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                    <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-bold uppercase mb-2 shadow-2xs">
-                      <Medal size={11} className="stroke-[2.5]" />
-                      <span>Rank 1</span>
-                    </div>
-                    <PlanAvatarRing plan={top3[0].tier} shape="rounded-2xl" className="mb-2">
-                      <div 
-                        className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-500/10 dark:bg-[#1a1408] p-1.5 overflow-hidden flex items-center justify-center shadow-md shadow-amber-500/10"
-                        style={{ backgroundColor: getAvatarBg(top3[0].avatarUrl) }}
-                      >
-                        <img 
-                          src={getAvatarUrl(top3[0], "Leader")} 
-                          alt={top3[0].name} 
-                          className="w-full h-full object-cover scale-105"
-                        />
-                      </div>
-                    </PlanAvatarRing>
-                    <div className="flex items-center gap-1.5 max-w-[150px]">
-                      <span className="font-bold text-xs sm:text-base text-foreground text-center truncate group-hover:text-amber-500 transition-colors">
-                        {top3[0].name}
-                      </span>
-                      <PlanBadge plan={top3[0].tier} size="xs" />
-                    </div>
-                    <span className="text-[11px] text-amber-500 dark:text-amber-400 font-semibold mt-0.5">
-                      Win Rate: {top3[0].winRate}%
-                    </span>
-                  </div>
-
-                  {/* Pedestal Box 1 (Tallest Height) */}
-                  <div className="w-full h-40 sm:h-48 rounded-2xl border-2 border-amber-500/50 dark:border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-amber-500/5 dark:from-[#1a1408] dark:to-[#0f0c05] flex flex-col items-center justify-center p-4 shadow-sm relative overflow-hidden group-hover:border-amber-500/70 transition-colors">
-                    <span className="text-4xl sm:text-5xl font-black text-amber-500 font-mono leading-none">
-                      1
-                    </span>
-                    <span className={`text-base sm:text-lg font-black font-mono mt-2 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[0])}`}>
-                      {formatProfit(top3[0], true)}
-                    </span>
-                    <span className="text-xs text-amber-500 font-bold font-mono mt-1 whitespace-nowrap truncate max-w-full text-center px-1">
-                      {formatReturnPercent(top3[0].returnPercent)} Return
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="w-1/3 flex flex-col items-center -translate-y-2 opacity-40">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 border-dashed border-amber-500/40 mb-3 flex items-center justify-center text-xs text-amber-500 font-mono">
-                    #1
-                  </div>
-                  <div className="w-full h-40 sm:h-48 rounded-2xl border border-dashed border-amber-500/40 flex flex-col items-center justify-center p-4 text-[11px] text-muted-foreground text-center">
-                    Awaiting Rank 1
-                  </div>
-                </div>
-              )}
-
-              {/* Rank 3 (Right) - Clickable */}
-              {top3[2] ? (
-                <div 
-                  onClick={() => setSelectedTrader(top3[2])}
-                  className="w-1/3 flex flex-col items-center cursor-pointer group"
-                >
-                  <div className="flex flex-col items-center mb-3 transition-transform group-hover:scale-105">
-                    <PlanAvatarRing plan={top3[2].tier} shape="rounded-2xl" className="mb-2">
-                      <div 
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-orange-500/10 dark:bg-[#1a110a] p-1.5 overflow-hidden flex items-center justify-center transition-all"
-                        style={{ backgroundColor: getAvatarBg(top3[2].avatarUrl) }}
-                      >
-                        <img 
-                          src={getAvatarUrl(top3[2], "Trader3")} 
-                          alt={top3[2].name} 
-                          className="w-full h-full object-cover scale-105"
-                        />
-                      </div>
-                    </PlanAvatarRing>
-                    <div className="flex items-center gap-1.5 max-w-[130px]">
-                      <span className="font-bold text-xs sm:text-sm text-foreground text-center truncate group-hover:text-orange-500 transition-colors">
-                        {top3[2].name}
-                      </span>
-                      <PlanBadge plan={top3[2].tier} size="xs" />
-                    </div>
-                    <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
-                      Win Rate: {top3[2].winRate}%
-                    </span>
-                  </div>
-
-                  {/* Pedestal Box 3 (Shortest Height) */}
-                  <div className="w-full h-28 sm:h-32 rounded-2xl border border-amber-800/30 dark:border-amber-800/40 bg-gradient-to-b from-amber-950/5 to-transparent dark:from-[#1a110a] dark:to-[#0d0906] flex flex-col items-center justify-center p-3 shadow-xs group-hover:border-amber-700/50 transition-colors">
-                    <span className="text-3xl sm:text-4xl font-black text-amber-700 dark:text-amber-500 font-mono leading-none">
-                      3
-                    </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono mt-1.5 whitespace-nowrap truncate max-w-full text-center px-1 ${getItemProfitColor(top3[2])}`}>
-                      {formatProfit(top3[2], true)}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground font-mono mt-0.5 whitespace-nowrap truncate max-w-full text-center px-1">
-                      {formatReturnPercent(top3[2].returnPercent)} Return
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="w-1/3 flex flex-col items-center opacity-40">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-dashed border-border/80 mb-3 flex items-center justify-center text-xs text-muted-foreground font-mono">
-                    #3
-                  </div>
-                  <div className="w-full h-28 sm:h-32 rounded-2xl border border-dashed border-border/60 flex flex-col items-center justify-center p-3 text-[11px] text-muted-foreground text-center">
-                    Awaiting Rank 3
-                  </div>
-                </div>
-              )}
-
-            </div>
-          ) : (
-            <div className="p-12 text-center border border-dashed border-border rounded-2xl bg-card text-muted-foreground text-xs">
-              No verified broker trades logged for this period yet.
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: Sponsored Block (4 cols) */}
-        <div className="lg:col-span-4">
-          <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
-                  <Sparkles size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-foreground">Sponsored Block</h3>
-                  <p className="text-[11px] text-muted-foreground">Verified Trader Rewards &amp; Challenges</p>
-                </div>
-              </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                Sponsored
-              </span>
-            </div>
-
-            {/* Blurred prize content with "Looking for a Sponsor" / "Coming Soon" overlay */}
-            <div className="relative rounded-xl overflow-hidden border border-border/50 dark:border-[#1e1e24] bg-secondary/15 p-4 min-h-[310px] flex items-center justify-center">
-              {/* Underlying Blurred Prize Silhouette */}
-              <div className="w-full space-y-3 filter blur-[7px] opacity-25 select-none pointer-events-none font-mono text-xs">
-                {PRIZE_POOL.map((prize, idx) => (
-                  <div key={prize.rank} className="flex items-center justify-between">
-                    <span className={idx < 3 ? "font-bold text-foreground" : "text-muted-foreground"}>
-                      {prize.rank} Place
-                    </span>
-                    <span className={idx < 3 ? "text-emerald-500 font-bold" : "text-foreground"}>
-                      {currency === "USD" ? `$${prize.amountUsd}` : `₹${prize.amountInr.toLocaleString("en-IN")}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Overlay Badge */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 bg-background/40 dark:bg-[#0c0c0e]/50 backdrop-blur-[2px]">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center mb-3 shadow-lg shadow-amber-500/10">
-                  <Crown size={22} className="stroke-[2.2]" />
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
-                  Looking for a Sponsor
-                </span>
-                <p className="text-xs text-muted-foreground font-medium max-w-[210px] leading-relaxed">
-                  Partner with TradingLekha to sponsor verified top performers &amp; monthly challenges.
-                </p>
-                <div className="mt-4 flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold text-foreground/80 px-2.5 py-1 rounded-lg bg-card border border-border/70 shadow-2xs">
-                    Coming Soon
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* BOTTOM SECTION: TOP PERFORMERS CONTAINER */}
-      <div className="rounded-2xl border border-border/80 dark:border-[#222228] bg-card dark:bg-[#0c0c0e] p-5 sm:p-6 shadow-xs space-y-5">
-        
-        {/* Header with Title */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Trophy size={16} className="text-amber-500" />
-            <h3 className="text-base sm:text-lg font-semibold text-foreground">Top Performers</h3>
-          </div>
-          <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-muted-foreground">
-            {period === "daily" ? "Daily" : period === "weekly" ? "Weekly" : period === "monthly" ? "Monthly" : "All Time"}
-          </span>
-        </div>
-
-        {/* Search Filter Bar */}
-        <div className="relative">
-          <Search size={14} className="absolute left-3.5 top-3 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search trader by name or handle..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-border/70 dark:border-[#222228] bg-secondary/20 dark:bg-[#121215] text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-          />
-        </div>
-
-        {/* Performers Discrete Rows List */}
-        <div className="space-y-3">
-          {loading ? (
-            /* ACCURATE TOP PERFORMERS SKELETON */
-            <div className="space-y-3">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div 
-                  key={i} 
-                  className="rounded-xl border border-border/70 dark:border-[#1f1f24] bg-card dark:bg-[#111114] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
-                >
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-secondary/80 border border-border/60 shrink-0" />
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-secondary/80 border border-border/60 shrink-0" />
-                    <div className="space-y-2 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <div className="w-28 sm:w-36 h-4 bg-secondary/80 rounded-md" />
-                        <div className="w-20 h-4 rounded-full bg-rose-500/10" />
-                        <div className="w-16 h-4 rounded-full bg-emerald-500/10" />
-                      </div>
-                      <div className="w-48 sm:w-64 h-3 bg-secondary/60 rounded-md" />
-                    </div>
-                  </div>
-                  <div className="flex sm:flex-col items-end gap-1.5 shrink-0">
-                    <div className="w-12 h-2.5 bg-secondary/60 rounded" />
-                    <div className="w-20 sm:w-24 h-5 bg-emerald-500/20 rounded-md" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : filteredEntries.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-              No traders found matching "{searchQuery}".
-            </div>
-          ) : (
-            <LazyViewportSection minHeight="280px">
-            <div className="space-y-2.5">
-            {filteredEntries.map((item) => {
-              const rankNum = Number(item.rank);
-              const isCurrentUser = currentUserEntry?.userId === item.userId;
-
+        {/* Responsive Controls: Desktop single centered row / Mobile stacked */}
+        <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+          {/* Period Pill with sliding switcher */}
+          <div className="w-full sm:w-auto inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border/80 relative">
+            {(
+              [
+                { id: "weekly", label: "Weekly" },
+                { id: "monthly", label: "This month" },
+                { id: "allTime", label: "All time" },
+              ] as const
+            ).map((tab) => {
+              const active = period === tab.id;
               return (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedTrader(item)}
-                  className={`rounded-xl border p-3.5 sm:p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group ${
-                    isCurrentUser 
-                      ? "border-primary/60 bg-primary/5 shadow-xs" 
-                      : "border-border/70 dark:border-[#1f1f24] bg-card dark:bg-[#111114] hover:border-border hover:dark:border-[#2e2e36] hover:scale-[1.005]"
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setPeriod(tab.id)}
+                  className={`relative flex-1 sm:flex-none px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {/* Left info */}
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                    
-                    {/* Rank Box with Metallic Accents for Top Performers */}
-                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-mono text-xs shrink-0 ${
-                      rankNum === 1
-                        ? "border border-amber-500/50 bg-amber-500/10 text-amber-500 font-black shadow-2xs"
-                        : rankNum === 2
-                        ? "border border-slate-300 dark:border-slate-600 bg-slate-200/50 dark:bg-slate-700/30 text-slate-700 dark:text-slate-200 font-black"
-                        : rankNum === 3
-                        ? "border border-amber-700/40 dark:border-amber-700/50 bg-amber-700/10 text-amber-700 dark:text-amber-500 font-black"
-                        : rankNum > 0 && rankNum <= 10
-                        ? "border border-border/80 bg-secondary/80 text-foreground font-bold"
-                        : "border border-border/50 bg-secondary/40 text-muted-foreground font-semibold"
-                    }`}>
-                      {typeof item.rank === "number" && item.rank > 0 ? item.rank : "—"}
-                    </div>
-
-                    {/* Notionist Avatar Box with Plan Ring */}
-                    <PlanAvatarRing plan={item.tier} shape="rounded-xl">
-                      <div 
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-secondary/60 dark:bg-[#1c1c21] overflow-hidden shrink-0 flex items-center justify-center p-1 transition-transform group-hover:scale-105"
-                        style={{ backgroundColor: getAvatarBg(item.avatarUrl) }}
-                      >
-                        <img
-                          src={getAvatarUrl(item, item.name)}
-                          alt={item.name}
-                          className="w-full h-full object-cover scale-105"
-                        />
-                      </div>
-                    </PlanAvatarRing>
-
-                    {/* Trader Name & Badges */}
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-xs sm:text-sm text-foreground truncate max-w-[140px] sm:max-w-[200px] group-hover:text-primary transition-colors">
-                          {item.name}
-                        </span>
-
-                        {/* Plan Badge (Pro = Blue, Premium = Gold) */}
-                        <PlanBadge plan={item.tier} size="xs" />
-
-                        {/* Win Streak Badge - Clean, Non-Glossy */}
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                          <Flame size={10} className="fill-rose-500 text-rose-500" />
-                          <span>{item.winStreak || 5} Streak</span>
-                        </span>
-
-                        {/* Verification Status */}
-                        {item.isVerified || item.verificationBadge === "VERIFIED" ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
-                            <span>Verified</span>
-                            <Check size={12} className="stroke-[2.5]" />
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/75">
-                            <span>Unverified</span>
-                          </span>
-                        )}
-
-                        {isCurrentUser && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase">
-                            YOU
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Sub-metrics with Clean Dots */}
-                      <p className="text-[11px] text-muted-foreground font-mono truncate">
-                        Win Rate: <strong className="text-foreground font-medium">{item.winRate}%</strong> • PF: {item.profitFactor || 2.1} • {item.totalTrades} Verified Trades • Return: <span className={`font-bold ${getReturnPercentColor(item.returnPercent)}`}>{formatReturnPercent(item.returnPercent)}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Right: Net PNL Amount */}
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 pt-2 sm:pt-0 border-border/40 shrink-0">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
-                      NET PNL
-                    </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono tracking-tight ${getItemProfitColor(item)}`}>
-                      {formatProfit(item)}
-                    </span>
-                  </div>
-                </div>
+                  {active && (
+                    <motion.div
+                      layoutId="leaderboard-period-pill"
+                      className="absolute inset-0 rounded-full bg-card border border-border/80 shadow-xs"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
               );
             })}
+          </div>
+
+          {/* Mode Pill + Refresh */}
+          <div className="w-full sm:w-auto flex items-center justify-center gap-2">
+            <div className="flex-1 sm:flex-none inline-flex items-center p-1 rounded-full bg-secondary/80 border border-border/80 relative">
+              {(
+                [
+                  { id: "community", label: "Community", icon: Users },
+                  { id: "verified", label: "Verified · Soon", icon: ShieldCheck },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = rankingMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setRankingMode(tab.id)}
+                    className={`relative flex-1 sm:flex-none px-4 py-1.5 rounded-full text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {active && (
+                      <motion.div
+                        layoutId="leaderboard-mode-pill"
+                        className="absolute inset-0 rounded-full bg-card border border-border/80 shadow-xs"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      />
+                    )}
+                    <Icon size={13} className={`relative z-10 ${active && tab.id === "community" ? "text-emerald-500" : ""}`} />
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
-            </LazyViewportSection>
-          )}
+
+            <button
+              type="button"
+              onClick={() => fetchLeaderboard(true)}
+              disabled={isRefreshing || loading || rankingMode === "verified"}
+              className="w-9 h-9 rounded-full bg-card border border-border/80 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title={rankingMode === "verified" ? "Verified rankings coming soon" : "Refresh leaderboard"}
+              aria-label="Refresh leaderboard"
+            >
+              <RefreshCw size={14} className={isRefreshing ? "animate-spin text-emerald-500" : ""} />
+            </button>
+          </div>
         </div>
 
-      </div>
+        {/* Weekly Date Switcher */}
+        {rankingMode === "community" && period === "weekly" && (
+          <div className="inline-flex flex-wrap items-center justify-center gap-2">
+            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-card border border-border/80 text-xs font-medium text-foreground">
+              <button
+                type="button"
+                onClick={() => shiftWeek(-7)}
+                className="p-1 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Previous week"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="px-1.5 tabular-nums whitespace-nowrap">{formatWeekLabel(weekKey)}</span>
+              <button
+                type="button"
+                onClick={() => shiftWeek(7)}
+                className="p-1 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Next week"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
 
-      {/* STICKY BOTTOM USER STANDING BAR (Shown for all logged-in users: unverified & verified) */}
-      {currentUserEntry && (() => {
-        const isUserVerified = Boolean(currentUserEntry.isVerified || currentUserEntry.verificationBadge === "VERIFIED");
-        const hasNumericRank = typeof currentUserEntry.rank === "number" && currentUserEntry.rank > 0;
-        const pfDisplay = currentUserEntry.profitFactor != null ? currentUserEntry.profitFactor : "—";
+            {isNotCurrentWeek && (
+              <button
+                type="button"
+                onClick={() => setWeekKey(currentWeekKey)}
+                className="px-3 py-1.5 rounded-full bg-card border border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                This week
+              </button>
+            )}
+          </div>
+        )}
+      </header>
 
-        return (
-          <div
-            onClick={() => setSelectedTrader(currentUserEntry)}
-            className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 sm:left-6 sm:right-6 md:sticky md:bottom-4 md:left-auto md:right-auto z-40 md:mt-6 cursor-pointer"
+      {/* VERIFIED RANKING — COMING SOON */}
+      {rankingMode === "verified" ? (
+        <div className="rounded-[24px] border border-border bg-card px-6 py-14 sm:py-20 text-center space-y-4 shadow-xs">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-500">
+            <ShieldCheck size={28} strokeWidth={1.9} />
+          </div>
+          <div className="space-y-2 max-w-md mx-auto">
+            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-secondary border border-border text-[11px] font-semibold text-muted-foreground">
+              <Lock size={10} />
+              Coming soon
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold text-foreground">
+              Verified Leaderboard
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              Compete with traders whose performance is verified through supported broker connections.
+            </p>
+          </div>
+          <div className="pt-4 border-t border-border/70 max-w-md mx-auto text-[11px] text-muted-foreground font-medium">
+            Verified trades · Authentic performance · Official rankings
+          </div>
+          <button
+            type="button"
+            onClick={() => setRankingMode("community")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <div className="rounded-2xl border border-primary/40 bg-card/95 dark:bg-[#111114]/95 backdrop-blur-md p-3.5 sm:p-4 shadow-[0_12px_36px_-8px_rgba(0,0,0,0.28)] dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.65)] hover:border-primary/80 transition-all active:scale-[0.995] ring-1 ring-primary/10">
-              {/* Mobile View */}
-              <div className="sm:hidden flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                      {hasNumericRank ? `#${currentUserEntry.rank}` : "—"}
-                    </div>
-                    <PlanAvatarRing plan={currentUserEntry.tier} shape="rounded-xl">
-                      <div
-                        className="w-9 h-9 rounded-xl border border-border overflow-hidden shrink-0"
-                        style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
-                          alt={currentUserEntry.name}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    </PlanAvatarRing>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-foreground truncate">
-                          {currentUserEntry.name}
-                        </span>
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase shrink-0 font-mono">
-                          YOU
-                        </span>
-                        <PlanBadge plan={currentUserEntry.tier} size="xs" />
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {isUserVerified ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-500 dark:text-emerald-400">
-                            <span>Verified</span>
-                            <Check size={10} className="stroke-[2.5]" />
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            <span>Unverified Progress</span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
+            <span>View Community Ranking</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Responsive Top-3 Podium (Desktop: 3-col stepped; Mobile: #1 full width on top, #2 & #3 below) */}
+          {loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 items-end animate-pulse">
+              <div className="col-span-2 sm:col-span-1 sm:order-2 h-[250px] sm:h-[290px] rounded-2xl bg-card border border-amber-500/25" />
+              <div className="sm:order-1 h-[190px] sm:h-[240px] rounded-2xl bg-card border border-border" />
+              <div className="sm:order-3 h-[190px] sm:h-[230px] rounded-2xl bg-card border border-border" />
+            </div>
+          ) : top3.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5 items-end pt-3">
+              {/* Rank I — Center on Desktop, Full-width Top on Mobile */}
+              {top3[0] && (
+                <button
+                  type="button"
+                  onClick={() => openTraderCard(top3[0])}
+                  className="relative col-span-2 sm:col-span-1 sm:order-2 w-full rounded-2xl border border-amber-500/45 bg-gradient-to-b from-amber-500/10 via-card to-card px-5 pt-7 pb-6 sm:pt-8 sm:pb-7 flex flex-col items-center text-center shadow-xs transition-all hover:border-amber-500/75 cursor-pointer"
+                >
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-card border border-amber-500/40 text-amber-500 shadow-xs">
+                    <Crown size={18} className="stroke-[2]" />
                   </div>
-
-                  <div className="text-right shrink-0">
-                    <span className="text-[9px] font-mono text-muted-foreground block uppercase tracking-wider leading-none mb-1">
-                      Net PNL
-                    </span>
-                    <span className={`text-xs font-bold font-mono leading-none tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
-                      {formatProfit(currentUserEntry)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50 text-[10px] font-mono text-muted-foreground">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <span>WR: <strong className="text-foreground">{currentUserEntry.winRate}%</strong></span>
-                    <span>•</span>
-                    <span>PF: <strong className="text-foreground">{pfDisplay}</strong></span>
-                    <span>•</span>
-                    <span>{currentUserEntry.totalTrades}t</span>
-                    <span>•</span>
-                    <span className={`font-bold ${getReturnPercentColor(currentUserEntry.returnPercent)}`}>
-                      {formatReturnPercent(currentUserEntry.returnPercent)}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-primary font-sans font-semibold shrink-0">
-                    View →
+                  <span className="text-[11px] font-mono font-bold tracking-[0.2em] text-amber-500 mb-3">
+                    #1
                   </span>
-                </div>
-              </div>
-
-              {/* Desktop View */}
-              <div className="hidden sm:flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-primary text-primary-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                    {hasNumericRank ? `#${currentUserEntry.rank}` : "—"}
-                  </div>
-                  <PlanAvatarRing plan={currentUserEntry.tier} shape="rounded-xl">
+                  <PlanAvatarRing plan={top3[0].tier} shape="circle">
                     <div
-                      className="w-11 h-11 rounded-xl bg-secondary/60 dark:bg-[#1c1c21] overflow-hidden shrink-0 flex items-center justify-center p-0.5"
-                      style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                      className="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full overflow-hidden flex items-center justify-center bg-secondary"
+                      style={{ backgroundColor: getAvatarBg(top3[0].avatarUrl) }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
-                        alt={currentUserEntry.name}
-                        className="w-full h-full object-cover rounded-lg"
-                      />
+                      <img src={getAvatarUrl(top3[0], "Trader1")} alt={top3[0].name} className="w-full h-full object-cover" />
                     </div>
                   </PlanAvatarRing>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-foreground truncate max-w-[200px]">
-                        {currentUserEntry.name}
+                  <span className="mt-3.5 text-sm sm:text-base font-bold text-foreground truncate max-w-full">
+                    {top3[0].name}
+                  </span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <PlanBadge plan={top3[0].tier} size="xs" />
+                    <span className="text-[11px] text-muted-foreground">
+                      · {top3[0].activeDays ?? 0} active days
+                    </span>
+                  </div>
+                  <span className="mt-4 text-4xl sm:text-5xl font-extrabold font-mono leading-none text-amber-500 tabular-nums">
+                    {formatScore(top3[0].disciplineScore)}
+                  </span>
+                  <span className="mt-1.5 text-[11px] text-muted-foreground">Discipline score</span>
+                </button>
+              )}
+
+              {/* Rank II — Left on Desktop, Bottom-Left on Mobile */}
+              {top3[1] ? (
+                <button
+                  type="button"
+                  onClick={() => openTraderCard(top3[1])}
+                  className="sm:order-1 w-full rounded-2xl border border-border bg-card px-4 py-5 sm:py-6 flex flex-col items-center text-center shadow-xs transition-all hover:border-foreground/25 cursor-pointer"
+                >
+                  <span className="text-[11px] font-mono font-bold tracking-[0.2em] text-muted-foreground mb-2.5">
+                    #2
+                  </span>
+                  <PlanAvatarRing plan={top3[1].tier} shape="circle">
+                    <div
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center bg-secondary"
+                      style={{ backgroundColor: getAvatarBg(top3[1].avatarUrl) }}
+                    >
+                      <img src={getAvatarUrl(top3[1], "Trader2")} alt={top3[1].name} className="w-full h-full object-cover" />
+                    </div>
+                  </PlanAvatarRing>
+                  <span className="mt-3 text-xs sm:text-sm font-bold text-foreground truncate max-w-full">
+                    {top3[1].name}
+                  </span>
+                  <div className="flex items-center gap-1 mt-1 text-[10px] text-muted-foreground">
+                    <span>{getTierLabel(top3[1].tier)}</span>
+                    <span>·</span>
+                    <span>{top3[1].activeDays ?? 0}d</span>
+                  </div>
+                  <span className="mt-3 text-3xl sm:text-4xl font-extrabold font-mono leading-none text-foreground tabular-nums">
+                    {formatScore(top3[1].disciplineScore)}
+                  </span>
+                  <span className="mt-1.5 text-[10px] sm:text-[11px] text-muted-foreground">Discipline score</span>
+                </button>
+              ) : (
+                <div className="sm:order-1 w-full h-[190px] sm:h-[230px] rounded-2xl border border-dashed border-border flex flex-col items-center justify-center text-muted-foreground text-xs font-mono">
+                  #2 Open
+                </div>
+              )}
+
+              {/* Rank III — Right on Desktop, Bottom-Right on Mobile */}
+              {top3[2] ? (
+                <button
+                  type="button"
+                  onClick={() => openTraderCard(top3[2])}
+                  className="sm:order-3 w-full rounded-2xl border border-border bg-card px-4 py-5 sm:py-5 flex flex-col items-center text-center shadow-xs transition-all hover:border-foreground/25 cursor-pointer"
+                >
+                  <span className="text-[11px] font-mono font-bold tracking-[0.2em] text-orange-400 mb-2.5">
+                    #3
+                  </span>
+                  <PlanAvatarRing plan={top3[2].tier} shape="circle">
+                    <div
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center bg-secondary"
+                      style={{ backgroundColor: getAvatarBg(top3[2].avatarUrl) }}
+                    >
+                      <img src={getAvatarUrl(top3[2], "Trader3")} alt={top3[2].name} className="w-full h-full object-cover" />
+                    </div>
+                  </PlanAvatarRing>
+                  <span className="mt-3 text-xs sm:text-sm font-bold text-foreground truncate max-w-full">
+                    {top3[2].name}
+                  </span>
+                  <div className="flex items-center gap-1 mt-1 text-[10px] text-muted-foreground">
+                    <span>{getTierLabel(top3[2].tier)}</span>
+                    <span>·</span>
+                    <span>{top3[2].activeDays ?? 0}d</span>
+                  </div>
+                  <span className="mt-3 text-3xl sm:text-4xl font-extrabold font-mono leading-none text-orange-400 tabular-nums">
+                    {formatScore(top3[2].disciplineScore)}
+                  </span>
+                  <span className="mt-1.5 text-[10px] sm:text-[11px] text-muted-foreground">Discipline score</span>
+                </button>
+              ) : (
+                <div className="sm:order-3 w-full h-[190px] sm:h-[220px] rounded-2xl border border-dashed border-border flex flex-col items-center justify-center text-muted-foreground text-xs font-mono">
+                  #3 Open
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {/* Ranked Table (Rank, Trader, Tier, Active days, Discipline Score ONLY) */}
+          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-2.5 border-b border-border/70 bg-secondary/35 text-[11px] font-medium text-muted-foreground">
+              <span>Trader</span>
+              <span>Discipline score</span>
+            </div>
+
+            {loading ? (
+              <div className="p-4 space-y-2 animate-pulse">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-12 rounded-xl bg-secondary/70" />
+                ))}
+              </div>
+            ) : entries.length === 0 ? (
+              <div className="px-6 py-12 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-foreground">
+                  No eligible traders ranked {periodPhrase} yet.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Requires {minTradesReq}+ closed trades across {minDaysReq}+ active days.
+                </p>
+              </div>
+            ) : restEntries.length === 0 ? (
+              <div className="px-6 py-6 text-center text-xs text-muted-foreground">
+                Only the top {top3.length} {top3.length === 1 ? "trader has" : "traders have"} qualified {periodPhrase}.
+              </div>
+            ) : (
+              <div className="divide-y divide-border/60">
+                {restEntries.map((item) => {
+                  const isSelf = currentUserEntry?.userId === item.userId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => openTraderCard(item)}
+                      className={`w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        isSelf ? "bg-emerald-500/[0.06] hover:bg-emerald-500/10" : "hover:bg-secondary/45"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-6 text-xs font-mono font-bold text-muted-foreground tabular-nums shrink-0 text-center">
+                          {item.rank}
+                        </span>
+                        <PlanAvatarRing plan={item.tier} shape="circle">
+                          <div
+                            className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-secondary"
+                            style={{ backgroundColor: getAvatarBg(item.avatarUrl) }}
+                          >
+                            <img src={getAvatarUrl(item, item.name)} alt={item.name} className="w-full h-full object-cover" />
+                          </div>
+                        </PlanAvatarRing>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs sm:text-sm font-bold text-foreground truncate">
+                              {item.name}
+                            </p>
+                            {isSelf && (
+                              <span className="px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[9px] font-bold uppercase font-mono shrink-0">
+                                You
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            {getTierLabel(item.tier)} · {item.activeDays ?? 0} active days
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="text-lg sm:text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                        {formatScore(item.disciplineScore)}
                       </span>
-                      <PlanBadge plan={currentUserEntry.tier} size="xs" />
-                      {isUserVerified ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400">
-                          <span>Verified</span>
-                          <Check size={12} className="stroke-[2.5]" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Eligibility Footnote */}
+          <p className="text-center text-[11px] text-muted-foreground">
+            Scores are self-reported and unverified. You need {minTradesReq}+ closed trades across {minDaysReq}+ active days to be ranked.
+          </p>
+
+          {/* Sticky Bottom Standing Card (Top-3 Celebration OR Unranked Progress Bar) */}
+          {currentUserEntry && (
+            <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 z-30">
+              {selfRankNum && selfRankNum <= 3 ? (
+                /* Top-3 Celebratory View (matching PDF page 5) */
+                <button
+                  type="button"
+                  onClick={() => openTraderCard(currentUserEntry)}
+                  className={`w-full rounded-2xl border px-6 py-5 text-center transition-colors cursor-pointer bg-card/95 backdrop-blur-xl shadow-lg ${
+                    selfRankNum === 1
+                      ? "border-amber-500/50 hover:border-amber-500/80"
+                      : selfRankNum === 2
+                      ? "border-slate-400/50 hover:border-slate-300"
+                      : "border-orange-400/50 hover:border-orange-400/80"
+                  }`}
+                >
+                  <div className="flex flex-col items-center gap-1">
+                    {selfRankNum === 1 ? (
+                      <Crown size={20} className="text-amber-500 stroke-[2]" />
+                    ) : (
+                      <span
+                        className={`text-xs font-mono font-bold tracking-[0.2em] ${
+                          selfRankNum === 2 ? "text-muted-foreground" : "text-orange-400"
+                        }`}
+                      >
+                        #{selfRankNum}
+                      </span>
+                    )}
+                    <h3 className="text-lg sm:text-xl font-bold text-foreground">
+                      {selfRankNum === 1
+                        ? "You hold the crown"
+                        : selfRankNum === 2
+                        ? "Second to one"
+                        : "Among the top three"}
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {selfRankNum === 1
+                        ? `First place ${periodPhrase}`
+                        : selfRankNum === 2
+                        ? `Second place ${periodPhrase}`
+                        : `Third place ${periodPhrase}`}
+                    </p>
+                    <span
+                      className={`mt-1 text-4xl font-extrabold font-mono leading-none tabular-nums ${
+                        selfRankNum === 1
+                          ? "text-amber-500"
+                          : selfRankNum === 2
+                          ? "text-foreground"
+                          : "text-orange-400"
+                      }`}
+                    >
+                      {formatScore(currentUserEntry.disciplineScore)}
+                    </span>
+                    <span className="text-xs font-medium text-foreground mt-0.5">
+                      {currentUserEntry.name}
+                    </span>
+                  </div>
+                </button>
+              ) : (
+                /* Standing Bar (matching PDF pages 1, 3, 4 in native theme) */
+                <button
+                  type="button"
+                  onClick={() => openTraderCard(currentUserEntry)}
+                  className="w-full rounded-2xl border border-amber-500/35 bg-card/95 backdrop-blur-xl shadow-lg px-4 sm:px-5 py-3.5 text-left hover:border-amber-500/65 transition-colors cursor-pointer"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="hidden sm:block">
+                          <PlanAvatarRing plan={currentUserEntry.tier} shape="circle">
+                            <div
+                              className="w-10 h-10 rounded-full overflow-hidden shrink-0 bg-secondary"
+                              style={{ backgroundColor: getAvatarBg(currentUserEntry.avatarUrl) }}
+                            >
+                              <img
+                                src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
+                                alt={currentUserEntry.name}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          </PlanAvatarRing>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-foreground truncate">
+                            {currentUserEntry.name}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {selfRankNum ? `You · Rank #${selfRankNum}` : "You · Not ranked yet"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Mobile Score + Chevron */}
+                      <div className="flex sm:hidden items-center gap-2.5 shrink-0">
+                        <div className="text-right">
+                          <span className="text-2xl font-extrabold font-mono leading-none text-amber-500 tabular-nums block">
+                            {formatScore(currentUserEntry.disciplineScore)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">Your score</span>
+                        </div>
+                        <span className="w-8 h-8 rounded-full border border-border bg-secondary/60 flex items-center justify-center text-muted-foreground">
+                          <ChevronUp size={15} />
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                          Unverified
+                      </div>
+                    </div>
+
+                    {/* Center Segmented Progress Bar (when unranked) */}
+                    {!currentUserEntry.isEligible && (
+                      <div className="flex-1 sm:max-w-[340px] space-y-1.5">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {unrankedPrompt}
+                        </p>
+                        <div
+                          className="grid gap-1.5"
+                          style={{ gridTemplateColumns: `repeat(${totalSegments}, minmax(0, 1fr))` }}
+                        >
+                          {Array.from({ length: totalSegments }).map((_, i) => (
+                            <span
+                              key={i}
+                              className={`h-1.5 rounded-full ${
+                                i < filledSegments ? "bg-amber-500" : "bg-secondary"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Desktop Score + Chevron */}
+                    <div className="hidden sm:flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <span className="text-2xl font-extrabold font-mono leading-none text-amber-500 tabular-nums block">
+                          {formatScore(currentUserEntry.disciplineScore)}
                         </span>
-                      )}
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary text-primary-foreground uppercase font-mono">
-                        YOU
+                        <span className="text-[10px] text-muted-foreground">Your score</span>
+                      </div>
+                      <span className="w-8 h-8 rounded-full border border-border bg-secondary/60 flex items-center justify-center text-muted-foreground">
+                        <ChevronUp size={15} />
                       </span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground font-mono truncate">
-                      Win Rate: <strong className="text-foreground font-medium">{currentUserEntry.winRate}%</strong> • PF: <strong className="text-foreground font-medium">{pfDisplay}</strong> • {currentUserEntry.totalTrades} {isUserVerified ? "Verified" : "Unverified"} Trades • Return: <span className={`font-bold ${getReturnPercentColor(currentUserEntry.returnPercent)}`}>{formatReturnPercent(currentUserEntry.returnPercent)}</span>
-                    </p>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-4 shrink-0">
-                  <div className="text-right">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground block">
-                      NET PNL
-                    </span>
-                    <span className={`text-sm sm:text-base font-bold font-mono tracking-tight tabular-nums ${getItemProfitColor(currentUserEntry)}`}>
-                      {formatProfit(currentUserEntry)}
-                    </span>
-                  </div>
-                </div>
-              </div>
+                </button>
+              )}
             </div>
-          </div>
-        );
-      })()}
+          )}
+        </>
+      )}
 
-      {/* TRADER PROFILE POPUP MODAL (Portaled to document.body so it always centers in viewport) */}
+      {/* Personal Progress / Community Trader Card Modal (Native Frosted Grainient Card) */}
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
             {selectedTrader && (() => {
-              const handleSlug =
-                selectedTrader.name
-                  ?.toLowerCase()
-                  .replace(/[^a-z0-9]+/g, "") || "trader";
-              const isSelectedVerified = Boolean(
-                selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED"
-              );
-              const hasTrades = Number(selectedTrader.totalTrades || 0) > 0;
+              const isSelf = currentUserEntry?.userId === selectedTrader.userId;
+              const breakdown = selectedTrader.breakdown || [];
+
               return (
                 <div
                   onClick={(e) => {
@@ -1268,9 +756,8 @@ export default function LeaderboardPage() {
                     animate={{ scale: 1, opacity: 1, y: 0 }}
                     exit={{ scale: 0.95, opacity: 0, y: 10 }}
                     transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                    className="relative rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-3 sm:p-4"
+                    className="relative rounded-3xl max-w-lg w-full max-h-[90vh] overflow-hidden shadow-2xl p-3 sm:p-4 flex flex-col"
                   >
-                    {/* Full Persona Ocean Blue Grainient Backdrop */}
                     <div className="pointer-events-none absolute inset-0 z-0 rounded-3xl overflow-hidden">
                       <Grainient
                         colors={["#bfdbfe", "#60a5fa", "#2563eb"]}
@@ -1286,211 +773,207 @@ export default function LeaderboardPage() {
                       />
                     </div>
 
-                    {/* Frosted Glass Inner Card */}
-                    <div className="relative z-10 rounded-[22px] border border-white/60 dark:border-white/15 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl shadow-[0_12px_40px_rgba(15,23,42,0.12)]">
-                      {/* Top Row: Rank Badge + Close Button */}
-                      <div className="px-6 pt-5 flex items-center justify-between gap-3">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/15 text-[11px] font-bold tracking-wide text-foreground">
+                    <div className="relative z-10 min-h-0 flex-1 overflow-y-auto rounded-[22px] border border-white/60 dark:border-white/15 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-xl shadow-[0_12px_40px_rgba(15,23,42,0.12)] p-5 sm:p-6 space-y-5">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/15 text-[11px] font-bold tracking-wide text-foreground">
                           <Trophy size={12} className="text-amber-500" />
                           <span>
-                            {typeof selectedTrader.rank === "number" && selectedTrader.rank > 0
-                              ? `Rank #${selectedTrader.rank} · Verified`
-                              : isSelectedVerified
-                              ? "Rank — · Verified"
-                              : "Unverified · Personal Progress"}
+                            {typeof selectedTrader.rank === "number"
+                              ? `Community Rank #${selectedTrader.rank}`
+                              : "Not ranked yet"}
                           </span>
-                        </div>
-
+                        </span>
                         <button
+                          type="button"
                           onClick={() => setSelectedTrader(null)}
                           className="p-2 rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/15 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                          title="Close Profile"
+                          aria-label="Close Profile"
                         >
                           <X size={16} />
                         </button>
                       </div>
 
-                      {/* Identity Row */}
-                      <div className="px-6 sm:px-7 pt-4 relative z-10">
-                        <div className="flex items-center gap-4">
-                          <PlanAvatarRing
-                            plan={selectedTrader.tier}
-                            shape="rounded-2xl"
-                            className="rounded-2xl shrink-0 shadow-sm"
+                      <div className="flex flex-col items-center text-center gap-2">
+                        <PlanAvatarRing plan={selectedTrader.tier} shape="rounded-2xl" className="shadow-sm">
+                          <div
+                            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-card overflow-hidden flex items-center justify-center"
+                            style={{ backgroundColor: getAvatarBg(selectedTrader.avatarUrl) }}
                           >
-                            <div
-                              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-card overflow-hidden flex items-center justify-center"
-                              style={{ backgroundColor: getAvatarBg(selectedTrader.avatarUrl) }}
-                            >
                             <img
                               src={getAvatarUrl(selectedTrader, selectedTrader.name)}
                               alt={selectedTrader.name}
-                              className="w-full h-full object-cover scale-105"
+                              className="w-full h-full object-cover"
                             />
                           </div>
                         </PlanAvatarRing>
-
-                        <div className="min-w-0 flex-1 pb-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">
-                              {selectedTrader.name}
-                            </h3>
-                            <PlanBadge plan={selectedTrader.tier} size="sm" />
-                            {(selectedTrader.isVerified || selectedTrader.verificationBadge === "VERIFIED") && (
-                              <ShieldCheck size={15} className="text-emerald-500 shrink-0" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2.5 mt-1 text-[11px] text-muted-foreground">
-                            <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
-                              <Flame size={11} className="text-orange-500" />
-                              <span>{selectedTrader.winStreak != null ? `${selectedTrader.winStreak}d streak` : "—"}</span>
-                            </span>
-                            <span>·</span>
-                            <span>
-                              {hasTrades
-                                ? `${selectedTrader.totalTrades} ${isSelectedVerified ? "verified" : "unverified"} trades`
-                                : "— trades"}
-                            </span>
-                          </div>
+                        <div className="flex items-center gap-2 flex-wrap justify-center">
+                          <h3 className="text-lg sm:text-xl font-bold text-foreground">
+                            {selectedTrader.name}
+                          </h3>
+                          <PlanBadge plan={selectedTrader.tier} size="sm" />
                         </div>
+                        <p className="text-xs text-muted-foreground">Community Trader · Unverified</p>
                       </div>
 
-                      <p className="text-xs text-muted-foreground mt-3.5 leading-relaxed">
-                        {selectedTrader.bio || "—"}
-                      </p>
-                    </div>
-
-                    {/* Public Performance Statistics Grid (Simple & Clean Tiles) */}
-                    <div className="p-6 sm:p-7 space-y-5">
+                      {/* 4 Core Tiles ONLY */}
                       <div className="grid grid-cols-2 gap-3 font-mono">
-                        {/* Card 1: Net P&L */}
-                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
+                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Net Profit &amp; Loss
+                            Community Rank
                           </span>
-                          <div className="flex items-center gap-1.5">
-                            {isPnlHidden(selectedTrader) ? (
-                              <span className="text-sm font-bold text-muted-foreground flex items-center gap-1 font-sans">
-                                <Lock size={12} />
-                                Private
+                          <span className="text-xl font-extrabold text-foreground block">
+                            {typeof selectedTrader.rank === "number" ? `#${selectedTrader.rank}` : "—"}
+                          </span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Discipline Score
+                          </span>
+                          <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 block tabular-nums">
+                            {formatScore(selectedTrader.disciplineScore)}
+                            <span className="text-xs font-medium text-muted-foreground">/100</span>
+                          </span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Total Trades
+                          </span>
+                          <span className="text-xl font-extrabold text-foreground block tabular-nums">
+                            {selectedTrader.totalTrades}
+                          </span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Active Days
+                          </span>
+                          <span className="text-xl font-extrabold text-foreground block tabular-nums">
+                            {selectedTrader.activeDays ?? 0}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Unlock Ranking Checklist (Self when unranked) */}
+                      {isSelf && !selectedTrader.isEligible && (() => {
+                        const checklist = [
+                          { label: `Closed trades (${selectedTrader.totalTrades}/${minTradesReq})`, met: selectedTrader.totalTrades >= minTradesReq },
+                          { label: `Active days (${selectedTrader.activeDays ?? 0}/${minDaysReq})`, met: (selectedTrader.activeDays ?? 0) >= minDaysReq },
+                          { label: "Valid Discipline Score (> 0)", met: Number(selectedTrader.disciplineScore || 0) > 0 },
+                          { label: "Public participation enabled", met: selectedTrader.leaderboardPrivacy !== "PRIVATE" },
+                        ];
+                        return (
+                          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                                <Lock size={13} className="text-amber-500" />
+                                Unlock Ranking
                               </span>
-                            ) : !hasTrades ? (
-                              <span className="text-base sm:text-lg font-bold text-muted-foreground">
-                                —
+                              <span className="text-[10px] font-mono font-semibold text-amber-600 dark:text-amber-400 capitalize">
+                                {periodPhrase}
                               </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {checklist.map((item) => (
+                                <div key={item.label} className="flex items-center justify-between text-[11px]">
+                                  <span className={item.met ? "text-foreground font-medium" : "text-muted-foreground"}>
+                                    {item.label}
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                                      item.met
+                                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                        : "bg-secondary text-muted-foreground"
+                                    }`}
+                                  >
+                                    {item.met ? "Done" : "Pending"}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Collapsible Discipline Breakdown (starts collapsed; locked for Essential) */}
+                      <div className="rounded-2xl border border-border/80 bg-secondary/25 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setShowBreakdown((v) => !v)}
+                          className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-foreground cursor-pointer"
+                        >
+                          <span>Discipline Breakdown</span>
+                          {showBreakdown ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </button>
+
+                        {showBreakdown && (
+                          <div className="px-4 pb-4 space-y-3 border-t border-border/60 pt-3">
+                            {isViewerEssential ? (
+                              <div className="rounded-xl border border-dashed border-amber-500/40 bg-amber-500/5 p-4 text-center space-y-2.5">
+                                <Lock size={18} className="mx-auto text-amber-500" />
+                                <p className="text-xs font-semibold text-foreground">
+                                  Unlock Your Discipline Breakdown
+                                </p>
+                                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                  Upgrade to Pro or Premium to see all 6 scoring pillars behind your rank.
+                                </p>
+                                <Link
+                                  href="/pricing"
+                                  onClick={() => setSelectedTrader(null)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity"
+                                >
+                                  <span>Upgrade Plan</span>
+                                  <ArrowRight size={12} />
+                                </Link>
+                              </div>
+                            ) : breakdown.length > 0 ? (
+                              breakdown.map((p) => (
+                                <div key={p.key} className="space-y-1">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-medium text-foreground">{p.label}</span>
+                                    <span className="font-bold font-mono text-foreground tabular-nums">
+                                      {formatScore(p.score)}%
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-300"
+                                      style={{
+                                        width: `${Math.max(2, Math.min(100, p.score))}%`,
+                                        backgroundColor: p.color || "#10b981",
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              ))
                             ) : (
-                              <span className={`text-base sm:text-lg font-bold ${getItemProfitColor(selectedTrader)}`}>
-                                {formatProfit(selectedTrader)}
-                              </span>
+                              <p className="text-xs text-muted-foreground text-center py-2">
+                                No breakdown data available for this period.
+                              </p>
                             )}
-                          </div>
-                          <span className="text-[10px] text-muted-foreground font-sans block">
-                            {isPnlHidden(selectedTrader)
-                              ? "Hidden by user preference"
-                              : hasTrades
-                              ? "Realized net returns"
-                              : "No trades in this period"}
-                          </span>
-                        </div>
-
-                        {/* Card 2: Return % */}
-                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
-                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Return Rate %
-                          </span>
-                          <span className={`text-base sm:text-lg font-bold block ${hasTrades ? getReturnPercentColor(selectedTrader.returnPercent) : "text-muted-foreground"}`}>
-                            {hasTrades ? formatReturnPercent(selectedTrader.returnPercent) : "—"}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground font-sans block truncate">
-                            Profit / Starting Capital
-                          </span>
-                        </div>
-
-                        {/* Card 3: Win Rate */}
-                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1.5">
-                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Win Rate
-                          </span>
-                          <span className={`text-base sm:text-lg font-bold block ${hasTrades ? "text-foreground" : "text-muted-foreground"}`}>
-                            {hasTrades ? `${selectedTrader.winRate}%` : "—"}
-                          </span>
-                          <div className="h-1 w-full rounded-full bg-border/80 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-emerald-500"
-                              style={{ width: `${hasTrades ? Math.min(100, Math.max(0, selectedTrader.winRate || 0)) : 0}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Card 4: Profit Factor */}
-                        <div className="p-3.5 rounded-xl border border-border/80 bg-secondary/25 space-y-1">
-                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Profit Factor
-                          </span>
-                          <span className={`text-base sm:text-lg font-bold block ${hasTrades && selectedTrader.profitFactor != null ? "text-foreground" : "text-muted-foreground"}`}>
-                            {hasTrades && selectedTrader.profitFactor != null ? `${selectedTrader.profitFactor}x` : "—"}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground font-sans block">
-                            Gross Win / Gross Loss
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Execution Context Strip */}
-                      <div className="px-4 py-3 rounded-xl border border-border/70 bg-secondary/15 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-muted-foreground font-medium">
-                          Account:{" "}
-                          <strong className="text-foreground">
-                            {hasTrades && selectedTrader.accountsIncluded && selectedTrader.accountsIncluded.length > 0
-                              ? selectedTrader.accountsIncluded.join(", ")
-                              : "—"}
-                          </strong>
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-secondary border border-border/70 text-[11px] font-semibold text-foreground capitalize">
-                          {period} Window
-                        </span>
-                      </div>
-
-                      {/* Modal Footer Actions */}
-                      <div className="pt-2 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
-                        {currentUserEntry?.userId === selectedTrader.userId ? (
-                          <div className="w-full space-y-2.5">
-                            <p className="text-[11px] text-muted-foreground">
-                              This is your public leaderboard card. Manage which stats are visible to other traders in your settings.
-                            </p>
-                            <Link
-                              href="/dashboard/settings#privacy"
-                              onClick={() => setSelectedTrader(null)}
-                              className="w-full py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
-                            >
-                              <Shield size={14} />
-                              <span>Manage Profile &amp; Privacy Sharing</span>
-                              <ArrowRight size={13} />
-                            </Link>
-                          </div>
-                        ) : (
-                          <div className="w-full flex items-center justify-between gap-3">
-                            <a
-                              href={`/@${handleSlug}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-4 py-2.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                            >
-                              <span className="font-mono">@{handleSlug}</span>
-                              <ExternalLink size={12} className="text-muted-foreground" />
-                            </a>
-
-                            <button
-                              onClick={() => setSelectedTrader(null)}
-                              className="px-5 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
-                            >
-                              Close
-                            </button>
                           </div>
                         )}
                       </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        {isSelf && (
+                          <Link
+                            href="/dashboard/settings#privacy"
+                            onClick={() => setSelectedTrader(null)}
+                            className="flex-1 py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-bold text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+                          >
+                            <Shield size={14} />
+                            <span>Manage Profile &amp; Privacy</span>
+                            <ArrowRight size={13} />
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTrader(null)}
+                          className="px-4 py-2.5 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      </div>
                     </div>
-                  </div>
                   </motion.div>
                 </div>
               );
@@ -1498,136 +981,6 @@ export default function LeaderboardPage() {
           </AnimatePresence>,
           document.body
         )}
-
-      {/* Request Leaderboard Verification Modal (Bottom-sheet on mobile, centered on desktop) */}
-      {typeof document !== "undefined" &&
-        createPortal(
-          <AnimatePresence>
-            {showRequestVerifyModal && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                onClick={() => setShowRequestVerifyModal(false)}
-                className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm"
-              >
-                <motion.div
-                  initial={{ y: "100%", opacity: 0.8 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: "100%", opacity: 0 }}
-                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="bg-card border-t sm:border border-border rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] sm:pb-6 shadow-2xl max-h-[90dvh] overflow-y-auto space-y-4"
-                >
-                  {/* Mobile Sheet Handle */}
-                  <div className="w-10 h-1 rounded-full bg-border mx-auto -mt-1 mb-1 sm:hidden" />
-
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 shrink-0">
-                        <ShieldCheck size={18} />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-foreground text-sm sm:text-base leading-tight">
-                          Get Verified for Leaderboard
-                        </h3>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Admins review your trade history before public listing.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowRequestVerifyModal(false)}
-                      aria-label="Close modal"
-                      className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer shrink-0"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <form onSubmit={handleSubmitVerificationRequest} className="space-y-3.5">
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                        Broker / Prop Firm Name
-                      </label>
-                      <input
-                        type="text"
-                        value={verifyBrokerName}
-                        onChange={(e) => setVerifyBrokerName(e.target.value)}
-                        placeholder="e.g. Zerodha, Dhan, Topstep, FTMO, MT5"
-                        required
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-secondary/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 transition-all"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
-                        Account &amp; Proof Details
-                      </label>
-                      <textarea
-                        value={verifyProofNote}
-                        onChange={(e) => setVerifyProofNote(e.target.value)}
-                        placeholder="Share your account type, broker sync status, or payout proof link..."
-                        rows={3}
-                        required
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-secondary/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 resize-none transition-all"
-                      />
-                    </div>
-
-                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowRequestVerifyModal(false)}
-                        className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer transition-colors"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={submittingVerify}
-                        className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
-                      >
-                        {submittingVerify ? "Submitting..." : "Submit for Review"}
-                      </button>
-                    </div>
-                  </form>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body
-        )}
-
-      {/* Verification Standards Modal */}
-      {showVerificationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
-                <ShieldCheck className="text-emerald-500" size={16} />
-                Trader Verification Standards
-              </h3>
-              <button onClick={() => setShowVerificationModal(false)} className="text-muted-foreground hover:text-foreground">
-                <Check size={16} />
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Traders with the <strong>Verified Badge</strong> sync directly via broker read-only APIs. Manual CSV uploads are categorized as <strong>Unverified</strong> to safeguard against demo statements and altered files.
-            </p>
-            <div className="pt-2 flex justify-end">
-              <button
-                onClick={() => setShowVerificationModal(false)}
-                className="px-4 py-2 rounded-xl bg-foreground text-background text-xs font-bold cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }

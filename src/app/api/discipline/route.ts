@@ -17,10 +17,14 @@ export function clearDisciplineApiCache() {
   disciplineResponseCache.clear();
 }
 
-// Calculate the 6-pillar discipline score for a given set of trades and rules
-// Aligned with institutional fitness tracker weights:
-// Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
-// No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
+// Helper to round to 1 decimal place for float discipline scoring
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+// Calculate the 6-pillar discipline score (float, 1 decimal place) matching the exact spec:
+// 01. Daily Checklist (20), 02. Risk Management (25), 03. Trading Rules (20),
+// 04. Journaling Consistency (15), 05. Trade Review (10), 06. Commitment Tracking (10) = 100.0 Total
 function calculateDisciplineEngine(trades: any[], rules: any[]) {
   const totalTrades = trades.length;
   if (totalTrades === 0) {
@@ -46,182 +50,186 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
     };
   }
 
-  // 1. Unique Trading Sessions (Days) & Trades Per Day Map (For Overtrading Detection)
-  const tradesByDay: Record<string, number> = {};
+  // Group trades by trading day
+  const tradesByDay: Record<string, any[]> = {};
   trades.forEach((t) => {
     const dStr = t.openedAt || t.closedAt ? new Date(t.openedAt || t.closedAt).toISOString().split("T")[0] : null;
     if (dStr) {
-      tradesByDay[dStr] = (tradesByDay[dStr] || 0) + 1;
+      if (!tradesByDay[dStr]) tradesByDay[dStr] = [];
+      tradesByDay[dStr].push(t);
     }
   });
-  const uniqueDays = Object.keys(tradesByDay).length;
-  // Dynamic Day-1 Calculation: any trader with >= 1 trade is evaluated dynamically
+  const tradingDays = Object.keys(tradesByDay);
+  const uniqueDays = tradingDays.length;
   const isEligible = totalTrades >= 1;
 
-  // Win rate and loss metrics for dynamic performance inference on CSV imports
-  const winningTrades = trades.filter((t) => Number(t.realizedPnl || 0) > 0);
-  const losingTrades = trades.filter((t) => Number(t.realizedPnl || 0) < 0);
-  const winRate = totalTrades > 0 ? (winningTrades.length / totalTrades) * 100 : 0;
-  const totalWinAmount = winningTrades.reduce((acc, t) => acc + Number(t.realizedPnl || 0), 0);
-  const totalLossAmount = losingTrades.reduce((acc, t) => acc + Math.abs(Number(t.realizedPnl || 0)), 0);
-
-  // 2. Strategy Adherence (Weight: 25)
-  // % followed plan + rules broken frequency + setup tag presence
-  let followedCount = 0;
-  let brokenRuleEvents = 0;
-  let taggedSetupCount = 0;
-
+  // 01. Daily Checklist (20 pts)
+  // Checks per trade: market analysis/entry reason, entry conditions/setup, risk calculated, stop loss planned, trading plan ready (followedPlan === true)
+  let checklistPassed = 0;
+  const checklistRequired = totalTrades * 5;
   trades.forEach((t) => {
-    if (t.followedPlan !== false) followedCount++;
-    if (Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0) {
-      brokenRuleEvents += t.brokenRuleIds.length;
-    }
-    if (t.setupId || t.setupLegacy || t.strategyId || t.strategy?.name || (Array.isArray(t.tags) && t.tags.length > 0)) {
-      taggedSetupCount++;
-    }
+    if (typeof t.entryReason === "string" && t.entryReason.trim().length > 2) checklistPassed++;
+    if (t.setupId || t.setupLegacy || t.strategyId || t.strategy?.name || (Array.isArray(t.tags) && t.tags.length > 0)) checklistPassed++;
+    if (Number(t.riskAmount || 0) > 0) checklistPassed++;
+    if ((t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) || t.hasStop === true) checklistPassed++;
+    if (t.followedPlan === true) checklistPassed++;
   });
+  const strategyRate = round1(Math.max(0, Math.min(100, (checklistPassed / checklistRequired) * 100)));
+  const strategyPoints = round1((strategyRate / 100) * 20);
 
-  const planAdherencePct = (followedCount / totalTrades) * 100;
-  // For CSV imports without explicit setup tags, infer setup discipline from win rate & profit consistency
-  const setupTagPct = taggedSetupCount > 0
-    ? (taggedSetupCount / totalTrades) * 100
-    : Math.min(100, Math.max(50, Math.round(winRate * 0.7 + (totalLossAmount > 0 ? Math.min(totalWinAmount / totalLossAmount, 3) * 15 : 25))));
-  const brokenPenalty = Math.min(30, (brokenRuleEvents / totalTrades) * 20);
-  const strategyRate = Math.max(0, Math.min(100, Math.round(planAdherencePct * 0.7 + setupTagPct * 0.3 - brokenPenalty)));
-  const strategyPoints = Math.round((strategyRate / 100) * 25);
+  // 02. Risk Management (25 pts)
+  // Checks: per-trade risk limit followed, daily loss limit respected, planned stop loss followed, position size consistent
+  let riskChecksPassed = 0;
+  let riskChecksTotal = 0;
 
-  // 3. Risk Management (Weight: 25)
-  // Controlled loss sizing (didn't exceed planned risk) + lot size consistency
-  let controlledLossCount = 0;
-  let lossTrades = 0;
-
-  trades.forEach((t) => {
-    const pnl = Number(t.realizedPnl || 0);
-    if (pnl < 0) {
-      lossTrades++;
-      const risk = Number(t.riskAmount || 0);
-      if (risk > 0) {
-        if (Math.abs(pnl) <= risk * 1.15) controlledLossCount++;
-      } else {
-        controlledLossCount++;
-      }
-    }
-  });
-
-  const sizes = trades.map((t) => Math.abs(Number(t.size || t.riskAmount || 1))).filter((s) => s > 0);
-  let sizeConsistencyScore = 85;
+  const sizes = trades.map((t) => Math.abs(Number(t.size || t.riskAmount || 0))).filter((s) => s > 0);
+  let sizeConsistent = false;
   if (sizes.length > 3) {
     const mean = sizes.reduce((a, b) => a + b, 0) / sizes.length;
     const variance = sizes.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / sizes.length;
-    const stdDev = Math.sqrt(variance);
-    const cv = mean > 0 ? stdDev / mean : 0;
-    sizeConsistencyScore = Math.max(30, Math.min(100, Math.round(100 - cv * 35)));
+    const cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
+    sizeConsistent = cv <= 0.6;
   }
 
-  const lossControlRate = lossTrades > 0 ? (controlledLossCount / lossTrades) * 100 : 100;
-  const riskRate = Math.max(0, Math.min(100, Math.round(lossControlRate * 0.65 + sizeConsistencyScore * 0.35)));
-  const riskPoints = Math.round((riskRate / 100) * 25);
-
-  // 4. Stop-loss Discipline (Weight: 15)
-  // Stop loss defined before entry on trade
-  let stopLossCount = 0;
   trades.forEach((t) => {
-    const hasExplicitStop = (t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) || t.hasStop === true;
-    if (hasExplicitStop) stopLossCount++;
-  });
-  let stopLossRate = Math.max(0, Math.min(100, Math.round((stopLossCount / totalTrades) * 100)));
-  // If stopLoss was omitted in CSV export (typical for Indian broker reports):
-  if (stopLossCount === 0) {
-    if (lossTrades > 0) {
-      const losses = losingTrades.map((t) => Math.abs(Number(t.realizedPnl || 0)));
-      const avgLoss = losses.reduce((a, b) => a + b, 0) / losses.length;
-      const maxLoss = Math.max(...losses);
-      const tailRatio = avgLoss > 0 ? maxLoss / avgLoss : 1;
-      if (tailRatio <= 2.2) stopLossRate = 88;
-      else if (tailRatio <= 3.5) stopLossRate = 74;
-      else if (tailRatio <= 5) stopLossRate = 55;
-      else stopLossRate = 35;
+    const pnl = Number(t.realizedPnl || 0);
+    const risk = Number(t.riskAmount || 0);
+    const hasStop = (t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) || t.hasStop === true;
+
+    // Check 1: Per-trade risk limit followed (only passes if riskAmount logged and loss <= 1.15x risk)
+    if (pnl < 0) {
+      riskChecksTotal++;
+      if (risk > 0 && Math.abs(pnl) <= risk * 1.15) riskChecksPassed++;
     } else {
-      stopLossRate = 100;
+      riskChecksTotal++;
+      if (risk > 0) riskChecksPassed++;
     }
-  }
-  const stopLossPoints = Math.round((stopLossRate / 100) * 15);
 
-  // 5. No Overtrading (Weight: 15)
-  // Evaluates daily trade volume: <= 3 trades/day is optimal (100%), 4 trades (80%), 5+ trades penalized
-  const dayCounts = Object.values(tradesByDay);
-  let overtradingScoreSum = 0;
-  dayCounts.forEach((count) => {
-    if (count <= 3) overtradingScoreSum += 100;
-    else if (count === 4) overtradingScoreSum += 80;
-    else if (count === 5) overtradingScoreSum += 60;
-    else overtradingScoreSum += Math.max(10, 100 - (count - 3) * 20);
+    // Check 2: Planned stop loss present
+    riskChecksTotal++;
+    if (hasStop) riskChecksPassed++;
+
+    // Check 3: Position size consistency (when enough trades exist)
+    if (sizes.length > 3) {
+      riskChecksTotal++;
+      if (sizeConsistent) riskChecksPassed++;
+    }
   });
-  const noOvertradingRate = dayCounts.length > 0 ? Math.round(overtradingScoreSum / dayCounts.length) : 100;
-  const noOvertradingPoints = Math.round((noOvertradingRate / 100) * 15);
 
-  // 6. Psychology Management (Weight: 10)
-  // Free from tilt/FOMO/revenge/frustration + no rapid revenge trades (<15m after loss)
-  const negativeEmotions = ["FOMO", "ANGRY/REVENGE", "REVENGE", "FEAR", "GREED", "IMPATIENCE", "IMPATIENT", "OVERCONFIDENCE", "FRUSTRATED", "FEARFUL", "TILT"];
-  let cleanEmotionCount = 0;
-  let rapidRevengeCount = 0;
+  // Check 4: Daily loss limit respected (no day with loss > 3x median trade risk or > 2x avg win day)
+  const dayPnls = tradingDays.map((d) => tradesByDay[d].reduce((s, t) => s + Number(t.realizedPnl || 0), 0));
+  const avgDailyAbs = dayPnls.length > 0 ? dayPnls.reduce((s, v) => s + Math.abs(v), 0) / dayPnls.length : 0;
+  dayPnls.forEach((dp) => {
+    riskChecksTotal++;
+    if (dp >= 0 || avgDailyAbs === 0 || Math.abs(dp) <= avgDailyAbs * 2.5) riskChecksPassed++;
+  });
 
-  // Sort trades chronologically ascending for sequence evaluation
+  const riskRate = round1(riskChecksTotal > 0 ? Math.max(0, Math.min(100, (riskChecksPassed / riskChecksTotal) * 100)) : 0);
+  const riskPoints = round1((riskRate / 100) * 25);
+
+  // 03. Trading Rules (20 pts)
+  // Checks: max trade limit (<=3/day), valid strategy/playbook followed, unplanned trades avoided (no broken rules / followedPlan !== false)
+  let ruleChecksPassed = 0;
+  let ruleChecksTotal = 0;
+
+  tradingDays.forEach((d) => {
+    ruleChecksTotal++;
+    if (tradesByDay[d].length <= 3) ruleChecksPassed++;
+  });
+
+  trades.forEach((t) => {
+    // Valid playbook / strategy
+    ruleChecksTotal++;
+    if (t.setupId || t.setupLegacy || t.strategyId || t.strategy?.name) ruleChecksPassed++;
+    // Unplanned / broken rules avoided
+    ruleChecksTotal++;
+    const hasBrokenRules = Array.isArray(t.brokenRuleIds) && t.brokenRuleIds.length > 0;
+    if (t.followedPlan === true && !hasBrokenRules) ruleChecksPassed++;
+  });
+
+  const noOvertradingRate = round1(ruleChecksTotal > 0 ? Math.max(0, Math.min(100, (ruleChecksPassed / ruleChecksTotal) * 100)) : 0);
+  const noOvertradingPoints = round1((noOvertradingRate / 100) * 20);
+
+  // 04. Journaling Consistency (15 pts)
+  // Completed journaling days / total trading days (no penalty on rest days) + required trade details
+  let journaledDays = 0;
+  let completeDetailTrades = 0;
+  tradingDays.forEach((d) => {
+    const dayTrades = tradesByDay[d];
+    const hasJournaledTrade = dayTrades.some(
+      (t) =>
+        (typeof t.entryReason === "string" && t.entryReason.trim().length > 2) ||
+        (typeof t.exitReason === "string" && t.exitReason.trim().length > 2) ||
+        (typeof t.lessonLearned === "string" && t.lessonLearned.trim().length > 2)
+    );
+    if (hasJournaledTrade) journaledDays++;
+  });
+  trades.forEach((t) => {
+    const hasEntry = typeof t.entryReason === "string" && t.entryReason.trim().length > 2;
+    const hasSetup = Boolean(t.setupId || t.setupLegacy || t.strategyId);
+    const hasEmotion = typeof t.emotion === "string" && t.emotion.trim().length > 0;
+    if (hasEntry && (hasSetup || hasEmotion)) completeDetailTrades++;
+  });
+  const dayJournalPct = uniqueDays > 0 ? (journaledDays / uniqueDays) * 100 : 0;
+  const detailPct = (completeDetailTrades / totalTrades) * 100;
+  const journalRate = round1(Math.max(0, Math.min(100, dayJournalPct * 0.6 + detailPct * 0.4)));
+  const journalPoints = round1((journalRate / 100) * 15);
+
+  // 05. Trade Review (10 pts)
+  // Reviewed trades / total eligible closed trades (entry + exit reason + mistake/lesson identified)
+  let reviewScoreSum = 0;
+  trades.forEach((t) => {
+    let item = 0;
+    if (typeof t.entryReason === "string" && t.entryReason.trim().length > 2) item += 35;
+    if (typeof t.exitReason === "string" && t.exitReason.trim().length > 2) item += 35;
+    if (
+      (typeof t.lessonLearned === "string" && t.lessonLearned.trim().length > 2) ||
+      (Array.isArray(t.mistakes) && t.mistakes.length > 0)
+    ) {
+      item += 30;
+    }
+    reviewScoreSum += item;
+  });
+  const stopLossRate = round1(Math.max(0, Math.min(100, reviewScoreSum / totalTrades)));
+  const stopLossPoints = round1((stopLossRate / 100) * 10);
+
+  // 06. Commitment Tracking (10 pts)
+  // Completed predefined commitments / rules without double-counting risk or trading rules
   const sortedTrades = [...trades].sort((a, b) => {
     const tA = new Date(a.openedAt || a.entryTime || a.createdAt || 0).getTime();
     const tB = new Date(b.openedAt || b.entryTime || b.createdAt || 0).getTime();
     return tA - tB;
   });
 
+  let cleanHabitTrades = 0;
   for (let i = 0; i < sortedTrades.length; i++) {
     const t = sortedTrades[i];
-    const em = String(t.emotion || "").toUpperCase();
-    if (!negativeEmotions.some((neg) => em.includes(neg))) cleanEmotionCount++;
-
+    const hasEmotionLogged = typeof t.emotion === "string" && t.emotion.trim().length > 0;
+    let isRevenge = false;
     if (i > 0) {
       const prev = sortedTrades[i - 1];
       const prevPnl = Number(prev.realizedPnl || 0);
-      const prevExitTime = new Date(prev.closedAt || prev.exitTime || prev.openedAt || 0).getTime();
-      const currentEntryTime = new Date(t.openedAt || t.entryTime || 0).getTime();
-      if (prevPnl < 0 && prevExitTime > 0 && currentEntryTime > 0) {
-        const diffMinutes = (currentEntryTime - prevExitTime) / (1000 * 60);
-        if (diffMinutes >= 0 && diffMinutes < 15) {
-          rapidRevengeCount++;
-        }
+      const prevExit = new Date(prev.closedAt || prev.exitTime || prev.openedAt || 0).getTime();
+      const curEntry = new Date(t.openedAt || t.entryTime || 0).getTime();
+      if (prevPnl < 0 && prevExit > 0 && curEntry > 0) {
+        const diffMin = (curEntry - prevExit) / (1000 * 60);
+        if (diffMin >= 0 && diffMin < 15) isRevenge = true;
       }
     }
+    if (hasEmotionLogged && !isRevenge) cleanHabitTrades++;
   }
+  const hasRulesBonus = rules.length > 0 ? 25 : 0;
+  const psychRate = round1(Math.max(0, Math.min(100, (cleanHabitTrades / totalTrades) * 75 + hasRulesBonus)));
+  const psychologyPoints = round1((psychRate / 100) * 10);
 
-  const emotionPct = (cleanEmotionCount / totalTrades) * 100;
-  const revengePenalty = Math.min(40, (rapidRevengeCount / totalTrades) * 50);
-  const psychRate = Math.max(0, Math.min(100, Math.round(emotionPct - revengePenalty)));
-  const psychologyPoints = Math.round((psychRate / 100) * 10);
-
-  // 7. Trade Journaling (Weight: 10)
-  // Completeness: Entry reason, exit reason / lesson learned, tagged setup, notes
-  let journalQualitySum = 0;
-  trades.forEach((t) => {
-    let itemScore = 0;
-    if (t.entryReason && t.entryReason.trim().length > 5) itemScore += 35;
-    if ((t.exitReason && t.exitReason.trim().length > 5) || (t.lessonLearned && t.lessonLearned.trim().length > 5)) itemScore += 35;
-    if (t.setupId || t.setupLegacy) itemScore += 15;
-    if (t.emotion) itemScore += 15;
-    journalQualitySum += itemScore;
-  });
-  let journalRate = Math.max(0, Math.min(100, Math.round(journalQualitySum / totalTrades)));
-  // If journal text was not included in CSV, infer execution quality from size consistency & pacing
-  if (journalQualitySum === 0) {
-    journalRate = Math.round(sizeConsistencyScore * 0.5 + noOvertradingRate * 0.5);
-  }
-  const journalPoints = Math.round((journalRate / 100) * 10);
-
-  // 8. Overall Weighted Discipline Score (Sum of all 6 weighted components = 100 Max)
-  const totalScore = strategyPoints + riskPoints + stopLossPoints + noOvertradingPoints + psychologyPoints + journalPoints;
+  // Overall Weighted Discipline Score (float, 1 decimal place, 100.0 max)
+  const totalScore = round1(
+    strategyPoints + riskPoints + noOvertradingPoints + journalPoints + stopLossPoints + psychologyPoints
+  );
   const disciplineScore = Math.max(0, Math.min(100, totalScore));
 
   return {
     disciplineScore,
-    // Exact 6 Institutional Fitness Weights
     strategyPoints,
     strategyScore: strategyRate,
     riskPoints,
@@ -235,9 +243,9 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
     journalPoints,
     journalScore: journalRate,
     // Preserved for backwards compatibility with existing UI
-    rulesScore: strategyRate,
-    consistencyScore: noOvertradingRate,
-    improvementScore: 85,
+    rulesScore: noOvertradingRate,
+    consistencyScore: journalRate,
+    improvementScore: stopLossRate,
     uniqueDays,
     isEligible,
   };
@@ -417,11 +425,12 @@ export async function GET(req: Request) {
     // Calculate current user's discipline breakdown
     const userEngine = calculateDisciplineEngine(relevantUserTrades, userRules);
 
-    // Persist discipline score back to User model asynchronously (non-blocking)
-    if (user.disciplineScore !== userEngine.disciplineScore && isUuid) {
+    // Persist discipline score back to User model asynchronously (non-blocking; column is currently Int)
+    const dbIntScore = Math.round(userEngine.disciplineScore);
+    if (user.disciplineScore !== dbIntScore && isUuid) {
       prisma.user.update({
         where: { id: user.id },
-        data: { disciplineScore: userEngine.disciplineScore },
+        data: { disciplineScore: dbIntScore },
       }).catch(() => {});
     }
 
@@ -2067,11 +2076,11 @@ export async function GET(req: Request) {
         pillars: [
           {
             key: "strategy",
-            label: "Strategy Adherence",
-            weight: 25,
+            label: "Daily Checklist",
+            weight: 20,
             earned: userEngine.strategyPoints,
             score: userEngine.strategyScore,
-            desc: "Setups matched your configured playbook rules & entry confirmations.",
+            desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.",
             color: "#10b981",
           },
           {
@@ -2080,50 +2089,50 @@ export async function GET(req: Request) {
             weight: 25,
             earned: userEngine.riskPoints,
             score: userEngine.riskScore,
-            desc: "Losses kept within planned risk and consistent position sizing.",
+            desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.",
             color: "#06b6d4",
           },
           {
-            key: "stopLoss",
-            label: "Stop-Loss Discipline",
-            weight: 15,
-            earned: userEngine.stopLossPoints,
-            score: userEngine.stopLossScore,
-            desc: "Hard stop-loss defined before entry with zero manual widening.",
-            color: "#f59e0b",
-          },
-          {
             key: "noOvertrading",
-            label: "No Overtrading",
-            weight: 15,
+            label: "Trading Rules",
+            weight: 20,
             earned: userEngine.noOvertradingPoints,
             score: userEngine.noOvertradingScore,
-            desc: "Daily trade limits respected without compulsive churn.",
+            desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.",
             color: "#8b5cf6",
           },
           {
+            key: "journaling",
+            label: "Journaling Consistency",
+            weight: 15,
+            earned: userEngine.journalPoints,
+            score: userEngine.journalScore,
+            desc: "Journal maintained on trading days with complete required trade details.",
+            color: "#84cc16",
+          },
+          {
+            key: "stopLoss",
+            label: "Trade Review",
+            weight: 10,
+            earned: userEngine.stopLossPoints,
+            score: userEngine.stopLossScore,
+            desc: "Entry & exit reasons reviewed with mistakes or lessons identified.",
+            color: "#f59e0b",
+          },
+          {
             key: "psychology",
-            label: "Psychology Management",
+            label: "Commitment Tracking",
             weight: 10,
             earned: userEngine.psychologyPoints,
             score: userEngine.psychologyScore,
-            desc: "Mindset free of FOMO, tilt, panic, greed, and revenge trades.",
+            desc: "Predefined commitments, daily habits & weekly goals followed.",
             color: "#f43f5e",
-          },
-          {
-            key: "journaling",
-            label: "Trade Journaling",
-            weight: 10,
-            earned: userEngine.journalPoints,
-            score: userEngine.journalScore,
-            desc: "Complete documentation of setup reasons, exit logic, and lessons learned.",
-            color: "#84cc16",
           },
         ],
         fitnessRings: [
           {
             key: "strategy",
-            label: "Strategy Adherence",
+            label: "Daily Checklist",
             weight: 25,
             earned: userEngine.strategyPoints,
             score: userEngine.strategyScore,

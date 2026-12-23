@@ -128,7 +128,7 @@ export function MobileDrawer({
 
   const isProOrPremium = resolvedTier === "pro" || resolvedTier === "premium";
   const maxAllowedSlots = resolvedTier === "premium" ? 3 : resolvedTier === "pro" ? 2 : 1;
-  const visibleProfiles = profiles.slice(0, maxAllowedSlots);
+  const activeSlotsCount = profiles.filter((p) => !p.isReadOnly && p.slotNumber <= maxAllowedSlots).length;
 
   // Sync available user profiles and active account
   useEffect(() => {
@@ -136,15 +136,15 @@ export function MobileDrawer({
       if (typeof window !== "undefined") {
         const p = getUserProfiles();
         setProfiles(p);
-        const active = localStorage.getItem("tradinglekha_active_account") || "profile_1";
-        if (
-          (active === "profile_2" && maxAllowedSlots < 2) ||
-          (active === "profile_3" && maxAllowedSlots < 3)
-        ) {
+        const rawActive = localStorage.getItem("tradinglekha_active_account") || "profile_1";
+        const normalizedActive = rawActive === "main" ? "profile_1" : rawActive;
+        const existsInProfiles =
+          normalizedActive === "profile_1" || p.some((prof) => prof.id === normalizedActive);
+        if (existsInProfiles) {
+          setActiveAccountId(normalizedActive);
+        } else {
           setActiveAccountId("profile_1");
           localStorage.setItem("tradinglekha_active_account", "profile_1");
-        } else {
-          setActiveAccountId(active);
         }
       }
     };
@@ -238,11 +238,15 @@ export function MobileDrawer({
 
   const handleSelectAccount = (acc: UserProfileAccount) => {
     playSound("click");
+    const isReadOnly = Boolean(acc.isReadOnly) || acc.slotNumber > maxAllowedSlots;
     setActiveAccountId(acc.id);
     setIsAccountsExpanded(false);
     if (typeof window !== "undefined") {
       localStorage.setItem("tradinglekha_active_account", acc.id);
-      window.dispatchEvent(new CustomEvent("accountChanged", { detail: acc }));
+      window.dispatchEvent(new CustomEvent("accountChanged", { detail: { ...acc, isReadOnly } }));
+    }
+    if (isReadOnly) {
+      toast.info(`${acc.name} is in Read-Only mode on your current plan. Upgrade to add or edit trades.`);
     }
   };
 
@@ -459,18 +463,19 @@ export function MobileDrawer({
                           ? "Pro Plan (2 Accounts)"
                           : "Premium Plan (3 Accounts)"}
                       </span>
-                      <span className="font-mono">{visibleProfiles.length}/{maxAllowedSlots}</span>
+                      <span className="font-mono">{activeSlotsCount}/{maxAllowedSlots}</span>
                     </div>
 
-                    {visibleProfiles.map((acc, idx) => {
+                    {profiles.map((acc, idx) => {
                       const isSelected = acc.id === activeAccountId;
+                      const isReadOnly = Boolean(acc.isReadOnly) || acc.slotNumber > maxAllowedSlots;
                       const dotColor =
                         acc.id === "profile_1" || idx === 0
                           ? "bg-emerald-500"
                           : acc.id === "profile_2" || idx === 1
                           ? "bg-blue-500"
                           : "bg-amber-500";
-                      const isEditing = editingSlot === acc.slotNumber;
+                      const isEditing = !isReadOnly && editingSlot === acc.slotNumber;
                       const isCooldownActive = acc.canRename === false && (acc.daysRemaining || 0) > 0;
 
                       if (isEditing) {
@@ -531,6 +536,12 @@ export function MobileDrawer({
                           <div className="flex items-center gap-2 truncate min-w-0 pr-2">
                             <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                             <span className="truncate text-xs">{acc.name}</span>
+                            {isReadOnly && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                                <Lock size={8} />
+                                Read-Only
+                              </span>
+                            )}
                             <span className="text-[10px] opacity-60 font-mono shrink-0">
                               ({(() => {
                                 const bd = getCurrencyBreakdown(undefined, acc.id);
@@ -540,8 +551,8 @@ export function MobileDrawer({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {/* Pen Button for Renaming */}
-                            {isCooldownActive ? (
+                            {/* Pen Button for Renaming (disabled on read-only accounts) */}
+                            {isReadOnly ? null : isCooldownActive ? (
                               <button
                                 type="button"
                                 onClick={(e) => handleStartRename(e, acc)}

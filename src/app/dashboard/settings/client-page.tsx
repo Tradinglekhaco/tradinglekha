@@ -1752,32 +1752,32 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
 
                 {/* 4. Leaderboard, Persona Active Status & Privacy Sharing (Hidden when editing profile) */}
                 {!isEditingProfile && (
-                <div id="privacy" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-4">
+                <div id="privacy" className="bg-card rounded-2xl border border-border/80 shadow-xs p-6 space-y-5">
                   <div className="flex items-center justify-between border-b border-border/60 pb-3">
                     <div>
                       <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                        <Shield size={16} className="text-primary" />
-                        <span>4. Leaderboard & Privacy Sharing</span>
+                        <Shield size={16} className="text-emerald-500" />
+                        <span>4. Profile &amp; Privacy</span>
                       </h3>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Decide which statistics are visible when other traders view your card.
+                        Manage what other traders can see.
                       </p>
                     </div>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-secondary border border-border text-foreground">
-                      {privacySettings.isPublic ? "Public Profile" : "Hidden"}
+                    <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
+                      {privacySettings.isPublic ? "Public" : "Hidden"}
                     </span>
                   </div>
 
-                  {/* Master Switch: Public Leaderboard Participation */}
+                  {/* Master Switch: Participate in Leaderboard */}
                   <div className="p-4 rounded-xl border border-border/80 bg-secondary/30 flex items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="p-2 rounded-lg bg-card border border-border shrink-0 mt-0.5">
-                        <Globe size={18} className="text-primary" />
+                        <Globe size={18} className="text-emerald-500" />
                       </div>
                       <div>
-                        <span className="text-sm font-bold text-foreground block">Appear on Public Leaderboard</span>
+                        <span className="text-sm font-bold text-foreground block">Participate in Leaderboard</span>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          When disabled, you will be completely hidden from the public leaderboard rankings.
+                          Make your community rank public.
                         </p>
                       </div>
                     </div>
@@ -1787,7 +1787,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       aria-checked={privacySettings.isPublic}
                       onClick={() => setPrivacySettings(prev => ({ ...prev, isPublic: !prev.isPublic }))}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        privacySettings.isPublic ? "bg-primary" : "bg-secondary border-border"
+                        privacySettings.isPublic ? "bg-emerald-500" : "bg-secondary border-border"
                       }`}
                     >
                       <span
@@ -1798,40 +1798,65 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     </button>
                   </div>
 
-                  {/* Granular Sub-toggles Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    {[
-                      { key: "sharePnL", title: "Share Net P&L", desc: "Show monetary returns on profile", val: privacySettings.sharePnL },
-                      { key: "shareWinRate", title: "Share Win Rate %", desc: "Show percentage of winning trades", val: privacySettings.shareWinRate },
-                      { key: "shareTradesCount", title: "Share Total Trades", desc: "Show count of journaled trades", val: privacySettings.shareTradesCount },
-                      { key: "shareProfitFactor", title: "Share Profit Factor", desc: "Show gross profit / loss ratio", val: privacySettings.shareProfitFactor },
-                      { key: "shareStreak", title: "Share Winning Streak", desc: "Show consecutive green day streak", val: privacySettings.shareStreak },
-                      { key: "shareBio", title: "Share Bio & Motto", desc: "Display trader bio on profile modal", val: privacySettings.shareBio },
-                    ].map((item) => (
-                      <div key={item.key} className="p-3.5 rounded-xl border border-border/70 bg-card flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="text-xs font-bold text-foreground block">{item.title}</span>
-                          <span className="text-[11px] text-muted-foreground block truncate">
-                            {item.val ? "Visible" : "Hidden / Masked"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={item.val}
-                          onClick={() => setPrivacySettings(prev => ({ ...prev, [item.key]: !(prev as any)[item.key] }))}
-                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            item.val ? "bg-primary" : "bg-secondary border-border"
-                          }`}
+                  {/* Required for Ranking (Locked visible while participating) */}
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-bold text-foreground">Required for ranking</h4>
+                    <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-secondary/15 overflow-hidden">
+                      {[
+                        "Display name & avatar",
+                        "Discipline Score",
+                        "Community Rank",
+                        "Verification status",
+                        "Trades & active days",
+                      ].map((label) => (
+                        <div
+                          key={label}
+                          className="px-4 py-3 flex items-center justify-between gap-3 text-xs font-medium text-foreground"
                         >
-                          <span
-                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                              item.val ? "translate-x-4" : "translate-x-0"
+                          <span>{label}</span>
+                          <Lock size={14} className="text-muted-foreground shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Visible while you participate in public rankings.
+                    </p>
+                  </div>
+
+                  {/* Optional Public Card Controls */}
+                  <div className="space-y-2.5 pt-2 border-t border-border/60">
+                    <h4 className="text-xs font-bold text-foreground">Optional stats</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        { key: "shareWinRate", title: "Share Win Rate %", val: privacySettings.shareWinRate },
+                        { key: "shareProfitFactor", title: "Share Profit Factor", val: privacySettings.shareProfitFactor },
+                        { key: "shareBio", title: "Share Bio & Motto", val: privacySettings.shareBio },
+                      ].map((item) => (
+                        <div key={item.key} className="p-3.5 rounded-xl border border-border/70 bg-card flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-foreground block">{item.title}</span>
+                            <span className="text-[11px] text-muted-foreground block truncate">
+                              {item.val ? "Visible" : "Hidden"}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={item.val}
+                            onClick={() => setPrivacySettings(prev => ({ ...prev, [item.key]: !(prev as any)[item.key] }))}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              item.val ? "bg-emerald-500" : "bg-secondary border-border"
                             }`}
-                          />
-                        </button>
-                      </div>
-                    ))}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                                item.val ? "translate-x-4" : "translate-x-0"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
                 )}

@@ -921,45 +921,73 @@ export function DisciplineBoardClient() {
       let lossCount = 0;
 
       relevant.forEach((t: any) => {
-        if (t.followedPlan !== false) followedCount++;
+        if (t.followedPlan === true) followedCount++;
         if (Boolean(t.stopLoss) || t.hasStop === true) withStopCount++;
         const pnl = Number(t.realizedPnl ?? t.pnl ?? 0);
         if (pnl < 0) {
           lossCount++;
           const risk = Math.abs(Number(t.riskAmount ?? 0));
-          if (risk > 0 ? Math.abs(pnl) <= risk * 1.15 : true) controlledLossCount++;
+          if (risk > 0 && Math.abs(pnl) <= risk * 1.15) controlledLossCount++;
         }
       });
 
       const planPct = Math.round((followedCount / total) * 100);
-      const stopLossPct = Math.round((withStopCount / total) * 100);
-      const lossControlPct = lossCount > 0 ? Math.round((controlledLossCount / lossCount) * 100) : 100;
+      const stopLossPct = Math.round(((withStopCount / total) * 100) * 10) / 10;
+      const lossControlPct =
+        lossCount > 0
+          ? Math.round(((controlledLossCount / lossCount) * 100) * 10) / 10
+          : 50;
 
-      const strategyScore = Math.max(0, Math.min(100, planPct));
-      const riskScore = Math.max(0, Math.min(100, lossControlPct));
-      const stopLossScore = Math.max(0, Math.min(100, stopLossPct));
-      const noOvertradingScore = 92;
-      const psychologyScore = 88;
-      const journalScore = 85;
+      const byDay: Record<string, number> = {};
+      let reviewedCount = 0;
+      let journalSum = 0;
+      let noBreachCount = 0;
+      relevant.forEach((t: any) => {
+        const dStr = t.openedAt || t.closedAt ? new Date(t.openedAt || t.closedAt).toISOString().split("T")[0] : null;
+        if (dStr) byDay[dStr] = (byDay[dStr] || 0) + 1;
+        const hasEntry = typeof t.entryReason === "string" && t.entryReason.trim().length > 3;
+        const hasExit = (typeof t.exitReason === "string" && t.exitReason.trim().length > 3) || (typeof t.lessonLearned === "string" && t.lessonLearned.trim().length > 3);
+        if (hasEntry || hasExit) reviewedCount++;
+        let j = 0;
+        if (hasEntry) j += 30;
+        if (hasExit) j += 35;
+        if (t.setupId || t.setupLegacy || t.strategyId) j += 20;
+        if (t.emotion && String(t.emotion).trim().length > 0) j += 15;
+        journalSum += j;
+        if (t.followedPlan !== false && (!Array.isArray(t.brokenRuleIds) || t.brokenRuleIds.length === 0)) noBreachCount++;
+      });
+      const dayCounts = Object.values(byDay);
+      const overtradeAvg = dayCounts.length > 0
+        ? dayCounts.reduce((s, c) => s + (c <= 3 ? 100 : c === 4 ? 80 : c === 5 ? 60 : Math.max(10, 100 - (c - 3) * 20)), 0) / dayCounts.length
+        : 0;
 
-      const strategyPoints = Math.round((strategyScore / 100) * 25);
-      const riskPoints = Math.round((riskScore / 100) * 25);
-      const stopLossPoints = Math.round((stopLossScore / 100) * 15);
-      const noOvertradingPoints = Math.round((noOvertradingScore / 100) * 15);
-      const psychologyPoints = Math.round((psychologyScore / 100) * 10);
-      const journalPoints = Math.round((journalScore / 100) * 10);
+      const r1 = (v: number) => Math.round(v * 10) / 10;
+      const reviewPct = (reviewedCount / total) * 100;
+      const strategyScore = r1(Math.max(0, Math.min(100, planPct * 0.55 + reviewPct * 0.45)));
+      const riskScore = r1(Math.max(0, Math.min(100, lossControlPct)));
+      const stopLossScore = r1(Math.max(0, Math.min(100, stopLossPct)));
+      const noOvertradingScore = r1(Math.max(0, Math.min(100, overtradeAvg)));
+      const psychologyScore = r1(Math.max(0, Math.min(100, (noBreachCount / total) * 100)));
+      const journalScore = r1(Math.max(0, Math.min(100, journalSum / total)));
 
-      const computedScore = strategyPoints + riskPoints + stopLossPoints + noOvertradingPoints + psychologyPoints + journalPoints;
+      const strategyPoints = r1((strategyScore / 100) * 20);
+      const riskPoints = r1((riskScore / 100) * 25);
+      const noOvertradingPoints = r1((noOvertradingScore / 100) * 20);
+      const journalPoints = r1((journalScore / 100) * 15);
+      const stopLossPoints = r1((stopLossScore / 100) * 10);
+      const psychologyPoints = r1((psychologyScore / 100) * 10);
+
+      const computedScore = r1(strategyPoints + riskPoints + noOvertradingPoints + journalPoints + stopLossPoints + psychologyPoints);
 
       return {
         score: computedScore,
         pillars: [
-          { key: "strategy", label: "Strategy Adherence", weight: 25, earned: strategyPoints, score: strategyScore, desc: "Trades matched configured playbook setups.", color: "#10b981" },
-          { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskScore, desc: "Losses kept within planned dollar risk.", color: "#06b6d4" },
-          { key: "stopLoss", label: "Stop-Loss Discipline", weight: 15, earned: stopLossPoints, score: stopLossScore, desc: "Hard stop-loss defined prior to market entry.", color: "#f59e0b" },
-          { key: "noOvertrading", label: "No Overtrading", weight: 15, earned: noOvertradingPoints, score: noOvertradingScore, desc: "Daily trade limits respected without compulsive churn.", color: "#8b5cf6" },
-          { key: "psychology", label: "Psychology Management", weight: 10, earned: psychologyPoints, score: psychologyScore, desc: "Mindset free of FOMO, anger, and revenge tilt.", color: "#f43f5e" },
-          { key: "journaling", label: "Trade Journaling", weight: 10, earned: journalPoints, score: journalScore, desc: "Context, reasons, and lessons documented.", color: "#84cc16" },
+          { key: "strategy", label: "Daily Checklist", weight: 20, earned: strategyPoints, score: strategyScore, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981" },
+          { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskScore, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4" },
+          { key: "noOvertrading", label: "Trading Rules", weight: 20, earned: noOvertradingPoints, score: noOvertradingScore, desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.", color: "#8b5cf6" },
+          { key: "journaling", label: "Journaling Consistency", weight: 15, earned: journalPoints, score: journalScore, desc: "Journal maintained on trading days with complete required trade details.", color: "#84cc16" },
+          { key: "stopLoss", label: "Trade Review", weight: 10, earned: stopLossPoints, score: stopLossScore, desc: "Entry & exit reasons reviewed with mistakes or lessons identified.", color: "#f59e0b" },
+          { key: "psychology", label: "Commitment Tracking", weight: 10, earned: psychologyPoints, score: psychologyScore, desc: "Predefined commitments, daily habits & weekly goals followed.", color: "#f43f5e" },
         ],
       };
     } catch {
@@ -977,13 +1005,13 @@ export function DisciplineBoardClient() {
     : (localFallbackDiscipline?.score || (userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0));
   const score =
     planConsistency && planConsistency.daysPlanned > 0 && planConsistency.goalsTotal > 0 && baseScore > 0
-      ? Math.max(0, Math.min(100, Math.round(baseScore * 0.85 + planConsistency.adherencePct * 0.15)))
-      : baseScore;
+      ? Math.max(0, Math.min(100, Math.round((baseScore * 0.85 + planConsistency.adherencePct * 0.15) * 10) / 10))
+      : Math.round(baseScore * 10) / 10;
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
-  // Transformed 6 institutional fitness rings matching client weights:
-  // Strategy Adherence (25), Risk Management (25), Stop-loss Discipline (15),
-  // No Overtrading (15), Psychology Management (10), Trade Journaling (10) = 100 Total
+  // 6 institutional fitness rings:
+  // Daily Checklist (25), Risk Management (25), Stop-loss Discipline (15),
+  // No Overtrading (15), Commitment Tracking (10), Journaling Consistency (10) = 100 Total
   const fitnessRings = useMemo(() => {
     const activePillars = (userDisc?.pillars && userDisc.pillars.length === 6 && userDisc.score > 0)
       ? userDisc.pillars
@@ -996,7 +1024,7 @@ export function DisciplineBoardClient() {
         key: p.key,
         label: p.label,
         weight: p.weight,
-        earned: p.earned !== undefined ? p.earned : Math.round((p.score / 100) * p.weight),
+        earned: p.earned !== undefined ? p.earned : Math.round(((p.score / 100) * p.weight) * 10) / 10,
         score: p.score,
         desc: p.desc,
         color: p.color || colorList[idx % colorList.length],
@@ -1008,11 +1036,11 @@ export function DisciplineBoardClient() {
     return [
       {
         key: "strategy",
-        label: "Strategy Adherence",
-        weight: 25,
+        label: "Daily Checklist",
+        weight: 20,
         earned: 0,
         score: 0,
-        desc: "Setups matched your configured playbook rules & entry confirmations.",
+        desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.",
         color: "#10b981",
         ringRadius: 112,
       },
@@ -1022,48 +1050,48 @@ export function DisciplineBoardClient() {
         weight: 25,
         earned: 0,
         score: 0,
-        desc: "Losses kept strictly within planned dollar risk & position sizing.",
+        desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.",
         color: "#06b6d4",
         ringRadius: 96,
       },
       {
-        key: "stopLoss",
-        label: "Stop-Loss Discipline",
-        weight: 15,
+        key: "noOvertrading",
+        label: "Trading Rules",
+        weight: 20,
         earned: 0,
         score: 0,
-        desc: "Hard stop-loss defined prior to market entry on every trade.",
-        color: "#f59e0b",
+        desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided.",
+        color: "#8b5cf6",
         ringRadius: 80,
       },
       {
-        key: "noOvertrading",
-        label: "No Overtrading",
+        key: "journaling",
+        label: "Journaling Consistency",
         weight: 15,
         earned: 0,
         score: 0,
-        desc: "Daily trade limits respected without compulsive churn (<= 3/day).",
-        color: "#8b5cf6",
+        desc: "Journal maintained on trading days with complete required trade details.",
+        color: "#84cc16",
         ringRadius: 64,
       },
       {
-        key: "psychology",
-        label: "Psychology Management",
+        key: "stopLoss",
+        label: "Trade Review",
         weight: 10,
         earned: 0,
         score: 0,
-        desc: "Mindset free of FOMO, anger, panic, greed, and revenge tilt.",
-        color: "#f43f5e",
+        desc: "Entry & exit reasons reviewed with mistakes or lessons identified.",
+        color: "#f59e0b",
         ringRadius: 48,
       },
       {
-        key: "journaling",
-        label: "Trade Journaling",
+        key: "psychology",
+        label: "Commitment Tracking",
         weight: 10,
         earned: 0,
         score: 0,
-        desc: "Context, entry reasons, exit logic, and lessons documented.",
-        color: "#84cc16",
+        desc: "Predefined commitments, daily habits & weekly goals followed.",
+        color: "#f43f5e",
         ringRadius: 32,
       },
     ];

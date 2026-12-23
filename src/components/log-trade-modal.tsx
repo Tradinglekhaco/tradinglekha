@@ -4500,7 +4500,7 @@ export function LogTradeModal({
           <div className="min-w-0">
             <p className="text-xs font-bold text-foreground">Fast Log</p>
             <p className="text-[10px] text-muted-foreground truncate">
-              Market, asset, currency, side, entry/exit &amp; image
+              Market, asset, currency, side &amp; entry/exit
             </p>
           </div>
         </button>
@@ -4947,7 +4947,7 @@ export function LogTradeModal({
                           <span>Fast Log</span>
                         </span>
                         <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                          Essential fields &amp; screenshot only
+                          Essential fields only
                         </span>
                       </div>
                       <button
@@ -5044,8 +5044,8 @@ export function LogTradeModal({
                   className="hidden"
                 />
 
-                {/* Direct Screenshot Attachment Card (Simple Image Upload - No AI) */}
-                {(mobileActiveTab === "manual" || existingTrade) && (
+                {/* Direct Screenshot Attachment Card (Simple Image Upload - No AI; hidden in Fast Log, available when editing) */}
+                {((mobileActiveTab === "manual" && !isFastLog) || existingTrade) && (
                   <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">

@@ -674,10 +674,7 @@ export function PersonaCardClient({
         img.src = src;
       });
 
-    const [trophyImg, logoImg] = await Promise.all([
-      loadImage("/images/persona-trophy-studio.jpg?v=studio"),
-      loadImage("/images/logo.png?v=20261207"),
-    ]);
+    const trophyImg = await loadImage("/images/persona-trophy-studio.jpg?v=studio");
 
     const canvas = document.createElement("canvas");
     canvas.width = W;
@@ -705,27 +702,14 @@ export function PersonaCardClient({
     ctx.fillStyle = "#F3F4F5";
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Top brand logo (compact, balanced — replaces TRADING LEKHA text)
-    if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
-      const maxLogoW = 460;
-      const maxLogoH = 96;
-      const ratio = logoImg.width / logoImg.height;
-      let lw = maxLogoW;
-      let lh = lw / ratio;
-      if (lh > maxLogoH) {
-        lh = maxLogoH;
-        lw = lh * ratio;
-      }
-      ctx.drawImage(logoImg, (W - lw) / 2, 118 - lh / 2, lw, lh);
-    } else {
-      ctx.save();
-      ctx.fillStyle = "#141619";
-      ctx.font = `800 38px ${fontFamily}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("T R A D I N G   L E K H A", W / 2, 118);
-      ctx.restore();
-    }
+    // 2. Top brand heading
+    ctx.save();
+    ctx.fillStyle = "#141619";
+    ctx.font = `800 38px ${fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("T R A D I N G   L E K H A", W / 2, 118);
+    ctx.restore();
 
     // 3. Bold Hero Title (DAILY / P&L CARD)
     const line1 = getPersonaHeroTitle(config.timeline);
@@ -1651,17 +1635,14 @@ export function PersonaCardClient({
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                     className="relative w-full aspect-[9/16] max-h-[760px] mx-auto bg-[#F3F4F5] text-[#141619] overflow-hidden select-none"
                   >
-                    {/* Top Brand Logo (compact, replaces TRADING LEKHA text) */}
+                    {/* Top Brand Heading */}
                     <div
                       className="absolute inset-x-0 flex justify-center items-center px-6"
                       style={{ top: "3.6%", height: "5.2%" }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/images/logo.png?v=20261207"
-                        alt="TradingLekha"
-                        className="h-full w-auto max-w-[44%] object-contain select-none pointer-events-none"
-                      />
+                      <span className="text-[clamp(12px,2.8vw,16px)] font-extrabold tracking-[0.26em] uppercase text-[#141619] whitespace-nowrap">
+                        Trading Lekha
+                      </span>
                     </div>
 
                     {/* Bold Hero Title: DAILY / P&L CARD */}

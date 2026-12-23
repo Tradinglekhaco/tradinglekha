@@ -197,8 +197,7 @@ export function AccountSwitcher({
   }, [resolvedTier, isPro]);
 
   const handleSelectAccount = (acc: UserProfileAccount) => {
-    const slotIndex = profiles.findIndex((p) => p.id === acc.id);
-    const isReadOnly = Boolean(acc.isReadOnly) || slotIndex >= maxAllowedSlots;
+    const isReadOnly = Boolean(acc.isReadOnly) || acc.slotNumber > maxAllowedSlots;
 
     setActiveAccountId(acc.id);
     setIsMenuOpen(false);
@@ -328,9 +327,9 @@ export function AccountSwitcher({
           </div>
 
           <div className="space-y-1 py-1">
-            {profiles.map((prof, profIdx) => {
+            {profiles.map((prof) => {
               const isSelected = prof.id === activeAccountId;
-              const isReadOnly = Boolean(prof.isReadOnly) || profIdx >= maxAllowedSlots;
+              const isReadOnly = Boolean(prof.isReadOnly) || prof.slotNumber > maxAllowedSlots;
               const pnl = accountPnls[prof.id] ?? 0;
               const isEditing = !isReadOnly && editingSlot === prof.slotNumber;
 

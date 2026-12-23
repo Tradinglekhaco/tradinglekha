@@ -178,11 +178,14 @@ function DashboardClientLayoutInner({
     const onAccountChanged = (e: any) => {
       evaluateReadOnly(e?.detail?.id);
     };
+    const onProfilesUpdated = () => {
+      evaluateReadOnly();
+    };
     window.addEventListener("accountChanged", onAccountChanged);
-    window.addEventListener("accountProfilesUpdated", () => evaluateReadOnly());
+    window.addEventListener("accountProfilesUpdated", onProfilesUpdated);
     return () => {
       window.removeEventListener("accountChanged", onAccountChanged);
-      window.removeEventListener("accountProfilesUpdated", () => evaluateReadOnly());
+      window.removeEventListener("accountProfilesUpdated", onProfilesUpdated);
     };
   }, [user?.tier]);
 
@@ -279,6 +282,9 @@ function DashboardClientLayoutInner({
       setBroadcasts(rows);
 
       const unreadRows = rows.filter((r: any) => !r.read);
+      if (unreadRows.length === 0) {
+        setShowBellPointer(false);
+      }
       if (!initialBroadcastLoadRef.current) {
         initialBroadcastLoadRef.current = true;
         rows.forEach((r: any) => seenBroadcastIdsRef.current.add(r.id));

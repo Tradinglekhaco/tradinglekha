@@ -4,9 +4,6 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-let cachedBroadcasts: { rows: any[]; expiresAt: number } | null = null;
-const BROADCAST_CACHE_TTL_MS = 30 * 1000;
-
 export async function GET() {
   try {
     const user = await getUser();
@@ -14,21 +11,15 @@ export async function GET() {
       return NextResponse.json({ notifications: [] }, { status: 200 });
     }
 
-    let rows: any[];
-    if (cachedBroadcasts && Date.now() < cachedBroadcasts.expiresAt) {
-      rows = cachedBroadcasts.rows;
-    } else {
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      rows = await prisma.broadcastNotification.findMany({
-        where: {
-          createdAt: { gte: thirtyDaysAgo },
-          type: { not: "__PROMO_CODES_STORE__" },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 25,
-      });
-      cachedBroadcasts = { rows, expiresAt: Date.now() + BROADCAST_CACHE_TTL_MS };
-    }
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const rows = await prisma.broadcastNotification.findMany({
+      where: {
+        createdAt: { gte: thirtyDaysAgo },
+        type: { notIn: ["__PROMO_CODES_STORE__", "__OPS_MODERATORS_STORE__"] },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    });
 
     const isVerifiedUser = Boolean(user.emailVerified || user.isVerifiedTrader);
     const filtered = isVerifiedUser ? rows : rows.filter((r) => r.audience === "ALL");
@@ -44,7 +35,10 @@ export async function GET() {
       read: r.readByUserIds.includes(user.id),
     }));
 
-    return NextResponse.json({ notifications });
+    return NextResponse.json(
+      { notifications },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("GET /api/notifications error:", err);
     return NextResponse.json({ notifications: [] }, { status: 200 });
