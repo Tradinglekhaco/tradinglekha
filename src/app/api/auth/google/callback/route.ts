@@ -99,14 +99,25 @@ export async function GET(req: NextRequest) {
           },
         })
         .catch(() => {});
-    } else if (googleAvatar && !user.avatarUrl) {
-      // Only fill avatar if user does not already have one
-      await prisma.user
-        .update({
-          where: { id: user.id },
-          data: { avatarUrl: googleAvatar },
-        })
-        .catch(() => {});
+    } else if (googleAvatar) {
+      const cfg =
+        user.publicProfileConfig && typeof user.publicProfileConfig === "object"
+          ? (user.publicProfileConfig as Record<string, any>)
+          : {};
+      const hasCustomAvatar = Boolean(cfg.customAvatarSelected);
+      const isAutoOrGoogleAvatar =
+        !user.avatarUrl ||
+        user.avatarUrl.includes("api.dicebear.com") ||
+        user.avatarUrl.includes("googleusercontent.com");
+      if (!hasCustomAvatar && isAutoOrGoogleAvatar && user.avatarUrl !== googleAvatar) {
+        // Sync Google PFP unless the user explicitly chose a custom avatar
+        await prisma.user
+          .update({
+            where: { id: user.id },
+            data: { avatarUrl: googleAvatar },
+          })
+          .catch(() => {});
+      }
     }
 
     if (isNewUser) {

@@ -406,8 +406,8 @@ export function DisciplineBoardClient() {
   const [mobileOverviewSlide, setMobileOverviewSlide] = useState<"rings" | "heatmap" | "commitments" | "patterns">("rings");
   const [selectedRingKey, setSelectedRingKey] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState<
-    "7d" | "30d" | "90d" | "1y" | "all" | "today" | "week" | "month" | "ytd" | "custom"
-  >("30d");
+    "7d" | "30d" | "90d" | "1y" | "all" | "today" | "yesterday" | "week" | "month" | "ytd" | "custom"
+  >("week");
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
   const [isRangeMenuOpen, setIsRangeMenuOpen] = useState(false);
@@ -531,7 +531,7 @@ export function DisciplineBoardClient() {
         }
       });
     } catch {}
-  }, [activeAccountId]);
+  }, [activeAccountId, timeframe]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -814,7 +814,7 @@ export function DisciplineBoardClient() {
     if (isAccountReadOnlyForTier(activeAccountId, storedTier)) return true;
     const match = getUserProfiles().find((p) => p.id === activeAccountId);
     return Boolean(match?.isReadOnly);
-  }, [activeAccountId]);
+  }, [activeAccountId, timeframe]);
 
   const handleTogglePledge = (idx: number) => {
     if (isAccountReadOnly) {
@@ -906,10 +906,36 @@ export function DisciplineBoardClient() {
       const trades = getStoredTrades();
       if (!Array.isArray(trades) || trades.length === 0) return null;
 
+      const now = new Date();
+      let rangeStart: Date | null = null;
+      let rangeEnd: Date | null = null;
+      if (timeframe === "7d") rangeStart = new Date(now.getTime() - 7 * 86400000);
+      else if (timeframe === "30d") rangeStart = new Date(now.getTime() - 30 * 86400000);
+      else if (timeframe === "90d") rangeStart = new Date(now.getTime() - 90 * 86400000);
+      else if (timeframe === "1y") rangeStart = new Date(now.getTime() - 365 * 86400000);
+      else if (timeframe === "today") rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      else if (timeframe === "yesterday") {
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0, 0);
+        rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59, 59, 999);
+      } else if (timeframe === "week") {
+        const day = now.getDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+      } else if (timeframe === "month") rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      else if (timeframe === "ytd") rangeStart = new Date(now.getFullYear(), 0, 1);
+
       const relevant = trades.filter((t: any) => {
-        if (!activeAccountId || activeAccountId === "all") return true;
-        const cat = t.accountCategory || t.accountId || "";
-        return cat === activeAccountId;
+        if (activeAccountId && activeAccountId !== "all") {
+          const cat = t.accountCategory || t.accountId || "";
+          if (cat !== activeAccountId) return false;
+        }
+        if (rangeStart || rangeEnd) {
+          const d = new Date(t.openedAt || t.closedAt || t.createdAt || 0);
+          if (isNaN(d.getTime())) return false;
+          if (rangeStart && d < rangeStart) return false;
+          if (rangeEnd && d > rangeEnd) return false;
+        }
+        return true;
       });
 
       if (relevant.length === 0) return null;
@@ -936,7 +962,9 @@ export function DisciplineBoardClient() {
       const lossControlPct =
         lossCount > 0
           ? Math.round(((controlledLossCount / lossCount) * 100) * 10) / 10
-          : 50;
+          : withStopCount > 0
+          ? stopLossPct
+          : 0;
 
       const byDay: Record<string, number> = {};
       let reviewedCount = 0;
@@ -993,16 +1021,16 @@ export function DisciplineBoardClient() {
     } catch {
       return null;
     }
-  }, [activeAccountId]);
+  }, [activeAccountId, timeframe]);
 
   const planConsistency = useMemo(
     () => (typeof window !== "undefined" ? getDailyPlanConsistencyStats() : null),
     [todayPlan]
   );
 
-  const baseScore = (userDisc && userDisc.score > 0)
+  const baseScore = userDisc
     ? Math.max(0, Math.min(100, userDisc.score))
-    : (localFallbackDiscipline?.score || (userDisc ? Math.max(0, Math.min(100, userDisc.score)) : 0));
+    : (localFallbackDiscipline?.score || 0);
   const score =
     planConsistency && planConsistency.daysPlanned > 0 && planConsistency.goalsTotal > 0 && baseScore > 0
       ? Math.max(0, Math.min(100, Math.round((baseScore * 0.85 + planConsistency.adherencePct * 0.15) * 10) / 10))
@@ -1010,26 +1038,52 @@ export function DisciplineBoardClient() {
   const tier = useMemo(() => getDisciplineTier(score), [score]);
 
   // 6 institutional fitness rings:
-  // Daily Checklist (25), Risk Management (25), Stop-loss Discipline (15),
-  // No Overtrading (15), Commitment Tracking (10), Journaling Consistency (10) = 100 Total
+  // Daily Checklist (20), Risk Management (25), Trading Rules (20),
+  // Journaling Consistency (15), Trade Review (10), Commitment Tracking (10) = 100 Total
   const fitnessRings = useMemo(() => {
-    const activePillars = (userDisc?.pillars && userDisc.pillars.length === 6 && userDisc.score > 0)
+    const activePillars = userDisc?.pillars && userDisc.pillars.length === 6
       ? userDisc.pillars
-      : (localFallbackDiscipline?.pillars || userDisc?.pillars);
+      : localFallbackDiscipline?.pillars;
 
     if (activePillars && activePillars.length === 6) {
       const radiusList = [112, 96, 80, 64, 48, 32];
       const colorList = ["#10b981", "#06b6d4", "#f59e0b", "#8b5cf6", "#f43f5e", "#84cc16"];
-      return activePillars.map((p, idx) => ({
-        key: p.key,
-        label: p.label,
-        weight: p.weight,
-        earned: p.earned !== undefined ? p.earned : Math.round(((p.score / 100) * p.weight) * 10) / 10,
-        score: p.score,
-        desc: p.desc,
-        color: p.color || colorList[idx % colorList.length],
-        ringRadius: radiusList[idx % radiusList.length],
-      }));
+      const hasPlanData = Boolean(planConsistency && planConsistency.daysPlanned > 0);
+      const planReviewPct =
+        hasPlanData && planConsistency!.daysPlanned > 0
+          ? Math.round((planConsistency!.daysReviewed / planConsistency!.daysPlanned) * 100)
+          : 0;
+
+      return activePillars.map((p, idx) => {
+        let adjustedScore = p.score;
+        let desc = p.desc;
+
+        if (p.key === "strategy" && hasPlanData && planConsistency!.goalsTotal > 0) {
+          adjustedScore = Math.round((p.score * 0.5 + planConsistency!.adherencePct * 0.5) * 10) / 10;
+          desc = `Daily Plan Steps 1–2 (${planConsistency!.adherencePct}% checklist) & trade plan readiness.`;
+        } else if (p.key === "stopLoss" && hasPlanData) {
+          adjustedScore = Math.round((p.score * 0.5 + planReviewPct * 0.5) * 10) / 10;
+          desc = `Daily Plan Step 3 (${planConsistency!.daysReviewed}/${planConsistency!.daysPlanned} days reviewed) & post-trade review.`;
+        }
+
+        const adjustedEarned =
+          p.key === "strategy" || p.key === "stopLoss"
+            ? Math.round(((adjustedScore / 100) * p.weight) * 10) / 10
+            : p.earned !== undefined
+            ? p.earned
+            : Math.round(((adjustedScore / 100) * p.weight) * 10) / 10;
+
+        return {
+          key: p.key,
+          label: p.label,
+          weight: p.weight,
+          earned: adjustedEarned,
+          score: adjustedScore,
+          desc,
+          color: p.color || colorList[idx % colorList.length],
+          ringRadius: radiusList[idx % radiusList.length],
+        };
+      });
     }
 
     // Unrated / zero state when no real trade data exists
@@ -1095,7 +1149,7 @@ export function DisciplineBoardClient() {
         ringRadius: 32,
       },
     ];
-  }, [userDisc, localFallbackDiscipline]);
+  }, [userDisc, localFallbackDiscipline, planConsistency]);
 
   // Format monetary amount in INR or USD based on user preference
   const formatAmount = useCallback((val: number, origCurrency: string = "INR") => {
@@ -1152,7 +1206,11 @@ export function DisciplineBoardClient() {
                   ? "All Time"
                   : timeframe === "today"
                   ? "Today"
-                  : timeframe === "7d" || timeframe === "week"
+                  : timeframe === "yesterday"
+                  ? "Yesterday"
+                  : timeframe === "week"
+                  ? "This Week"
+                  : timeframe === "7d"
                   ? "7 Days"
                   : timeframe === "30d"
                   ? "30 Days"
@@ -1170,14 +1228,16 @@ export function DisciplineBoardClient() {
               headerTitle="Filter Date Range"
               headerSubtitle="Filter trades & discipline metrics by timeframe"
               items={[
-                { id: "all", label: "All Time", isSelected: timeframe === "all", onSelect: () => { playSound("click"); setTimeframe("all"); } },
+                { id: "week", label: "This Week", isSelected: timeframe === "week", onSelect: () => { playSound("click"); setTimeframe("week"); } },
                 { id: "today", label: "Today", isSelected: timeframe === "today", onSelect: () => { playSound("click"); setTimeframe("today"); } },
-                { id: "7d", label: "Past 7 Days", isSelected: timeframe === "7d" || timeframe === "week", onSelect: () => { playSound("click"); setTimeframe("7d"); } },
+                { id: "yesterday", label: "Yesterday", isSelected: timeframe === "yesterday", onSelect: () => { playSound("click"); setTimeframe("yesterday"); } },
+                { id: "7d", label: "Past 7 Days", isSelected: timeframe === "7d", onSelect: () => { playSound("click"); setTimeframe("7d"); } },
                 { id: "30d", label: "Past 30 Days", isSelected: timeframe === "30d", onSelect: () => { playSound("click"); setTimeframe("30d"); } },
                 { id: "90d", label: "Past 90 Days", isSelected: timeframe === "90d", onSelect: () => { playSound("click"); setTimeframe("90d"); } },
                 { id: "month", label: "This Month", isSelected: timeframe === "month", onSelect: () => { playSound("click"); setTimeframe("month"); } },
                 { id: "1y", label: "Past 1 Year", isSelected: timeframe === "1y", onSelect: () => { playSound("click"); setTimeframe("1y"); } },
                 { id: "ytd", label: "Year to Date", isSelected: timeframe === "ytd", onSelect: () => { playSound("click"); setTimeframe("ytd"); } },
+                { id: "all", label: "All Time", isSelected: timeframe === "all", onSelect: () => { playSound("click"); setTimeframe("all"); } },
                 { id: "custom", label: "Custom Range...", isSelected: timeframe === "custom", onSelect: () => { playSound("click"); setTimeframe("custom"); } },
               ]}
             />
@@ -1415,6 +1475,9 @@ export function DisciplineBoardClient() {
               <div className={mobileOverviewSlide === "rings" ? "space-y-6" : "hidden md:block md:space-y-6"}>
                 <UnifiedDisciplineHero
                   score={score}
+                  rawScore={(userDisc as any)?.rawScore}
+                  daysSinceLastTrade={(userDisc as any)?.daysSinceLastTrade}
+                  decayFactor={(userDisc as any)?.decayFactor}
                   tier={tier}
                   timeframe={timeframe}
                   streakDays={userDisc?.tapeStats?.currentStreak || 0}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import Link from "next/link";
 import {
   ShieldCheck,
   Target,
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
   TrendingUp,
   ChevronDown,
+  HelpCircle,
 } from "lucide-react";
 import { playSound } from "@/lib/sound";
 
@@ -39,6 +41,9 @@ export interface OverallDisciplineMetrics {
 export interface UnifiedDisciplineHeroProps {
   metrics?: OverallDisciplineMetrics;
   score?: number;
+  rawScore?: number;
+  daysSinceLastTrade?: number;
+  decayFactor?: number;
   tier?: {
     label: string;
     className: string;
@@ -144,6 +149,9 @@ function AnimatedScoreValue({
 export function UnifiedDisciplineHero({
   metrics,
   score: propScore,
+  rawScore: propRawScore,
+  daysSinceLastTrade: propDaysSinceLastTrade = 0,
+  decayFactor: propDecayFactor = 1,
   tier: propTier,
   timeframe = "30d",
   streakDays: propStreak,
@@ -153,6 +161,7 @@ export function UnifiedDisciplineHero({
   historySpanDays,
 }: UnifiedDisciplineHeroProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [showScoreDetails, setShowScoreDetails] = useState(false);
   const dialRef = useRef<HTMLDivElement>(null);
 
   const score = Math.round((propScore ?? metrics?.score ?? 0) * 10) / 10;
@@ -222,7 +231,7 @@ export function UnifiedDisciplineHero({
               weight: 10,
               earned: 0,
               score: 0,
-              desc: "Entry & exit reasons reviewed with mistakes or lessons identified.",
+              desc: "Daily plan & post-trade review: entry/exit reasons and lessons identified.",
               color: "#D98200",
             },
             {
@@ -337,8 +346,11 @@ export function UnifiedDisciplineHero({
     switch (timeframe) {
       case "today":
         return "Today";
-      case "7d":
+      case "yesterday":
+        return "Yesterday";
       case "week":
+        return "This week";
+      case "7d":
         return "Last 7 days";
       case "30d":
       case "month":
@@ -371,6 +383,14 @@ export function UnifiedDisciplineHero({
           <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em]">
             Execution quality
           </h2>
+          <Link
+            href="/dashboard/support?section=discipline-score"
+            title="Learn how Discipline Score, Psychology Tracker & Risk Calculator work"
+            aria-label="Learn how Discipline Score works"
+            className="w-7 h-7 rounded-full border border-[#E7E5DE] dark:border-[#262A31] bg-white dark:bg-[#14161A] flex items-center justify-center text-[#646972] dark:text-[#9AA1AB] hover:text-[#15171C] dark:hover:text-[#F2F3F5] hover:border-[#D3D0C7] dark:hover:border-[#363B44] transition-colors shrink-0"
+          >
+            <HelpCircle size={14} />
+          </Link>
         </div>
 
         {/* Ring Dial + Center Readout */}
@@ -730,6 +750,112 @@ export function UnifiedDisciplineHero({
             </span>
           </div>
         )}
+
+        {/* Score Health, Degradation Reasons & Time-Based Rules */}
+        {(() => {
+          const decayPct = Math.round((1 - (propDecayFactor ?? 1)) * 100);
+          const rawScore = propRawScore !== undefined ? Math.round(propRawScore * 10) / 10 : score;
+          const pointLossFromDecay = Math.max(0, Math.round((rawScore - score) * 10) / 10);
+          const weakestPillars = [...effectivePillars]
+            .map((p) => ({
+              ...p,
+              lost: Math.max(0, Math.round((p.weight - p.earned) * 10) / 10),
+            }))
+            .filter((p) => p.lost > 0)
+            .sort((a, b) => b.lost - a.lost)
+            .slice(0, 3);
+
+          return (
+            <div className="rounded-[20px] bg-[#F6F5F1] dark:bg-[#1A1D22] border border-[#E7E5DE] dark:border-[#262A31] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowScoreDetails((v) => !v)}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#ECEAE2]/60 dark:hover:bg-[#22262C] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      decayPct > 0 ? "bg-amber-500" : "bg-emerald-500"
+                    }`}
+                  />
+                  <span className="text-[12.5px] sm:text-[13px] font-semibold truncate">
+                    {decayPct > 0
+                      ? `Inactivity decay active (-${decayPct}% · ${propDaysSinceLastTrade}d inactive)`
+                      : "Why your score changed & how decay works"}
+                  </span>
+                </div>
+                <ChevronDown
+                  size={15}
+                  className={`text-[#646972] dark:text-[#9AA1AB] shrink-0 transition-transform ${
+                    showScoreDetails ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {showScoreDetails && (
+                <div className="px-4 pb-4 pt-1 border-t border-[#E7E5DE] dark:border-[#262A31] space-y-3 text-[12px] text-[#646972] dark:text-[#9AA1AB]">
+                  {/* Personal Score Degradation Breakdown */}
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[#15171C] dark:text-[#F2F3F5]">
+                      Personal Score Breakdown
+                    </p>
+                    {decayPct > 0 ? (
+                      <p className="text-amber-700 dark:text-amber-400">
+                        Your last trade was <strong>{propDaysSinceLastTrade} days ago</strong>, applying a{" "}
+                        <strong>-{decayPct}%</strong> inactivity decay ({pointLossFromDecay} pts) to time-based{" "}
+                        <strong>Journaling Consistency</strong> and <strong>Commitment Tracking</strong>.
+                        Log a new disciplined trade to reset decay.
+                      </p>
+                    ) : (
+                      <p>
+                        No inactivity decay active ({propDaysSinceLastTrade <= 3 ? "within 3-day grace period" : "active"}).
+                      </p>
+                    )}
+
+                    {weakestPillars.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {weakestPillars.map((wp) => (
+                          <span
+                            key={wp.key}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[#14161A] border border-[#E7E5DE] dark:border-[#262A31] text-[11px]"
+                          >
+                            <span className="font-medium text-[#15171C] dark:text-[#F2F3F5]">
+                              {wp.label}:
+                            </span>
+                            <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                              -{wp.lost} pts
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* How Rolling & Time-Based Decay Works */}
+                  <div className="space-y-1 pt-2 border-t border-[#E7E5DE]/70 dark:border-[#262A31]">
+                    <p className="font-semibold text-[#15171C] dark:text-[#F2F3F5]">
+                      How Rolling 30-Day &amp; Time-Based Decay Work
+                    </p>
+                    <ul className="space-y-0.5 list-disc pl-4">
+                      <li>
+                        <strong>Days 1–3 inactive:</strong> 0% decay (grace period).
+                      </li>
+                      <li>
+                        <strong>Days 4+ inactive:</strong> Time-based pillars (<strong>Journaling Consistency</strong> &amp; <strong>Commitment Tracking</strong>) decay <strong>1.5%/day</strong>.
+                      </li>
+                      <li>
+                        <strong>60% Floor:</strong> Decay is capped at <strong>60%</strong> of your earned score so it never drops straight to 0.
+                      </li>
+                      <li>
+                        <strong>Activity-Only:</strong> Computed strictly from daily habits (checklists, risk/SL limits, max 3 trades/day, daily plan reviews)—never profit or ₹/$ amounts.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </section>
   );

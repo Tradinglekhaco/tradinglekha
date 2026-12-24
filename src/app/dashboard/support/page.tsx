@@ -1,5 +1,6 @@
 'use client';
-import { useState, useMemo } from "react";
+import { Suspense, useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   HelpCircle,
   Search,
@@ -7,77 +8,242 @@ import {
   ChevronUp,
   Send,
   CheckCircle2,
-  AlertCircle,
   X,
+  Target,
+  Trophy,
+  BarChart3,
+  BookOpen,
+  Calendar,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/base/buttons/button";
 import { motion, AnimatePresence } from "framer-motion";
 
-interface FAQItem {
-  id: string;
-  question: string;
-  answer: string;
+type SupportCategoryId =
+  | "all"
+  | "discipline-score"
+  | "leaderboard"
+  | "analytics"
+  | "journal"
+  | "tools"
+  | "account";
+
+interface CategoryMeta {
+  id: SupportCategoryId;
+  label: string;
+  description: string;
+  icon: typeof HelpCircle;
 }
 
-const FAQS: FAQItem[] = [
+interface FAQItem {
+  id: string;
+  category: Exclude<SupportCategoryId, "all">;
+  question: string;
+  answer: string;
+  formula?: string;
+}
+
+const CATEGORIES: CategoryMeta[] = [
   {
-    id: "what-is-tradinglekha",
-    question: "What is TradingLekha and who should use it?",
-    answer:
-      "TradingLekha is a trading journal and analytics platform for traders who want to record their trades, review performance and build more consistent trading habits. It can help organise trading activity across supported markets and profiles. It does not provide trading capital, funded accounts, brokerage services or guaranteed returns.",
+    id: "all",
+    label: "All Topics",
+    description: "Browse every guide, formula, and FAQ across TradingLekha.",
+    icon: HelpCircle,
   },
   {
-    id: "csv-import",
-    question: "Why is my CSV file not importing correctly?",
-    answer:
-      "Check that your file follows the supported CSV template and contains the required column names and data formats. Remove blank rows, check date and number formats, and make sure the file is not corrupted. If the issue continues, contact support@tradinglekha.com and share the error message and a sample file with sensitive information removed.",
+    id: "discipline-score",
+    label: "Discipline Score & Tracker",
+    description: "Execution dial, 6 weighted pillars, 3-step Daily Plan, rolling 30-day decay, Psychology Tracker & Risk Calculator.",
+    icon: Target,
   },
   {
-    id: "risk-calculator",
-    question: "What is the Risk Calculator used for?",
-    answer:
-      "The Risk Calculator is intended to help you estimate risk and position sizing using the inputs you provide. Check every input and calculation before making a trading decision. It is an educational and planning aid, not a recommendation or a guarantee that a trade will stay within a particular loss amount.",
+    id: "leaderboard",
+    label: "Leaderboard & Ranking",
+    description: "Eligibility thresholds, Data Confidence Harmonic Mean formula, Ranking Score, and privacy modes.",
+    icon: Trophy,
   },
   {
-    id: "analytics-financial-advice",
-    question: "Are TradingLekha's analytics or AI insights financial advice?",
-    answer:
-      "No. TradingLekha's analytics, AI-generated observations, risk estimates and educational tools are intended for information, journaling and self-review. They are not personalised investment advice, trade recommendations or a promise of results.",
+    id: "analytics",
+    label: "Analytics & Metrics",
+    description: "Net vs. Gross P&L, Win Rate, Profit Factor, Expectancy, and performance telemetry.",
+    icon: BarChart3,
   },
   {
-    id: "broker-funds-execution",
-    question: "Does TradingLekha hold my broker funds or execute trades?",
-    answer:
-      "No. TradingLekha is a trading journal and analytics platform. It does not accept or hold your brokerage funds, manage your investment account or provide trading capital. Do not assume that connecting a broker authorises TradingLekha to place or modify orders. Always review the permissions shown in the broker connection flow.",
+    id: "journal",
+    label: "Trade Logs, CSV & Sync",
+    description: "CSV imports, AI Vision OCR scans, read-only broker sync, and multi-account profiles.",
+    icon: BookOpen,
   },
   {
-    id: "contact-support",
-    question: "How can I contact TradingLekha support?",
-    answer:
-      "For account, billing, CSV import or broker-sync assistance, email support@tradinglekha.com. Include a brief description of the issue and relevant screenshots or error messages. Never send your password, OTP, full payment-card details or broker secret keys.",
+    id: "tools",
+    label: "Calendar, Notes & Replay",
+    description: "Trading Calendar, Playbook, Notes, Screenshots, and Trade Replay Engine.",
+    icon: Calendar,
   },
   {
-    id: "bug-incorrect-calculation",
-    question: "What should I do if I find a bug or incorrect calculation?",
-    answer:
-      "Report the issue to support@tradinglekha.com with the page or feature name, the steps that led to the issue, the expected result and the result you saw. Include a screenshot or sample data with personal and sensitive information removed. Verify important trading figures against your broker statement while the issue is being reviewed.",
-  },
-  {
-    id: "broker-sync-readonly",
-    question: "Is broker sync read-only and safe?",
-    answer:
-      "Connecting a broker is always your choice, and the connection is read-only. Trading Lekha can read your trades, orders and positions, but it cannot place, change or cancel an order. We never ask for your broker login or trading password. Access tokens and read-only credentials are stored in encrypted form. You can disconnect at any time from your settings, and we then stop syncing and delete the stored token. Trades already imported stay in your journal under your plan's retention rules.",
-  },
-  {
-    id: "psychology-tracker",
-    question: "How does the Psychology Tracker work?",
-    answer:
-      "The Psychology Tracker is included in Pro and Premium. You record how you felt around a trade, for example with tags such as fear of missing out, hesitation or overconfidence. The Cognitive Radar then shows these patterns next to your results, so you can see which states go with your best and worst trades. It is a self-review tool and not psychological or medical advice.",
+    id: "account",
+    label: "Tax, AI Coach & Account",
+    description: "Indian Tax & CA Audit statements, AI Coach, billing, Google profile sync & support.",
+    icon: ShieldCheck,
   },
 ];
 
-export default function SupportPage() {
+const FAQS: FAQItem[] = [
+  // ── DISCIPLINE SCORE & TRACKER ─────────────────────────────────────────────
+  {
+    id: "discipline-score-overview",
+    category: "discipline-score",
+    question: "How is the Discipline Score (0–100) calculated?",
+    answer:
+      "Your Discipline Score is computed strictly from daily trading process and execution habits across 6 weighted pillars—never from raw profit or rupee/dollar amounts: Daily Checklist (20 pts), Risk Management (25 pts), Trading Rules (20 pts), Journaling Consistency (15 pts), Trade Review (10 pts), and Commitment Tracking (10 pts).",
+    formula:
+      "Score = Checklist(20) + Risk(25) + Rules(20) + Journaling(15) + Review(10) + Commitments(10)",
+  },
+  {
+    id: "discipline-daily-plan-steps",
+    category: "discipline-score",
+    question: "How does the 3-step Daily Plan connect to Daily Checklist and Trade Review?",
+    answer:
+      "Your Daily Plan follows a 3-step cycle: (1) Save your daily plan and checklist before trading, (2) Execute your checklist items and log trades for the day, and (3) Complete your post-trade review after logging. Steps 1 & 2 feed directly into the Daily Checklist pillar, while Step 3 feeds into the Trade Review pillar.",
+  },
+  {
+    id: "discipline-rolling-decay",
+    category: "discipline-score",
+    question: "How do the Rolling 30-Day window and inactivity decay work?",
+    answer:
+      "The Discipline Board defaults to a Rolling 30-Day window so your score reflects recent habits. Time-based pillars (Journaling Consistency and Commitment Tracking) include a 3-day grace period when you rest, then decay gradually at 1.5% per inactive day—capped at a 60% floor so your score never collapses straight to zero. Logging a new disciplined trade immediately resets inactivity decay.",
+    formula:
+      "DecayFactor = daysInactive <= 3 ? 1.0 : max(0.60, 1 - (daysInactive - 3) * 0.015)",
+  },
+  {
+    id: "discipline-psychology-tracker",
+    category: "discipline-score",
+    question: "How does the Psychology Tracker work?",
+    answer:
+      "The Psychology Tracker (available on Pro and Premium) lets you tag emotional states around each trade—such as FOMO, hesitation, calm, or overconfidence. The Cognitive Radar compares those emotional tags against your execution outcomes so you can spot behavioral patterns. It is a self-review tool and not psychological or medical advice.",
+  },
+  {
+    id: "discipline-risk-calculator",
+    category: "discipline-score",
+    question: "What is the Risk Calculator used for?",
+    answer:
+      "The Risk Calculator helps you estimate position size and risk per trade from your account capital, risk percentage, entry price, and stop-loss level. Always verify every input and lot size before placing an order—it is a planning aid, not trade advice.",
+  },
+
+  // ── LEADERBOARD & RANKING ──────────────────────────────────────────────────
+  {
+    id: "leaderboard-eligibility",
+    category: "leaderboard",
+    question: "What are the minimum requirements to appear on the Community Leaderboard?",
+    answer:
+      "To prevent single-trade luck from skewing rankings, each timeframe requires closed trades and active trading days: Weekly requires 5 closed trades and 3 active days (a one-time unlock after signup unless trades are deleted below that threshold); Monthly requires 10 closed trades and 5 active days; Yearly (starting from 2026) requires 30 closed trades and 15 active days.",
+  },
+  {
+    id: "leaderboard-data-confidence",
+    category: "leaderboard",
+    question: "How is Data Confidence (Established vs. Provisional) calculated?",
+    answer:
+      "Data Confidence uses the Harmonic Mean of your Trade Volume ratio (T) and Active Days ratio (D) against the period targets (Weekly: 8 trades / 3 days; Monthly: 15 trades / 8 days; Yearly: 30 trades / 15 days). Because it uses a harmonic mean, dumping 1,000 CSV trades on 1 active day keeps D low so confidence stays Provisional (Limited data). A score of 65% or higher earns Established (Sufficient data) status.",
+    formula:
+      "T = min(1, Trades / TargetTrades),  D = min(1, ActiveDays / TargetDays)\nConfidence = ((2 * T * D) / (T + D)) * 100   [Established >= 65% | Provisional < 65%]",
+  },
+  {
+    id: "leaderboard-ranking-score",
+    category: "leaderboard",
+    question: "How is the Leaderboard Ranking Score calculated and ordered?",
+    answer:
+      "Established (Sufficient data) traders always rank ahead of Provisional (Limited data) traders so consistent traders aren't outranked by tiny sample sizes. Within each tier, traders are ordered by a confidence-weighted Ranking Score that blends your Discipline Score with a 65-point baseline according to your Data Confidence weight (w = Confidence / 100).",
+    formula:
+      "RankingScore = 65 * (1 - w) + DisciplineScore * w   (Sorted: Established first -> RankingScore -> DisciplineScore)",
+  },
+  {
+    id: "leaderboard-privacy",
+    category: "leaderboard",
+    question: "How do Public, Anonymous, and Private leaderboard modes work?",
+    answer:
+      "You can control your visibility in Settings: Public shows your name and avatar; Anonymous shows you as Trader #XXXX with a generated avatar; Private excludes you from public rankings while still showing your personal progress card. Portfolio balances and rupee/dollar P&L are never shown on the Discipline Leaderboard.",
+  },
+
+  // ── ANALYTICS & METRICS ────────────────────────────────────────────────────
+  {
+    id: "analytics-metrics",
+    category: "analytics",
+    question: "How are Win Rate, Profit Factor, Expectancy, and Net P&L calculated?",
+    answer:
+      "Net P&L subtracts brokerage/fees from realized P&L. Win Rate is (Winning Trades / Total Closed Trades) × 100. Profit Factor is Gross Profit / Gross Loss. Expectancy measures your average expected return per trade: (Win% × Avg Win) − (Loss% × Avg Loss).",
+    formula:
+      "Profit Factor = Gross Profit / |Gross Loss|   |   Expectancy = (Win% * AvgWin) - (Loss% * |AvgLoss|)",
+  },
+  {
+    id: "analytics-financial-advice",
+    category: "analytics",
+    question: "Are TradingLekha's analytics or AI insights financial advice?",
+    answer:
+      "No. TradingLekha's analytics, AI-generated observations, risk estimates, and educational tools are intended solely for information, journaling, and self-review. They are not personalized investment advice or trade recommendations.",
+  },
+
+  // ── TRADE LOGS, CSV & SYNC ─────────────────────────────────────────────────
+  {
+    id: "csv-import",
+    category: "journal",
+    question: "Why is my CSV file not importing correctly?",
+    answer:
+      "Check that your file follows the supported CSV template and contains the required column names and date/number formats. Remove blank rows and verify the file isn't corrupted. Duplicate protection automatically skips trades that match an existing brokerTradeId or timestamp/symbol.",
+  },
+  {
+    id: "broker-sync-readonly",
+    category: "journal",
+    question: "Is broker sync read-only and safe?",
+    answer:
+      "Connecting a broker is always optional and strictly read-only. TradingLekha can read your trades, orders, and positions, but cannot place, modify, or cancel orders. Credentials and tokens are encrypted, and you can disconnect at any time from Settings.",
+  },
+  {
+    id: "broker-funds-execution",
+    category: "journal",
+    question: "Does TradingLekha hold my broker funds or execute trades?",
+    answer:
+      "No. TradingLekha is a trading journal and analytics platform—it does not accept or hold brokerage funds, manage accounts, or provide trading capital.",
+  },
+
+  // ── CALENDAR, NOTES & REPLAY ───────────────────────────────────────────────
+  {
+    id: "tools-calendar-notes-replay",
+    category: "tools",
+    question: "How do the Trading Calendar, Playbook, Notes, and Trade Replay work?",
+    answer:
+      "The Trading Calendar visualizes daily net P&L and trade counts across months. Playbook lets you define your setups and entry criteria so trades can be tagged and audited. Notes & Screenshots store chart markups and session reflections, while Trade Replay lets you step through executions post-session.",
+  },
+
+  // ── TAX, AI COACH & ACCOUNT ────────────────────────────────────────────────
+  {
+    id: "account-tax-reports",
+    category: "account",
+    question: "What is included in Indian Tax & CA Audit Statements?",
+    answer:
+      "The Tax Reports page summarizes your closed trades by Financial Year (e.g. FY 2025–26) for turnover, realized P&L, charges, and CSV/print exports to share with your Chartered Accountant. Always reconcile figures against your official broker Tax P&L statement.",
+  },
+  {
+    id: "account-google-pfp",
+    category: "account",
+    question: "How does my Google profile picture sync with TradingLekha?",
+    answer:
+      "When you sign up or log in with Google, TradingLekha saves your Google profile picture automatically unless you explicitly upload or choose a custom avatar in Settings.",
+  },
+  {
+    id: "contact-support",
+    category: "account",
+    question: "How can I contact TradingLekha support or report a bug?",
+    answer:
+      "Submit a ticket below or email support@tradinglekha.com with the page name, steps to reproduce, and screenshots (with sensitive details removed). Never share passwords, OTPs, or broker secret keys.",
+  },
+];
+
+function SupportPageContent() {
+  const searchParams = useSearchParams();
+  const sectionParam = searchParams.get("section") as SupportCategoryId | null;
+
+  const [activeCategory, setActiveCategory] = useState<SupportCategoryId>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -88,15 +254,36 @@ export default function SupportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedTicketId, setSubmittedTicketId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (sectionParam && CATEGORIES.some((c) => c.id === sectionParam)) {
+      setActiveCategory(sectionParam);
+      const firstInSection = FAQS.find((f) => f.category === sectionParam);
+      if (firstInSection) {
+        setExpandedId(firstInSection.id);
+      }
+      const el = document.getElementById("faq-section");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  }, [sectionParam]);
+
   const filteredFaqs = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
-    if (!query) return FAQS;
-    return FAQS.filter(
-      (faq) =>
+    return FAQS.filter((faq) => {
+      const matchesCategory = activeCategory === "all" || faq.category === activeCategory;
+      if (!matchesCategory) return false;
+      if (!query) return true;
+      return (
         faq.question.toLowerCase().includes(query) ||
-        faq.answer.toLowerCase().includes(query)
-    );
-  }, [searchQuery]);
+        faq.answer.toLowerCase().includes(query) ||
+        (faq.formula ? faq.formula.toLowerCase().includes(query) : false)
+      );
+    });
+  }, [searchQuery, activeCategory]);
+
+  const activeCategoryMeta =
+    CATEGORIES.find((c) => c.id === activeCategory) || CATEGORIES[0];
 
   const submitTicket = async () => {
     if (!subject || !description) {
@@ -128,14 +315,14 @@ export default function SupportPage() {
   };
 
   return (
-    <div className="max-w-4xl space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
+    <div className="max-w-4xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
       {/* Header */}
       <div className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           Help &amp; Support
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Need help? Browse the FAQs below or email{" "}
+          Browse formulas, criteria, and guides by section, or email{" "}
           <a
             href="mailto:support@tradinglekha.com"
             className="text-primary font-medium hover:underline"
@@ -151,7 +338,7 @@ export default function SupportPage() {
         <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-muted-foreground" />
         <input
           type="text"
-          placeholder="Search questions..."
+          placeholder="Search formulas, Discipline Score, Data Confidence, CSV..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full pl-10 pr-10 py-3 rounded-2xl border border-border bg-card text-foreground placeholder:text-muted-foreground text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-foreground transition-all shadow-xs"
@@ -167,11 +354,40 @@ export default function SupportPage() {
         )}
       </div>
 
-      {/* Simple Inline Dropdown FAQ */}
+      {/* Compartments / Category Tabs */}
       <div className="space-y-3" id="faq-section">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            const active = activeCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setActiveCategory(cat.id);
+                  setExpandedId(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                  active
+                    ? "bg-foreground text-background border-foreground"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/30"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{cat.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-xs text-muted-foreground">
+          {activeCategoryMeta.description}
+        </p>
+
+        <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2 pt-1">
           <HelpCircle className="w-4 h-4 text-primary" />
-          Frequently Asked Questions ({filteredFaqs.length})
+          {activeCategoryMeta.label} ({filteredFaqs.length})
         </h2>
 
         {filteredFaqs.length === 0 ? (
@@ -222,8 +438,13 @@ export default function SupportPage() {
                         transition={{ duration: 0.18 }}
                         className="overflow-hidden"
                       >
-                        <div className="px-5 pb-5 pt-3 border-t border-border/40 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-                          {faq.answer}
+                        <div className="px-5 pb-5 pt-3 border-t border-border/40 text-xs sm:text-sm leading-relaxed text-muted-foreground space-y-3">
+                          <p>{faq.answer}</p>
+                          {faq.formula && (
+                            <pre className="p-3 rounded-xl bg-secondary/60 border border-border/70 text-[11px] sm:text-xs font-mono text-foreground whitespace-pre-wrap overflow-x-auto">
+                              {faq.formula}
+                            </pre>
+                          )}
                         </div>
                       </motion.div>
                     )}
@@ -319,8 +540,8 @@ export default function SupportPage() {
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Brief summary of the issue"
-                  className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground placeholder:text-muted-foreground"
+                  placeholder="Brief summary..."
+                  className="w-full px-3 py-2.5 rounded-xl border border-border bg-secondary/40 text-foreground placeholder:text-muted-foreground text-xs focus:outline-none focus:ring-1 focus:ring-foreground"
                 />
               </div>
             </div>
@@ -330,32 +551,35 @@ export default function SupportPage() {
                 Detailed Description
               </label>
               <textarea
-                className="w-full min-h-[120px] rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-foreground placeholder:text-muted-foreground resize-none leading-relaxed"
+                rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Include the page or feature name, steps that led to the issue, expected result, and result you saw."
+                placeholder="Explain your issue or request in detail..."
+                className="w-full px-4 py-3 rounded-xl border border-border bg-secondary/40 text-foreground placeholder:text-muted-foreground text-xs focus:outline-none focus:ring-1 focus:ring-foreground resize-none"
               />
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                <AlertCircle className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span>
-                  Never send your password, OTP, full payment-card details or broker secret keys.
-                </span>
-              </div>
-
-              <Button
+            <div className="flex justify-end">
+              <button
+                type="button"
                 onClick={submitTicket}
-                isDisabled={submitting}
-                className="bg-primary hover:opacity-90 text-primary-foreground font-bold text-xs px-6 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer shrink-0"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-xl bg-foreground text-background font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "Submitting..." : "Submit Ticket"}
-              </Button>
+                {submitting ? "Submitting..." : "Submit Support Ticket"}
+              </button>
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+export default function SupportPage() {
+  return (
+    <Suspense fallback={<div className="max-w-4xl py-10 text-xs text-muted-foreground">Loading Help &amp; Support...</div>}>
+      <SupportPageContent />
+    </Suspense>
   );
 }

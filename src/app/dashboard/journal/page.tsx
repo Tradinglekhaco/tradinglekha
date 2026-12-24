@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { formatCompactNumber } from "@/lib/utils";
 import { BlurGlideMenu } from "@/components/microkit/blur-glide-menu";
@@ -1118,6 +1119,14 @@ function JournalContent() {
         <div className="shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground whitespace-nowrap">Trade Logs</h1>
+            <Link
+              href="/dashboard/support?section=journal"
+              title="Learn about Trade Logs, CSV imports & Broker Sync"
+              aria-label="Trade Logs help"
+              className="w-6 h-6 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            >
+              <span className="text-[11px] font-bold">?</span>
+            </Link>
             {/* Desktop Account Badge */}
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-semibold border border-border whitespace-nowrap" suppressHydrationWarning>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

@@ -80,11 +80,22 @@ export async function POST(req: Request) {
           currency: "INR",
         },
       }).catch(() => {});
-    } else if (avatarUrl && !user.avatarUrl) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { avatarUrl },
-      }).catch(() => {});
+    } else if (avatarUrl) {
+      const cfg =
+        user.publicProfileConfig && typeof user.publicProfileConfig === "object"
+          ? (user.publicProfileConfig as Record<string, any>)
+          : {};
+      const hasCustomAvatar = Boolean(cfg.customAvatarSelected);
+      const isAutoOrGoogleAvatar =
+        !user.avatarUrl ||
+        user.avatarUrl.includes("api.dicebear.com") ||
+        user.avatarUrl.includes("googleusercontent.com");
+      if (!hasCustomAvatar && isAutoOrGoogleAvatar && user.avatarUrl !== avatarUrl) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { avatarUrl },
+        }).catch(() => {});
+      }
     }
 
     if (isNewUser) {

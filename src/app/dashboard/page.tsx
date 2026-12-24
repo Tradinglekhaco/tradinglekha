@@ -1130,6 +1130,14 @@ export default function Home() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-1.5 sm:gap-2">
               Dashboard
             </h1>
+            <Link
+              href="/dashboard/support?section=analytics"
+              title="Learn how Dashboard metrics & analytics work"
+              aria-label="Dashboard help"
+              className="w-6 h-6 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            >
+              <span className="text-[11px] font-bold">?</span>
+            </Link>
             <button 
               onClick={() => fetchDashboardData(true)} 
               disabled={isRefreshing || loading}

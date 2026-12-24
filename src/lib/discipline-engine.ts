@@ -28,11 +28,59 @@ export interface DisciplineEngineResult {
   improvementScore: number;
   uniqueDays: number;
   isEligible: boolean;
+  daysSinceLastTrade: number;
+  decayFactor: number;
+  rawDisciplineScore: number;
   pillars: DisciplinePillarResult[];
 }
 
 function round1(val: number): number {
   return Math.round(val * 10) / 10;
+}
+
+export interface DataConfidenceResult {
+  confidenceScore: number;
+  confidenceWeight: number;
+  dataConfidence: "established" | "provisional";
+  rankingScore: number;
+}
+
+/**
+ * Harmonic-mean data confidence formulation:
+ *   T = min(1, totalTrades / targetTrades)
+ *   D = min(1, activeDays / targetDays)
+ *   confidenceWeight = (2 * T * D) / (T + D)
+ *
+ * Prevents 1-day CSV dumps / trade spamming (high T, low D -> low confidence)
+ * without double-penalizing low-discipline users who have sufficient activity.
+ */
+export function calculateDataConfidence(
+  trades: any[],
+  engine: Pick<DisciplineEngineResult, "disciplineScore" | "uniqueDays" | "pillars">,
+  period: "daily" | "weekly" | "monthly" | "yearly" | "allTime"
+): DataConfidenceResult {
+  const isLongHorizon = period === "yearly" || period === "allTime";
+  const targetTrades = period === "weekly" ? 8 : isLongHorizon ? 30 : 15;
+  const targetDays = period === "weekly" ? 3 : isLongHorizon ? 15 : 8;
+
+  const tradeFactor = Math.min(1, trades.length / targetTrades);
+  const dayFactor = Math.min(1, engine.uniqueDays / targetDays);
+
+  const confidenceWeight =
+    tradeFactor + dayFactor > 0
+      ? Math.max(0, Math.min(1, (2 * tradeFactor * dayFactor) / (tradeFactor + dayFactor)))
+      : 0;
+  const confidenceScore = Math.round(confidenceWeight * 100);
+  const dataConfidence: "established" | "provisional" =
+    confidenceScore >= 65 ? "established" : "provisional";
+  const rankingScore = round1(65 * (1 - confidenceWeight) + engine.disciplineScore * confidenceWeight);
+
+  return {
+    confidenceScore,
+    confidenceWeight: round1(confidenceWeight),
+    dataConfidence,
+    rankingScore,
+  };
 }
 
 /**
@@ -66,6 +114,9 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
       improvementScore: 0,
       uniqueDays: 0,
       isEligible: false,
+      daysSinceLastTrade: 0,
+      decayFactor: 1,
+      rawDisciplineScore: 0,
       pillars: [
         { key: "strategy", label: "Daily Checklist", weight: 20, earned: 0, score: 0, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981", hasData: false },
         { key: "risk", label: "Risk Management", weight: 25, earned: 0, score: 0, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4", hasData: false },
@@ -137,11 +188,21 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     }
   });
 
-  const dayPnls = tradingDays.map((d) => tradesByDay[d].reduce((s, t) => s + Number(t.realizedPnl || 0), 0));
-  const avgDailyAbs = dayPnls.length > 0 ? dayPnls.reduce((s, v) => s + Math.abs(v), 0) / dayPnls.length : 0;
+  const dayPnls = tradingDays.map((d) => ({
+    pnl: tradesByDay[d].reduce((s, t) => s + Number(t.realizedPnl || 0), 0),
+    hasRiskDefined: tradesByDay[d].some(
+      (t) =>
+        Number(t.riskAmount || 0) > 0 ||
+        (t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) ||
+        t.hasStop === true
+    ),
+  }));
+  const avgDailyAbs = dayPnls.length > 0 ? dayPnls.reduce((s, v) => s + Math.abs(v.pnl), 0) / dayPnls.length : 0;
   dayPnls.forEach((dp) => {
     riskChecksTotal++;
-    if (dp >= 0 || avgDailyAbs === 0 || Math.abs(dp) <= avgDailyAbs * 2.5) riskChecksPassed++;
+    if (dp.hasRiskDefined && (dp.pnl >= 0 || avgDailyAbs === 0 || Math.abs(dp.pnl) <= avgDailyAbs * 2.5)) {
+      riskChecksPassed++;
+    }
   });
 
   const riskRate = round1(riskChecksTotal > 0 ? Math.max(0, Math.min(100, (riskChecksPassed / riskChecksTotal) * 100)) : 0);
@@ -164,7 +225,23 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
   const noOvertradingRate = round1(ruleChecksTotal > 0 ? Math.max(0, Math.min(100, (ruleChecksPassed / ruleChecksTotal) * 100)) : 0);
   const noOvertradingPoints = round1((noOvertradingRate / 100) * 20);
 
-  // 04. Journaling Consistency (15 pts)
+  // Time-based inactivity decay with a 60% floor (gradual decay after 3-day grace period, never collapses straight to 0).
+  // Applied directly to time-sensitive pillars: Journaling Consistency & Commitment Tracking.
+  let latestTradeMs = 0;
+  for (const t of trades) {
+    const rawDate = t.closedAt || t.openedAt || t.createdAt;
+    if (!rawDate) continue;
+    const ms = new Date(rawDate).getTime();
+    if (!isNaN(ms) && ms > latestTradeMs) latestTradeMs = ms;
+  }
+  const daysSinceLastTrade =
+    latestTradeMs > 0 ? Math.max(0, Math.floor((Date.now() - latestTradeMs) / 86400000)) : 0;
+  const decayFactor =
+    daysSinceLastTrade <= 3
+      ? 1
+      : Math.max(0.6, round1(1 - (daysSinceLastTrade - 3) * 0.015));
+
+  // 04. Journaling Consistency (15 pts) - time-based
   let journaledDays = 0;
   let completeDetailTrades = 0;
   tradingDays.forEach((d) => {
@@ -184,7 +261,8 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
   });
   const dayJournalPct = uniqueDays > 0 ? (journaledDays / uniqueDays) * 100 : 0;
   const detailPct = (completeDetailTrades / totalTrades) * 100;
-  const journalRate = round1(Math.max(0, Math.min(100, dayJournalPct * 0.6 + detailPct * 0.4)));
+  const rawJournalRate = round1(Math.max(0, Math.min(100, dayJournalPct * 0.6 + detailPct * 0.4)));
+  const journalRate = round1(rawJournalRate * decayFactor);
   const journalPoints = round1((journalRate / 100) * 15);
 
   // 05. Trade Review (10 pts)
@@ -204,7 +282,7 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
   const stopLossRate = round1(Math.max(0, Math.min(100, reviewScoreSum / totalTrades)));
   const stopLossPoints = round1((stopLossRate / 100) * 10);
 
-  // 06. Commitment Tracking (10 pts)
+  // 06. Commitment Tracking (10 pts) - time-based
   const sortedTrades = [...trades].sort((a, b) => {
     const tA = new Date(a.openedAt || a.entryTime || a.createdAt || 0).getTime();
     const tB = new Date(b.openedAt || b.entryTime || b.createdAt || 0).getTime();
@@ -227,13 +305,22 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     }
     if (hasEmotionLogged && !isRevenge) cleanHabitTrades++;
   }
-  const hasRulesBonus = rules.length > 0 ? 25 : 0;
-  const psychRate = round1(Math.max(0, Math.min(100, (cleanHabitTrades / totalTrades) * 75 + hasRulesBonus)));
+  const rawPsychRate = round1(Math.max(0, Math.min(100, (cleanHabitTrades / totalTrades) * 100)));
+  const psychRate = round1(rawPsychRate * decayFactor);
   const psychologyPoints = round1((psychRate / 100) * 10);
 
+  const rawJournalPoints = round1((rawJournalRate / 100) * 15);
+  const rawPsychologyPoints = round1((rawPsychRate / 100) * 10);
+  const rawDisciplineScore = Math.max(
+    0,
+    Math.min(
+      100,
+      round1(strategyPoints + riskPoints + noOvertradingPoints + rawJournalPoints + stopLossPoints + rawPsychologyPoints)
+    )
+  );
   const disciplineScore = Math.max(
     0,
-    Math.min(100, round1(strategyPoints + riskPoints + noOvertradingPoints + journalPoints + stopLossPoints + psychologyPoints))
+    Math.min(100, round1(rawDisciplineScore * decayFactor))
   );
 
   // Track whether the user actually engaged with each feature (to separate "No data" from 0%)
@@ -279,6 +366,9 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     improvementScore: stopLossRate,
     uniqueDays,
     isEligible,
+    daysSinceLastTrade,
+    decayFactor,
+    rawDisciplineScore,
     pillars: [
       { key: "strategy", label: "Daily Checklist", weight: 20, earned: strategyPoints, score: strategyRate, desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready.", color: "#10b981", hasData: hasChecklistData },
       { key: "risk", label: "Risk Management", weight: 25, earned: riskPoints, score: riskRate, desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing.", color: "#06b6d4", hasData: hasRiskData },

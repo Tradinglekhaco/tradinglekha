@@ -47,6 +47,8 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
       improvementScore: 0,
       uniqueDays: 0,
       isEligible: false,
+      daysSinceLastTrade: 0,
+      decayFactor: 1,
     };
   }
 
@@ -116,12 +118,22 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
     }
   });
 
-  // Check 4: Daily loss limit respected (no day with loss > 3x median trade risk or > 2x avg win day)
-  const dayPnls = tradingDays.map((d) => tradesByDay[d].reduce((s, t) => s + Number(t.realizedPnl || 0), 0));
-  const avgDailyAbs = dayPnls.length > 0 ? dayPnls.reduce((s, v) => s + Math.abs(v), 0) / dayPnls.length : 0;
+  // Check 4: Daily loss limit respected (only passes if risk/stop was actually defined on that day)
+  const dayPnls = tradingDays.map((d) => ({
+    pnl: tradesByDay[d].reduce((s, t) => s + Number(t.realizedPnl || 0), 0),
+    hasRiskDefined: tradesByDay[d].some(
+      (t) =>
+        Number(t.riskAmount || 0) > 0 ||
+        (t.stopLoss !== null && t.stopLoss !== undefined && Number(t.stopLoss) > 0) ||
+        t.hasStop === true
+    ),
+  }));
+  const avgDailyAbs = dayPnls.length > 0 ? dayPnls.reduce((s, v) => s + Math.abs(v.pnl), 0) / dayPnls.length : 0;
   dayPnls.forEach((dp) => {
     riskChecksTotal++;
-    if (dp >= 0 || avgDailyAbs === 0 || Math.abs(dp) <= avgDailyAbs * 2.5) riskChecksPassed++;
+    if (dp.hasRiskDefined && (dp.pnl >= 0 || avgDailyAbs === 0 || Math.abs(dp.pnl) <= avgDailyAbs * 2.5)) {
+      riskChecksPassed++;
+    }
   });
 
   const riskRate = round1(riskChecksTotal > 0 ? Math.max(0, Math.min(100, (riskChecksPassed / riskChecksTotal) * 100)) : 0);
@@ -150,7 +162,23 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
   const noOvertradingRate = round1(ruleChecksTotal > 0 ? Math.max(0, Math.min(100, (ruleChecksPassed / ruleChecksTotal) * 100)) : 0);
   const noOvertradingPoints = round1((noOvertradingRate / 100) * 20);
 
-  // 04. Journaling Consistency (15 pts)
+  // Time-based inactivity decay with a 60% floor (gradual decay after 3-day grace period, never collapses straight to 0).
+  // Applied directly to time-sensitive pillars: Journaling Consistency & Commitment Tracking.
+  let latestTradeMs = 0;
+  for (const t of trades) {
+    const rawDate = t.closedAt || t.openedAt || t.createdAt;
+    if (!rawDate) continue;
+    const ms = new Date(rawDate).getTime();
+    if (!isNaN(ms) && ms > latestTradeMs) latestTradeMs = ms;
+  }
+  const daysSinceLastTrade =
+    latestTradeMs > 0 ? Math.max(0, Math.floor((Date.now() - latestTradeMs) / 86400000)) : 0;
+  const decayFactor =
+    daysSinceLastTrade <= 3
+      ? 1
+      : Math.max(0.6, round1(1 - (daysSinceLastTrade - 3) * 0.015));
+
+  // 04. Journaling Consistency (15 pts) - time-based
   // Completed journaling days / total trading days (no penalty on rest days) + required trade details
   let journaledDays = 0;
   let completeDetailTrades = 0;
@@ -172,7 +200,8 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
   });
   const dayJournalPct = uniqueDays > 0 ? (journaledDays / uniqueDays) * 100 : 0;
   const detailPct = (completeDetailTrades / totalTrades) * 100;
-  const journalRate = round1(Math.max(0, Math.min(100, dayJournalPct * 0.6 + detailPct * 0.4)));
+  const rawJournalRate = round1(Math.max(0, Math.min(100, dayJournalPct * 0.6 + detailPct * 0.4)));
+  const journalRate = round1(rawJournalRate * decayFactor);
   const journalPoints = round1((journalRate / 100) * 15);
 
   // 05. Trade Review (10 pts)
@@ -193,7 +222,7 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
   const stopLossRate = round1(Math.max(0, Math.min(100, reviewScoreSum / totalTrades)));
   const stopLossPoints = round1((stopLossRate / 100) * 10);
 
-  // 06. Commitment Tracking (10 pts)
+  // 06. Commitment Tracking (10 pts) - time-based
   // Completed predefined commitments / rules without double-counting risk or trading rules
   const sortedTrades = [...trades].sort((a, b) => {
     const tA = new Date(a.openedAt || a.entryTime || a.createdAt || 0).getTime();
@@ -218,15 +247,20 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
     }
     if (hasEmotionLogged && !isRevenge) cleanHabitTrades++;
   }
-  const hasRulesBonus = rules.length > 0 ? 25 : 0;
-  const psychRate = round1(Math.max(0, Math.min(100, (cleanHabitTrades / totalTrades) * 75 + hasRulesBonus)));
+  const rawPsychRate = round1(Math.max(0, Math.min(100, (cleanHabitTrades / totalTrades) * 100)));
+  const psychRate = round1(rawPsychRate * decayFactor);
   const psychologyPoints = round1((psychRate / 100) * 10);
 
-  // Overall Weighted Discipline Score (float, 1 decimal place, 100.0 max)
-  const totalScore = round1(
-    strategyPoints + riskPoints + noOvertradingPoints + journalPoints + stopLossPoints + psychologyPoints
+  const rawJournalPoints = round1((rawJournalRate / 100) * 15);
+  const rawPsychologyPoints = round1((rawPsychRate / 100) * 10);
+  const rawDisciplineScore = Math.max(
+    0,
+    Math.min(
+      100,
+      round1(strategyPoints + riskPoints + noOvertradingPoints + rawJournalPoints + stopLossPoints + rawPsychologyPoints)
+    )
   );
-  const disciplineScore = Math.max(0, Math.min(100, totalScore));
+  const disciplineScore = Math.max(0, Math.min(100, round1(rawDisciplineScore * decayFactor)));
 
   return {
     disciplineScore,
@@ -248,6 +282,8 @@ function calculateDisciplineEngine(trades: any[], rules: any[]) {
     improvementScore: stopLossRate,
     uniqueDays,
     isEligible,
+    daysSinceLastTrade,
+    decayFactor,
   };
 }
 
@@ -395,6 +431,9 @@ export async function GET(req: Request) {
         rangeStart = new Date(now.getTime() - 365 * 86400000);
       } else if (timeframeParam === "today") {
         rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      } else if (timeframeParam === "yesterday") {
+        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0, 0);
+        rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59, 59, 999);
       } else if (timeframeParam === "week") {
         const day = now.getDay();
         const diff = day === 0 ? -6 : 1 - day;
@@ -2044,6 +2083,9 @@ export async function GET(req: Request) {
       journalScore: userEngine.journalScore,
       userDiscipline: {
         score: userEngine.disciplineScore,
+        rawScore: (userEngine as any).rawDisciplineScore ?? userEngine.disciplineScore,
+        daysSinceLastTrade: userEngine.daysSinceLastTrade ?? 0,
+        decayFactor: userEngine.decayFactor ?? 1,
         winRate: overallWinRate,
         visibility: user.leaderboardPrivacy || "PUBLIC",
         tradeCount: relevantUserTrades.length,

@@ -126,6 +126,14 @@ export default function TaxReportsPage() {
           <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
             <Scale className="text-primary" size={28} />
             <span>Indian Tax & CA Audit Statement</span>
+            <Link
+              href="/dashboard/support?section=account"
+              title="Learn about Tax Reports & CA Audit Statements"
+              aria-label="Tax Reports help"
+              className="w-6 h-6 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            >
+              <HelpCircle size={13} />
+            </Link>
           </h1>
         </div>
 

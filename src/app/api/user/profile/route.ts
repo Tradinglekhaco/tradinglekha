@@ -106,10 +106,10 @@ export async function PATCH(req: Request) {
       }
     }
 
-    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel) into publicProfileConfig
+    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel, customAvatarSelected) into publicProfileConfig
     let mergedPublicProfileConfig: Record<string, any> | undefined = undefined;
     const hasPreferenceUpdates =
-      uiTheme !== undefined || moodCheckinDate !== undefined || moodCheckinLabel !== undefined;
+      uiTheme !== undefined || moodCheckinDate !== undefined || moodCheckinLabel !== undefined || avatarUrl !== undefined;
 
     if (publicProfileConfig !== undefined || hasPreferenceUpdates) {
       const existingUser = await prisma.user.findUnique({
@@ -139,6 +139,9 @@ export async function PATCH(req: Request) {
       }
       if (typeof moodCheckinLabel === "string") {
         baseCfg.moodCheckinLabel = moodCheckinLabel.slice(0, 40);
+      }
+      if (avatarUrl !== undefined) {
+        baseCfg.customAvatarSelected = Boolean(avatarUrl);
       }
 
       mergedPublicProfileConfig = baseCfg;

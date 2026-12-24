@@ -46,6 +46,9 @@ export interface LeaderboardItem {
   avatarUrl?: string | null;
   tier: string;
   disciplineScore: number;
+  rankingScore?: number;
+  dataConfidence?: "established" | "provisional";
+  daysSinceLastTrade?: number;
   consistencyScore?: number;
   activeDays?: number;
   returnPercent: number;
@@ -60,6 +63,8 @@ export interface LeaderboardItem {
   isEligible?: boolean;
   tradesNeeded?: number;
   daysNeeded?: number;
+  eligibilityTrades?: number;
+  eligibilityDays?: number;
   breakdown?: DisciplineBreakdownPillar[];
   isCurrentUser?: boolean;
 }
@@ -91,11 +96,12 @@ function getAvatarBg(url?: string | null): string {
   return match ? `#${match[1]}` : "transparent";
 }
 
+function getFallbackAvatarUrl(item: LeaderboardItem, fallback: string): string {
+  return `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(item.name || fallback)}&backgroundColor=e2e8f0`;
+}
+
 function getAvatarUrl(item: LeaderboardItem, fallback: string): string {
-  return (
-    item.avatarUrl ||
-    `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(item.name || fallback)}&backgroundColor=e2e8f0`
-  );
+  return item.avatarUrl?.trim() || getFallbackAvatarUrl(item, fallback);
 }
 
 function getMondayISO(date: Date): string {
@@ -135,7 +141,14 @@ export default function LeaderboardPage() {
   const isViewerEssential = viewerTier === "basic";
 
   const [rankingMode] = useState<"community" | "verified">("community");
-  const [period, setPeriod] = useState<"lastWeek" | "weekly" | "monthly" | "allTime">("monthly");
+  const [period, setPeriod] = useState<"lastWeek" | "weekly" | "monthly" | "yearly">("weekly");
+  const currentYear = Math.max(2026, new Date().getFullYear());
+  const availableYears = Array.from(
+    { length: currentYear - 2026 + 1 },
+    (_, i) => currentYear - i
+  );
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [isYearMenuOpen, setIsYearMenuOpen] = useState(false);
   const currentWeekKey = getMondayISO(new Date());
   const prevWeekKey = (() => {
     const d = new Date(`${currentWeekKey}T00:00:00`);
@@ -150,6 +163,7 @@ export default function LeaderboardPage() {
 
   const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showScoringInfo, setShowScoringInfo] = useState(false);
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
   const [dockBounds, setDockBounds] = useState<{ left: number; width: number } | null>(null);
 
@@ -189,6 +203,7 @@ export default function LeaderboardPage() {
           mode: "community",
           period: apiPeriod,
           ...(apiPeriod === "weekly" ? { week: targetWeekKey } : {}),
+          ...(apiPeriod === "yearly" ? { year: String(selectedYear) } : {}),
           ...(force ? { refresh: "true" } : {}),
         });
         const json = await dedupedFetch<any>(`/api/leaderboard?${params.toString()}`, {
@@ -205,24 +220,25 @@ export default function LeaderboardPage() {
         setIsRefreshing(false);
       }
     },
-    [rankingMode, period, currentWeekKey, prevWeekKey]
+    [rankingMode, period, currentWeekKey, prevWeekKey, selectedYear]
   );
 
   useEffect(() => {
     fetchLeaderboard(false);
     // Warm the other periods quietly in background so switching dropdown options is instant
     const timer = setTimeout(() => {
-      const candidates: Array<{ p: "weekly" | "monthly" | "allTime"; w?: string }> = [
+      const candidates: Array<{ p: "weekly" | "monthly" | "yearly"; w?: string; y?: number }> = [
         { p: "weekly", w: prevWeekKey },
         { p: "weekly", w: currentWeekKey },
         { p: "monthly" },
-        { p: "allTime" },
+        { p: "yearly", y: selectedYear },
       ];
       candidates.forEach((c) => {
         const params = new URLSearchParams({
           mode: "community",
           period: c.p,
           ...(c.w ? { week: c.w } : {}),
+          ...(c.y ? { year: String(c.y) } : {}),
         });
         dedupedFetch(`/api/leaderboard?${params.toString()}`, {
           tags: ["leaderboard"],
@@ -232,21 +248,21 @@ export default function LeaderboardPage() {
       });
     }, 600);
     return () => clearTimeout(timer);
-  }, [fetchLeaderboard, prevWeekKey, currentWeekKey]);
+  }, [fetchLeaderboard, prevWeekKey, currentWeekKey, selectedYear]);
 
   const top3 = entries.slice(0, 3);
   const restEntries = entries.slice(3);
 
   const isWeeklyPeriod = period === "weekly" || period === "lastWeek";
-  const minTradesReq = isWeeklyPeriod ? 5 : 10;
-  const minDaysReq = isWeeklyPeriod ? 3 : 5;
+  const minTradesReq = isWeeklyPeriod ? 5 : period === "yearly" ? 30 : 10;
+  const minDaysReq = isWeeklyPeriod ? 3 : period === "yearly" ? 15 : 5;
   const periodPhrase =
     period === "lastWeek"
       ? "last week"
       : period === "weekly"
       ? "this week"
-      : period === "allTime"
-      ? "all time"
+      : period === "yearly"
+      ? `in ${selectedYear}`
       : "this month";
 
   const openTraderCard = (trader: LeaderboardItem) => {
@@ -254,10 +270,14 @@ export default function LeaderboardPage() {
     setSelectedTrader(trader);
   };
 
-  const selfTradesDone = currentUserEntry?.totalTrades ?? 0;
-  const selfDaysDone = currentUserEntry?.activeDays ?? 0;
-  const daysNeeded = Math.max(0, minDaysReq - selfDaysDone);
-  const tradesNeeded = Math.max(0, minTradesReq - selfTradesDone);
+  const selfTradesDone = isWeeklyPeriod
+    ? (currentUserEntry?.eligibilityTrades ?? currentUserEntry?.totalTrades ?? 0)
+    : (currentUserEntry?.totalTrades ?? 0);
+  const selfDaysDone = isWeeklyPeriod
+    ? (currentUserEntry?.eligibilityDays ?? currentUserEntry?.activeDays ?? 0)
+    : (currentUserEntry?.activeDays ?? 0);
+  const daysNeeded = currentUserEntry?.daysNeeded ?? Math.max(0, minDaysReq - selfDaysDone);
+  const tradesNeeded = currentUserEntry?.tradesNeeded ?? Math.max(0, minTradesReq - selfTradesDone);
   const totalSegments = minDaysReq;
   const filledSegments = Math.min(totalSegments, selfDaysDone);
 
@@ -318,8 +338,8 @@ export default function LeaderboardPage() {
                   ? "Previous week"
                   : period === "weekly"
                   ? "This week"
-                  : period === "allTime"
-                  ? "All time"
+                  : period === "yearly"
+                  ? `Yearly (${selectedYear})`
                   : "This month"}
               </span>
               <ChevronDown
@@ -347,7 +367,7 @@ export default function LeaderboardPage() {
                         { id: "lastWeek", label: "Previous week" },
                         { id: "weekly", label: "This week" },
                         { id: "monthly", label: "This month" },
-                        { id: "allTime", label: "All time" },
+                        { id: "yearly", label: "Yearly" },
                       ] as const
                     ).map((opt) => {
                       const active = period === opt.id;
@@ -376,12 +396,132 @@ export default function LeaderboardPage() {
             </AnimatePresence>
           </div>
 
+          {/* Year Selector (shown when Yearly is selected; starts from 2026) */}
+          {period === "yearly" && (
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsYearMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-card border border-border/80 hover:border-foreground/25 text-[11px] sm:text-xs font-semibold text-foreground shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>{selectedYear}</span>
+                <ChevronDown
+                  size={12}
+                  className={`text-muted-foreground transition-transform shrink-0 ${isYearMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              <AnimatePresence>
+                {isYearMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setIsYearMenuOpen(false)}
+                    />
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                      transition={{ duration: 0.14 }}
+                      className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mt-1.5 w-32 rounded-xl border border-border bg-card shadow-xl p-1 z-50"
+                    >
+                      {availableYears.map((yr) => {
+                        const active = selectedYear === yr;
+                        return (
+                          <button
+                            key={yr}
+                            type="button"
+                            onClick={() => {
+                              setSelectedYear(yr);
+                              setIsYearMenuOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center justify-between ${
+                              active
+                                ? "bg-secondary text-foreground font-bold"
+                                : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                            }`}
+                          >
+                            <span>{yr}</span>
+                            {active && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
           {/* Community Ranking Pill */}
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0">
             <Users size={12} className="shrink-0" />
             <span>Community Ranking</span>
           </span>
+
+          {/* How Ranking Works toggle */}
+          <button
+            type="button"
+            onClick={() => setShowScoringInfo((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-card border border-border/80 hover:border-foreground/25 text-[11px] sm:text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <span>How ranking works</span>
+            <ChevronDown
+              size={12}
+              className={`transition-transform shrink-0 ${showScoringInfo ? "rotate-180" : ""}`}
+            />
+          </button>
         </div>
+
+        {/* Collapsible Ranking & Data Confidence Guide */}
+        <AnimatePresence>
+          {showScoringInfo && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden text-left"
+            >
+              <div className="mt-2 rounded-2xl border border-border/80 bg-card/80 p-4 text-xs space-y-2.5 shadow-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <p className="font-bold text-foreground">Eligibility Thresholds</p>
+                    <p className="text-muted-foreground leading-relaxed">
+                      <strong>Weekly:</strong> 5 trades &amp; 3 active days (one-time unlock since signup unless trades are deleted).{" "}
+                      <strong>Monthly:</strong> 10 trades &amp; 5 active days.{" "}
+                      <strong>Yearly (2026+):</strong> 30 trades &amp; 15 active days.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-foreground">Data Confidence</p>
+                    <p className="text-muted-foreground leading-relaxed">
+                      Calculated using the Harmonic Mean of trade volume and active days so 1-day CSV dumps can&apos;t game confidence.{" "}
+                      <strong>Established (&ge;65%)</strong> traders rank ahead of <strong>Provisional (&lt;65%)</strong> traders.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-foreground">Activity-Only &amp; Bounded Decay</p>
+                    <p className="text-muted-foreground leading-relaxed">
+                      Scores reflect daily process (checklists, risk limits, rules, journaling, daily plan reviews)—never profit or ₹/$ amounts. Inactivity decays 1.5%/day after a 3-day grace period, capped at a <strong>60% floor</strong>.
+                    </p>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-border/60 flex items-center justify-between">
+                  <span className="text-[11px] text-muted-foreground">
+                    Want the full formulas &amp; criteria?
+                  </span>
+                  <Link
+                    href="/dashboard/support?section=leaderboard"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    <span>Know more</span>
+                    <ArrowRight size={11} />
+                  </Link>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Community Leaderboard */}
@@ -442,7 +582,16 @@ export default function LeaderboardPage() {
                       className="w-11 h-11 sm:w-16 sm:h-16 rounded-full overflow-hidden flex items-center justify-center bg-secondary ring-2 ring-card"
                       style={{ backgroundColor: getAvatarBg(top3[0].avatarUrl) }}
                     >
-                      <img src={getAvatarUrl(top3[0], "Trader1")} alt={top3[0].name} className="w-full h-full object-cover" />
+                      <img
+                        src={getAvatarUrl(top3[0], "Trader1")}
+                        alt={top3[0].name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const fb = getFallbackAvatarUrl(top3[0], "Trader1");
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   </div>
 
@@ -495,7 +644,16 @@ export default function LeaderboardPage() {
                       className="w-9 h-9 sm:w-13 sm:h-13 rounded-full overflow-hidden flex items-center justify-center bg-secondary ring-2 ring-card"
                       style={{ backgroundColor: getAvatarBg(top3[1].avatarUrl) }}
                     >
-                      <img src={getAvatarUrl(top3[1], "Trader2")} alt={top3[1].name} className="w-full h-full object-cover" />
+                      <img
+                        src={getAvatarUrl(top3[1], "Trader2")}
+                        alt={top3[1].name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const fb = getFallbackAvatarUrl(top3[1], "Trader2");
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   </div>
 
@@ -545,7 +703,16 @@ export default function LeaderboardPage() {
                       className="w-8 h-8 sm:w-12 sm:h-12 rounded-full overflow-hidden flex items-center justify-center bg-secondary ring-2 ring-card"
                       style={{ backgroundColor: getAvatarBg(top3[2].avatarUrl) }}
                     >
-                      <img src={getAvatarUrl(top3[2], "Trader3")} alt={top3[2].name} className="w-full h-full object-cover" />
+                      <img
+                        src={getAvatarUrl(top3[2], "Trader3")}
+                        alt={top3[2].name}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const fb = getFallbackAvatarUrl(top3[2], "Trader3");
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   </div>
 
@@ -622,7 +789,16 @@ export default function LeaderboardPage() {
                             className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-secondary"
                             style={{ backgroundColor: getAvatarBg(item.avatarUrl) }}
                           >
-                            <img src={getAvatarUrl(item, item.name)} alt={item.name} className="w-full h-full object-cover" />
+                            <img
+                              src={getAvatarUrl(item, item.name)}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const fb = getFallbackAvatarUrl(item, item.name);
+                                if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                              }}
+                              className="w-full h-full object-cover"
+                            />
                           </div>
                         </PlanAvatarRing>
                         <div className="min-w-0">
@@ -636,8 +812,18 @@ export default function LeaderboardPage() {
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            {getTierLabel(item.tier)} · {item.activeDays ?? 0} active days
+                          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                            <span>
+                              {getTierLabel(item.tier)} · {item.activeDays ?? 0} active days
+                            </span>
+                            {item.dataConfidence === "provisional" && (
+                              <span
+                                className="px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[9.5px] font-semibold"
+                                title="Provisional score based on limited trades/days"
+                              >
+                                Limited data
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -744,6 +930,11 @@ export default function LeaderboardPage() {
                               <img
                                 src={getAvatarUrl(currentUserEntry, currentUserEntry.name)}
                                 alt={currentUserEntry.name}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const fb = getFallbackAvatarUrl(currentUserEntry, currentUserEntry.name);
+                                  if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                                }}
                                 className="w-full h-full object-cover"
                               />
                             </div>
@@ -837,8 +1028,8 @@ export default function LeaderboardPage() {
                             ? "Previous Week"
                             : period === "weekly"
                             ? "This Week"
-                            : period === "allTime"
-                            ? "All Time"
+                            : period === "yearly"
+                            ? `Yearly (${selectedYear})`
                             : "This Month"}
                         </span>
                       </span>
@@ -864,6 +1055,11 @@ export default function LeaderboardPage() {
                             <img
                               src={getAvatarUrl(selectedTrader, selectedTrader.name)}
                               alt={selectedTrader.name}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const fb = getFallbackAvatarUrl(selectedTrader, selectedTrader.name);
+                                if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                              }}
                               className="w-full h-full object-cover"
                             />
                           </div>
@@ -914,11 +1110,33 @@ export default function LeaderboardPage() {
                         </div>
                       </div>
 
+                      {/* Data Confidence indicator */}
+                      <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-border/70 bg-secondary/25 text-xs">
+                        <span className="text-muted-foreground font-medium">Data Confidence</span>
+                        {selectedTrader.dataConfidence === "established" ? (
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Sufficient data · Established score
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            Limited data · Provisional score
+                          </span>
+                        )}
+                      </div>
+
                       {/* Unlock Ranking Checklist (Self when unranked) */}
                       {isSelf && !selectedTrader.isEligible && (() => {
+                        const reqTradesDone = isWeeklyPeriod
+                          ? (selectedTrader.eligibilityTrades ?? selectedTrader.totalTrades)
+                          : selectedTrader.totalTrades;
+                        const reqDaysDone = isWeeklyPeriod
+                          ? (selectedTrader.eligibilityDays ?? selectedTrader.activeDays ?? 0)
+                          : (selectedTrader.activeDays ?? 0);
                         const checklist = [
-                          { label: `Closed trades (${selectedTrader.totalTrades}/${minTradesReq})`, met: selectedTrader.totalTrades >= minTradesReq },
-                          { label: `Active days (${selectedTrader.activeDays ?? 0}/${minDaysReq})`, met: (selectedTrader.activeDays ?? 0) >= minDaysReq },
+                          { label: `Closed trades (${reqTradesDone}/${minTradesReq})`, met: reqTradesDone >= minTradesReq },
+                          { label: `Active days (${reqDaysDone}/${minDaysReq})`, met: reqDaysDone >= minDaysReq },
                           { label: "Valid Discipline Score (> 0)", met: Number(selectedTrader.disciplineScore || 0) > 0 },
                           { label: "Public participation enabled", met: selectedTrader.leaderboardPrivacy !== "PRIVATE" },
                         ];

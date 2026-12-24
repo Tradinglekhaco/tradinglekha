@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { formatNumberSystem, formatCompactNumber } from "@/lib/utils";
@@ -1865,6 +1866,14 @@ export default function AnalyticsPage() {
               <HeadingTooltip tip="Deep performance telemetry across your trades, time windows, risk multiples, and execution habits. Hover on desktop or tap on mobile." side="bottom">
                 <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Analytics</h1>
               </HeadingTooltip>
+              <Link
+                href="/dashboard/support?section=analytics"
+                title="How Analytics & Performance metrics are calculated"
+                aria-label="Analytics help"
+                className="w-6 h-6 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0 self-center"
+              >
+                <span className="text-[11px] font-bold">?</span>
+              </Link>
               <span className="text-[11px] sm:text-xs text-muted-foreground font-mono font-semibold px-1.5 lg:px-2 py-0.5 rounded-md bg-secondary/70 border border-border/60 shrink-0">
                 {convertedTrades.length}
                 <span className="hidden lg:inline"> trades</span>
