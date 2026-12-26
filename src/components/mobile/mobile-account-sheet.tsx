@@ -28,6 +28,7 @@ import { PlanAvatarRing, PlanBadge } from "@/components/plan-identifier";
 import { performLogout } from "@/lib/auth-client";
 import { playSound } from "@/lib/sound";
 import { scrimVariants } from "@/lib/motion";
+import { extractUserCountry } from "@/lib/countries";
 import { FeedbackType } from "@/components/feedback-modal";
 import { formatRelativeTime } from "@/lib/notifications";
 import { toast } from "sonner";
@@ -110,6 +111,7 @@ export function MobileAccountSheet({
 
   const displayName = user?.fullName || user?.username || "Trader";
   const handle = user?.username ? `@${user.username}` : user?.email?.split("@")[0] || "trader";
+  const userCountry = extractUserCountry(user);
 
   if (!mounted || typeof document === "undefined") return null;
 
@@ -232,6 +234,11 @@ export function MobileAccountSheet({
                             <p className="text-[16px] font-semibold text-foreground truncate leading-snug">
                               {displayName}
                             </p>
+                            {userCountry && (
+                              <span title={userCountry.name} className="text-base leading-none shrink-0">
+                                {userCountry.flag}
+                              </span>
+                            )}
                             <PlanBadge plan={user?.tier} size="sm" />
                           </div>
                           <p className="text-[13px] text-muted-foreground truncate">

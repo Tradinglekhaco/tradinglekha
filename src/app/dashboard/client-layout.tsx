@@ -79,6 +79,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splash";
 import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
 import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-user-context";
+import { CountryPromptModal } from "@/components/country-prompt-modal";
+import { extractUserCountry } from "@/lib/countries";
 import {
   getTradeDrafts,
   deleteTradeDraft,
@@ -110,7 +112,9 @@ function DashboardClientLayoutInner({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { user, isUserLoading } = useDashboardUser();
+  const { user, isUserLoading, refreshUser } = useDashboardUser();
+  const [countrySavedInSession, setCountrySavedInSession] = useState(false);
+  const userCountry = useMemo(() => extractUserCountry(user), [user]);
   const { setTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -1182,8 +1186,13 @@ function DashboardClientLayoutInner({
                   <Dropdown.Popover className="w-60 p-1.5 bg-card rounded-2xl shadow-xl border border-border">
                     <div className="px-2.5 py-2 border-b border-border mb-1 flex items-center justify-between">
                       <div>
-                        <p className="font-bold text-sm text-foreground">
-                          {user?.fullName || "Trader"}
+                        <p className="font-bold text-sm text-foreground flex items-center gap-1.5">
+                          <span>{user?.fullName || "Trader"}</span>
+                          {userCountry && (
+                            <span title={userCountry.name} className="text-base leading-none">
+                              {userCountry.flag}
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground truncate max-w-[130px]">
                           {user?.email}
@@ -1266,6 +1275,14 @@ function DashboardClientLayoutInner({
               {children}
             </motion.div>
           </main>
+
+          <CountryPromptModal
+            isOpen={!isUserLoading && Boolean(user?.id) && !userCountry && !countrySavedInSession}
+            onSaved={async () => {
+              setCountrySavedInSession(true);
+              await refreshUser();
+            }}
+          />
 
           {/* Mobile Floating Action Button ("+" Log Trade) - Strictly restricted to Dashboard & Trade Logs (Journal) */}
           {(activeRoute === "/dashboard" || activeRoute === "/dashboard/journal") && (

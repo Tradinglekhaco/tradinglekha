@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOpsActor } from "@/lib/admin-auth";
 import { invalidateUserSessionCache } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { extractUserCountry } from "@/lib/countries";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
     const tier = searchParams.get("tier")?.trim().toLowerCase() || "all";
     const status = searchParams.get("status")?.trim().toLowerCase() || "all";
     const role = searchParams.get("role")?.trim().toLowerCase() || "all";
+    const countryFilter = searchParams.get("country")?.trim().toUpperCase() || "ALL";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10) || 20));
     const skip = (page - 1) * limit;
@@ -40,13 +42,46 @@ export async function GET(req: NextRequest) {
     }
 
     const orderedUsers = await prisma.user.findMany({
-      select: { id: true },
+      select: { id: true, publicProfileConfig: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     const memberSequenceMap = new Map<string, number>();
+    let totalIndia = 0;
+    let totalInternational = 0;
+    let totalUnspecified = 0;
+    const countryCountsMap = new Map<string, { code: string; name: string; flag: string; count: number }>();
+    const matchingCountryIds: string[] = [];
+
     orderedUsers.forEach((u, idx) => {
       memberSequenceMap.set(u.id, idx + 1);
+      const c = extractUserCountry(u);
+      if (!c) {
+        totalUnspecified += 1;
+      } else {
+        if (c.code === "IN") totalIndia += 1;
+        else totalInternational += 1;
+        const existing = countryCountsMap.get(c.code);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          countryCountsMap.set(c.code, { code: c.code, name: c.name, flag: c.flag, count: 1 });
+        }
+      }
+
+      if (countryFilter === "IN") {
+        if (c?.code === "IN") matchingCountryIds.push(u.id);
+      } else if (countryFilter === "INTERNATIONAL") {
+        if (c && c.code !== "IN") matchingCountryIds.push(u.id);
+      } else if (countryFilter === "UNSPECIFIED") {
+        if (!c) matchingCountryIds.push(u.id);
+      } else if (countryFilter !== "ALL") {
+        if (c?.code === countryFilter) matchingCountryIds.push(u.id);
+      }
     });
+
+    if (countryFilter !== "ALL") {
+      where.id = { in: matchingCountryIds };
+    }
 
     if (search) {
       const tlMatch = search.match(/^(?:tl-?)?0*(\d+)$/i);
@@ -121,6 +156,7 @@ export async function GET(req: NextRequest) {
           id: true,
           fullName: true,
           email: true,
+          publicProfileConfig: true,
           role: true,
           disciplineScore: true,
           defaultCurrency: true,
@@ -238,12 +274,17 @@ export async function GET(req: NextRequest) {
       const memberNumber =
         memberSequence !== null ? `TL-${String(memberSequence).padStart(6, "0")}` : null;
 
+      const countryInfo = extractUserCountry(u);
+
       return {
         id: u.id,
         memberSequence,
         memberNumber,
         name: u.fullName || u.email.split("@")[0] || "Trader",
         email: u.email,
+        countryCode: countryInfo?.code || null,
+        countryName: countryInfo?.name || null,
+        countryFlag: countryInfo?.flag || null,
         role: u.role || "trader",
         tier: userTier,
         billingCycle,
@@ -268,6 +309,10 @@ export async function GET(req: NextRequest) {
           totalProMonthly,
           totalProYearly,
           totalPremium,
+          totalIndia,
+          totalInternational,
+          totalUnspecified,
+          countries: Array.from(countryCountsMap.values()).sort((a, b) => b.count - a.count),
         },
         pagination: {
           total,

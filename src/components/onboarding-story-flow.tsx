@@ -16,9 +16,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PERSONA_AVATAR_LIST } from "@/lib/persona-palettes";
+import { COUNTRIES, CountryOption } from "@/lib/countries";
 
 export type OnboardingStepKey =
   | "welcome"
+  | "country"
   | "avatar"
   | "experience"
   | "markets"
@@ -27,6 +29,7 @@ export type OnboardingStepKey =
 
 const STEPS: { key: OnboardingStepKey; label: string }[] = [
   { key: "welcome", label: "Welcome" },
+  { key: "country", label: "Country" },
   { key: "experience", label: "Experience" },
   { key: "markets", label: "Markets" },
   { key: "avatar", label: "Profile Icon" },
@@ -118,6 +121,8 @@ export function OnboardingStoryFlow({
   const [direction, setDirection] = useState(1);
 
   // Quiz & Profile State
+  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(COUNTRIES[0]);
+  const [countrySearch, setCountrySearch] = useState("");
   const [experience, setExperience] = useState<string | null>(null);
   const [markets, setMarkets] = useState<string[]>(["personal"]);
   const [genderTab, setGenderTab] = useState<"male" | "female">("male");
@@ -151,13 +156,19 @@ export function OnboardingStoryFlow({
   };
 
   const finishOnboarding = async () => {
-    if (selectedAvatar) {
+    const profilePayload: Record<string, any> = {};
+    if (selectedAvatar) profilePayload.avatarUrl = selectedAvatar;
+    if (selectedCountry?.code) {
+      profilePayload.countryCode = selectedCountry.code;
+      profilePayload.countryName = selectedCountry.name;
+    }
+    if (Object.keys(profilePayload).length > 0) {
       await fetch("/api/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatarUrl: selectedAvatar }),
+        body: JSON.stringify(profilePayload),
       }).catch(() => {});
-      syncClientAvatar(selectedAvatar);
+      if (selectedAvatar) syncClientAvatar(selectedAvatar);
     }
     router.refresh();
     window.location.assign("/dashboard?welcome=1");
@@ -175,6 +186,23 @@ export function OnboardingStoryFlow({
     }
   };
 
+  const handleContinueCountry = async () => {
+    setSaving(true);
+    try {
+      await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          countryCode: selectedCountry.code,
+          countryName: selectedCountry.name,
+        }),
+      }).catch(() => {});
+    } finally {
+      setSaving(false);
+      goToStep(stepIdx + 1);
+    }
+  };
+
   const handleSelectExperience = (id: string) => {
     setExperience(id);
     if (typeof window !== "undefined") {
@@ -182,7 +210,7 @@ export function OnboardingStoryFlow({
         localStorage.setItem("tradinglekha_onboarding_exp", id);
       } catch {}
     }
-    setTimeout(() => goToStep(2), 160);
+    setTimeout(() => goToStep(stepIdx + 1), 160);
   };
 
   const handleContinueMarkets = () => {
@@ -191,7 +219,7 @@ export function OnboardingStoryFlow({
         localStorage.setItem("tradinglekha_onboarding_markets", JSON.stringify(markets));
       } catch {}
     }
-    goToStep(3);
+    goToStep(stepIdx + 1);
   };
 
   const handleContinueAvatar = async () => {
@@ -211,7 +239,7 @@ export function OnboardingStoryFlow({
       // Non-blocking: finishOnboarding will retry saving selectedAvatar
     } finally {
       setSaving(false);
-      goToStep(4);
+      goToStep(stepIdx + 1);
     }
   };
 
@@ -251,7 +279,7 @@ export function OnboardingStoryFlow({
           throw new Error(json.error || "Could not save profile");
         }
       }
-      goToStep(5);
+      goToStep(stepIdx + 1);
     } catch (err: any) {
       toast.error(err.message || "Could not save profile");
     } finally {
@@ -451,7 +479,72 @@ export function OnboardingStoryFlow({
                 </div>
               )}
 
-              {/* STEP 1: EXPERIENCE (Tactile White Pill Cards) */}
+              {/* STEP 1: COUNTRY SELECTION */}
+              {currentStep.key === "country" && (
+                <div className="flex-1 flex flex-col justify-between pt-4 min-h-0">
+                  <div className="space-y-4 min-h-0 flex flex-col flex-1">
+                    <div className="text-center space-y-1">
+                      <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
+                        Where are you
+                        <br />
+                        trading from?
+                      </h2>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Your country flag appears on your profile.
+                      </p>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={countrySearch}
+                      onChange={(e) => setCountrySearch(e.target.value)}
+                      placeholder="Search country..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/15 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#FF5A36]/50"
+                    />
+
+                    <div className="flex-1 min-h-0 max-h-[260px] overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                      {COUNTRIES.filter((c) => {
+                        const q = countrySearch.trim().toLowerCase();
+                        return !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+                      }).map((c) => {
+                        const active = selectedCountry.code === c.code;
+                        return (
+                          <button
+                            key={c.code}
+                            type="button"
+                            onClick={() => setSelectedCountry(c)}
+                            className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                              active
+                                ? "border-[#FF5A36] bg-[#FF5A36]/10 text-zinc-900 dark:text-white shadow-xs"
+                                : "border-zinc-200/80 dark:border-white/10 bg-white/80 dark:bg-zinc-900/60 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-white/25"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 text-sm font-semibold">
+                              <span className="text-lg leading-none">{c.flag}</span>
+                              <span>{c.name}</span>
+                            </span>
+                            {active && <Check size={16} className="text-[#FF5A36] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="pt-4">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleContinueCountry}
+                      className="w-full py-3.5 px-6 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-bold text-sm shadow-lg hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                    >
+                      <span>{saving ? "Saving..." : `Continue with ${selectedCountry.flag} ${selectedCountry.name}`}</span>
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: EXPERIENCE (Tactile White Pill Cards) */}
               {currentStep.key === "experience" && (
                 <div className="flex-1 flex flex-col justify-between pt-4">
                   <div className="space-y-6">
@@ -494,7 +587,7 @@ export function OnboardingStoryFlow({
                   <div className="pt-5">
                     <button
                       type="button"
-                      onClick={() => goToStep(2)}
+                      onClick={() => goToStep(stepIdx + 1)}
                       className="w-full py-3.5 px-6 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-bold text-sm shadow-md hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <span>Continue</span>

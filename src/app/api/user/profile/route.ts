@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession, getUser, invalidateUserSessionCache, refreshSessionIfNeeded } from "@/lib/auth";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { prisma } from "@/lib/prisma";
+import { findCountryByCode } from "@/lib/countries";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,8 @@ export async function PATCH(req: Request) {
       uiTheme,
       moodCheckinDate,
       moodCheckinLabel,
+      countryCode,
+      countryName,
     } = body;
 
     let cleanUsername: string | null | undefined = undefined;
@@ -107,10 +110,14 @@ export async function PATCH(req: Request) {
       }
     }
 
-    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel, customAvatarSelected) into publicProfileConfig
+    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel, customAvatarSelected, countryCode, countryName) into publicProfileConfig
     let mergedPublicProfileConfig: Record<string, any> | undefined = undefined;
     const hasPreferenceUpdates =
-      uiTheme !== undefined || moodCheckinDate !== undefined || moodCheckinLabel !== undefined || avatarUrl !== undefined;
+      uiTheme !== undefined ||
+      moodCheckinDate !== undefined ||
+      moodCheckinLabel !== undefined ||
+      avatarUrl !== undefined ||
+      countryCode !== undefined;
 
     if (publicProfileConfig !== undefined || hasPreferenceUpdates) {
       const existingUser = await prisma.user.findUnique({
@@ -128,6 +135,8 @@ export async function PATCH(req: Request) {
               ...(existingCfg.uiTheme !== undefined ? { uiTheme: existingCfg.uiTheme } : {}),
               ...(existingCfg.moodCheckinDate !== undefined ? { moodCheckinDate: existingCfg.moodCheckinDate } : {}),
               ...(existingCfg.moodCheckinLabel !== undefined ? { moodCheckinLabel: existingCfg.moodCheckinLabel } : {}),
+              ...(existingCfg.countryCode !== undefined ? { countryCode: existingCfg.countryCode } : {}),
+              ...(existingCfg.countryName !== undefined ? { countryName: existingCfg.countryName } : {}),
               ...publicProfileConfig,
             }
           : { ...existingCfg };
@@ -143,6 +152,15 @@ export async function PATCH(req: Request) {
       }
       if (avatarUrl !== undefined) {
         baseCfg.customAvatarSelected = Boolean(avatarUrl);
+      }
+      if (typeof countryCode === "string" && /^[A-Za-z]{2}$/.test(countryCode.trim())) {
+        const cleanCode = countryCode.trim().toUpperCase();
+        const matched = findCountryByCode(cleanCode);
+        baseCfg.countryCode = cleanCode;
+        baseCfg.countryName =
+          typeof countryName === "string" && countryName.trim()
+            ? countryName.trim().slice(0, 80)
+            : matched?.name || cleanCode;
       }
 
       mergedPublicProfileConfig = baseCfg;

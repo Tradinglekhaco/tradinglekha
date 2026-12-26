@@ -10,6 +10,7 @@ import { PricingSection } from "@/components/pricing-section";
 import { getDailyPlanEnabled, setDailyPlanEnabled } from "@/lib/daily-plan";
 import { getWelcomeSplashEnabled, setWelcomeSplashEnabled } from "@/components/welcome-splash";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
+import { COUNTRIES, extractUserCountry, findCountryByCode } from "@/lib/countries";
 import { 
   RefreshCw, 
   CheckCircle2, 
@@ -173,6 +174,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
   const [loading, setLoading] = useState(() => !initialUser && !user);
 
   const [fullName, setFullName] = useState(user?.fullName || "");
+  const [countryCode, setCountryCode] = useState(extractUserCountry(user)?.code || "");
   const [username, setUsername] = useState(user?.username || "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
   const [bio, setBio] = useState(user?.bio || "");
@@ -846,6 +848,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
               localStorage.removeItem("tradinglekha_user_profile");
             } catch {}
             if (!fullName && res.user.fullName) setFullName(res.user.fullName);
+            if (!countryCode) {
+              const c = extractUserCountry(res.user);
+              if (c) setCountryCode(c.code);
+            }
             if (!phoneNumber && res.user.phoneNumber) setPhoneNumber(res.user.phoneNumber);
             if (!bio && res.user.bio) setBio(res.user.bio);
           }
@@ -869,6 +875,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           localStorage.removeItem("tradinglekha_user_profile");
         }
         setFullName(res.user.fullName || "");
+        setCountryCode(extractUserCountry(res.user)?.code || "");
         setPhoneNumber(res.user.phoneNumber || "");
         setBio(res.user.bio || "");
         toast.success("Settings synchronized!");
@@ -930,6 +937,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         localStorage.setItem("tradinglekha_risk_alerts", JSON.stringify(notificationSettings));
       }
 
+      const selectedCountryObj = countryCode ? findCountryByCode(countryCode) : null;
+
       const res = await fetch("/api/user/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -940,7 +949,8 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           phoneNumber, 
           bio, 
           avatarUrl,
-          leaderboardPrivacy: safeDbPrivacy
+          leaderboardPrivacy: safeDbPrivacy,
+          ...(selectedCountryObj ? { countryCode: selectedCountryObj.code, countryName: selectedCountryObj.name } : {})
         })
       });
       if (res.ok) {
@@ -1171,8 +1181,16 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-base font-bold text-foreground truncate leading-tight">
-                    {fullName || user?.fullName || "Trader"}
+                  <p className="text-base font-bold text-foreground truncate leading-tight flex items-center gap-1.5">
+                    <span>{fullName || user?.fullName || "Trader"}</span>
+                    {(() => {
+                      const c = (countryCode ? findCountryByCode(countryCode) : null) || extractUserCountry(user);
+                      return c ? (
+                        <span title={c.name} className="text-lg leading-none shrink-0">
+                          {c.flag}
+                        </span>
+                      ) : null;
+                    })()}
                   </p>
                   <p className="text-xs text-muted-foreground truncate mt-0.5">
                     @{username || user?.username || user?.email?.split("@")[0] || "trader"}
@@ -1771,6 +1789,23 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                         onChange={(val) => setUsername(val.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))} 
                         placeholder="demo_trader"
                       />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-foreground mb-1">
+                        Country
+                      </label>
+                      <select
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      >
+                        <option value="">Select your country</option>
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.flag} {c.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="sm:col-span-2">
                       <Input 

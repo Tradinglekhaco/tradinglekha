@@ -23,6 +23,9 @@ interface AdminUser {
   memberNumber?: string | null;
   name: string;
   email: string;
+  countryCode?: string | null;
+  countryName?: string | null;
+  countryFlag?: string | null;
   role: string;
   tier: "basic" | "pro" | "premium" | "Free" | "Pro" | "Premium";
   billingCycle?: "monthly" | "yearly" | null;
@@ -43,6 +46,7 @@ export default function AdminUsersPage() {
   const [tierFilter, setTierFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "trader">("all");
+  const [countryFilter, setCountryFilter] = useState<string>("ALL");
   const [page, setPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(20);
   const [pagination, setPagination] = useState<{ total: number; page: number; limit: number; totalPages: number }>({
@@ -58,6 +62,10 @@ export default function AdminUsersPage() {
     totalProMonthly: number;
     totalProYearly: number;
     totalPremium: number;
+    totalIndia?: number;
+    totalInternational?: number;
+    totalUnspecified?: number;
+    countries?: Array<{ code: string; name: string; flag: string; count: number }>;
   }>({
     totalUsers: 0,
     totalTraders: 0,
@@ -65,6 +73,10 @@ export default function AdminUsersPage() {
     totalProMonthly: 0,
     totalProYearly: 0,
     totalPremium: 0,
+    totalIndia: 0,
+    totalInternational: 0,
+    totalUnspecified: 0,
+    countries: [],
   });
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
@@ -79,6 +91,7 @@ export default function AdminUsersPage() {
       if (tierFilter !== "ALL") params.set("tier", tierFilter.toLowerCase());
       if (statusFilter !== "ALL") params.set("status", statusFilter.toLowerCase());
       if (roleFilter !== "all") params.set("role", roleFilter);
+      if (countryFilter !== "ALL") params.set("country", countryFilter);
       params.set("page", String(page));
       params.set("limit", String(limit));
       
@@ -100,7 +113,7 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, tierFilter, statusFilter, roleFilter, page, limit]);
+  }, [searchQuery, tierFilter, statusFilter, roleFilter, countryFilter, page, limit]);
 
   useEffect(() => {
     fetchUsers();
@@ -434,6 +447,46 @@ export default function AdminUsersPage() {
               {summary.totalPremium}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCountryFilter((prev) => (prev === "IN" ? "ALL" : "IN"));
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              countryFilter === "IN"
+                ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+              🇮🇳 India
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalIndia ?? 0}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCountryFilter((prev) => (prev === "INTERNATIONAL" ? "ALL" : "INTERNATIONAL"));
+              setPage(1);
+            }}
+            className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+              countryFilter === "INTERNATIONAL"
+                ? "border-sky-500 bg-sky-500/10 ring-1 ring-sky-500/20"
+                : "border-border bg-card hover:bg-secondary/40"
+            }`}
+          >
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
+              🌍 Other
+            </span>
+            <span className="text-sm font-bold font-mono text-foreground">
+              {summary.totalInternational ?? 0}
+            </span>
+          </button>
         </div>
 
         {/* Filter & Search Bar */}
@@ -479,6 +532,27 @@ export default function AdminUsersPage() {
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
             </select>
+
+            <select
+              value={countryFilter}
+              onChange={(e) => {
+                setCountryFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">All Countries</option>
+              <option value="IN">🇮🇳 India ({summary.totalIndia ?? 0})</option>
+              <option value="INTERNATIONAL">🌍 Other Countries ({summary.totalInternational ?? 0})</option>
+              <option value="UNSPECIFIED">❓ Unspecified ({summary.totalUnspecified ?? 0})</option>
+              {(summary.countries || [])
+                .filter((c) => c.code !== "IN")
+                .map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.flag} {c.name} ({c.count})
+                  </option>
+                ))}
+            </select>
           </div>
         </div>
       </div>
@@ -522,6 +596,14 @@ export default function AdminUsersPage() {
                       <td className="py-3.5 px-5">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-foreground">{u.name}</span>
+                          {u.countryFlag && (
+                            <span
+                              title={u.countryName || u.countryCode || "Country"}
+                              className="text-base leading-none shrink-0 cursor-default"
+                            >
+                              {u.countryFlag}
+                            </span>
+                          )}
                           {u.memberNumber && (
                             <span className="px-1.5 py-0.5 rounded bg-secondary border border-border text-[10px] font-mono font-bold text-foreground">
                               {u.memberNumber}
