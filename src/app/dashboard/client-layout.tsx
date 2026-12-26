@@ -36,6 +36,7 @@ import {
   Lock,
   Crown,
   ShieldCheck,
+  Star,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo, LogoLink } from "@/components/logo";
@@ -782,6 +783,7 @@ function DashboardClientLayoutInner({
           icon: <Trophy size={16} />,
           label: "Leaderboard",
           active: activeRoute === "/dashboard/leaderboard",
+          showStar: true,
         },
         {
           href: "/dashboard/coach",
@@ -875,6 +877,7 @@ function DashboardClientLayoutInner({
               showLock={(item as any).showLock}
               isLocked={itemLocked}
               activeBadgeIcon={(item as any).activeBadgeIcon}
+              showStar={(item as any).showStar}
               badge={(item as any).badge}
             />
           );
@@ -1559,6 +1562,7 @@ function NavItem({
   showLock = false,
   isLocked = false,
   activeBadgeIcon,
+  showStar = false,
   badge,
   isCollapsed = false,
 }: {
@@ -1572,6 +1576,7 @@ function NavItem({
   showLock?: boolean;
   isLocked?: boolean;
   activeBadgeIcon?: "shield" | "crown";
+  showStar?: boolean;
   badge?: string;
   isCollapsed?: boolean;
 }) {
@@ -1634,13 +1639,16 @@ function NavItem({
       </span>
 
       {/* Hover indicator dot when not active & no badge */}
-      {!isCollapsed && !active && !isProFeature && !isPremiumFeature && !showLock && !badge && (
+      {!isCollapsed && !active && !isProFeature && !isPremiumFeature && !showLock && !showStar && !badge && (
         <span className="relative z-10 ml-auto w-1.5 h-1.5 rounded-full bg-foreground/40 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-150" />
       )}
 
       {/* Badges for Pro / Premium features or Coming Soon */}
-      {!isCollapsed && (isPremiumFeature || isProFeature || showLock || badge) && (
+      {!isCollapsed && (isPremiumFeature || isProFeature || showLock || showStar || badge) && (
         <div className="relative z-10 ml-auto flex items-center gap-1.5 shrink-0">
+          {showStar && (
+            <Star className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 fill-violet-600 dark:fill-violet-400 shrink-0" />
+          )}
           {(isPremiumFeature || isProFeature) && !isLocked && (
             <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider font-mono select-none">
               ADV

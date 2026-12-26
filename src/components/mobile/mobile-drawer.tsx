@@ -34,6 +34,7 @@ import {
   Clock,
   Sparkles,
   ArrowUpRight,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/logo";
@@ -331,6 +332,7 @@ export function MobileDrawer({
           icon: <Trophy size={18} />,
           label: "Leaderboard",
           active: pathname === "/dashboard/leaderboard",
+          showStar: true,
         },
         {
           href: "/dashboard/coach",
@@ -694,6 +696,10 @@ export function MobileDrawer({
 
                               {(item as any).showLock && isProOrPremium && (item as any).activeBadgeIcon === "crown" && (
                                 <ProDiamondIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              )}
+
+                              {(item as any).showStar && (
+                                <Star className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 fill-violet-600 dark:fill-violet-400 shrink-0" />
                               )}
 
                               {(item as any).badge && (
