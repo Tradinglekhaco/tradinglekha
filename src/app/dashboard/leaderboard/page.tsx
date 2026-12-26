@@ -108,11 +108,10 @@ function getAvatarUrl(item: LeaderboardItem, fallback: string): string {
 }
 
 function getMondayISO(date: Date): string {
-  const d = new Date(date);
-  const day = d.getDay();
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = d.getUTCDay();
   const diff = (day === 0 ? -6 : 1) - day;
-  d.setDate(d.getDate() + diff);
-  d.setHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + diff);
   return d.toISOString().split("T")[0];
 }
 
@@ -154,9 +153,9 @@ export default function LeaderboardPage() {
   const [isYearMenuOpen, setIsYearMenuOpen] = useState(false);
   const currentWeekKey = getMondayISO(new Date());
   const prevWeekKey = (() => {
-    const d = new Date(`${currentWeekKey}T00:00:00`);
-    d.setDate(d.getDate() - 7);
-    return getMondayISO(d);
+    const d = new Date(`${currentWeekKey}T00:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() - 7);
+    return d.toISOString().split("T")[0];
   })();
 
   const periodRangeLabel = useMemo(() => {
