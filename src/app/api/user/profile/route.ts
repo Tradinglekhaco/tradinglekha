@@ -181,7 +181,14 @@ export async function PATCH(req: Request) {
     });
 
     invalidateUserSessionCache(session.userId as string);
-    if (safeLeaderboardPrivacy !== undefined) {
+    if (
+      safeLeaderboardPrivacy !== undefined ||
+      fullName !== undefined ||
+      cleanUsername !== undefined ||
+      avatarUrl !== undefined ||
+      countryCode !== undefined ||
+      bio !== undefined
+    ) {
       clearLeaderboardApiCache();
     }
     return NextResponse.json({ success: true, user });

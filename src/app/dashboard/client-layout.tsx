@@ -423,7 +423,7 @@ function DashboardClientLayoutInner({
           if (cancelled) return;
           const kind = event?.data?.type;
           if (kind === "trades") {
-            invalidateClientCache(["trades"]);
+            invalidateClientCache(["trades", "leaderboard"]);
             window.dispatchEvent(new CustomEvent("remoteTradesChanged"));
           } else if (kind === "notes") {
             window.dispatchEvent(new CustomEvent("remoteNotesChanged"));
@@ -486,7 +486,7 @@ function DashboardClientLayoutInner({
 
         const now = Date.now();
         if (prev.tradesVersion !== next.tradesVersion && now - localMutationAtRef.current.trades > 4000) {
-          invalidateClientCache(["trades"]);
+          invalidateClientCache(["trades", "leaderboard"]);
           window.dispatchEvent(new CustomEvent("remoteTradesChanged"));
         }
         if (prev.notesVersion !== next.notesVersion && now - localMutationAtRef.current.notes > 4000) {

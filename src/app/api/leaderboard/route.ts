@@ -180,7 +180,10 @@ export async function GET(req: NextRequest) {
         prisma.user.findMany({
           where: {
             isBanned: false,
-            leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
+            OR: [
+              { leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] } },
+              { leaderboardPrivacy: null },
+            ],
             trades: {
               some: {
                 status: "CLOSED",
@@ -232,7 +235,7 @@ export async function GET(req: NextRequest) {
                 closedAt: true,
               },
               orderBy: { openedAt: "desc" },
-              take: 5000,
+              take: 500,
             },
           },
           take: 1000,
@@ -373,7 +376,7 @@ export async function GET(req: NextRequest) {
                 closedAt: true,
               },
               orderBy: { openedAt: "desc" },
-              take: 5000,
+              take: 500,
             }),
             prisma.disciplineRule.findMany({
               where: { userId: currentUser.id },

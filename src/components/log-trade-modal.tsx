@@ -3322,7 +3322,7 @@ export function LogTradeModal({
         setStoredTrades([...confirmedTrades, ...preserved]);
       } catch {}
 
-      invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+      invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(
@@ -4085,7 +4085,7 @@ export function LogTradeModal({
         );
       }
 
-      invalidateClientCache(["trades", "discipline", "analytics", "dashboard"]);
+      invalidateClientCache(["trades", "discipline", "analytics", "dashboard", "leaderboard"]);
 
       clearInterval(progressTimer);
       setSaveButtonState("success");

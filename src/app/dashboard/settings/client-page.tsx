@@ -57,7 +57,7 @@ import { BrokerLogo } from "@/components/broker-logos";
 import { BrokerComingSoonMarquee } from "@/components/broker-coming-soon-marquee";
 import { getUserProfiles, syncUserProfilesFromApi, UserProfileAccount, renameAccount } from "@/lib/trade-accounts";
 import { PlanBadge, PlanAvatarRing, MembershipCard } from "@/components/plan-identifier";
-import { dedupedFetch, getCacheUserId, getStoredTrades, setCacheUserId } from "@/lib/client-cache";
+import { dedupedFetch, getCacheUserId, getStoredTrades, invalidateClientCache, setCacheUserId } from "@/lib/client-cache";
 import { exportTradesToCsv } from "@/lib/csv-export";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -915,6 +915,10 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
           localStorage.setItem(`tradinglekha_user_profile_${json.user.id}`, JSON.stringify(json.user));
         }
       }
+      invalidateClientCache(["leaderboard", "user-profile"]);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("userProfileUpdated", { detail: { leaderboardPrivacy: nextIsPublic ? "PUBLIC" : "PRIVATE" } }));
+      }
       toast.success(
         nextIsPublic
           ? "You are now participating in the public leaderboard."
@@ -968,6 +972,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
         }
         setIsSaved(true);
         setIsEditingProfile(false);
+        invalidateClientCache(["leaderboard", "user-profile"]);
         toast.success("Profile and avatar updated successfully!");
         // Dispatch live event to update top header avatar instantaneously
         window.dispatchEvent(new CustomEvent("userProfileUpdated", { detail: { avatarUrl } }));

@@ -604,7 +604,7 @@ export function DisciplineBoardClient() {
     if (force) {
       setIsRefreshing(true);
       if (!data) setLoading(true);
-      invalidateClientCache(["discipline"]);
+      invalidateClientCache(["discipline", "leaderboard"]);
     } else {
       const cached = getClientCache<DisciplineApiResponse>(cacheKey);
       if (cached) {
@@ -719,7 +719,7 @@ export function DisciplineBoardClient() {
     };
 
     const onTradesChanged = () => {
-      invalidateClientCache(["discipline", "trades"]);
+      invalidateClientCache(["discipline", "trades", "leaderboard"]);
       fetchDisciplineData(selectedWeekRef.current, true);
     };
 

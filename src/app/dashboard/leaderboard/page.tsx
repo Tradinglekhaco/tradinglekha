@@ -25,7 +25,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
 import { CountryFlag } from "@/components/country-flag";
 import { useDashboardUser } from "@/components/dashboard-user-context";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 
 export interface DisciplineBreakdownPillar {
   key: string;
@@ -252,6 +252,29 @@ export default function LeaderboardPage() {
     }, 600);
     return () => clearTimeout(timer);
   }, [fetchLeaderboard, prevWeekKey, currentWeekKey, selectedYear]);
+
+  // Real-time refresh when trades, rules, or profile/leaderboard privacy change
+  useEffect(() => {
+    const handleLiveMutation = () => {
+      invalidateClientCache(["leaderboard"]);
+      fetchLeaderboard(true);
+    };
+    const events = [
+      "userProfileUpdated",
+      "tradeSaved",
+      "tradeUpdated",
+      "tradeDeleted",
+      "tradesBatchLogged",
+      "tradesBatchDeleted",
+      "tradesBatchMoved",
+      "tradesBatchConfirmed",
+      "remoteTradesChanged",
+    ];
+    events.forEach((ev) => window.addEventListener(ev, handleLiveMutation));
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, handleLiveMutation));
+    };
+  }, [fetchLeaderboard]);
 
   const top3 = entries.slice(0, 3);
   const restEntries = entries.slice(3);
