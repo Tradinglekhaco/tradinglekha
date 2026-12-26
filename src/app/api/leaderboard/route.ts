@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateDisciplineEngine, calculateDataConfidence } from "@/lib/discipline-engine";
+import { extractUserCountry } from "@/lib/countries";
 
 // Shared community rankings pool cache (keyed ONLY by period+week, NOT userId -> <5ms hits for all users!)
 const communityPoolCache = new Map<
@@ -17,16 +18,16 @@ export function clearLeaderboardApiCache() {
 function getWeekBounds(weekInput?: string | null) {
   let target = weekInput ? new Date(weekInput) : new Date();
   if (isNaN(target.getTime())) target = new Date();
-  const d = new Date(target);
-  const day = d.getDay();
+  const d = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate()));
+  const day = d.getUTCDay();
   const diffToMonday = (day === 0 ? -6 : 1) - day;
   const start = new Date(d);
-  start.setDate(d.getDate() + diffToMonday);
-  start.setHours(0, 0, 0, 0);
+  start.setUTCDate(d.getUTCDate() + diffToMonday);
+  start.setUTCHours(0, 0, 0, 0);
 
   const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  end.setHours(23, 59, 59, 999);
+  end.setUTCDate(start.getUTCDate() + 6);
+  end.setUTCHours(23, 59, 59, 999);
 
   return { start, end, weekKey: start.toISOString().split("T")[0] };
 }
@@ -39,27 +40,27 @@ function getRangeForPeriod(period: string, weekParam?: string | null, yearParam?
     return getWeekBounds(weekParam);
   }
   if (period === "daily") {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
     return { start, end, weekKey: start.toISOString().split("T")[0] };
   }
   if (period === "monthly") {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    return { start, end, weekKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}` };
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+    return { start, end, weekKey: `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}` };
   }
   if (period === "yearly") {
-    const currentYear = Math.max(LEADERBOARD_START_YEAR, now.getFullYear());
+    const currentYear = Math.max(LEADERBOARD_START_YEAR, now.getUTCFullYear());
     const parsedYear = parseInt(yearParam || String(currentYear), 10);
     const targetYear =
       !isNaN(parsedYear) && parsedYear >= LEADERBOARD_START_YEAR && parsedYear <= currentYear
         ? parsedYear
         : currentYear;
-    const start = new Date(targetYear, 0, 1, 0, 0, 0, 0);
-    const end = new Date(targetYear, 11, 31, 23, 59, 59, 999);
+    const start = new Date(Date.UTC(targetYear, 0, 1, 0, 0, 0, 0));
+    const end = new Date(Date.UTC(targetYear, 11, 31, 23, 59, 59, 999));
     return { start, end, weekKey: String(targetYear) };
   }
-  return { start: new Date(LEADERBOARD_START_YEAR, 0, 1), end: new Date(2100, 0, 1), weekKey: "allTime" };
+  return { start: new Date(Date.UTC(LEADERBOARD_START_YEAR, 0, 1)), end: new Date(Date.UTC(2100, 0, 1)), weekKey: "allTime" };
 }
 
 function resolveTier(user: any): "basic" | "pro" | "premium" {
@@ -193,6 +194,7 @@ export async function GET(req: NextRequest) {
             fullName: true,
             email: true,
             avatarUrl: true,
+            publicProfileConfig: true,
             bio: true,
             leaderboardPrivacy: true,
             isVerifiedTrader: true,
@@ -230,7 +232,7 @@ export async function GET(req: NextRequest) {
                 closedAt: true,
               },
               orderBy: { openedAt: "desc" },
-              take: 250,
+              take: 5000,
             },
           },
           take: 1000,
@@ -260,6 +262,7 @@ export async function GET(req: NextRequest) {
         const displayName = isAnon
           ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
           : u.fullName || u.email.split("@")[0];
+        const countryInfo = isAnon ? null : extractUserCountry(u);
 
         const row = {
           id: u.id,
@@ -267,6 +270,8 @@ export async function GET(req: NextRequest) {
           username: isAnon ? null : u.username || null,
           rank: "—" as number | string,
           name: displayName,
+          countryCode: countryInfo?.code || null,
+          countryName: countryInfo?.name || null,
           avatarUrl: isAnon
             ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
             : u.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
@@ -368,7 +373,7 @@ export async function GET(req: NextRequest) {
                 closedAt: true,
               },
               orderBy: { openedAt: "desc" },
-              take: 250,
+              take: 5000,
             }),
             prisma.disciplineRule.findMany({
               where: { userId: currentUser.id },
@@ -384,12 +389,15 @@ export async function GET(req: NextRequest) {
             rankingScore: selfRankingScore,
           } = calculateDataConfidence(selfTrades, engine, period);
           const displayName = currentUser.fullName || currentUser.email.split("@")[0];
+          const selfCountryInfo = extractUserCountry(currentUser);
           userStanding = {
             id: currentUser.id,
             userId: currentUser.id,
             username: (currentUser as any).username || null,
             rank: "—",
             name: displayName,
+            countryCode: selfCountryInfo?.code || null,
+            countryName: selfCountryInfo?.name || null,
             avatarUrl: currentUser.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=d1fae5`,
             tier: resolveTier(currentUser),
             disciplineScore: engine.disciplineScore,

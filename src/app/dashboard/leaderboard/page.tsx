@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PlanBadge, PlanAvatarRing } from "@/components/plan-identifier";
+import { CountryFlag } from "@/components/country-flag";
 import { useDashboardUser } from "@/components/dashboard-user-context";
 import { dedupedFetch } from "@/lib/client-cache";
 
@@ -43,6 +44,8 @@ export interface LeaderboardItem {
   userId: string;
   username?: string | null;
   name: string;
+  countryCode?: string | null;
+  countryName?: string | null;
   avatarUrl?: string | null;
   tier: string;
   disciplineScore: number;
@@ -209,7 +212,7 @@ export default function LeaderboardPage() {
         const json = await dedupedFetch<any>(`/api/leaderboard?${params.toString()}`, {
           tags: ["leaderboard"],
           forceRefresh: force,
-          cacheTtlMs: 60_000,
+          cacheTtlMs: 10_000,
         });
         setEntries(Array.isArray(json?.entries) ? json.entries : []);
         setCurrentUserEntry(json?.currentUser || null);
@@ -243,7 +246,7 @@ export default function LeaderboardPage() {
         dedupedFetch(`/api/leaderboard?${params.toString()}`, {
           tags: ["leaderboard"],
           forceRefresh: false,
-          cacheTtlMs: 120_000,
+          cacheTtlMs: 10_000,
         }).catch(() => {});
       });
     }, 600);
@@ -323,8 +326,8 @@ export default function LeaderboardPage() {
           </button>
         </div>
 
-        {/* Centered Controls: Period Dropdown + Community Ranking Pill (always single line) */}
-        <div className="flex flex-nowrap items-center justify-center gap-2">
+        {/* Centered Controls: Period Dropdown + Community Ranking Pill + How Ranking Works (wraps cleanly on mobile) */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
           {/* Period Dropdown */}
           <div className="relative shrink-0">
             <button
@@ -360,7 +363,7 @@ export default function LeaderboardPage() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.97 }}
                     transition={{ duration: 0.14 }}
-                    className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mt-1.5 w-44 rounded-xl border border-border bg-card shadow-xl p-1 z-50"
+                    className="absolute left-0 mt-1.5 w-44 rounded-xl border border-border bg-card shadow-xl p-1 z-50"
                   >
                     {(
                       [
@@ -504,6 +507,38 @@ export default function LeaderboardPage() {
                     <p className="text-muted-foreground leading-relaxed">
                       Scores reflect daily process (checklists, risk limits, rules, journaling, daily plan reviews)—never profit or ₹/$ amounts. Inactivity decays 1.5%/day after a 3-day grace period, capped at a <strong>60% floor</strong>.
                     </p>
+                  </div>
+                </div>
+                <div className="pt-2.5 border-t border-border/60 space-y-2">
+                  <p className="font-bold text-foreground">6 Scoring Pillars (100 Points Total)</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {[
+                      { label: "Daily Checklist", weight: "20%", color: "#10b981", desc: "Market analysis, entry conditions, risk calculated, stop loss planned & trading plan ready." },
+                      { label: "Risk Management", weight: "25%", color: "#06b6d4", desc: "Per-trade risk limit, daily loss limit, planned stop loss & position sizing." },
+                      { label: "Trading Rules", weight: "20%", color: "#8b5cf6", desc: "Max trade limit followed, valid playbook setups & unplanned trades avoided." },
+                      { label: "Journaling Consistency", weight: "15%", color: "#84cc16", desc: "Journal maintained on trading days with complete required trade details." },
+                      { label: "Trade Review", weight: "10%", color: "#f59e0b", desc: "Entry & exit reasons reviewed with mistakes or lessons identified." },
+                      { label: "Commitment Tracking", weight: "10%", color: "#f43f5e", desc: "Predefined commitments, daily habits & weekly goals followed." },
+                    ].map((p) => (
+                      <div
+                        key={p.label}
+                        className="p-2.5 rounded-xl border border-border/60 bg-secondary/25 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground flex items-center gap-1.5">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: p.color }}
+                            />
+                            <span>{p.label}</span>
+                          </span>
+                          <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-card border border-border text-foreground shrink-0">
+                            {p.weight}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-snug">{p.desc}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
                 <div className="pt-2 border-t border-border/60 flex items-center justify-between">
@@ -1084,6 +1119,18 @@ export default function LeaderboardPage() {
                           <h3 className="text-lg sm:text-xl font-bold text-foreground">
                             {selectedTrader.name}
                           </h3>
+                          {selectedTrader.countryCode && (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary/70 border border-border text-xs font-medium text-foreground">
+                              <CountryFlag
+                                code={selectedTrader.countryCode}
+                                name={selectedTrader.countryName}
+                                size="xs"
+                              />
+                              {selectedTrader.countryName && (
+                                <span>{selectedTrader.countryName}</span>
+                              )}
+                            </span>
+                          )}
                           <PlanBadge plan={selectedTrader.tier} size="sm" />
                         </div>
                         <p className="text-xs text-muted-foreground">Community Trader · Unverified</p>
