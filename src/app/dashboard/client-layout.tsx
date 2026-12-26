@@ -80,6 +80,7 @@ import { WelcomeSplash, consumeWelcomeTrigger } from "@/components/welcome-splas
 import { FeedbackModal, FeedbackType } from "@/components/feedback-modal";
 import { DashboardUserProvider, useDashboardUser } from "@/components/dashboard-user-context";
 import { CountryPromptModal } from "@/components/country-prompt-modal";
+import { CountryFlag } from "@/components/country-flag";
 import { extractUserCountry } from "@/lib/countries";
 import {
   getTradeDrafts,
@@ -1189,9 +1190,7 @@ function DashboardClientLayoutInner({
                         <p className="font-bold text-sm text-foreground flex items-center gap-1.5">
                           <span>{user?.fullName || "Trader"}</span>
                           {userCountry && (
-                            <span title={userCountry.name} className="text-base leading-none">
-                              {userCountry.flag}
-                            </span>
+                            <CountryFlag code={userCountry.code} name={userCountry.name} size="xs" />
                           )}
                         </p>
                         <p className="text-xs text-muted-foreground truncate max-w-[130px]">
@@ -1519,8 +1518,10 @@ function DashboardClientLayoutInner({
             }}
           />
 
-          {/* Daily & Post-Trade Mood Check-In Slider (Pro & Premium only) */}
-          {(user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium") && (
+          {/* Daily & Post-Trade Mood Check-In Slider (Pro & Premium only, deferred until country & welcome are settled) */}
+          {(user?.isPro || user?.isPremium || user?.tier === "pro" || user?.tier === "premium") &&
+            !showWelcomeSplash &&
+            !(!isUserLoading && Boolean(user?.id) && !userCountry && !countrySavedInSession) && (
             <MoodCheckinModal
               userId={user?.id}
               initialMoodCheckinDate={(user?.publicProfileConfig as any)?.moodCheckinDate}

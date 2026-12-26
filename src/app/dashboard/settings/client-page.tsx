@@ -11,6 +11,7 @@ import { getDailyPlanEnabled, setDailyPlanEnabled } from "@/lib/daily-plan";
 import { getWelcomeSplashEnabled, setWelcomeSplashEnabled } from "@/components/welcome-splash";
 import { SiteConfirmModal } from "@/components/ui/site-confirm-modal";
 import { COUNTRIES, extractUserCountry, findCountryByCode } from "@/lib/countries";
+import { CountryFlag } from "@/components/country-flag";
 import { 
   RefreshCw, 
   CheckCircle2, 
@@ -1186,9 +1187,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     {(() => {
                       const c = (countryCode ? findCountryByCode(countryCode) : null) || extractUserCountry(user);
                       return c ? (
-                        <span title={c.name} className="text-lg leading-none shrink-0">
-                          {c.flag}
-                        </span>
+                        <CountryFlag code={c.code} name={c.name} size="sm" />
                       ) : null;
                     })()}
                   </p>

@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { PERSONA_AVATAR_LIST } from "@/lib/persona-palettes";
 import { COUNTRIES, CountryOption } from "@/lib/countries";
+import { CountryFlag } from "@/components/country-flag";
 
 export type OnboardingStepKey =
   | "welcome"
@@ -502,7 +503,7 @@ export function OnboardingStoryFlow({
                       className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/15 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#FF5A36]/50"
                     />
 
-                    <div className="flex-1 min-h-0 max-h-[260px] overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                    <div className="flex-1 min-h-0 max-h-[260px] overflow-y-auto divide-y divide-zinc-200/70 dark:divide-white/10 pr-1 custom-scrollbar">
                       {COUNTRIES.filter((c) => {
                         const q = countrySearch.trim().toLowerCase();
                         return !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
@@ -513,17 +514,23 @@ export function OnboardingStoryFlow({
                             key={c.code}
                             type="button"
                             onClick={() => setSelectedCountry(c)}
-                            className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                              active
-                                ? "border-[#FF5A36] bg-[#FF5A36]/10 text-zinc-900 dark:text-white shadow-xs"
-                                : "border-zinc-200/80 dark:border-white/10 bg-white/80 dark:bg-zinc-900/60 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-white/25"
-                            }`}
+                            className="w-full py-3 flex items-center justify-between gap-3 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] px-1 rounded-lg cursor-pointer"
                           >
-                            <span className="flex items-center gap-2.5 text-sm font-semibold">
-                              <span className="text-lg leading-none">{c.flag}</span>
-                              <span>{c.name}</span>
+                            <span className="flex items-center gap-3 min-w-0">
+                              <CountryFlag code={c.code} name={c.name} size="md" />
+                              <span className="text-sm font-medium text-zinc-900 dark:text-white truncate">
+                                {c.name}
+                              </span>
                             </span>
-                            {active && <Check size={16} className="text-[#FF5A36] shrink-0" />}
+                            <span
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                active
+                                  ? "border-[#FF5A36] bg-[#FF5A36]"
+                                  : "border-zinc-300 dark:border-white/25 bg-transparent"
+                              }`}
+                            >
+                              {active && <span className="w-2 h-2 rounded-full bg-white" />}
+                            </span>
                           </button>
                         );
                       })}
@@ -537,7 +544,8 @@ export function OnboardingStoryFlow({
                       onClick={handleContinueCountry}
                       className="w-full py-3.5 px-6 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-bold text-sm shadow-lg hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
                     >
-                      <span>{saving ? "Saving..." : `Continue with ${selectedCountry.flag} ${selectedCountry.name}`}</span>
+                      {!saving && <CountryFlag code={selectedCountry.code} name={selectedCountry.name} size="xs" />}
+                      <span>{saving ? "Saving..." : `Continue with ${selectedCountry.name}`}</span>
                       <ArrowRight size={16} />
                     </button>
                   </div>

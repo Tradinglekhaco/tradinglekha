@@ -29,6 +29,7 @@ import { performLogout } from "@/lib/auth-client";
 import { playSound } from "@/lib/sound";
 import { scrimVariants } from "@/lib/motion";
 import { extractUserCountry } from "@/lib/countries";
+import { CountryFlag } from "@/components/country-flag";
 import { FeedbackType } from "@/components/feedback-modal";
 import { formatRelativeTime } from "@/lib/notifications";
 import { toast } from "sonner";
@@ -235,9 +236,7 @@ export function MobileAccountSheet({
                               {displayName}
                             </p>
                             {userCountry && (
-                              <span title={userCountry.name} className="text-base leading-none shrink-0">
-                                {userCountry.flag}
-                              </span>
+                              <CountryFlag code={userCountry.code} name={userCountry.name} size="xs" />
                             )}
                             <PlanBadge plan={user?.tier} size="sm" />
                           </div>

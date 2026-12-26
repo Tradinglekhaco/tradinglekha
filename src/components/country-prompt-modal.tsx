@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import { Globe, Check, Search } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { Search } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { COUNTRIES, CountryOption } from "@/lib/countries";
+import { CountryFlag } from "@/components/country-flag";
 
 interface CountryPromptModalProps {
   isOpen: boolean;
@@ -14,8 +17,13 @@ export function CountryPromptModal({ isOpen, onSaved }: CountryPromptModalProps)
   const [selected, setSelected] = useState<CountryOption>(COUNTRIES[0]);
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || typeof document === "undefined") return null;
 
   const filtered = COUNTRIES.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -38,7 +46,7 @@ export function CountryPromptModal({ isOpen, onSaved }: CountryPromptModalProps)
         throw new Error(err?.error || "Failed to save country");
       }
       const json = await res.json().catch(() => null);
-      toast.success(`Country saved: ${selected.flag} ${selected.name}`);
+      toast.success(`Country saved: ${selected.name}`);
       onSaved(selected, json?.user);
     } catch (err: any) {
       toast.error(err?.message || "Could not save country. Please try again.");
@@ -47,79 +55,111 @@ export function CountryPromptModal({ isOpen, onSaved }: CountryPromptModalProps)
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Select your country"
-      className="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-    >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card text-foreground shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="p-5 border-b border-border/70 flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 text-primary">
-            <Globe size={20} />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-bold leading-snug">
-              Sorry for taking your time — please choose your country
-            </h2>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Select your country to display its flag on your profile. This is a one-time setup.
-            </p>
-          </div>
-        </div>
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Select country of residence"
+          className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-[3px]"
+          />
 
-        <div className="p-4 space-y-3">
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search country..."
-              className="w-full pl-8 pr-3 py-2 rounded-xl border border-border bg-secondary/40 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-            />
-          </div>
-
-          <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
-            {filtered.map((c) => {
-              const active = selected.code === c.code;
-              return (
-                <button
-                  key={c.code}
-                  type="button"
-                  onClick={() => setSelected(c)}
-                  className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                    active
-                      ? "border-primary bg-primary/10 text-foreground shadow-xs"
-                      : "border-border/70 bg-background/60 text-foreground hover:bg-secondary/60"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 text-sm font-medium">
-                    <span className="text-lg leading-none">{c.flag}</span>
-                    <span>{c.name}</span>
-                  </span>
-                  {active && <Check size={16} className="text-primary shrink-0" />}
-                </button>
-              );
-            })}
-            {filtered.length === 0 && (
-              <p className="py-6 text-center text-xs text-muted-foreground">No matching countries</p>
-            )}
-          </div>
-        </div>
-
-        <div className="px-4 py-3.5 border-t border-border/70 bg-secondary/20 flex items-center justify-end">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="w-full py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
+          <motion.div
+            initial={{ opacity: 0, y: 40, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 40, scale: 0.98 }}
+            transition={{ type: "spring", damping: 30, stiffness: 360 }}
+            className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] sm:max-h-[82vh] flex flex-col bg-card text-foreground border-t sm:border border-border rounded-t-[26px] sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
           >
-            {saving ? "Saving..." : `Save ${selected.flag} ${selected.name}`}
-          </button>
+            {/* Mobile Drag Handle */}
+            <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1 rounded-full bg-muted-foreground/25" />
+            </div>
+
+            {/* Header */}
+            <div className="px-5 pt-3 sm:pt-5 pb-3 space-y-1 shrink-0">
+              <h2 className="text-xl font-bold tracking-tight text-foreground leading-snug">
+                Select country of residence
+              </h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Sorry for taking your time — pick your country once to show its flag on your profile.
+              </p>
+
+              {/* Search Input */}
+              <div className="relative pt-2">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-[calc(50%+4px)] -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search country..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-border bg-secondary/40 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35"
+                />
+              </div>
+            </div>
+
+            {/* Clean Divided Radio List */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 divide-y divide-border/50 custom-scrollbar">
+              {filtered.map((c) => {
+                const active = selected.code === c.code;
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => setSelected(c)}
+                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left transition-colors hover:bg-secondary/30 -mx-2 px-2 rounded-lg cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <CountryFlag code={c.code} name={c.name} size="md" />
+                      <span className="text-sm font-medium text-foreground truncate">
+                        {c.name}
+                      </span>
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                        active
+                          ? "border-primary bg-primary"
+                          : "border-muted-foreground/40 bg-transparent"
+                      }`}
+                    >
+                      {active && <span className="w-2 h-2 rounded-full bg-primary-foreground" />}
+                    </span>
+                  </button>
+                );
+              })}
+              {filtered.length === 0 && (
+                <p className="py-10 text-center text-xs text-muted-foreground">
+                  No matching countries
+                </p>
+              )}
+            </div>
+
+            {/* Bottom Save Action */}
+            <div className="p-4 border-t border-border/70 bg-card shrink-0">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSave}
+                className="w-full py-3 px-4 rounded-xl bg-foreground text-background font-semibold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {!saving && <CountryFlag code={selected.code} name={selected.name} size="xs" />}
+                <span>{saving ? "Saving..." : `Continue with ${selected.name}`}</span>
+              </button>
+            </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>,
+    document.body
   );
 }

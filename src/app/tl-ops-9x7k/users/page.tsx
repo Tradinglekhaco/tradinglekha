@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CountryFlag } from "@/components/country-flag";
 
 interface AdminUser {
   id: string;
@@ -460,8 +461,9 @@ export default function AdminUsersPage() {
                 : "border-border bg-card hover:bg-secondary/40"
             }`}
           >
-            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate">
-              🇮🇳 India
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground truncate inline-flex items-center gap-1.5">
+              <CountryFlag code="IN" name="India" size="xs" />
+              <span>India</span>
             </span>
             <span className="text-sm font-bold font-mono text-foreground">
               {summary.totalIndia ?? 0}
@@ -596,13 +598,12 @@ export default function AdminUsersPage() {
                       <td className="py-3.5 px-5">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-foreground">{u.name}</span>
-                          {u.countryFlag && (
-                            <span
-                              title={u.countryName || u.countryCode || "Country"}
-                              className="text-base leading-none shrink-0 cursor-default"
-                            >
-                              {u.countryFlag}
-                            </span>
+                          {u.countryCode && (
+                            <CountryFlag
+                              code={u.countryCode}
+                              name={u.countryName || u.countryCode}
+                              size="xs"
+                            />
                           )}
                           {u.memberNumber && (
                             <span className="px-1.5 py-0.5 rounded bg-secondary border border-border text-[10px] font-mono font-bold text-foreground">
