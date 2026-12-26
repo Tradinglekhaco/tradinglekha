@@ -165,11 +165,13 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Community Ranking eligibility thresholds (unified across Weekly, Monthly, Yearly, All-Time
-    // so anyone qualifying in a week automatically qualifies in the containing month & year):
-    // 5 closed trades & 3 active days within the selected period
-    const minTrades = 5;
-    const minActiveDays = 3;
+    // Community Ranking eligibility thresholds:
+    // Weekly: 5 trades & 3 active days (one-time unlock since signup unless trades are deleted)
+    // Monthly: 10 trades & 5 active days
+    // Yearly / All time: 30 trades & 15 active days
+    const isLongHorizon = period === "yearly" || period === "allTime";
+    const minTrades = period === "weekly" ? 5 : isLongHorizon ? 30 : 10;
+    const minActiveDays = period === "weekly" ? 3 : isLongHorizon ? 15 : 5;
 
     let pool = communityPoolCache.get(poolKey);
     if (forceRefresh || !pool || Date.now() - pool.timestamp >= CACHE_TTL_MS) {

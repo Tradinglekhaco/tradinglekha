@@ -254,8 +254,8 @@ export default function LeaderboardPage() {
   const restEntries = entries.slice(3);
 
   const isWeeklyPeriod = period === "weekly" || period === "lastWeek";
-  const minTradesReq = 5;
-  const minDaysReq = 3;
+  const minTradesReq = isWeeklyPeriod ? 5 : period === "yearly" ? 30 : 10;
+  const minDaysReq = isWeeklyPeriod ? 3 : period === "yearly" ? 15 : 5;
   const periodPhrase =
     period === "lastWeek"
       ? "last week"
@@ -487,7 +487,9 @@ export default function LeaderboardPage() {
                   <div className="space-y-1">
                     <p className="font-bold text-foreground">Eligibility Thresholds</p>
                     <p className="text-muted-foreground leading-relaxed">
-                      Requires <strong>5 closed trades &amp; 3 active days</strong> within the selected period (Weekly, Monthly, or Yearly) so anyone qualifying in a week also appears in the month &amp; year.
+                      <strong>Weekly:</strong> 5 trades &amp; 3 active days (one-time unlock since signup unless trades are deleted).{" "}
+                      <strong>Monthly:</strong> 10 trades &amp; 5 active days.{" "}
+                      <strong>Yearly (2026+):</strong> 30 trades &amp; 15 active days.
                     </p>
                   </div>
                   <div className="space-y-1">
