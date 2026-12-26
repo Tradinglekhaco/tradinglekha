@@ -22,7 +22,32 @@ export async function GET() {
     });
 
     const isVerifiedUser = Boolean(user.emailVerified || user.isVerifiedTrader);
-    const filtered = isVerifiedUser ? rows : rows.filter((r) => r.audience === "ALL");
+    const dismissedMarker = `dismissed:${user.id}`;
+    let filtered = rows.filter(
+      (r) =>
+        (isVerifiedUser || r.audience === "ALL") &&
+        !r.readByUserIds.includes(dismissedMarker)
+    );
+
+    const blogLinks = filtered
+      .map((r) => r.link)
+      .filter((link): link is string => typeof link === "string" && link.startsWith("/blog/"));
+
+    if (blogLinks.length > 0) {
+      try {
+        const publishedRows = await prisma.$queryRaw<{ slug: string }[]>`
+          SELECT "slug" FROM "blog_posts" WHERE "is_published" = true;
+        `;
+        const publishedSlugs = new Set(publishedRows.map((p) => p.slug));
+        filtered = filtered.filter((r) => {
+          if (!r.link || !r.link.startsWith("/blog/")) return true;
+          const slug = r.link.slice("/blog/".length).split(/[?#]/)[0];
+          return publishedSlugs.has(slug);
+        });
+      } catch (blogErr) {
+        console.warn("GET /api/notifications blog check failed:", blogErr);
+      }
+    }
 
     const notifications = filtered.map((r) => ({
       id: r.id,

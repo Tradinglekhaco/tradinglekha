@@ -1484,9 +1484,28 @@ export default function ScreenshotsPage() {
                 },
                 {
                   id: "trade",
-                  label: "Trade Screenshot",
-                  icon: <Camera size={14} className="text-emerald-500" />,
-                  onSelect: () => tradeUploadBtnRef.current?.click(),
+                  label: isMonthlyScreenshotLimitReached
+                    ? "Trade Screenshot (Limit Reached — Upgrade)"
+                    : "Trade Screenshot",
+                  icon: isMonthlyScreenshotLimitReached ? (
+                    <Lock size={14} className="text-amber-500" />
+                  ) : (
+                    <Camera size={14} className="text-emerald-500" />
+                  ),
+                  onSelect: () => {
+                    if (userTier === "basic" && isMonthlyScreenshotLimitReached) {
+                      toast.error("Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro to unlock more.", {
+                        action: {
+                          label: "Upgrade",
+                          onClick: () => {
+                            window.location.href = "/dashboard/settings?tab=subscription";
+                          },
+                        },
+                      });
+                      return;
+                    }
+                    tradeUploadBtnRef.current?.click();
+                  },
                 },
               ]}
             />
@@ -1978,22 +1997,32 @@ export default function ScreenshotsPage() {
               <span>Add Study</span>
             </button>
           ) : (
-            <LogTradeModal
-              onTradeSaved={(savedTrade) => {
-                if (savedTrade?.screenshotUrl) {
-                  setTrades((prev) => [savedTrade, ...prev]);
+            userTier === "basic" && isMonthlyScreenshotLimitReached ? (
+              <Link
+                href="/dashboard/settings?tab=subscription"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 font-semibold text-xs transition-colors"
+              >
+                <Lock size={14} />
+                <span>Get Pro (10/10 Monthly Limit Reached)</span>
+              </Link>
+            ) : (
+              <LogTradeModal
+                onTradeSaved={(savedTrade) => {
+                  if (savedTrade?.screenshotUrl) {
+                    setTrades((prev) => [savedTrade, ...prev]);
+                  }
+                }}
+                customTrigger={
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Plus size={14} />
+                    <span>Attach Screenshot to Trade</span>
+                  </button>
                 }
-              }}
-              customTrigger={
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:bg-primary/90 transition-colors cursor-pointer shadow-xs"
-                >
-                  <Plus size={14} />
-                  <span>Attach Screenshot to Trade</span>
-                </button>
-              }
-            />
+              />
+            )
           )}
         </div>
       ) : (

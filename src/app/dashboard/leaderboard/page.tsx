@@ -572,7 +572,7 @@ export default function LeaderboardPage() {
                   </div>
 
                   {/* Gold Rank Pill */}
-                  <span className="text-[9px] sm:text-[10.5px] font-mono font-bold tracking-[0.14em] text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/35 px-1.5 sm:px-2 py-0.5 rounded-full mb-1.5 sm:mb-2.5">
+                  <span className="text-xs sm:text-sm font-mono font-black tracking-[0.12em] text-amber-800 dark:text-amber-200 bg-amber-500/25 border border-amber-400/60 px-2.5 sm:px-3 py-0.5 rounded-full mb-1.5 sm:mb-2.5 shadow-xs">
                     #1
                   </span>
 
@@ -634,7 +634,7 @@ export default function LeaderboardPage() {
                   </div>
 
                   {/* Silver Rank Pill */}
-                  <span className="text-[9px] sm:text-[10.5px] font-mono font-bold tracking-[0.14em] text-slate-700 dark:text-slate-200 bg-slate-400/15 border border-slate-400/35 px-1.5 sm:px-2 py-0.5 rounded-full mb-1.5 sm:mb-2">
+                  <span className="text-xs sm:text-sm font-mono font-black tracking-[0.12em] text-slate-800 dark:text-slate-100 bg-slate-400/25 border border-slate-400/60 px-2.5 sm:px-3 py-0.5 rounded-full mb-1.5 sm:mb-2 shadow-xs">
                     #2
                   </span>
 
@@ -693,7 +693,7 @@ export default function LeaderboardPage() {
                   </div>
 
                   {/* Bronze Rank Pill */}
-                  <span className="text-[9px] sm:text-[10px] font-mono font-bold tracking-[0.14em] text-orange-800 dark:text-orange-300 bg-orange-500/15 border border-orange-500/35 px-1.5 sm:px-2 py-0.5 rounded-full mb-1 sm:mb-1.5">
+                  <span className="text-xs sm:text-sm font-mono font-black tracking-[0.12em] text-orange-900 dark:text-orange-200 bg-orange-500/25 border border-orange-500/55 px-2.5 sm:px-3 py-0.5 rounded-full mb-1 sm:mb-1.5 shadow-xs">
                     #3
                   </span>
 
@@ -781,8 +781,8 @@ export default function LeaderboardPage() {
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-6 text-xs font-mono font-bold text-muted-foreground tabular-nums shrink-0 text-center">
-                          {item.rank}
+                        <span className="min-w-[2.5rem] px-2 py-0.5 rounded-md text-xs sm:text-sm font-mono font-black tracking-tight tabular-nums shrink-0 text-center bg-amber-500/12 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                          {typeof item.rank === "number" ? `#${item.rank}` : item.rank}
                         </span>
                         <PlanAvatarRing plan={item.tier} shape="circle">
                           <div
@@ -871,11 +871,18 @@ export default function LeaderboardPage() {
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {selfRankNum === 1 ? (
-                      <Crown size={18} className="text-amber-500 stroke-[2] shrink-0" />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Crown size={18} className="text-amber-500 stroke-[2]" />
+                        <span className="text-sm sm:text-base font-mono font-black text-amber-700 dark:text-amber-300 bg-amber-500/20 border border-amber-400/50 px-2 py-0.5 rounded-lg tabular-nums">
+                          #1
+                        </span>
+                      </div>
                     ) : (
                       <span
-                        className={`text-xs font-mono font-bold shrink-0 ${
-                          selfRankNum === 2 ? "text-muted-foreground" : "text-orange-400"
+                        className={`text-sm sm:text-base font-mono font-black px-2 py-0.5 rounded-lg border tabular-nums shrink-0 ${
+                          selfRankNum === 2
+                            ? "text-slate-700 dark:text-slate-200 bg-slate-400/20 border-slate-400/45"
+                            : "text-orange-700 dark:text-orange-300 bg-orange-500/20 border-orange-500/45"
                         }`}
                       >
                         #{selfRankNum}
@@ -945,7 +952,16 @@ export default function LeaderboardPage() {
                             {currentUserEntry.name}
                           </p>
                           <p className="text-[10px] sm:text-[11px] text-muted-foreground leading-tight mt-0.5">
-                            {selfRankNum ? `You · Rank #${selfRankNum}` : "You · Not ranked yet"}
+                            {selfRankNum ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span>You · Rank</span>
+                                <span className="text-xs sm:text-sm font-mono font-black text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 rounded-md tabular-nums">
+                                  #{selfRankNum}
+                                </span>
+                              </span>
+                            ) : (
+                              "You · Not ranked yet"
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1079,7 +1095,7 @@ export default function LeaderboardPage() {
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                             Community Rank
                           </span>
-                          <span className="text-xl font-extrabold text-foreground block">
+                          <span className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 block tabular-nums tracking-tight">
                             {typeof selectedTrader.rank === "number" ? `#${selectedTrader.rank}` : "—"}
                           </span>
                         </div>

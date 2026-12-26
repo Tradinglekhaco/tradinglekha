@@ -11,6 +11,12 @@ import { clearDisciplineApiCache } from "@/app/api/discipline/route";
 import { normalizeTimeframe, deriveTimeframeFromTiming } from "@/lib/timeframe";
 import { computeAutoTradeGrade } from "@/lib/trade-math";
 import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
+import {
+  ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT,
+  countDistinctScreenshotUrls,
+  countUserMonthlyScreenshots,
+  getMonthKey,
+} from "@/lib/screenshots/quota";
 import { getTierRetentionCutoff } from "@/lib/data-retention";
 import { getAccountLimitForTier, getSlotNumberForAccountId } from "@/lib/trade-accounts";
 
@@ -587,6 +593,24 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
 
   const rawPrimaryScreenshot = data.screenshotUrl || json.screenshotUrl || null;
   const rawScreenshotUrls = (data.tradeMetadata as any)?.screenshotUrls;
+
+  const userTierForShots = String((user as any).tier || "basic").toLowerCase();
+  const incomingShotsCount = countDistinctScreenshotUrls(rawPrimaryScreenshot, rawScreenshotUrls);
+  if (userTierForShots === "basic" && incomingShotsCount > 0) {
+    const targetMonthKey = getMonthKey(entryTime);
+    const { total } = await countUserMonthlyScreenshots(user.id, targetMonthKey);
+    if (total + incomingShotsCount > ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT) {
+      return NextResponse.json(
+        {
+          error:
+            "Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro to unlock more.",
+          code: "SCREENSHOT_LIMIT_REACHED",
+        },
+        { status: 403 }
+      );
+    }
+  }
+
   const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawScreenshotUrls);
 
   const trade = await withPrismaRetry(() =>

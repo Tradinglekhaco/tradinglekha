@@ -5,6 +5,13 @@ import { waitUntil } from "@/lib/cloudflare";
 import { recomputeUserLeaderboard } from "@/lib/leaderboard/calculator";
 import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { resolveTradeScreenshots } from "@/lib/screenshots/upload-service";
+import { getTradeScreenshots } from "@/lib/screenshots/trade-screenshots";
+import {
+  ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT,
+  countDistinctScreenshotUrls,
+  countUserMonthlyScreenshots,
+  getMonthKey,
+} from "@/lib/screenshots/quota";
 import { getAccountLimitForTier, getSlotNumberForAccountId } from "@/lib/trade-accounts";
 
 // Force recompile 1
@@ -207,6 +214,32 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const rawMetaScreenshotUrls = typeof body.tradeMetadata === "object" && body.tradeMetadata !== null && Array.isArray(body.tradeMetadata.screenshotUrls)
       ? body.tradeMetadata.screenshotUrls
       : (body.screenshotUrl !== undefined && !rawPrimaryScreenshot ? [] : undefined);
+
+    const userTierForShots = String((user as any).tier || "basic").toLowerCase();
+    if (userTierForShots === "basic") {
+      const oldShotsCount = getTradeScreenshots(trade).length;
+      const effectiveMetaUrls =
+        rawMetaScreenshotUrls !== undefined
+          ? rawMetaScreenshotUrls
+          : (trade.tradeMetadata as any)?.screenshotUrls;
+      const newShotsCount = countDistinctScreenshotUrls(rawPrimaryScreenshot, effectiveMetaUrls);
+      const addedShotsCount = Math.max(0, newShotsCount - oldShotsCount);
+      if (addedShotsCount > 0) {
+        const targetMonthKey = getMonthKey(body.openedAt || trade.openedAt || new Date());
+        const { total } = await countUserMonthlyScreenshots(user.id, targetMonthKey);
+        if (total + addedShotsCount > ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT) {
+          return NextResponse.json(
+            {
+              error:
+                "Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro to unlock more.",
+              code: "SCREENSHOT_LIMIT_REACHED",
+            },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawMetaScreenshotUrls);
 
     const existingMetaObj = typeof trade.tradeMetadata === "object" && trade.tradeMetadata !== null ? (trade.tradeMetadata as any) : {};

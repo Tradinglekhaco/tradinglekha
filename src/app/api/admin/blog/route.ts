@@ -204,6 +204,12 @@ export async function PATCH(req: NextRequest) {
           },
         })
         .catch((e) => console.warn("Failed to create blog publish notification:", e));
+    } else if (existing.is_published && !isPublished && existing.slug) {
+      await prisma.broadcastNotification
+        .deleteMany({
+          where: { link: `/blog/${existing.slug}` },
+        })
+        .catch((e) => console.warn("Failed to remove unpublished blog notification:", e));
     }
 
     return NextResponse.json({ success: true });
@@ -225,7 +231,21 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Missing post id" }, { status: 400 });
     }
 
+    const rows = await prisma.$queryRaw<{ slug: string }[]>`
+      SELECT "slug" FROM "blog_posts" WHERE "id" = ${id} LIMIT 1;
+    `;
+    const slug = rows[0]?.slug;
+
     await prisma.$executeRaw`DELETE FROM "blog_posts" WHERE "id" = ${id};`;
+
+    if (slug) {
+      await prisma.broadcastNotification
+        .deleteMany({
+          where: { link: `/blog/${slug}` },
+        })
+        .catch((e) => console.warn("Failed to delete blog notification:", e));
+    }
+
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("Admin Blog DELETE Error:", error);

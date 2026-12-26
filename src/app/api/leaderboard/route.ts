@@ -243,56 +243,14 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
-      // For weekly period, eligibility (5 trades & 3 active days) is a one-time lifetime unlock
-      // since signup (re-evaluated live so deleting trades below threshold revokes eligibility).
-      const lifetimeStatsByUser = new Map<string, { trades: number; days: number }>();
-      if (period === "weekly" && users.length > 0) {
-        const lifetimeTrades = await prisma.trade.findMany({
-          where: {
-            userId: { in: users.map((u) => u.id) },
-            status: "CLOSED",
-          },
-          select: {
-            userId: true,
-            openedAt: true,
-            closedAt: true,
-            createdAt: true,
-          },
-        });
-        const daySets = new Map<string, Set<string>>();
-        const counts = new Map<string, number>();
-        for (const t of lifetimeTrades) {
-          counts.set(t.userId, (counts.get(t.userId) || 0) + 1);
-          const rawDate = t.openedAt || t.closedAt || t.createdAt;
-          if (rawDate) {
-            const d = new Date(rawDate);
-            if (!isNaN(d.getTime())) {
-              let set = daySets.get(t.userId);
-              if (!set) {
-                set = new Set<string>();
-                daySets.set(t.userId, set);
-              }
-              set.add(d.toISOString().split("T")[0]);
-            }
-          }
-        }
-        for (const u of users) {
-          lifetimeStatsByUser.set(u.id, {
-            trades: counts.get(u.id) || 0,
-            days: daySets.get(u.id)?.size || 0,
-          });
-        }
-      }
-
       const evaluatedById = new Map<string, any>();
       const evaluated = users.map((u) => {
         const isAnon = u.leaderboardPrivacy === "ANONYMOUS";
         const tier = resolveTier(u);
         const engine = calculateDisciplineEngine(u.trades, u.disciplineRules);
         const totalTrades = u.trades.length;
-        const lifetime = lifetimeStatsByUser.get(u.id);
-        const eligibilityTrades = period === "weekly" ? (lifetime?.trades ?? totalTrades) : totalTrades;
-        const eligibilityDays = period === "weekly" ? (lifetime?.days ?? engine.uniqueDays) : engine.uniqueDays;
+        const eligibilityTrades = totalTrades;
+        const eligibilityDays = engine.uniqueDays;
         const isEligible = eligibilityTrades >= minTrades && eligibilityDays >= minActiveDays && engine.disciplineScore > 0;
         const { confidenceScore, dataConfidence, rankingScore } = calculateDataConfidence(
           u.trades,
@@ -383,7 +341,7 @@ export async function GET(req: NextRequest) {
           userStanding = { ...evalSelf, rank: "—", isCurrentUser: true };
         } else {
           // User is PRIVATE: fetch their personal stats only for their own card
-          const [selfTrades, selfRules, selfLifetimeTrades] = await Promise.all([
+          const [selfTrades, selfRules] = await Promise.all([
             prisma.trade.findMany({
               where: {
                 userId: currentUser.id,
@@ -416,26 +374,10 @@ export async function GET(req: NextRequest) {
               where: { userId: currentUser.id },
               select: { id: true, text: true },
             }),
-            period === "weekly"
-              ? prisma.trade.findMany({
-                  where: { userId: currentUser.id, status: "CLOSED" },
-                  select: { openedAt: true, closedAt: true, createdAt: true },
-                })
-              : Promise.resolve(null),
           ]);
           const engine = calculateDisciplineEngine(selfTrades, selfRules);
-          const selfDaySet = new Set<string>();
-          if (selfLifetimeTrades) {
-            for (const t of selfLifetimeTrades) {
-              const rawDate = t.openedAt || t.closedAt || t.createdAt;
-              if (rawDate) {
-                const d = new Date(rawDate);
-                if (!isNaN(d.getTime())) selfDaySet.add(d.toISOString().split("T")[0]);
-              }
-            }
-          }
-          const selfEligTrades = selfLifetimeTrades ? selfLifetimeTrades.length : selfTrades.length;
-          const selfEligDays = selfLifetimeTrades ? selfDaySet.size : engine.uniqueDays;
+          const selfEligTrades = selfTrades.length;
+          const selfEligDays = engine.uniqueDays;
           const {
             confidenceScore: selfConfidenceScore,
             dataConfidence: selfDataConfidence,

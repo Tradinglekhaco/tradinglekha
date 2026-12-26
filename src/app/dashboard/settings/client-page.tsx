@@ -882,6 +882,42 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
     }
   };
 
+  const handleToggleLeaderboardPrivacy = async (nextIsPublic: boolean) => {
+    const nextSettings = { ...privacySettings, isPublic: nextIsPublic };
+    setPrivacySettings(nextSettings);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("tradinglekha_privacy_settings", JSON.stringify(nextSettings));
+      } catch {}
+    }
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leaderboardPrivacy: nextIsPublic ? "PUBLIC" : "PRIVATE" }),
+      });
+      if (!res.ok) {
+        throw new Error("Failed to update leaderboard visibility");
+      }
+      const json = await res.json().catch(() => null);
+      if (json?.user) {
+        setUser(json.user);
+        if (typeof window !== "undefined" && json.user.id) {
+          setCacheUserId(json.user.id);
+          localStorage.setItem(`tradinglekha_user_profile_${json.user.id}`, JSON.stringify(json.user));
+        }
+      }
+      toast.success(
+        nextIsPublic
+          ? "You are now participating in the public leaderboard."
+          : "You are now hidden from the public leaderboard."
+      );
+    } catch {
+      setPrivacySettings((prev) => ({ ...prev, isPublic: !nextIsPublic }));
+      toast.error("Could not update leaderboard setting. Please try again.");
+    }
+  };
+
   const handleSave = async () => {
     setIsLoading(true);
     try {
@@ -1455,9 +1491,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       type="button"
                       role="switch"
                       aria-checked={privacySettings.isPublic}
-                      onClick={() =>
-                        setPrivacySettings((prev) => ({ ...prev, isPublic: !prev.isPublic }))
-                      }
+                      onClick={() => handleToggleLeaderboardPrivacy(!privacySettings.isPublic)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
                         privacySettings.isPublic ? "bg-foreground" : "bg-secondary border-border"
                       }`}
@@ -1802,7 +1836,7 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                       type="button"
                       role="switch"
                       aria-checked={privacySettings.isPublic}
-                      onClick={() => setPrivacySettings(prev => ({ ...prev, isPublic: !prev.isPublic }))}
+                      onClick={() => handleToggleLeaderboardPrivacy(!privacySettings.isPublic)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         privacySettings.isPublic ? "bg-emerald-500" : "bg-secondary border-border"
                       }`}

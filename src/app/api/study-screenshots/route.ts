@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { resolveUserImageUrl } from "@/lib/screenshots/upload-service";
 import { getTierRetentionCutoff, getTierRetentionDays } from "@/lib/data-retention";
 import { isAccountReadOnlyForTier } from "@/lib/trade-accounts";
+import {
+  ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT,
+  countUserMonthlyScreenshots,
+  getMonthKey,
+} from "@/lib/screenshots/quota";
 
 const SCREENSHOTS_SENTINEL_DATE = new Date("1970-01-02T00:00:00.000Z");
 
@@ -190,6 +195,52 @@ export async function PUT(req: NextRequest) {
           return item;
         })
       );
+
+      // Enforce Essential combined monthly screenshot limit (10/month across trades + study)
+      if (userTier === "basic") {
+        const countByMonth = (arr: any[]) => {
+          const map = new Map<string, number>();
+          for (const item of arr) {
+            if (!item || typeof item !== "object") continue;
+            const hasUrl = typeof item.screenshotUrl === "string" && item.screenshotUrl.trim().length > 0;
+            if (!hasUrl) continue;
+            const mk = getMonthKey(item.date || item.openedAt || item.createdAt);
+            map.set(mk, (map.get(mk) || 0) + 1);
+          }
+          return map;
+        };
+        const existingVisible = existingItems.filter((item: any) => {
+          if (item?.folderId && lockedFolderIds.has(item.folderId)) return false;
+          if (cutoffDate) {
+            const rawDate = item?.openedAt || item?.date || item?.createdAt;
+            if (rawDate) {
+              const d = new Date(rawDate);
+              if (!Number.isNaN(d.getTime()) && d < cutoffDate) return false;
+            }
+          }
+          return true;
+        });
+        const oldCounts = countByMonth(existingVisible);
+        const newCounts = countByMonth(normalizedList);
+        for (const [mk, newCount] of newCounts.entries()) {
+          const oldCount = oldCounts.get(mk) || 0;
+          if (newCount > oldCount) {
+            const { total } = await countUserMonthlyScreenshots(user.id, mk);
+            const delta = newCount - oldCount;
+            if (total + delta > ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT) {
+              return NextResponse.json(
+                {
+                  error:
+                    "Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro for 1/trade + 50 study/month.",
+                  code: "SCREENSHOT_LIMIT_REACHED",
+                },
+                { status: 403 }
+              );
+            }
+          }
+        }
+      }
+
       store.byAccount[accountId] = [...normalizedList, ...preservedLockedItems];
     }
 

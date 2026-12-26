@@ -24,6 +24,7 @@ interface MobileTopBarProps {
   mergedNotifications?: any[];
   totalUnreadCount?: number;
   onMarkAllRead?: () => void;
+  onClearAll?: () => void;
   onOpenFeedback?: (type: FeedbackType) => void;
   hiddenOnScroll?: boolean;
 }
@@ -36,6 +37,7 @@ export function MobileTopBar({
   mergedNotifications,
   totalUnreadCount,
   onMarkAllRead,
+  onClearAll,
   onOpenFeedback,
   hiddenOnScroll = false,
 }: MobileTopBarProps) {
@@ -51,6 +53,10 @@ export function MobileTopBar({
   const effectiveNotifications = (mergedNotifications ?? notifications).slice(0, 9);
   const effectiveUnreadCount = totalUnreadCount ?? unreadCount;
   const handleMarkRead = onMarkAllRead ?? markAllAsRead;
+  const handleClearAll = onClearAll ?? (() => {
+    clearAll();
+    handleMarkRead();
+  });
 
   const isHidden =
     hiddenOnScroll && !isDrawerOpen && !isAccountSheetOpen && !isNotifSheetOpen;
@@ -217,8 +223,7 @@ export function MobileTopBar({
                             type="button"
                             onClick={() => {
                               playSound("click");
-                              clearAll();
-                              handleMarkRead();
+                              handleClearAll();
                             }}
                             className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                           >

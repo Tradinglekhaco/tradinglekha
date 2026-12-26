@@ -524,6 +524,7 @@ function DashboardClientLayoutInner({
   }, [user?.id]);
 
   const [subExpiryRead, setSubExpiryRead] = useState(false);
+  const [subExpiryDismissed, setSubExpiryDismissed] = useState(false);
 
   const subscriptionExpiryNotification = useMemo(() => {
     if (!user?.subscriptionPeriodEnd) return null;
@@ -533,6 +534,14 @@ function DashboardClientLayoutInner({
     if (daysLeft > 7 || daysLeft < 0) return null;
 
     const endKey = String(user.subscriptionPeriodEnd).slice(0, 10);
+    let alreadyDismissed = subExpiryDismissed;
+    if (!alreadyDismissed && typeof window !== "undefined") {
+      try {
+        alreadyDismissed = localStorage.getItem(`tl_sub_exp_dismissed_${endKey}`) === "1";
+      } catch {}
+    }
+    if (alreadyDismissed) return null;
+
     let alreadyRead = subExpiryRead;
     if (!alreadyRead && typeof window !== "undefined") {
       try {
@@ -597,7 +606,9 @@ function DashboardClientLayoutInner({
       try {
         const endKey = String(user.subscriptionPeriodEnd).slice(0, 10);
         localStorage.setItem(`tl_sub_exp_read_${endKey}`, "1");
+        localStorage.setItem(`tl_sub_exp_dismissed_${endKey}`, "1");
         setSubExpiryRead(true);
+        setSubExpiryDismissed(true);
       } catch {}
     }
     if (allIds.length > 0) {
@@ -605,7 +616,7 @@ function DashboardClientLayoutInner({
         await fetch("/api/notifications/read", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: allIds }),
+          body: JSON.stringify({ ids: allIds, dismiss: true }),
         });
       } catch {}
     }
@@ -964,6 +975,7 @@ function DashboardClientLayoutInner({
             mergedNotifications={mergedNotifications}
             totalUnreadCount={totalUnreadCount}
             onMarkAllRead={handleMarkAllNotificationsRead}
+            onClearAll={handleClearAllNotifications}
             onOpenFeedback={openFeedback}
             hiddenOnScroll={mobileNavHidden}
           />

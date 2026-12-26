@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession, getUser, invalidateUserSessionCache, refreshSessionIfNeeded } from "@/lib/auth";
+import { clearLeaderboardApiCache } from "@/app/api/leaderboard/route";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -162,6 +163,9 @@ export async function PATCH(req: Request) {
     });
 
     invalidateUserSessionCache(session.userId as string);
+    if (safeLeaderboardPrivacy !== undefined) {
+      clearLeaderboardApiCache();
+    }
     return NextResponse.json({ success: true, user });
   } catch (error: any) {
     console.error("Profile Update Error:", error);
