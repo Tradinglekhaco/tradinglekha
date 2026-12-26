@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -158,6 +158,30 @@ export default function LeaderboardPage() {
     d.setDate(d.getDate() - 7);
     return getMondayISO(d);
   })();
+
+  const periodRangeLabel = useMemo(() => {
+    const fmt = (d: Date) =>
+      d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+    if (period === "weekly" || period === "lastWeek") {
+      const mondayIso = period === "lastWeek" ? prevWeekKey : currentWeekKey;
+      const start = new Date(`${mondayIso}T00:00:00.000Z`);
+      const end = new Date(start);
+      end.setUTCDate(start.getUTCDate() + 6);
+      return `Mon ${fmt(start)} – Sun ${fmt(end)} (UTC)`;
+    }
+    if (period === "monthly") {
+      const now = new Date();
+      const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
+      return `${fmt(start)} – ${fmt(end)} (UTC)`;
+    }
+    return `Jan 1, ${selectedYear} – Dec 31, ${selectedYear} (UTC)`;
+  }, [period, currentWeekKey, prevWeekKey, selectedYear]);
 
   const [entries, setEntries] = useState<LeaderboardItem[]>([]);
   const [currentUserEntry, setCurrentUserEntry] = useState<LeaderboardItem | null>(null);
@@ -498,6 +522,11 @@ export default function LeaderboardPage() {
             />
           </button>
         </div>
+
+        {/* Period Date Window Note (e.g. Mon Dec 21 – Sun Dec 27, 2026 UTC) */}
+        <p className="text-[11px] font-mono text-muted-foreground">
+          Counting window: <span className="text-foreground/85 font-semibold">{periodRangeLabel}</span>
+        </p>
 
         {/* Collapsible Ranking & Data Confidence Guide */}
         <AnimatePresence>
