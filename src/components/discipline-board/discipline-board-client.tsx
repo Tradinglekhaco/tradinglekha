@@ -1304,10 +1304,10 @@ export function DisciplineBoardClient() {
               ]}
             />
 
-            {/* Active Period / Date Range Indicator Pill */}
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 text-[11px] font-medium text-foreground">
+            {/* Active Period / Date Range Indicator Pill (desktop filter bar; mobile shows inside Execution Quality card) */}
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 text-[11px] font-medium text-foreground">
               <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-              <span className="text-muted-foreground hidden sm:inline">Showing:</span>
+              <span className="text-muted-foreground">Showing:</span>
               <span className="font-semibold text-foreground whitespace-nowrap">
                 {getActiveDateRangeLabel(timeframe, customStartDate, customEndDate)}
               </span>
@@ -1596,6 +1596,7 @@ export function DisciplineBoardClient() {
                   decayFactor={(userDisc as any)?.decayFactor}
                   tier={tier}
                   timeframe={timeframe}
+                  timeframeLabel={getActiveDateRangeLabel(timeframe, customStartDate, customEndDate)}
                   streakDays={userDisc?.tapeStats?.currentStreak || 0}
                   pillars={fitnessRings}
                   onSelectTab={(t) => setActiveTab(t as DisciplineTab)}

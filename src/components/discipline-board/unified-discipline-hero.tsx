@@ -49,6 +49,7 @@ export interface UnifiedDisciplineHeroProps {
     className: string;
   };
   timeframe?: string;
+  timeframeLabel?: string;
   streakDays?: number;
   userRank?: number | null;
   pillars?: DisciplinePillar[];
@@ -154,6 +155,7 @@ export function UnifiedDisciplineHero({
   decayFactor: propDecayFactor = 1,
   tier: propTier,
   timeframe = "30d",
+  timeframeLabel,
   streakDays: propStreak,
   pillars: propPillars,
   selectedPillarKey,
@@ -532,6 +534,14 @@ export function UnifiedDisciplineHero({
               <span>{streakDays} day streak</span>
             </span>
           </div>
+
+          {timeframeLabel && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-[11.5px] font-medium text-foreground">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+              <span className="text-muted-foreground">Period:</span>
+              <span className="font-semibold">{timeframeLabel}</span>
+            </div>
+          )}
         </div>
 
         <p className="m-0 max-w-[290px] text-center text-[12.5px] leading-[1.45] text-[#646972] dark:text-[#9AA1AB]">
