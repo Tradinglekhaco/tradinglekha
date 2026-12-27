@@ -1330,17 +1330,7 @@ export default function LeaderboardPage() {
 
                         {showBreakdown && (
                           <div className="px-4 pb-4 space-y-3 border-t border-border/60 pt-3">
-                            {!isSelf && selectedTrader.leaderboardPrivacy === "ANONYMOUS" ? (
-                              <div className="rounded-xl border border-dashed border-border bg-secondary/35 p-4 text-center space-y-1.5">
-                                <Lock size={16} className="mx-auto text-muted-foreground" />
-                                <p className="text-xs font-semibold text-foreground">
-                                  Breakdown Private
-                                </p>
-                                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                                  Hidden according to this trader&apos;s privacy settings.
-                                </p>
-                              </div>
-                            ) : breakdown.length > 0 ? (
+                            {breakdown.length > 0 ? (
                               breakdown.map((p) => {
                                 const noData = p.hasData === false;
                                 return (

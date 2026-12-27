@@ -270,7 +270,7 @@ function evaluateUserForPeriod(
     verificationStatus: isHeld ? "HOLD" : "SELF_REPORTED",
     isEligible: standingState === "RANKED",
     bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
-    breakdown: isAnon ? [] : breakdown,
+    breakdown,
     isCurrentUser: isSelf,
   };
 }
@@ -303,7 +303,7 @@ export async function GET(req: NextRequest) {
     }
 
     const currentUser = await getUser();
-    const poolKey = `${periodType}_${bounds.periodKey}_${category}`;
+    const poolKey = `v2_bd_${periodType}_${bounds.periodKey}_${category}`;
     const lookbackStart = new Date(
       bounds.start.getTime() - LOOKBACK_DAYS[periodType] * 86400000
     );

@@ -1894,8 +1894,9 @@ export function SettingsClientPage({ user: initialUser, initialTab }: { user: an
                     <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-secondary/15 overflow-hidden">
                       {[
                         "Display name & avatar",
-                        "Discipline Score",
-                        "Community Rank",
+                        "Discipline Score & Rank Score",
+                        "Discipline Breakdown",
+                        "Community Rank & Evidence",
                         "Verification status",
                         "Trades & active days",
                       ].map((label) => (
