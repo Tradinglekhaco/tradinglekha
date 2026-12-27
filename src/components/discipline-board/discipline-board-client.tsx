@@ -1108,14 +1108,15 @@ export function DisciplineBoardClient() {
     if (activePillars && activePillars.length === 6) {
       const radiusList = [112, 96, 80, 64, 48, 32];
       const colorList = ["#10b981", "#06b6d4", "#f59e0b", "#8b5cf6", "#f43f5e", "#84cc16"];
-      const hasPlanData = Boolean(planConsistency && planConsistency.daysPlanned > 0);
+      const hasPeriodActivity = baseScore > 0;
+      const hasPlanData = hasPeriodActivity && Boolean(planConsistency && planConsistency.daysPlanned > 0);
       const planReviewPct =
         hasPlanData && planConsistency!.daysPlanned > 0
           ? Math.round((planConsistency!.daysReviewed / planConsistency!.daysPlanned) * 100)
           : 0;
 
       return activePillars.map((p, idx) => {
-        let adjustedScore = p.score;
+        let adjustedScore = hasPeriodActivity ? p.score : 0;
         let desc = p.desc;
 
         if (p.key === "strategy" && hasPlanData && planConsistency!.goalsTotal > 0) {
@@ -1126,12 +1127,13 @@ export function DisciplineBoardClient() {
           desc = `Daily Plan Step 3 (${planConsistency!.daysReviewed}/${planConsistency!.daysPlanned} days reviewed) & post-trade review.`;
         }
 
-        const adjustedEarned =
-          p.key === "strategy" || p.key === "stopLoss"
-            ? Math.round(((adjustedScore / 100) * p.weight) * 10) / 10
-            : p.earned !== undefined
-            ? p.earned
-            : Math.round(((adjustedScore / 100) * p.weight) * 10) / 10;
+        const adjustedEarned = !hasPeriodActivity
+          ? 0
+          : p.key === "strategy" || p.key === "stopLoss"
+          ? Math.round(((adjustedScore / 100) * p.weight) * 10) / 10
+          : p.earned !== undefined
+          ? p.earned
+          : Math.round(((adjustedScore / 100) * p.weight) * 10) / 10;
 
         return {
           key: p.key,

@@ -821,10 +821,17 @@ export async function GET(req: Request) {
     const tapeBreachesCount = disciplineTape.length - tapeFollowedCount;
     const tapeFollowedPct = disciplineTape.length > 0 ? Math.round((tapeFollowedCount / disciplineTape.length) * 100) : 100;
 
-    // Real current streak from most recent trades
+    // Real current day streak from most recent trading days (consecutive days where all trades followed plan)
+    const dayFollowedMap = new Map<string, boolean>();
+    for (const item of disciplineTape) {
+      const dk = item.date || "unknown";
+      const prev = dayFollowedMap.get(dk);
+      dayFollowedMap.set(dk, prev === undefined ? Boolean(item.followed) : prev && Boolean(item.followed));
+    }
+    const dayStatuses = Array.from(dayFollowedMap.values());
     let currentStreak = 0;
-    for (let i = disciplineTape.length - 1; i >= 0; i--) {
-      if (disciplineTape[i].followed) currentStreak++;
+    for (let i = dayStatuses.length - 1; i >= 0; i--) {
+      if (dayStatuses[i]) currentStreak++;
       else break;
     }
 
