@@ -83,6 +83,14 @@ function normalizePeriodParam(
   };
 }
 
+function resolveTier(user: any): "basic" | "pro" | "premium" {
+  const activeSub = user?.subscriptions?.[0];
+  const rawPlan = String(activeSub?.planType || "").toLowerCase().trim();
+  if (rawPlan === "premium" || rawPlan === "yearly") return "premium";
+  if (rawPlan === "pro" || rawPlan === "monthly") return "pro";
+  return "basic";
+}
+
 function evaluateUserForPeriod(
   u: any,
   periodType: LeaderboardPeriodType,
@@ -240,6 +248,7 @@ function evaluateUserForPeriod(
       ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
       : u.avatarUrl ||
         `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
+    tier: resolveTier(u),
     disciplineScore: Number(dScore.toFixed(2)),
     rScore,
     rankingScore: rScore !== null ? Number(rScore.toFixed(2)) : null,
@@ -323,6 +332,12 @@ export async function GET(req: NextRequest) {
               publicProfileConfig: true,
               bio: true,
               leaderboardPrivacy: true,
+              subscriptions: {
+                where: { status: "active" },
+                orderBy: { createdAt: "desc" },
+                select: { planType: true },
+                take: 1,
+              },
               accounts: {
                 select: { id: true, maxDailyDrawdown: true },
               },
@@ -455,6 +470,12 @@ export async function GET(req: NextRequest) {
             publicProfileConfig: true,
             bio: true,
             leaderboardPrivacy: true,
+            subscriptions: {
+              where: { status: "active" },
+              orderBy: { createdAt: "desc" },
+              select: { planType: true },
+              take: 1,
+            },
             accounts: { select: { id: true, maxDailyDrawdown: true } },
             disciplineRules: { select: { id: true } },
             leaderboardUnlocks: { select: { periodType: true, unlockedAt: true } },
