@@ -154,7 +154,7 @@ function evaluateUserForPeriod(
       : 0;
   const hScore = computeHistoricalScore(dailyScoreMap, bounds.start, periodType);
   const kWeight = HISTORICAL_WEIGHT_K[periodType];
-  const canRank = isUnlocked && assessableDays > 0 && !hasMissingReview;
+  const canRank = isUnlocked && assessableDays > 0;
   const rScore = canRank ? computeRankScore(dScore, assessableDays, hScore, kWeight) : null;
   const confidenceLabel = getConfidenceLabel(periodType, assessableDays);
 
@@ -169,9 +169,9 @@ function evaluateUserForPeriod(
     standingState = "HOLD";
   } else if (!isUnlocked) {
     standingState = "LOCKED";
-  } else if (periodTrades === 0 || assessableDays === 0) {
-    standingState = hasMissingReview ? "MISSING_REVIEW" : "UNLOCKED_INACTIVE";
-  } else if (hasMissingReview) {
+  } else if (periodTrades === 0) {
+    standingState = "UNLOCKED_INACTIVE";
+  } else if (assessableDays === 0) {
     standingState = "MISSING_REVIEW";
   } else {
     standingState = "RANKED";
@@ -289,6 +289,7 @@ export async function GET(req: NextRequest) {
               },
               select: {
                 id: true,
+                status: true,
                 accountId: true,
                 symbol: true,
                 side: true,
@@ -408,6 +409,7 @@ export async function GET(req: NextRequest) {
               where: { status: "CLOSED" },
               select: {
                 id: true,
+                status: true,
                 accountId: true,
                 symbol: true,
                 side: true,

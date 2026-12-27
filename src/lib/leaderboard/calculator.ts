@@ -83,6 +83,7 @@ export async function computeUserDisciplineSnapshot(
     },
     select: {
       id: true,
+      status: true,
       accountId: true,
       symbol: true,
       side: true,
@@ -227,8 +228,8 @@ export async function computeUserDisciplineSnapshot(
   const hScore = computeHistoricalScore(dailyScoreMap, bounds.start, periodType);
   const kWeight = HISTORICAL_WEIGHT_K[periodType];
 
-  // R = (D * n + H * k) / (n + k) — only computed if unlocked & >= 1 assessable day & no unresolved missing review
-  const canRank = Boolean(unlockedAt) && assessableDays > 0 && !hasMissingReview;
+  // R = (D * n + H * k) / (n + k) — computed when unlocked & >= 1 assessable day
+  const canRank = Boolean(unlockedAt) && assessableDays > 0;
   const rScore = canRank ? computeRankScore(dScore, assessableDays, hScore, kWeight) : null;
   const confidenceLabel = getConfidenceLabel(periodType, assessableDays);
 
@@ -295,13 +296,12 @@ export async function recomputeLeaderboardForPeriod(
     )
   ).filter((s): s is UserDisciplineSnapshotInput => s !== null);
 
-  // Only rank PUBLIC/ANONYMOUS users who are unlocked, not on HOLD, have no missing review, and have rScore != null
+  // Only rank PUBLIC/ANONYMOUS users who are unlocked, not on HOLD, and have rScore != null
   const rankable = snapshots.filter(
     (s) =>
       s.visibility !== "PRIVATE" &&
       s.verificationStatus !== "HOLD" &&
-      s.rScore !== null &&
-      !s.hasMissingReview
+      s.rScore !== null
   );
   const ranked = assignCompetitionRanks(rankable);
   const rankByUserId = new Map<string, number | null>(
