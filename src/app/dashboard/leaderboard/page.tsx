@@ -373,6 +373,7 @@ export default function LeaderboardPage() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             Leaderboard
           </h1>
+          <Star className="w-4 h-4 text-violet-600 dark:text-violet-400 fill-violet-600 dark:fill-violet-400 shrink-0" />
           <button
             type="button"
             onClick={() => fetchLeaderboard(true)}
