@@ -27,8 +27,21 @@ export async function GET() {
       await refreshSessionIfNeeded(session).catch(() => {});
     }
 
+    // Always read fresh publicProfileConfig from DB so cross-browser sessions see saved country/preferences immediately
+    const freshPrefs = await prisma.user
+      .findUnique({
+        where: { id: user.id },
+        select: { publicProfileConfig: true },
+      })
+      .catch(() => null);
+
+    const mergedUser =
+      freshPrefs !== null
+        ? { ...user, publicProfileConfig: freshPrefs.publicProfileConfig }
+        : user;
+
     return NextResponse.json(
-      { success: true, user },
+      { success: true, user: mergedUser },
       {
         headers: {
           "Cache-Control": "private, no-store, no-cache, must-revalidate",

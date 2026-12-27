@@ -40,7 +40,9 @@ export default function AdminFlaggedTradesPage() {
 
       if (!res.ok) throw new Error("Action failed");
       toast.success(`Submission marked as ${status}`);
-      fetchFlagged();
+      setFlagged((prev) =>
+        prev.map((f) => (f.id === flagId ? { ...f, status } : f))
+      );
     } catch (err: any) {
       toast.error(err.message);
     }
@@ -60,7 +62,9 @@ export default function AdminFlaggedTradesPage() {
 
       if (!res.ok) throw new Error("Action failed");
       toast.success(`Verification status updated`);
-      fetchFlagged();
+      setFlagged((prev) =>
+        prev.map((f) => (f.userId === userId ? { ...f, isVerified: !currentStatus } : f))
+      );
     } catch (err: any) {
       toast.error(err.message);
     }
@@ -81,15 +85,17 @@ export default function AdminFlaggedTradesPage() {
 
       if (!res.ok) throw new Error("Action failed");
       toast.success(`User ${!currentBanned ? "banned from leaderboard" : "unbanned"}`);
-      fetchFlagged();
+      setFlagged((prev) =>
+        prev.map((f) => (f.userId === userId ? { ...f, isBanned: !currentBanned } : f))
+      );
     } catch (err: any) {
       toast.error(err.message);
     }
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
-      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 flex items-center justify-between">
+    <div className="h-[calc(100dvh-6rem)] sm:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)] flex flex-col gap-4 min-h-0 animate-in fade-in duration-500">
+      <div className="shrink-0 pb-3 border-b border-border/60 flex items-center justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-3">
             <Flag className="w-7 h-7 text-amber-500" />
@@ -109,15 +115,16 @@ export default function AdminFlaggedTradesPage() {
         </button>
       </div>
 
-      <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
-        <div className="overflow-auto max-h-[calc(100dvh-230px)]">
+      <div className="flex-1 min-h-0 flex flex-col bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="sticky top-0 z-20 bg-card">
+            <thead className="sticky top-0 z-10 bg-card">
               <tr className="bg-secondary/40 border-b border-border text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-6">Trader</th>
                 <th className="py-3.5 px-6">Return %</th>
-                <th className="py-3.5 px-6">Issue / Reason</th>
+                <th className="py-3.5 px-6">Issue / Details</th>
                 <th className="py-3.5 px-6">Period</th>
+                <th className="py-3.5 px-6">Flagged At</th>
                 <th className="py-3.5 px-6">Status</th>
                 <th className="py-3.5 px-6 text-right">Actions</th>
               </tr>
@@ -125,14 +132,14 @@ export default function AdminFlaggedTradesPage() {
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground">
                     <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2" />
                     Loading flagged reviews...
                   </td>
                 </tr>
               ) : flagged.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-12 text-center text-muted-foreground">
                     No flagged submissions pending review.
                   </td>
                 </tr>
@@ -148,13 +155,37 @@ export default function AdminFlaggedTradesPage() {
                       {f.returnPercent ? `+${f.returnPercent}%` : "—"}
                     </td>
 
-                    <td className="py-4 px-6 max-w-sm">
+                    <td className="py-4 px-6 max-w-md space-y-1.5">
                       <span className="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-500 font-medium leading-relaxed block">
                         {f.reason}
                       </span>
+                      {f.details && (
+                        <div className="text-[11px] text-muted-foreground space-y-0.5 pl-0.5">
+                          <div>
+                            Closed trades inspected: <span className="font-mono font-semibold text-foreground">{f.details.totalClosedTrades}</span>
+                            {f.details.latestTradeAt && (
+                              <> · Latest: <span className="font-mono">{new Date(f.details.latestTradeAt).toLocaleString()}</span></>
+                            )}
+                          </div>
+                          {f.details.duplicateSamples?.map((d: any, i: number) => (
+                            <div key={i} className="font-mono text-[10.5px] text-amber-600 dark:text-amber-400">
+                              Duplicate ×{d.count}: {d.symbol} {d.side} {d.size} @ {d.entryPrice} ({new Date(d.closedAt).toLocaleString()})
+                            </div>
+                          ))}
+                          {f.details.impossibleSamples?.map((t: any, i: number) => (
+                            <div key={i} className="font-mono text-[10.5px] text-rose-500">
+                              Timestamp anomaly: {t.symbol} (closed {new Date(t.closedAt).toLocaleString()})
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-4 px-6 uppercase font-mono text-muted-foreground">{f.period}</td>
+
+                    <td className="py-4 px-6 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                      {f.createdAt ? new Date(f.createdAt).toLocaleString() : "—"}
+                    </td>
 
                     <td className="py-4 px-6">
                       <span

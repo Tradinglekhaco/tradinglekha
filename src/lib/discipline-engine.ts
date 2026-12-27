@@ -21,8 +21,12 @@ export interface DisciplineEngineResult {
   noOvertradingScore: number;
   psychologyPoints: number;
   psychologyScore: number;
+  rawPsychologyPoints: number;
+  rawPsychologyScore: number;
   journalPoints: number;
   journalScore: number;
+  rawJournalPoints: number;
+  rawJournalScore: number;
   rulesScore: number;
   consistencyScore: number;
   improvementScore: number;
@@ -107,8 +111,12 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
       noOvertradingScore: 0,
       psychologyPoints: 0,
       psychologyScore: 0,
+      rawPsychologyPoints: 0,
+      rawPsychologyScore: 0,
       journalPoints: 0,
       journalScore: 0,
+      rawJournalPoints: 0,
+      rawJournalScore: 0,
       rulesScore: 0,
       consistencyScore: 0,
       improvementScore: 0,
@@ -359,8 +367,12 @@ export function calculateDisciplineEngine(trades: any[], rules: any[] = []): Dis
     noOvertradingScore: noOvertradingRate,
     psychologyPoints,
     psychologyScore: psychRate,
+    rawPsychologyPoints,
+    rawPsychologyScore: rawPsychRate,
     journalPoints,
     journalScore: journalRate,
+    rawJournalPoints,
+    rawJournalScore: rawJournalRate,
     rulesScore: noOvertradingRate,
     consistencyScore: journalRate,
     improvementScore: stopLossRate,

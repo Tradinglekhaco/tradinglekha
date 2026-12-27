@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -204,6 +204,7 @@ export default function LeaderboardPage() {
   const [currentUserEntry, setCurrentUserEntry] = useState<LeaderboardItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFetchedAtRef = useRef<number>(Date.now());
 
   const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
   const [showBreakdown, setShowBreakdown] = useState(false);
@@ -257,6 +258,7 @@ export default function LeaderboardPage() {
         });
         setEntries(Array.isArray(json?.entries) ? json.entries : []);
         setCurrentUserEntry(json?.currentUser || null);
+        lastFetchedAtRef.current = Date.now();
       } catch (err) {
         console.error("Failed to fetch community leaderboard:", err);
       } finally {
@@ -314,6 +316,27 @@ export default function LeaderboardPage() {
     events.forEach((ev) => window.addEventListener(ev, handleLiveMutation));
     return () => {
       events.forEach((ev) => window.removeEventListener(ev, handleLiveMutation));
+    };
+  }, [fetchLeaderboard]);
+
+  // Auto-refresh leaderboard calculations every 5 minutes so newly qualified or updated traders appear
+  useEffect(() => {
+    const AUTO_REFRESH_MS = 5 * 60 * 1000;
+    const triggerAutoRefresh = () => {
+      if (document.hidden) return;
+      invalidateClientCache(["leaderboard"]);
+      fetchLeaderboard(true);
+    };
+    const interval = setInterval(triggerAutoRefresh, AUTO_REFRESH_MS);
+    const handleVisibilityChange = () => {
+      if (!document.hidden && Date.now() - lastFetchedAtRef.current >= AUTO_REFRESH_MS) {
+        triggerAutoRefresh();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [fetchLeaderboard]);
 

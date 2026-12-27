@@ -352,9 +352,9 @@ export default function AdminPromoCodesPage() {
   };
 
   return (
-    <div className="space-y-4 max-w-6xl mx-auto">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="h-[calc(100dvh-6rem)] sm:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)] flex flex-col gap-4 max-w-6xl mx-auto min-h-0">
+      {/* Header */}
+      <div className="shrink-0 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Tag size={20} className="text-primary" />
@@ -394,7 +394,7 @@ export default function AdminPromoCodesPage() {
       </div>
 
       {viewMode === "partners" ? (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border rounded-2xl p-4">
             <div>
               <h2 className="text-sm font-bold text-foreground">Per-Partner Paid vs Free User Breakdown</h2>
@@ -564,7 +564,7 @@ export default function AdminPromoCodesPage() {
           )}
         </div>
       ) : (
-        <>
+        <div className="flex-1 min-h-0 flex flex-col gap-4">
 
       {/* Create Promo Code Form */}
       <form
@@ -719,32 +719,29 @@ export default function AdminPromoCodesPage() {
         </div>
       </form>
 
-      {/* Promo Codes Table with Sticky Header */}
-      <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-        <div className="overflow-auto max-h-[calc(100dvh-280px)]">
+      {/* Promo Codes Table with Sticky Header & Expandable Dropdowns */}
+      <div className="flex-1 min-h-[240px] flex flex-col rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-auto">
           <table className="w-full text-xs text-left border-collapse">
-            <thead className="sticky top-0 z-20 bg-card border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
+            <thead className="sticky top-0 z-10 bg-card border-b border-border text-[11px] uppercase font-mono text-muted-foreground">
               <tr>
-                <th className="py-3 px-4">Code &amp; Partner ID</th>
-                <th className="py-3 px-4">Referral Link</th>
-                <th className="py-3 px-4">Discount</th>
-                <th className="py-3 px-4">Assigned To</th>
-                <th className="py-3 px-4">Paid (Code) / Essential (Link)</th>
-                <th className="py-3 px-4">Commission</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4 whitespace-nowrap">Code &amp; Discount</th>
+                <th className="py-3 px-4 whitespace-nowrap">Partner</th>
+                <th className="py-3 px-4 whitespace-nowrap">Usage &amp; Commission</th>
+                <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
                     Loading promo codes...
                   </td>
                 </tr>
               ) : codes.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
                     No promo codes created yet.
                   </td>
                 </tr>
@@ -760,133 +757,85 @@ export default function AdminPromoCodesPage() {
 
                   return (
                     <React.Fragment key={row.id}>
-                      <tr className="hover:bg-secondary/20">
-                        <td className="py-3 px-4 font-mono">
-                          <div className="font-bold text-foreground">{row.code}</div>
-                          <div className="text-[10px] text-muted-foreground">ID: {pid}</div>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {(row.applicablePlans && row.applicablePlans.length > 0
-                              ? row.applicablePlans
-                              : ["all"]
-                            ).map((planKey) => (
-                              <span
-                                key={planKey}
-                                className="px-1.5 py-0.5 rounded bg-secondary text-[9px] font-semibold text-muted-foreground border border-border/70"
-                              >
-                                {PLAN_OPTIONS.find((o) => o.key === planKey)?.label || planKey}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const link = `${window.location.origin}/?ref=${encodeURIComponent(pid)}`;
-                              try {
-                                await navigator.clipboard.writeText(link);
-                                toast.success(`Referral link copied (${pid})`);
-                              } catch {
-                                toast.error("Could not copy link");
-                              }
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary/60 hover:bg-secondary border border-border text-[11px] font-mono text-foreground cursor-pointer"
-                            title={`/?ref=${pid}`}
-                          >
-                            <Link2 size={11} className="text-primary" />
-                            <span>/?ref={pid}</span>
-                            <Copy size={10} className="text-muted-foreground" />
-                          </button>
-                          <div className="flex items-center gap-1 mt-1">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                ls.live ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
-                              }`}
-                            >
-                              {ls.label}
+                      <tr className="hover:bg-secondary/20 transition-colors">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-foreground text-sm">{row.code}</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10.5px] font-bold">
+                              {row.discountType === "amount" ? (
+                                <>₹{Number(row.discountAmountInr || 0).toLocaleString("en-IN")} OFF</>
+                              ) : (
+                                <>
+                                  <Percent size={10} />
+                                  {row.discountPercent}% OFF
+                                </>
+                              )}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleLink(row)}
-                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
-                              title={row.linkActive === false ? "Enable referral link" : "Disable referral link"}
-                            >
-                              {row.linkActive === false ? <Link2 size={12} /> : <Link2Off size={12} />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRegenerateLink(row)}
-                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
-                              title="Regenerate link (old link stops working)"
-                            >
-                              <RefreshCw size={12} />
-                            </button>
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-mono text-emerald-500 font-bold">
-                          <span className="inline-flex items-center gap-1">
-                            {row.discountType === "amount" ? (
-                              <>₹{Number(row.discountAmountInr || 0).toLocaleString("en-IN")} OFF</>
-                            ) : (
-                              <>
-                                <Percent size={11} />
-                                {row.discountPercent}% OFF
-                              </>
-                            )}
-                          </span>
+
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <Users size={12} className="text-muted-foreground shrink-0" />
+                            <span>{row.assignedTo}</span>
+                          </div>
+                          <div className="text-[10.5px] font-mono text-muted-foreground mt-0.5">
+                            ID: {pid}
+                          </div>
                         </td>
-                        <td className="py-3 px-4 text-foreground">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Users size={12} className="text-muted-foreground" />
-                            {row.assignedTo}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono">
+
+                        <td className="py-3 px-4 font-mono whitespace-nowrap">
                           <div>
                             <span className="font-bold text-emerald-500">{row.usedCount}</span>
                             <span className="text-muted-foreground"> / {row.maxUses ?? "∞"} paid</span>
+                            <span className="text-muted-foreground ml-2">
+                              · {essentialCount} free · {totalLogins} logins
+                            </span>
                           </div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {essentialCount} essential · {totalLogins} total logins
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 font-mono">
-                          <span className="text-foreground font-semibold">{row.commissionPercent}%</span>
-                          <span className="text-muted-foreground ml-1.5">
+                          <div className="text-[11px] text-muted-foreground mt-0.5">
+                            Comm: <span className="text-foreground font-semibold">{row.commissionPercent}%</span>{" "}
                             (₹{Number(row.totalCommissionInr || 0).toLocaleString("en-IN")})
-                          </span>
+                          </div>
                         </td>
-                        <td className="py-3 px-4">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleActive(row)}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                              row.isActive
-                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                : "bg-secondary text-muted-foreground"
-                            }`}
-                          >
-                            {row.isActive ? <CheckCircle2 size={11} /> : <PauseCircle size={11} />}
-                            {row.isActive ? "Active" : "Paused"}
-                          </button>
-                          {codeExpired && (
-                            <div className="text-[10px] text-rose-500 font-semibold mt-1">Expired</div>
-                          )}
-                          {!codeExpired && row.expiresAt && (
-                            <div className="text-[10px] text-muted-foreground mt-1">
-                              Until {new Date(row.expiresAt).toLocaleDateString("en-IN")}
-                            </div>
-                          )}
+
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(row)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer ${
+                                row.isActive
+                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                  : "bg-secondary text-muted-foreground"
+                              }`}
+                            >
+                              {row.isActive ? <CheckCircle2 size={11} /> : <PauseCircle size={11} />}
+                              {row.isActive ? "Active" : "Paused"}
+                            </button>
+                            {codeExpired && (
+                              <span className="text-[10px] text-rose-500 font-semibold">Expired</span>
+                            )}
+                            {!codeExpired && row.expiresAt && (
+                              <span className="text-[10px] text-muted-foreground">
+                                Until {new Date(row.expiresAt).toLocaleDateString("en-IN")}
+                              </span>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1">
+
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setExpandedId(isExpanded ? null : row.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-secondary/70 hover:bg-secondary text-foreground cursor-pointer"
-                              title="View attributed users"
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                isExpanded
+                                  ? "bg-primary text-primary-foreground border-primary"
+                                  : "bg-secondary/70 hover:bg-secondary text-foreground border-border"
+                              }`}
+                              title="View referral link, plans & attributed users"
                             >
-                              <span>Users</span>
+                              <span>Details</span>
                               {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                             </button>
                             <button
@@ -911,7 +860,74 @@ export default function AdminPromoCodesPage() {
 
                       {isExpanded && (
                         <tr className="bg-secondary/15">
-                          <td colSpan={8} className="px-5 py-4">
+                          <td colSpan={5} className="px-5 py-4 space-y-4">
+                            {/* Referral Link & Applicable Plans Bar */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-card border border-border">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                                  Referral Link:
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const link = `${window.location.origin}/?ref=${encodeURIComponent(pid)}`;
+                                    try {
+                                      await navigator.clipboard.writeText(link);
+                                      toast.success(`Referral link copied (${pid})`);
+                                    } catch {
+                                      toast.error("Could not copy link");
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary/60 hover:bg-secondary border border-border text-[11px] font-mono text-foreground cursor-pointer"
+                                  title={`/?ref=${pid}`}
+                                >
+                                  <Link2 size={11} className="text-primary" />
+                                  <span>/?ref={pid}</span>
+                                  <Copy size={10} className="text-muted-foreground" />
+                                </button>
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    ls.live ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"
+                                  }`}
+                                >
+                                  {ls.label}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleLink(row)}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                                  title={row.linkActive === false ? "Enable referral link" : "Disable referral link"}
+                                >
+                                  {row.linkActive === false ? <Link2 size={13} /> : <Link2Off size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRegenerateLink(row)}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                                  title="Regenerate link (old link stops working)"
+                                >
+                                  <RefreshCw size={13} />
+                                </button>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+                                  Plans:
+                                </span>
+                                {(row.applicablePlans && row.applicablePlans.length > 0
+                                  ? row.applicablePlans
+                                  : ["all"]
+                                ).map((planKey) => (
+                                  <span
+                                    key={planKey}
+                                    className="px-2 py-0.5 rounded bg-secondary text-[10px] font-semibold text-foreground border border-border/70"
+                                  >
+                                    {PLAN_OPTIONS.find((o) => o.key === planKey)?.label || planKey}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               <div className="space-y-2">
                                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-500">
@@ -992,7 +1008,7 @@ export default function AdminPromoCodesPage() {
           </table>
         </div>
       </div>
-        </>
+        </div>
       )}
 
       {editRow && editForm && (

@@ -82,7 +82,7 @@ export default function AdminBlogStudioPage() {
   const [tagsInput, setTagsInput] = useState("");
   const [hashtagsInput, setHashtagsInput] = useState("");
   const [seoKeywordsInput, setSeoKeywordsInput] = useState("");
-  const [authorName, setAuthorName] = useState("Tradinglekha Editorial");
+  const [authorName, setAuthorName] = useState("Vipul Pangeni");
   const [isFeatured, setIsFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
 
@@ -117,7 +117,7 @@ export default function AdminBlogStudioPage() {
     setTagsInput("");
     setHashtagsInput("");
     setSeoKeywordsInput("");
-    setAuthorName("Tradinglekha Editorial");
+    setAuthorName("Vipul Pangeni");
     setIsFeatured(false);
     setIsPublished(true);
     if (editorRef.current) {
@@ -135,7 +135,7 @@ export default function AdminBlogStudioPage() {
     setTagsInput(post.tags.join(", "));
     setHashtagsInput(post.hashtags.join(", "));
     setSeoKeywordsInput(post.seoKeywords.join(", "));
-    setAuthorName(post.authorName || "Tradinglekha Editorial");
+    setAuthorName(post.authorName || "Vipul Pangeni");
     setIsFeatured(post.isFeatured);
     setIsPublished(post.isPublished);
     if (editorRef.current) {
@@ -229,7 +229,7 @@ export default function AdminBlogStudioPage() {
         tags: tagsInput,
         hashtags: hashtagsInput,
         seoKeywords: seoKeywordsInput,
-        authorName: authorName.trim() || "Tradinglekha Editorial",
+        authorName: authorName.trim() || "Vipul Pangeni",
         isFeatured,
         isPublished,
       };

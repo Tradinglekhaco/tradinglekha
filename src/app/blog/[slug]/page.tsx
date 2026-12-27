@@ -29,6 +29,7 @@ export async function generateMetadata({
     keywords: [
       ...post.seoKeywords,
       ...post.tags,
+      post.authorName,
       "Tradinglekha",
       "Free Trading Journal for Traders",
       "trading journal",
@@ -97,7 +98,7 @@ export default async function BlogArticlePage({
       "@id": `https://tradinglekha.com/blog/${post.slug}`,
     },
     articleSection: post.category,
-    keywords: [...post.seoKeywords, ...post.tags].join(", "),
+    keywords: [...post.seoKeywords, ...post.tags, post.authorName].join(", "),
   };
 
   return (

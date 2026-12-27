@@ -36,7 +36,7 @@ export async function ensureBlogTable() {
       "tags_json" TEXT NOT NULL DEFAULT '[]',
       "hashtags_json" TEXT NOT NULL DEFAULT '[]',
       "seo_keywords_json" TEXT NOT NULL DEFAULT '[]',
-      "author_name" TEXT NOT NULL DEFAULT 'Tradinglekha Editorial',
+      "author_name" TEXT NOT NULL DEFAULT 'Vipul Pangeni',
       "read_time_minutes" INTEGER NOT NULL DEFAULT 4,
       "is_featured" BOOLEAN NOT NULL DEFAULT false,
       "is_published" BOOLEAN NOT NULL DEFAULT true,
@@ -88,7 +88,10 @@ function mapBlogRow(row: any): BlogPostRecord {
     tags: parseJsonArray(row.tags_json),
     hashtags: parseJsonArray(row.hashtags_json),
     seoKeywords: parseJsonArray(row.seo_keywords_json),
-    authorName: row.author_name || "Tradinglekha Editorial",
+    authorName:
+      !row.author_name || row.author_name === "Tradinglekha Editorial"
+        ? "Vipul Pangeni"
+        : row.author_name,
     readTimeMinutes: Number(row.read_time_minutes) || 4,
     isFeatured: Boolean(row.is_featured),
     isPublished: Boolean(row.is_published),

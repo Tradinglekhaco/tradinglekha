@@ -4,6 +4,8 @@ import {
   getModerators,
   saveModerators,
   hashOpsPassword,
+  DEFAULT_MODERATOR_PAGES,
+  sanitizeAllowedPages,
   type ModeratorRecord,
 } from "@/lib/admin-auth";
 
@@ -51,12 +53,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const allowedPages =
+      body.allowedPages !== undefined
+        ? sanitizeAllowedPages(body.allowedPages)
+        : DEFAULT_MODERATOR_PAGES;
+
+    if (allowedPages.length === 0) {
+      return NextResponse.json(
+        { error: "Select at least one page for moderator access." },
+        { status: 400 }
+      );
+    }
+
     const record: ModeratorRecord = {
       id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       loginId,
       name,
       passwordHash: hashOpsPassword(password),
       isActive: true,
+      allowedPages,
       createdAt: new Date().toISOString(),
       createdBy: actor.loginId,
     };
@@ -94,6 +109,16 @@ export async function PATCH(req: NextRequest) {
     if (typeof body.name === "string" && body.name.trim()) updated.name = body.name.trim();
     if (typeof body.password === "string" && body.password.length >= 6) {
       updated.passwordHash = hashOpsPassword(body.password);
+    }
+    if (body.allowedPages !== undefined) {
+      const cleanPages = sanitizeAllowedPages(body.allowedPages);
+      if (cleanPages.length === 0) {
+        return NextResponse.json(
+          { error: "Select at least one page for moderator access." },
+          { status: 400 }
+        );
+      }
+      updated.allowedPages = cleanPages;
     }
 
     const nextList = [...existing];

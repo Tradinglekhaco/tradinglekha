@@ -34,6 +34,7 @@ export function BlogIndexClient({ posts }: { posts: BlogPostRecord[] }) {
         post.title.toLowerCase().includes(q) ||
         post.excerpt.toLowerCase().includes(q) ||
         post.category.toLowerCase().includes(q) ||
+        post.authorName.toLowerCase().includes(q) ||
         post.tags.some((t) => t.toLowerCase().includes(q)) ||
         post.hashtags.some((h) => h.toLowerCase().includes(q)) ||
         post.seoKeywords.some((k) => k.toLowerCase().includes(q))

@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     const tags = normalizeList(body.tags, false);
     const hashtags = normalizeList(body.hashtags, true);
     const seoKeywords = normalizeList(body.seoKeywords, false);
-    const authorName = String(body.authorName || "Tradinglekha Editorial").trim();
+    const authorName = String(body.authorName || "Vipul Pangeni").trim();
     const readTimeMinutes = estimateReadTimeMinutes(contentHtml);
     const isFeatured = Boolean(body.isFeatured);
     const isPublished = body.isPublished !== false;

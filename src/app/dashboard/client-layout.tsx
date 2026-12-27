@@ -114,7 +114,7 @@ function DashboardClientLayoutInner({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { user, isUserLoading, refreshUser } = useDashboardUser();
+  const { user, isUserLoading, refreshUser, updateUser } = useDashboardUser();
   const [countrySavedInSession, setCountrySavedInSession] = useState(false);
   const userCountry = useMemo(() => extractUserCountry(user), [user]);
   const { setTheme } = useTheme();
@@ -1280,8 +1280,11 @@ function DashboardClientLayoutInner({
 
           <CountryPromptModal
             isOpen={!isUserLoading && Boolean(user?.id) && !userCountry && !countrySavedInSession}
-            onSaved={async () => {
+            onSaved={async (_country, updatedUser) => {
               setCountrySavedInSession(true);
+              if (updatedUser) {
+                updateUser(updatedUser);
+              }
               await refreshUser();
             }}
           />

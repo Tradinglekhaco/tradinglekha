@@ -42,13 +42,23 @@ export function AdminClientLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const isModerator = String(user?.role || "").toLowerCase() === "moderator";
-  const MODERATOR_ALLOWED_PATHS = ["/tl-ops-9x7k/collage", "/tl-ops-9x7k/promo-codes"];
+  const moderatorAllowedPaths: string[] =
+    Array.isArray(user?.allowedPages) && user.allowedPages.length > 0
+      ? user.allowedPages
+      : ["/tl-ops-9x7k/collage", "/tl-ops-9x7k/promo-codes"];
+
+  const isPathAllowedForModerator = (targetPath: string) =>
+    moderatorAllowedPaths.some((allowed) =>
+      allowed === "/tl-ops-9x7k"
+        ? targetPath === "/tl-ops-9x7k"
+        : targetPath === allowed || targetPath.startsWith(`${allowed}/`)
+    );
 
   useEffect(() => {
-    if (isModerator && pathname && !MODERATOR_ALLOWED_PATHS.some((p) => pathname.startsWith(p))) {
-      router.replace("/tl-ops-9x7k/collage");
+    if (isModerator && pathname && !isPathAllowedForModerator(pathname)) {
+      router.replace(moderatorAllowedPaths[0] || "/tl-ops-9x7k/collage");
     }
-  }, [isModerator, pathname, router]);
+  }, [isModerator, pathname, router, moderatorAllowedPaths]);
 
   const allNavSections = [
     {
@@ -84,15 +94,16 @@ export function AdminClientLayout({
   ];
 
   const navSections = isModerator
-    ? [
-        {
-          title: "Moderator Workspace",
-          items: [
-            { href: "/tl-ops-9x7k/collage", icon: <Sparkles size={16} />, label: "Landing Collage" },
-            { href: "/tl-ops-9x7k/promo-codes", icon: <Tag size={16} />, label: "Promo Codes" },
-          ],
-        },
-      ]
+    ? allNavSections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter(
+            (item) =>
+              item.href !== "/tl-ops-9x7k/access" &&
+              isPathAllowedForModerator(item.href)
+          ),
+        }))
+        .filter((section) => section.items.length > 0)
     : allNavSections;
 
   const currentTitle =

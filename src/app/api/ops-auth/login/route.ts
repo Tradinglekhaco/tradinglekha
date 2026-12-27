@@ -4,6 +4,8 @@ import {
   getModerators,
   verifyOpsPassword,
   setOpsSessionCookie,
+  DEFAULT_MODERATOR_PAGES,
+  sanitizeAllowedPages,
 } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
@@ -38,11 +40,16 @@ export async function POST(req: NextRequest) {
       (m) => m.loginId.toLowerCase() === loginId && m.isActive
     );
     if (match && verifyOpsPassword(password, match.passwordHash)) {
+      const allowedPages =
+        Array.isArray(match.allowedPages) && match.allowedPages.length > 0
+          ? sanitizeAllowedPages(match.allowedPages)
+          : DEFAULT_MODERATOR_PAGES;
       const actor = {
         id: match.id,
         loginId: match.loginId,
         name: match.name,
         role: "moderator" as const,
+        allowedPages,
       };
       await setOpsSessionCookie(actor);
       return NextResponse.json({ success: true, actor });

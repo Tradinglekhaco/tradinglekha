@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getOpsActor } from "@/lib/admin-auth";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+async function requireAdminActor() {
+  const opsActor = await getOpsActor().catch(() => null);
+  if (opsActor && opsActor.role === "admin") return opsActor;
+  const user = await getUser().catch(() => null);
+  if (user && user.role === "admin") return user;
+  return null;
+}
 
 export interface SiteSocialItem {
   id: string;
@@ -47,6 +56,18 @@ async function ensureSocialsTable() {
       "created_at" TIMESTAMP NOT NULL DEFAULT NOW()
     );
   `;
+  const countRows = await prisma.$queryRaw<Array<{ cnt: number }>>`
+    SELECT COUNT(*)::int AS cnt FROM "site_socials"
+  `;
+  if ((countRows?.[0]?.cnt ?? 0) === 0) {
+    for (const item of DEFAULT_SOCIALS) {
+      await prisma.$executeRaw`
+        INSERT INTO "site_socials" ("id", "platform", "label", "url", "is_active", "display_order")
+        VALUES (${item.id}, ${item.platform}, ${item.label}, ${item.url}, ${item.isActive}, ${item.displayOrder})
+        ON CONFLICT ("id") DO NOTHING
+      `;
+    }
+  }
   socialsTableEnsured = true;
 }
 
@@ -56,44 +77,29 @@ export async function GET(req: NextRequest) {
     const includeAll = searchParams.get("all") === "true";
 
     if (includeAll) {
-      const user = await getUser();
-      if (!user || user.role !== "admin") {
+      const admin = await requireAdminActor();
+      if (!admin) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }
 
-    const runSelect = () =>
-      includeAll
-        ? prisma.$queryRaw<SiteSocialItem[]>`
-            SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
-            FROM "site_socials"
-            ORDER BY display_order ASC, created_at ASC
-          `
-        : prisma.$queryRaw<SiteSocialItem[]>`
-            SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
-            FROM "site_socials"
-            WHERE is_active = true AND url <> ''
-            ORDER BY display_order ASC, created_at ASC
-          `;
+    await ensureSocialsTable();
 
-    let rows: SiteSocialItem[];
-    try {
-      rows = await runSelect();
-    } catch {
-      await ensureSocialsTable();
-      rows = await runSelect();
-    }
-
-    if (rows.length === 0 && !includeAll) {
-      return NextResponse.json(DEFAULT_SOCIALS, {
-        headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
-      });
-    }
+    const rows = includeAll
+      ? await prisma.$queryRaw<SiteSocialItem[]>`
+          SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
+          FROM "site_socials"
+          ORDER BY display_order ASC, created_at ASC
+        `
+      : await prisma.$queryRaw<SiteSocialItem[]>`
+          SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
+          FROM "site_socials"
+          WHERE is_active = true AND url <> ''
+          ORDER BY display_order ASC, created_at ASC
+        `;
 
     return NextResponse.json(rows, {
-      headers: !includeAll
-        ? { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" }
-        : { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err: any) {
     console.error("Failed to fetch site socials:", err?.message);
@@ -103,9 +109,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const admin = await requireAdminActor();
+    if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     await ensureSocialsTable();
     const body = await req.json();
@@ -135,22 +140,53 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const admin = await requireAdminActor();
+    if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     await ensureSocialsTable();
     const body = await req.json();
     const id = String(body.id || "").trim();
     if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
+    if (typeof body.platform === "string") {
+      const platform = body.platform.toLowerCase().trim();
+      await prisma.$executeRaw`
+        UPDATE "site_socials" SET "platform" = ${platform} WHERE "id" = ${id}
+      `;
+    }
+    if (typeof body.label === "string" && body.label.trim()) {
+      const label = body.label.trim();
+      await prisma.$executeRaw`
+        UPDATE "site_socials" SET "label" = ${label} WHERE "id" = ${id}
+      `;
+    }
+    if (typeof body.url === "string") {
+      const url = body.url.trim();
+      if (!url) return NextResponse.json({ error: "URL cannot be empty" }, { status: 400 });
+      await prisma.$executeRaw`
+        UPDATE "site_socials" SET "url" = ${url} WHERE "id" = ${id}
+      `;
+    }
     if (typeof body.isActive === "boolean") {
       await prisma.$executeRaw`
         UPDATE "site_socials" SET "is_active" = ${body.isActive} WHERE "id" = ${id}
       `;
     }
+    if (Number.isFinite(Number(body.displayOrder))) {
+      const displayOrder = Number(body.displayOrder);
+      await prisma.$executeRaw`
+        UPDATE "site_socials" SET "display_order" = ${displayOrder} WHERE "id" = ${id}
+      `;
+    }
 
-    return NextResponse.json({ ok: true });
+    const updated = await prisma.$queryRaw<SiteSocialItem[]>`
+      SELECT id, platform, label, url, is_active AS "isActive", display_order AS "displayOrder"
+      FROM "site_socials"
+      WHERE "id" = ${id}
+      LIMIT 1
+    `;
+
+    return NextResponse.json({ ok: true, item: updated[0] || null });
   } catch (err: any) {
     console.error("Failed to update social link:", err);
     return NextResponse.json({ error: err?.message || "Failed to update" }, { status: 500 });
@@ -159,9 +195,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (user.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const admin = await requireAdminActor();
+    if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     await ensureSocialsTable();
     const { searchParams } = new URL(req.url);

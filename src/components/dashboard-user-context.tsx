@@ -7,12 +7,14 @@ interface DashboardUserContextValue {
   user: any | null;
   isUserLoading: boolean;
   refreshUser: () => Promise<any | null>;
+  updateUser: (nextUser: any) => void;
 }
 
 const DashboardUserContext = createContext<DashboardUserContextValue>({
   user: null,
   isUserLoading: true,
   refreshUser: async () => null,
+  updateUser: () => {},
 });
 
 const PROFILE_CACHE_TTL_MS = 2 * 60 * 1000;
@@ -109,6 +111,14 @@ export function DashboardUserProvider({
     return fresh;
   }, []);
 
+  const updateUser = useCallback((nextUser: any) => {
+    if (!nextUser) return;
+    lastProfileFetchAt = Date.now();
+    writeCachedUser(nextUser);
+    setUser(nextUser);
+    setIsUserLoading(false);
+  }, []);
+
   useEffect(() => {
     if (initialUser) {
       writeCachedUser(initialUser);
@@ -144,7 +154,7 @@ export function DashboardUserProvider({
   }, [initialUser]);
 
   return (
-    <DashboardUserContext.Provider value={{ user, isUserLoading, refreshUser }}>
+    <DashboardUserContext.Provider value={{ user, isUserLoading, refreshUser, updateUser }}>
       {children}
     </DashboardUserContext.Provider>
   );

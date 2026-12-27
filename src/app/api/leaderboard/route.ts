@@ -129,7 +129,6 @@ function evaluateUserForPeriod(
 
   const dailyScoreMap = new Map<string, number>();
   const periodDayResults: ReturnType<typeof scoreUtcDay>[] = [];
-  const periodTradesList: any[] = [];
   let periodTrades = 0;
   let periodActiveDays = 0;
 
@@ -146,26 +145,42 @@ function evaluateUserForPeriod(
       periodActiveDays++;
       periodTrades += dayTrades.length;
       periodDayResults.push(dayRes);
-      periodTradesList.push(...dayTrades);
     }
   }
 
-  const periodEngine = calculateDisciplineEngine(periodTradesList, u.disciplineRules || []);
-  const breakdown = periodEngine.pillars.map((p) => ({
-    key: p.key,
-    label: p.label,
-    weight: p.weight,
-    earned: p.earned,
-    score: p.score,
-    desc: p.desc,
-    color: p.color,
-    hasData: p.hasData,
-  }));
-
-  const assessableScores = periodDayResults
-    .filter((d) => d.assessable && d.dailyScore !== null)
-    .map((d) => d.dailyScore as number);
+  const assessableDaysList = periodDayResults.filter(
+    (d) => d.assessable && d.dailyScore !== null
+  );
+  const assessableScores = assessableDaysList.map((d) => d.dailyScore as number);
   const assessableDays = assessableScores.length;
+
+  const basePillars = calculateDisciplineEngine([], u.disciplineRules || []).pillars;
+  const breakdown = basePillars.map((bp, idx) => {
+    if (assessableDays === 0) {
+      return { ...bp, hasData: false };
+    }
+    let earnedSum = 0;
+    let anyHasData = false;
+    for (const dayRes of assessableDaysList) {
+      const dp = dayRes.rawPillars?.[idx];
+      if (dp) {
+        earnedSum += dp.earned;
+        if (dp.hasData) anyHasData = true;
+      }
+    }
+    const avgEarned = Number((earnedSum / assessableDays).toFixed(2));
+    const avgScore = bp.weight > 0 ? Number(((avgEarned / bp.weight) * 100).toFixed(2)) : 0;
+    return {
+      key: bp.key,
+      label: bp.label,
+      weight: bp.weight,
+      earned: avgEarned,
+      score: avgScore,
+      desc: bp.desc,
+      color: bp.color,
+      hasData: anyHasData,
+    };
+  });
   const hasMissingReview = periodDayResults.some((d) => d.hasMissingRequired);
   const avgCoverage =
     periodDayResults.length > 0

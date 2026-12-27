@@ -142,9 +142,9 @@ export default function AdminPricingPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-30 bg-background -mt-4 sm:-mt-6 lg:-mt-8 pt-4 sm:pt-6 lg:pt-8 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="h-[calc(100dvh-6rem)] sm:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)] flex flex-col gap-4 max-w-6xl mx-auto min-h-0">
+      {/* Header */}
+      <div className="shrink-0 pb-3 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-emerald-500" />
@@ -182,6 +182,7 @@ export default function AdminPricingPage() {
         </div>
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1">
       {loading ? (
         <div className="py-16 flex items-center justify-center text-sm text-muted-foreground gap-2">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -462,6 +463,7 @@ export default function AdminPricingPage() {
           })()}
         </div>
       )}
+      </div>
     </div>
   );
 }

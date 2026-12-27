@@ -129,20 +129,113 @@ export async function GET(req: NextRequest) {
     const totalAffiliateClicks = sponsor.clicksCount;
     const totalReferrals = await prisma.userReferral.count();
 
+    const flaggedWithDetails = await Promise.all(
+      flagged.map(async (f) => {
+        const userTrades = await prisma.trade.findMany({
+          where: { userId: f.userId, status: "CLOSED" },
+          orderBy: { closedAt: "desc" },
+          take: 500,
+          select: {
+            id: true,
+            accountId: true,
+            symbol: true,
+            side: true,
+            size: true,
+            entryPrice: true,
+            sourceTradeId: true,
+            brokerTradeId: true,
+            openedAt: true,
+            entryTime: true,
+            closedAt: true,
+            exitTime: true,
+          },
+        });
+
+        const fpCounts = new Map<string, { symbol: string; side: string; size: number; entryPrice: number; closedAt: string; count: number }>();
+        const impossibleSamples: Array<{ symbol: string; openedAt: string | null; closedAt: string }> = [];
+        const maxFutureMs = Date.now() + 5 * 60 * 1000;
+
+        for (const t of userTrades) {
+          const closeRaw = t.closedAt || t.exitTime;
+          if (!closeRaw) continue;
+          const closeDate = new Date(closeRaw);
+          if (isNaN(closeDate.getTime())) continue;
+
+          if (closeDate.getTime() > maxFutureMs) {
+            if (impossibleSamples.length < 3) {
+              impossibleSamples.push({
+                symbol: t.symbol || "—",
+                openedAt: t.openedAt ? new Date(t.openedAt).toISOString() : null,
+                closedAt: closeDate.toISOString(),
+              });
+            }
+          } else {
+            const openRaw = t.entryTime || t.openedAt;
+            if (openRaw) {
+              const openDate = new Date(openRaw);
+              if (!isNaN(openDate.getTime()) && closeDate.getTime() < openDate.getTime() && impossibleSamples.length < 3) {
+                impossibleSamples.push({
+                  symbol: t.symbol || "—",
+                  openedAt: openDate.toISOString(),
+                  closedAt: closeDate.toISOString(),
+                });
+              }
+            }
+          }
+
+          if (!t.sourceTradeId && !t.brokerTradeId) {
+            const fp = [
+              t.accountId || "default",
+              String(t.symbol || "").toUpperCase().trim(),
+              closeDate.toISOString(),
+              String(t.side || "").toUpperCase().trim(),
+              Number(t.size || 0).toFixed(6),
+              Number(t.entryPrice || 0).toFixed(6),
+            ].join("|");
+            const existing = fpCounts.get(fp);
+            if (existing) {
+              existing.count += 1;
+            } else {
+              fpCounts.set(fp, {
+                symbol: t.symbol || "—",
+                side: String(t.side || "—"),
+                size: Number(t.size || 0),
+                entryPrice: Number(t.entryPrice || 0),
+                closedAt: closeDate.toISOString(),
+                count: 1,
+              });
+            }
+          }
+        }
+
+        const duplicateSamples = Array.from(fpCounts.values())
+          .filter((d) => d.count > 1)
+          .slice(0, 3);
+
+        return {
+          id: f.id,
+          userId: f.userId,
+          userName: f.user.fullName || f.user.email.split("@")[0],
+          userEmail: f.user.email,
+          reason: f.reason,
+          returnPercent: f.returnPercent ? Number(f.returnPercent) : null,
+          period: f.period,
+          status: f.status,
+          createdAt: f.createdAt,
+          isBanned: f.user.isBanned,
+          isVerified: f.user.isVerifiedTrader,
+          details: {
+            totalClosedTrades: userTrades.length,
+            latestTradeAt: userTrades[0]?.closedAt || userTrades[0]?.exitTime || null,
+            duplicateSamples,
+            impossibleSamples,
+          },
+        };
+      })
+    );
+
     return NextResponse.json({
-      flagged: flagged.map((f) => ({
-        id: f.id,
-        userId: f.userId,
-        userName: f.user.fullName || f.user.email.split("@")[0],
-        userEmail: f.user.email,
-        reason: f.reason,
-        returnPercent: f.returnPercent ? Number(f.returnPercent) : null,
-        period: f.period,
-        status: f.status,
-        createdAt: f.createdAt,
-        isBanned: f.user.isBanned,
-        isVerified: f.user.isVerifiedTrader,
-      })),
+      flagged: flaggedWithDetails,
       verificationRequests,
       sponsor,
       stats: {

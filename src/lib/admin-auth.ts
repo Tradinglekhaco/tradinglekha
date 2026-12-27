@@ -3,6 +3,17 @@ import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/auth";
+import {
+  ASSIGNABLE_OPS_PAGES,
+  DEFAULT_MODERATOR_PAGES,
+  sanitizeAllowedPages,
+} from "@/lib/admin-pages";
+
+export {
+  ASSIGNABLE_OPS_PAGES,
+  DEFAULT_MODERATOR_PAGES,
+  sanitizeAllowedPages,
+};
 
 export type OpsRole = "admin" | "moderator";
 
@@ -11,6 +22,7 @@ export interface OpsSessionActor {
   loginId: string;
   name: string;
   role: OpsRole;
+  allowedPages?: string[];
 }
 
 export interface ModeratorRecord {
@@ -19,6 +31,7 @@ export interface ModeratorRecord {
   name: string;
   passwordHash: string;
   isActive: boolean;
+  allowedPages?: string[];
   createdAt: string;
   createdBy: string;
 }
@@ -132,16 +145,22 @@ export async function getOpsActor(): Promise<OpsSessionActor | null> {
       const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
       const role = payload.role === "admin" ? "admin" : payload.role === "moderator" ? "moderator" : null;
       if (role && payload.id && payload.loginId) {
+        let allowedPages: string[] | undefined = undefined;
         if (role === "moderator") {
           const mods = await getModerators();
           const activeMod = mods.find((m) => m.id === payload.id && m.isActive);
           if (!activeMod) return null;
+          allowedPages =
+            Array.isArray(activeMod.allowedPages) && activeMod.allowedPages.length > 0
+              ? sanitizeAllowedPages(activeMod.allowedPages)
+              : DEFAULT_MODERATOR_PAGES;
         }
         return {
           id: String(payload.id),
           loginId: String(payload.loginId),
           name: String(payload.name || payload.loginId),
           role,
+          ...(allowedPages ? { allowedPages } : {}),
         };
       }
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Globe, Plus, Trash2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Globe, Plus, Trash2, Eye, EyeOff, Loader2, Pencil, Check, X } from "lucide-react";
 import { toast } from "sonner";
 
 interface SocialItem {
@@ -31,17 +31,26 @@ export default function AdminSocialsPage() {
 
   const [platform, setPlatform] = useState("x");
   const [url, setUrl] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{ platform: string; label: string; url: string }>({
+    platform: "x",
+    label: "",
+    url: "",
+  });
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const fetchSocials = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/site-socials?all=true");
-      if (res.ok) {
-        const data = await res.json();
-        setSocials(Array.isArray(data) ? data : []);
+      const res = await fetch("/api/site-socials?all=true", { cache: "no-store" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error || "Failed to load social links");
       }
-    } catch {
-      toast.error("Failed to load social links");
+      const data = await res.json();
+      setSocials(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load social links");
     } finally {
       setLoading(false);
     }
@@ -93,6 +102,57 @@ export default function AdminSocialsPage() {
       );
     } catch {
       toast.error("Failed to update status");
+    }
+  };
+
+  const startEdit = (item: SocialItem) => {
+    setEditingId(item.id);
+    setEditForm({
+      platform: item.platform,
+      label: item.label,
+      url: item.url,
+    });
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    if (!editForm.url.trim()) {
+      toast.error("URL cannot be empty");
+      return;
+    }
+    setUpdatingId(id);
+    try {
+      const selected = PLATFORMS.find((p) => p.value === editForm.platform);
+      const nextLabel = editForm.label.trim() || selected?.label || editForm.platform;
+      const res = await fetch("/api/site-socials", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          platform: editForm.platform,
+          label: nextLabel,
+          url: editForm.url.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Failed to update social link");
+      setSocials((prev) =>
+        prev.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                platform: editForm.platform,
+                label: nextLabel,
+                url: editForm.url.trim(),
+              }
+            : s
+        )
+      );
+      setEditingId(null);
+      toast.success("Social link updated!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update social link");
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -174,37 +234,111 @@ export default function AdminSocialsPage() {
             No custom social links configured yet (defaults Telegram &amp; Instagram are active in the footer).
           </div>
         ) : (
-          socials.map((item) => (
-            <div
-              key={item.id}
-              className={`p-4 flex items-center justify-between gap-4 ${
-                item.isActive ? "" : "opacity-55"
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-foreground">{item.label}</div>
-                <div className="text-xs text-muted-foreground truncate">{item.url}</div>
+          socials.map((item) => {
+            const isEditing = editingId === item.id;
+            return (
+              <div key={item.id} className="p-4">
+                {isEditing ? (
+                  <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                    <select
+                      value={editForm.platform}
+                      onChange={(e) => {
+                        const nextPlat = e.target.value;
+                        const matched = PLATFORMS.find((p) => p.value === nextPlat);
+                        setEditForm((prev) => ({
+                          ...prev,
+                          platform: nextPlat,
+                          label: matched?.label || prev.label,
+                        }));
+                      }}
+                      className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs outline-none focus:border-emerald-500 sm:w-40"
+                    >
+                      {PLATFORMS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={editForm.label}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, label: e.target.value }))}
+                      placeholder="Display label"
+                      className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs outline-none focus:border-emerald-500 sm:w-36"
+                    />
+                    <input
+                      type="url"
+                      value={editForm.url}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, url: e.target.value }))}
+                      placeholder="https://..."
+                      className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs outline-none focus:border-emerald-500 flex-1"
+                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEdit(item.id)}
+                        disabled={updatingId === item.id}
+                        className="h-9 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Save changes"
+                      >
+                        {updatingId === item.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        <span>Save</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="h-9 px-2.5 rounded-lg border border-border hover:bg-secondary text-muted-foreground hover:text-foreground text-xs inline-flex items-center cursor-pointer"
+                        title="Cancel"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`flex items-center justify-between gap-4 ${
+                      item.isActive ? "" : "opacity-55"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-foreground">{item.label}</div>
+                      <div className="text-xs text-muted-foreground truncate">{item.url}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(item)}
+                        className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Edit social link"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleActive(item)}
+                        className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
+                        title={item.isActive ? "Hide from footer" : "Show in footer"}
+                      >
+                        {item.isActive ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id)}
+                        className="p-2 rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => toggleActive(item)}
-                  className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground cursor-pointer"
-                  title={item.isActive ? "Hide from footer" : "Show in footer"}
-                >
-                  {item.isActive ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(item.id)}
-                  className="p-2 rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 cursor-pointer"
-                  title="Delete"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

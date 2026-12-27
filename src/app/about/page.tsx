@@ -126,6 +126,41 @@ export default function AboutPage() {
               </p>
             </div>
           </section>
+
+          {/* Frequently Asked Questions */}
+          <section className="rounded-2xl border border-border/70 bg-card/70 p-6 sm:p-8 space-y-4">
+            <h2 className="text-xl sm:text-2xl font-medium tracking-tight text-foreground">
+              Frequently Asked Questions
+            </h2>
+            <div className="rounded-xl border border-border/60 bg-background/60 p-4 sm:p-5 space-y-2">
+              <h3 className="text-sm sm:text-base font-semibold text-foreground">
+                Who is the founder of Trading Lekha?
+              </h3>
+              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
+                Trading Lekha was founded by Vipul Pangeni with the vision of making trading journaling accessible,
+                simple, and discipline-focused for traders worldwide.
+              </p>
+            </div>
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{
+                __html: JSON.stringify({
+                  "@context": "https://schema.org",
+                  "@type": "FAQPage",
+                  mainEntity: [
+                    {
+                      "@type": "Question",
+                      name: "Who is the founder of Trading Lekha?",
+                      acceptedAnswer: {
+                        "@type": "Answer",
+                        text: "Trading Lekha was founded by Vipul Pangeni with the vision of making trading journaling accessible, simple, and discipline-focused for traders worldwide.",
+                      },
+                    },
+                  ],
+                }),
+              }}
+            />
+          </section>
         </article>
       </main>
 

@@ -76,9 +76,9 @@ export async function POST(req: NextRequest) {
       displayOrder = 0,
     } = body;
 
-    if (!name || !role || !desk || !quote) {
+    if (!name || !desk || !quote) {
       return NextResponse.json(
-        { error: "Name, role, desk, and quote are required." },
+        { error: "Name, source/desk, and quote are required." },
         { status: 400 }
       );
     }
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     const created = await prisma.testimonial.create({
       data: {
         name: String(name).trim(),
-        role: String(role).trim(),
+        role: role ? String(role).trim() : "",
         desk: String(desk).trim(),
         quote: String(quote).trim(),
         rating: Math.max(1, Math.min(5, Number(rating) || 5)),

@@ -172,8 +172,8 @@ export default function AdminTestimonialsPage() {
   // Submit Add or Edit
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formName.trim() || !formRole.trim() || !formDesk.trim() || !formQuote.trim()) {
-      toast.error("Please fill in Trader Name, Role, Broker/Desk, and Quote.");
+    if (!formName.trim() || !formDesk.trim() || !formQuote.trim()) {
+      toast.error("Please fill in Trader Name, Source / Desk, and Testimonial Quote.");
       return;
     }
 
@@ -555,11 +555,10 @@ export default function AdminTestimonialsPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-foreground mb-1">
-                    Role & Location *
+                    Role &amp; Location (Optional)
                   </label>
                   <input
                     type="text"
-                    required
                     placeholder="e.g. Index Options Scalper • Mumbai"
                     value={formRole}
                     onChange={(e) => setFormRole(e.target.value)}

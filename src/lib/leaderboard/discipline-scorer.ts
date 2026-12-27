@@ -314,6 +314,17 @@ export function evaluateTradeRules(trade: any, hasUserRules: boolean): RuleEval[
   return results;
 }
 
+export interface DayPillarScore {
+  key: string;
+  label: string;
+  weight: number;
+  earned: number;
+  score: number;
+  desc: string;
+  color: string;
+  hasData: boolean;
+}
+
 export interface DayScoreResult {
   dateKey: string;
   assessable: boolean;
@@ -321,6 +332,7 @@ export interface DayScoreResult {
   tradeCount: number;
   hasMissingRequired: boolean;
   evidenceCoverage: number; // % of applicable rules that are PASS or FAIL (not MISSING)
+  rawPillars?: DayPillarScore[];
 }
 
 export function scoreUtcDay(
@@ -415,6 +427,25 @@ export function scoreUtcDay(
 
   const engineResult = calculateDisciplineEngine(dayTrades);
   const dailyScore = engineResult.rawDisciplineScore;
+  const rawPillars: DayPillarScore[] = engineResult.pillars.map((p) => {
+    if (p.key === "journaling") {
+      return {
+        ...p,
+        earned: engineResult.rawJournalPoints,
+        score: engineResult.rawJournalScore,
+        hasData: Boolean(p.hasData),
+      };
+    }
+    if (p.key === "psychology") {
+      return {
+        ...p,
+        earned: engineResult.rawPsychologyPoints,
+        score: engineResult.rawPsychologyScore,
+        hasData: Boolean(p.hasData),
+      };
+    }
+    return { ...p, hasData: Boolean(p.hasData) };
+  });
   const evidenceCoverage =
     applicableCount > 0 ? (evidenceProvided / applicableCount) * 100 : 0;
 
@@ -425,6 +456,7 @@ export function scoreUtcDay(
     tradeCount: dayTrades.length,
     hasMissingRequired,
     evidenceCoverage,
+    rawPillars,
   };
 }
 
