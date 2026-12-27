@@ -1259,31 +1259,42 @@ export default function LeaderboardPage() {
                         )}
                       </div>
 
-                      {/* Unlock Ranking Checklist (Self when unranked) */}
+                      {/* Unlock / Period Ranking Status (Self when unranked) */}
                       {isSelf && !selectedTrader.isEligible && (() => {
-                        const reqTradesDone = isWeeklyPeriod
-                          ? (selectedTrader.eligibilityTrades ?? selectedTrader.totalTrades)
-                          : selectedTrader.totalTrades;
-                        const reqDaysDone = isWeeklyPeriod
-                          ? (selectedTrader.eligibilityDays ?? selectedTrader.activeDays ?? 0)
-                          : (selectedTrader.activeDays ?? 0);
-                        const checklist = [
-                          { label: `Closed trades (${reqTradesDone}/${minTradesReq})`, met: reqTradesDone >= minTradesReq },
-                          { label: `Active days (${reqDaysDone}/${minDaysReq})`, met: reqDaysDone >= minDaysReq },
-                          { label: "Valid Discipline Score (> 0)", met: Number(selectedTrader.disciplineScore || 0) > 0 },
-                          { label: "Public participation enabled", met: selectedTrader.leaderboardPrivacy !== "PRIVATE" },
-                        ];
+                        const alreadyUnlocked = Boolean(selectedTrader.isUnlocked);
+                        const reqTradesDone = selectedTrader.lifetimeClosedTrades ?? selectedTrader.totalTrades ?? 0;
+                        const reqDaysDone = selectedTrader.lifetimeActiveDays ?? selectedTrader.activeDays ?? 0;
+                        const checklist = alreadyUnlocked
+                          ? [
+                              { label: "One-time period unlock", met: true },
+                              { label: "At least 1 assessable closed trade this period", met: (selectedTrader.assessableDays ?? 0) > 0 },
+                              { label: "Public participation enabled", met: selectedTrader.leaderboardPrivacy !== "PRIVATE" },
+                            ]
+                          : [
+                              { label: `Lifetime closed trades (${reqTradesDone}/${minTradesReq})`, met: reqTradesDone >= minTradesReq },
+                              { label: `Lifetime active days (${reqDaysDone}/${minDaysReq})`, met: reqDaysDone >= minDaysReq },
+                              { label: "Public participation enabled", met: selectedTrader.leaderboardPrivacy !== "PRIVATE" },
+                            ];
                         return (
-                          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2.5">
+                          <div className={`rounded-2xl border p-3.5 space-y-2.5 ${alreadyUnlocked ? "border-emerald-500/30 bg-emerald-500/5" : "border-amber-500/35 bg-amber-500/10"}`}>
                             <div className="flex items-center justify-between text-xs">
                               <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
-                                <Lock size={13} className="text-amber-500" />
-                                Unlock Ranking
+                                {alreadyUnlocked ? (
+                                  <ShieldCheck size={13} className="text-emerald-500" />
+                                ) : (
+                                  <Lock size={13} className="text-amber-500" />
+                                )}
+                                {alreadyUnlocked ? "Ranking Unlocked" : "Unlock Ranking"}
                               </span>
-                              <span className="text-[10px] font-mono font-semibold text-amber-600 dark:text-amber-400 capitalize">
+                              <span className={`text-[10px] font-mono font-semibold capitalize ${alreadyUnlocked ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
                                 {periodPhrase}
                               </span>
                             </div>
+                            {alreadyUnlocked && (
+                              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                You have already unlocked this period. Log at least 1 assessable closed trade {periodPhrase} to get ranked.
+                              </p>
+                            )}
                             <div className="space-y-1.5">
                               {checklist.map((item) => (
                                 <div key={item.label} className="flex items-center justify-between text-[11px]">
