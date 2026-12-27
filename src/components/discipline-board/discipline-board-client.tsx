@@ -610,10 +610,9 @@ export function DisciplineBoardClient() {
       if (cached) {
         setData(cached);
         setLoading(false);
-      } else if (!data) {
-        setLoading(true);
       } else {
-        setIsRefreshing(true);
+        // Show targeted skeleton on the data sections below the header/filter bar while loading new filter
+        setLoading(true);
       }
     }
 
@@ -1362,8 +1361,8 @@ export function DisciplineBoardClient() {
         </div>
       </div>
 
-      {/* High-Fidelity Skeleton Loading State (Shown only until database data is received for Overview) */}
-      {loading && activeTab === "overview" ? (
+      {/* High-Fidelity Skeleton Loading State (Shown only for the data/numbers sections below header & filters) */}
+      {loading ? (
         <div className="space-y-6 animate-pulse">
           {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">

@@ -10,11 +10,13 @@ let cachedCommunityUsers: { data: any[]; timestamp: number } | null = null;
 const COMMUNITY_CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache
 
 const disciplineResponseCache = new Map<string, { data: any; timestamp: number }>();
+const userRawDisciplineCache = new Map<string, { userTrades: any[]; userAccounts: any[]; userRules: any[]; timestamp: number }>();
 const DISCIPLINE_CACHE_TTL = 2 * 60 * 1000; // 2m fast response cache (bypassed on refresh=true)
 
 export function clearDisciplineApiCache() {
   cachedCommunityUsers = null;
   disciplineResponseCache.clear();
+  userRawDisciplineCache.clear();
 }
 
 // Helper to round to 1 decimal place for float discipline scoring
@@ -356,9 +358,18 @@ export async function GET(req: Request) {
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
 
-    // 1. Fetch current user trades, accounts & rules
-    const [userTrades, userAccounts, userRules] = isUuid
-      ? await Promise.all([
+    // 1. Fetch current user trades, accounts & rules (cached per user for instant filter switching)
+    let userTrades: any[] = [];
+    let userAccounts: any[] = [];
+    let userRules: any[] = [];
+    if (isUuid) {
+      const cachedRaw = !forceRefresh ? userRawDisciplineCache.get(user.id) : null;
+      if (cachedRaw && Date.now() - cachedRaw.timestamp < DISCIPLINE_CACHE_TTL) {
+        userTrades = cachedRaw.userTrades;
+        userAccounts = cachedRaw.userAccounts;
+        userRules = cachedRaw.userRules;
+      } else {
+        const [t, a, r] = await Promise.all([
           prisma.trade.findMany({
             where: { userId: user.id },
             include: { account: true },
@@ -373,8 +384,13 @@ export async function GET(req: Request) {
             where: { userId: user.id },
             orderBy: { createdAt: "asc" },
           }),
-        ])
-      : [[], [], []];
+        ]);
+        userTrades = t;
+        userAccounts = a;
+        userRules = r;
+        userRawDisciplineCache.set(user.id, { userTrades, userAccounts, userRules, timestamp: Date.now() });
+      }
+    }
 
     // Filter trades strictly for the requested account if specified
     let relevantUserTrades = userTrades;

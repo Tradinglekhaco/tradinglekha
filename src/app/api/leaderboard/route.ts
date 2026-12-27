@@ -23,10 +23,12 @@ const communityPoolCache = new Map<
   string,
   { allRankedEntries: any[]; evaluatedById: Map<string, any>; sponsor: any; timestamp: number }
 >();
+let rawUsersCache: { users: any[]; sponsor: any; timestamp: number } | null = null;
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export function clearLeaderboardApiCache() {
   communityPoolCache.clear();
+  rawUsersCache = null;
 }
 
 const LEADERBOARD_START_YEAR = 2026;
@@ -256,81 +258,93 @@ export async function GET(req: NextRequest) {
 
     let pool = communityPoolCache.get(poolKey);
     if (forceRefresh || !pool || Date.now() - pool.timestamp >= CACHE_TTL_MS) {
-      const [users, sponsorConfig] = await Promise.all([
-        prisma.user.findMany({
-          where: {
-            isBanned: false,
-            leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
-          },
-          select: {
-            id: true,
-            username: true,
-            fullName: true,
-            avatarUrl: true,
-            publicProfileConfig: true,
-            bio: true,
-            leaderboardPrivacy: true,
-            accounts: {
-              select: { id: true, maxDailyDrawdown: true },
+      let users: any[];
+      let sponsorConfig: any;
+
+      if (!forceRefresh && rawUsersCache && Date.now() - rawUsersCache.timestamp < CACHE_TTL_MS) {
+        users = rawUsersCache.users;
+        sponsorConfig = rawUsersCache.sponsor;
+      } else {
+        const [fetchedUsers, fetchedSponsor] = await Promise.all([
+          prisma.user.findMany({
+            where: {
+              isBanned: false,
+              leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
+              trades: { some: { status: "CLOSED" } },
             },
-            disciplineRules: {
-              select: { id: true },
-            },
-            leaderboardUnlocks: {
-              select: { periodType: true, unlockedAt: true },
-            },
-            flaggedLeaderboardSubmissions: {
-              where: { status: "PENDING" },
-              select: { period: true, status: true },
-            },
-            trades: {
-              where: {
-                status: "CLOSED",
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              avatarUrl: true,
+              publicProfileConfig: true,
+              bio: true,
+              leaderboardPrivacy: true,
+              accounts: {
+                select: { id: true, maxDailyDrawdown: true },
               },
-              select: {
-                id: true,
-                status: true,
-                accountId: true,
-                symbol: true,
-                side: true,
-                size: true,
-                entryPrice: true,
-                realizedPnl: true,
-                pnl: true,
-                fees: true,
-                followedPlan: true,
-                brokenRuleIds: true,
-                stopLoss: true,
-                hasStop: true,
-                riskAmount: true,
-                entryReason: true,
-                exitReason: true,
-                lessonLearned: true,
-                mistakes: true,
-                setupId: true,
-                setupLegacy: true,
-                strategyId: true,
-                sourceTradeId: true,
-                brokerTradeId: true,
-                tradeMetadata: true,
-                openedAt: true,
-                entryTime: true,
-                closedAt: true,
-                exitTime: true,
+              disciplineRules: {
+                select: { id: true },
               },
-              orderBy: { closedAt: "desc" },
-              take: 1000,
+              leaderboardUnlocks: {
+                select: { periodType: true, unlockedAt: true },
+              },
+              flaggedLeaderboardSubmissions: {
+                where: { status: "PENDING" },
+                select: { period: true, status: true },
+              },
+              trades: {
+                where: {
+                  status: "CLOSED",
+                },
+                select: {
+                  id: true,
+                  status: true,
+                  accountId: true,
+                  symbol: true,
+                  side: true,
+                  size: true,
+                  entryPrice: true,
+                  realizedPnl: true,
+                  pnl: true,
+                  fees: true,
+                  followedPlan: true,
+                  brokenRuleIds: true,
+                  stopLoss: true,
+                  hasStop: true,
+                  riskAmount: true,
+                  entryReason: true,
+                  exitReason: true,
+                  lessonLearned: true,
+                  mistakes: true,
+                  setupId: true,
+                  setupLegacy: true,
+                  strategyId: true,
+                  sourceTradeId: true,
+                  brokerTradeId: true,
+                  tradeMetadata: true,
+                  openedAt: true,
+                  entryTime: true,
+                  closedAt: true,
+                  exitTime: true,
+                },
+                orderBy: { closedAt: "desc" },
+                take: 1000,
+              },
             },
-          },
-          take: 1000,
-        }),
-        prisma.sponsorConfig.findFirst({
-          where: {
-            isActive: true,
-            category: { in: [category, "unified"] },
-          },
-        }),
-      ]);
+            take: 1000,
+          }),
+          prisma.sponsorConfig.findFirst({
+            where: {
+              isActive: true,
+              category: { in: [category, "unified"] },
+            },
+          }),
+        ]);
+        users = fetchedUsers;
+        sponsorConfig = fetchedSponsor;
+        rawUsersCache = { users, sponsor: sponsorConfig, timestamp: Date.now() };
+      }
 
       const evaluatedById = new Map<string, any>();
       const evaluated = users.map((u) => {
