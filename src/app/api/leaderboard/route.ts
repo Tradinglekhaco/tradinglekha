@@ -8,6 +8,7 @@ import {
   computeRankScore,
   deduplicateAndGroupTrades,
   evaluateLifetimeUnlocks,
+  evaluateTradeRules,
   getActualCloseDate,
   getConfidenceLabel,
   getUtcPeriodBounds,
@@ -123,6 +124,14 @@ function evaluateUserForPeriod(
   let periodTrades = 0;
   let periodActiveDays = 0;
 
+  const ruleTotals: Record<string, { earned: number; total: number }> = {
+    checklist: { earned: 0, total: 0 },
+    riskLimit: { earned: 0, total: 0 },
+    plannedSetup: { earned: 0, total: 0 },
+    executionRules: { earned: 0, total: 0 },
+    review: { earned: 0, total: 0 },
+  };
+
   const startMs = bounds.start.getTime();
   const endMs = bounds.end.getTime();
 
@@ -136,8 +145,41 @@ function evaluateUserForPeriod(
       periodActiveDays++;
       periodTrades += dayTrades.length;
       periodDayResults.push(dayRes);
+      for (const dt of dayTrades) {
+        const evals = evaluateTradeRules(dt, hasUserRules);
+        for (const ev of evals) {
+          if (ev.status !== "NOT_APPLICABLE" && ruleTotals[ev.rule]) {
+            ruleTotals[ev.rule].earned += ev.earned;
+            ruleTotals[ev.rule].total += ev.total;
+          }
+        }
+      }
     }
   }
+
+  const breakdownMeta = [
+    { key: "checklist", label: "Daily Checklist", weight: 20, color: "#10b981", desc: "Followed trading plan checklist." },
+    { key: "riskLimit", label: "Risk Limit", weight: 25, color: "#06b6d4", desc: "Stop loss defined and per-trade risk respected." },
+    { key: "plannedSetup", label: "Planned Setup", weight: 20, color: "#8b5cf6", desc: "Trade tagged with a valid setup or strategy." },
+    { key: "executionRules", label: "Execution Rules", weight: 15, color: "#84cc16", desc: "No broken execution rules logged." },
+    { key: "review", label: "Post-Trade Review", weight: 20, color: "#f59e0b", desc: "Entry, exit reasons & lessons reviewed." },
+  ];
+
+  const breakdown = breakdownMeta.map((m) => {
+    const stats = ruleTotals[m.key];
+    const hasData = stats.total > 0;
+    const scorePct = hasData ? Math.round((stats.earned / stats.total) * 1000) / 10 : 0;
+    return {
+      key: m.key,
+      label: m.label,
+      weight: m.weight,
+      earned: Math.round(((scorePct / 100) * m.weight) * 10) / 10,
+      score: scorePct,
+      desc: m.desc,
+      color: m.color,
+      hasData,
+    };
+  });
 
   const assessableScores = periodDayResults
     .filter((d) => d.assessable && d.dailyScore !== null)
@@ -219,6 +261,7 @@ function evaluateUserForPeriod(
     verificationStatus: isHeld ? "HOLD" : "SELF_REPORTED",
     isEligible: standingState === "RANKED",
     bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
+    breakdown: isAnon ? [] : breakdown,
     isCurrentUser: isSelf,
   };
 }
