@@ -613,9 +613,17 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
 
   const resolvedShots = await resolveTradeScreenshots(user.id, rawPrimaryScreenshot, rawScreenshotUrls);
 
+  const rawClientTradeId = (data as any).id;
+  const clientTradeId =
+    typeof rawClientTradeId === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawClientTradeId)
+      ? rawClientTradeId
+      : undefined;
+
   const trade = await withPrismaRetry(() =>
     prisma.trade.create({
       data: {
+        ...(clientTradeId ? { id: clientTradeId } : {}),
         userId: user.id,
         accountId: targetAccountId,
         symbol: data.symbol,

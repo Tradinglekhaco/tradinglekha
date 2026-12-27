@@ -3949,7 +3949,12 @@ export function LogTradeModal({
         accountId: targetAccount,
         accountName: resolvedAccountName,
       },
-      id: existingTrade ? existingTrade.id : `temp-${Date.now()}`,
+      id:
+        existingTrade
+          ? existingTrade.id
+          : typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `temp-${Date.now()}`,
       isOptimistic: true,
       originalPnl: tradePayload.realizedPnl,
       originalCurrency: tradePayload.currency,
@@ -4011,13 +4016,18 @@ export function LogTradeModal({
     }, 650);
 
     try {
-      const isExisting = !!(existingTrade && existingTrade.id && !existingTrade.id.startsWith("temp-"));
+      const isUuid = !!(
+        existingTrade?.id &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingTrade.id)
+      );
+      const isExisting = isUuid;
+      const bodyPayload = isExisting ? tradePayload : { ...tradePayload, id: optimisticTrade.id };
       const res = await fetch(
         isExisting ? `/api/trades/${existingTrade.id}` : "/api/trades",
         {
           method: isExisting ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(tradePayload),
+          body: JSON.stringify(bodyPayload),
         }
       );
 

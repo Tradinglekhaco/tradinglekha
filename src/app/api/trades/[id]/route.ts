@@ -22,6 +22,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const resolvedParams = await params;
   const { id } = resolvedParams;
 
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  if (!isUuid) {
+    return NextResponse.json({ error: "Invalid trade ID" }, { status: 400 });
+  }
+
   try {
     const body = await req.json();
     const [trade, userAccounts] = await Promise.all([
