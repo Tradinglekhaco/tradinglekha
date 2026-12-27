@@ -82,9 +82,13 @@ model Trade {
 
   screenshotUrl String?   @map("screenshot_url")
   aiAnalysis    String?   @map("ai_analysis")
-  brokerTradeId String?   @map("broker_trade_id") @db.VarChar(100)
-  brokerName    String?   @map("broker_name") @db.VarChar(50)
-  syncedAt      DateTime? @map("synced_at") @db.Timestamptz
+  brokerTradeId         String?   @map("broker_trade_id") @db.VarChar(100)
+  brokerName            String?   @map("broker_name") @db.VarChar(50)
+  syncedAt              DateTime? @map("synced_at") @db.Timestamptz
+  sourceTradeId         String?   @map("source_trade_id") @db.VarChar(120)
+  checklistSubmittedAt  DateTime? @map("checklist_submitted_at") @db.Timestamptz
+  checklistRuleVersion  Int?      @default(1) @map("checklist_rule_version")
+  isRetrospectiveReview Boolean   @default(false) @map("is_retrospective_review")
 
   openedAt  DateTime  @map("opened_at") @db.Timestamptz
   closedAt  DateTime? @map("closed_at") @db.Timestamptz
@@ -97,6 +101,7 @@ model Trade {
 
   @@index([userId])
   @@index([userId, openedAt(sort: Desc)])
+  @@index([userId, status, closedAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
   @@index([openedAt])
   @@index([brokerTradeId])

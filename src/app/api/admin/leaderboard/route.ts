@@ -293,6 +293,115 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, request: updatedReq, isVerified });
     }
 
+    // Action 6: Moderation Hold / Restore / Remove Rank (Discipline Leaderboard v2.0)
+    if (action === "hold_rank" || action === "restore_rank" || action === "remove_rank") {
+      const { targetUserId, periodType, reason } = json;
+      if (!targetUserId) {
+        return NextResponse.json({ error: "targetUserId is required" }, { status: 400 });
+      }
+      const note = typeof reason === "string" ? reason.trim() : "";
+
+      if (action === "hold_rank") {
+        await prisma.leaderboardFlaggedUser.create({
+          data: {
+            userId: targetUserId,
+            period: periodType || "weekly",
+            reason: note || "Placed on administrative rank hold",
+            status: "PENDING",
+            reviewedBy: actor.loginId || actor.name,
+          },
+        });
+        await prisma.disciplineLeaderboardSnapshot.updateMany({
+          where: {
+            userId: targetUserId,
+            ...(periodType ? { periodType } : {}),
+          },
+          data: { verificationStatus: "HOLD", rank: null, adminCorrectionReason: note || null },
+        });
+      } else if (action === "restore_rank") {
+        await prisma.leaderboardFlaggedUser.updateMany({
+          where: {
+            userId: targetUserId,
+            ...(periodType ? { period: periodType } : {}),
+            status: "PENDING",
+          },
+          data: {
+            status: "APPROVED",
+            reviewNotes: note || "Restored by admin",
+            reviewedBy: actor.loginId || actor.name,
+            updatedAt: new Date(),
+          },
+        });
+        await prisma.disciplineLeaderboardSnapshot.updateMany({
+          where: {
+            userId: targetUserId,
+            ...(periodType ? { periodType } : {}),
+            verificationStatus: "HOLD",
+          },
+          data: { verificationStatus: "SELF_REPORTED", adminCorrectionReason: note || null },
+        });
+      } else if (action === "remove_rank") {
+        await prisma.leaderboardFlaggedUser.updateMany({
+          where: {
+            userId: targetUserId,
+            ...(periodType ? { period: periodType } : {}),
+            status: "PENDING",
+          },
+          data: {
+            status: "REJECTED",
+            reviewNotes: note || "Removed by admin",
+            reviewedBy: actor.loginId || actor.name,
+            updatedAt: new Date(),
+          },
+        });
+        await prisma.disciplineLeaderboardSnapshot.updateMany({
+          where: {
+            userId: targetUserId,
+            ...(periodType ? { periodType } : {}),
+          },
+          data: { visibility: "PRIVATE", rank: null, adminCorrectionReason: note || null },
+        });
+      }
+
+      clearLeaderboardApiCache();
+      return NextResponse.json({ success: true, action });
+    }
+
+    // Action 7: Audited Late Correction / Freeze on Snapshot
+    if (action === "freeze_snapshot" || action === "correct_frozen_snapshot") {
+      const { periodType, periodKey, targetUserId, reason } = json;
+      if (!periodType || !periodKey) {
+        return NextResponse.json({ error: "periodType and periodKey required" }, { status: 400 });
+      }
+      if (action === "freeze_snapshot") {
+        await prisma.disciplineLeaderboardSnapshot.updateMany({
+          where: { periodType, periodKey },
+          data: { isFrozen: true },
+        });
+        clearLeaderboardApiCache();
+        return NextResponse.json({ success: true, frozen: true });
+      }
+      if (!targetUserId || !reason) {
+        return NextResponse.json({ error: "targetUserId and audit reason required" }, { status: 400 });
+      }
+      const existing = await prisma.disciplineLeaderboardSnapshot.findUnique({
+        where: { userId_periodType_periodKey: { userId: targetUserId, periodType, periodKey } },
+      });
+      if (!existing) {
+        return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
+      }
+      await prisma.disciplineLeaderboardSnapshot.update({
+        where: { id: existing.id },
+        data: {
+          scoreVersion: existing.scoreVersion + 1,
+          adminCorrectionReason: String(reason).trim(),
+          snapshotAt: new Date(),
+        },
+      });
+      clearLeaderboardApiCache();
+      return NextResponse.json({ success: true, scoreVersion: existing.scoreVersion + 1 });
+    }
+
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (error: any) {
     console.error("Admin leaderboard action error:", error);

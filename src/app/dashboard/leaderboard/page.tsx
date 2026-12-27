@@ -49,18 +49,30 @@ export interface LeaderboardItem {
   avatarUrl?: string | null;
   tier: string;
   disciplineScore: number;
-  rankingScore?: number;
+  rankingScore?: number | null;
+  hScore?: number;
+  kWeight?: number;
+  evidenceCoverage?: number;
+  confidenceLabel?: "Limited" | "Moderate" | "Established";
   dataConfidence?: "established" | "provisional";
   daysSinceLastTrade?: number;
   consistencyScore?: number;
   activeDays?: number;
-  returnPercent: number;
+  assessableDays?: number;
+  lifetimeActiveDays?: number;
+  lifetimeClosedTrades?: number;
+  requiredDays?: number;
+  requiredTrades?: number;
+  isUnlocked?: boolean;
+  hasMissingReview?: boolean;
+  standingState?: "PRIVATE" | "LOCKED" | "UNLOCKED_INACTIVE" | "MISSING_REVIEW" | "HOLD" | "RANKED";
+  returnPercent?: number;
   totalTrades: number;
   winningTrades?: number;
-  winRate: number;
+  winRate?: number;
   profitFactor?: number | null;
-  isVerified: boolean;
-  verificationBadge: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
+  isVerified?: boolean;
+  verificationBadge?: "VERIFIED" | "UNVERIFIED" | "FLAGGED";
   bio?: string;
   leaderboardPrivacy?: string;
   isEligible?: boolean;
@@ -74,8 +86,14 @@ export interface LeaderboardItem {
 
 function formatScore(val?: number | null): string {
   const n = Number(val ?? 0);
-  if (isNaN(n)) return "0.0";
-  return n.toFixed(1);
+  if (isNaN(n)) return "0.00";
+  return n.toFixed(2);
+}
+
+function formatDisciplinePct(val?: number | null): string {
+  const n = Number(val ?? 0);
+  if (isNaN(n)) return "0%";
+  return `${Math.round(n)}%`;
 }
 
 function getScoreColorClass(val?: number | null): string {
@@ -303,7 +321,7 @@ export default function LeaderboardPage() {
   const restEntries = entries.slice(3);
 
   const isWeeklyPeriod = period === "weekly" || period === "lastWeek";
-  const minTradesReq = isWeeklyPeriod ? 5 : period === "yearly" ? 30 : 10;
+  const minTradesReq = isWeeklyPeriod ? 3 : period === "yearly" ? 15 : 7;
   const minDaysReq = isWeeklyPeriod ? 3 : period === "yearly" ? 15 : 5;
   const periodPhrase =
     period === "lastWeek"
@@ -319,32 +337,28 @@ export default function LeaderboardPage() {
     setSelectedTrader(trader);
   };
 
-  const selfTradesDone = isWeeklyPeriod
-    ? (currentUserEntry?.eligibilityTrades ?? currentUserEntry?.totalTrades ?? 0)
-    : (currentUserEntry?.totalTrades ?? 0);
-  const selfDaysDone = isWeeklyPeriod
-    ? (currentUserEntry?.eligibilityDays ?? currentUserEntry?.activeDays ?? 0)
-    : (currentUserEntry?.activeDays ?? 0);
-  const daysNeeded = currentUserEntry?.daysNeeded ?? Math.max(0, minDaysReq - selfDaysDone);
-  const tradesNeeded = currentUserEntry?.tradesNeeded ?? Math.max(0, minTradesReq - selfTradesDone);
+  const selfTradesDone = currentUserEntry?.lifetimeClosedTrades ?? currentUserEntry?.totalTrades ?? 0;
+  const selfDaysDone = currentUserEntry?.lifetimeActiveDays ?? currentUserEntry?.activeDays ?? 0;
+  const daysNeeded = Math.max(0, minDaysReq - selfDaysDone);
+  const tradesNeeded = Math.max(0, minTradesReq - selfTradesDone);
   const totalSegments = minDaysReq;
   const filledSegments = Math.min(totalSegments, selfDaysDone);
 
   const unrankedPrompt = (() => {
     if (!currentUserEntry || currentUserEntry.isEligible) return "";
-    if (currentUserEntry.leaderboardPrivacy === "PRIVATE") {
-      return "Enable public participation in Settings to get ranked";
+    if (currentUserEntry.standingState === "PRIVATE" || currentUserEntry.leaderboardPrivacy === "PRIVATE") {
+      return "Private: Join leaderboard (opt-in) in Settings";
     }
-    if (daysNeeded > 0 && tradesNeeded > 0) {
-      return `${tradesNeeded} more trade${tradesNeeded === 1 ? "" : "s"} & ${daysNeeded} more active day${daysNeeded === 1 ? "" : "s"} to get ranked`;
+    if (currentUserEntry.standingState === "HOLD") {
+      return "Rank on hold for administrative review";
     }
-    if (daysNeeded > 0) {
-      return `${daysNeeded} more active day${daysNeeded === 1 ? "" : "s"} to get ranked`;
+    if (currentUserEntry.standingState === "MISSING_REVIEW") {
+      return "Missing review: Complete your review to get ranked";
     }
-    if (tradesNeeded > 0) {
-      return `${tradesNeeded} more closed trade${tradesNeeded === 1 ? "" : "s"} to get ranked`;
+    if (currentUserEntry.standingState === "UNLOCKED_INACTIVE") {
+      return "Unlocked · No trades this period";
     }
-    return "Log a valid discipline score to get ranked";
+    return `Locked: ${selfDaysDone}/${minDaysReq} active days • ${selfTradesDone}/${minTradesReq} trades`;
   })();
 
   const selfRankNum =
@@ -359,7 +373,6 @@ export default function LeaderboardPage() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             Leaderboard
           </h1>
-          <Star className="w-4 h-4 text-violet-600 dark:text-violet-400 fill-violet-600 dark:fill-violet-400 shrink-0" />
           <button
             type="button"
             onClick={() => fetchLeaderboard(true)}
@@ -539,24 +552,24 @@ export default function LeaderboardPage() {
               <div className="mt-2 rounded-2xl border border-border/80 bg-card/80 p-4 text-xs space-y-2.5 shadow-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <p className="font-bold text-foreground">Eligibility Thresholds</p>
+                    <p className="font-bold text-foreground">One-Time Eligibility Unlock</p>
                     <p className="text-muted-foreground leading-relaxed">
-                      <strong>Weekly:</strong> 5 trades &amp; 3 active days (one-time unlock since signup unless trades are deleted).{" "}
-                      <strong>Monthly:</strong> 10 trades &amp; 5 active days.{" "}
-                      <strong>Yearly (2026+):</strong> 30 trades &amp; 15 active days.
+                      <strong>Weekly:</strong> 3 active days &amp; 3 closed trades.{" "}
+                      <strong>Monthly:</strong> 5 active days &amp; 7 closed trades.{" "}
+                      <strong>Yearly (2026+):</strong> 15 active days &amp; 15 closed trades.{" "}
+                      Unlocked once from lifetime history; 1 assessable trade ranks you each period.
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="font-bold text-foreground">Data Confidence</p>
+                    <p className="font-bold text-foreground">Rank Score Formula (R)</p>
                     <p className="text-muted-foreground leading-relaxed">
-                      Calculated using the Harmonic Mean of trade volume and active days so 1-day CSV dumps can&apos;t game confidence.{" "}
-                      <strong>Established (&ge;65%)</strong> traders rank ahead of <strong>Provisional (&lt;65%)</strong> traders.
+                      <code>R = (D &times; n + H &times; k) / (n + k)</code> where <code>D</code> is equal-weight daily discipline, <code>n</code> is assessable days, <code>H</code> is prior history (90d/365d, 75 neutral prior), and <code>k</code> is 3/5/15. Confidence labels (Limited/Moderate/Established) explain evidence without any score penalty.
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="font-bold text-foreground">Activity-Only &amp; Bounded Decay</p>
+                    <p className="font-bold text-foreground">Fairness &amp; UTC Boundaries</p>
                     <p className="text-muted-foreground leading-relaxed">
-                      Scores reflect daily process (checklists, risk limits, rules, journaling, daily plan reviews)—never profit or ₹/$ amounts. Inactivity decays 1.5%/day after a 3-day grace period, capped at a <strong>60% floor</strong>.
+                      Rewards discipline—never profit, win rate, or trade volume. Equal Rank scores share the same rank (1, 1, 3). Periods use UTC boundaries (Mon–Sun, calendar month/year) based on actual close dates. Free for all plans.
                     </p>
                   </div>
                 </div>
@@ -698,11 +711,11 @@ export default function LeaderboardPage() {
                   </div>
 
                   <span className="mt-2 sm:mt-3.5 text-xl sm:text-4xl font-extrabold font-mono leading-none text-amber-600 dark:text-amber-400 tabular-nums">
-                    {formatScore(top3[0].disciplineScore)}
+                    {formatScore(top3[0].rankingScore ?? top3[0].disciplineScore)}
                   </span>
                   <span className="mt-0.5 sm:mt-1 text-[8.5px] sm:text-[10.5px] text-muted-foreground font-medium">
-                    <span className="sm:hidden">Score</span>
-                    <span className="hidden sm:inline">Discipline score</span>
+                    <span className="sm:hidden">Rank score</span>
+                    <span className="hidden sm:inline">Rank score · {formatDisciplinePct(top3[0].disciplineScore)}</span>
                   </span>
                 </button>
               )}
@@ -752,11 +765,11 @@ export default function LeaderboardPage() {
                     <span className="whitespace-nowrap">{top3[1].activeDays ?? 0}d</span>
                   </div>
                   <span className="mt-1.5 sm:mt-2.5 text-lg sm:text-3xl font-extrabold font-mono leading-none text-slate-700 dark:text-slate-200 tabular-nums">
-                    {formatScore(top3[1].disciplineScore)}
+                    {formatScore(top3[1].rankingScore ?? top3[1].disciplineScore)}
                   </span>
                   <span className="mt-0.5 sm:mt-1 text-[8px] sm:text-[10px] text-muted-foreground font-medium">
-                    <span className="sm:hidden">Score</span>
-                    <span className="hidden sm:inline">Discipline score</span>
+                    <span className="sm:hidden">Rank score</span>
+                    <span className="hidden sm:inline">Rank score · {formatDisciplinePct(top3[1].disciplineScore)}</span>
                   </span>
                 </button>
               ) : (
@@ -811,11 +824,11 @@ export default function LeaderboardPage() {
                     <span className="whitespace-nowrap">{top3[2].activeDays ?? 0}d</span>
                   </div>
                   <span className="mt-1 sm:mt-1.5 text-lg sm:text-3xl font-extrabold font-mono leading-none text-orange-700 dark:text-orange-400 tabular-nums">
-                    {formatScore(top3[2].disciplineScore)}
+                    {formatScore(top3[2].rankingScore ?? top3[2].disciplineScore)}
                   </span>
                   <span className="mt-0.5 text-[8px] sm:text-[10px] text-muted-foreground font-medium">
-                    <span className="sm:hidden">Score</span>
-                    <span className="hidden sm:inline">Discipline score</span>
+                    <span className="sm:hidden">Rank score</span>
+                    <span className="hidden sm:inline">Rank score · {formatDisciplinePct(top3[2].disciplineScore)}</span>
                   </span>
                 </button>
               ) : (
@@ -827,11 +840,13 @@ export default function LeaderboardPage() {
             </div>
           ) : null}
 
-          {/* Ranked Table (Rank, Trader, Tier, Active days, Discipline Score ONLY) */}
+          {/* Ranked Table (# / Trader, Discipline, Rank score, Evidence) */}
           <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-xs">
-            <div className="flex items-center justify-between px-4 sm:px-6 py-2.5 border-b border-border/70 bg-secondary/35 text-[11px] font-medium text-muted-foreground">
-              <span>Trader</span>
-              <span>Discipline score</span>
+            <div className="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_90px_100px_135px] items-center gap-3 px-4 sm:px-6 py-2.5 border-b border-border/70 bg-secondary/35 text-[11px] font-medium text-muted-foreground">
+              <span># / Trader</span>
+              <span className="hidden sm:block text-right">Discipline</span>
+              <span className="text-right">Rank score</span>
+              <span className="hidden sm:block text-right">Evidence</span>
             </div>
 
             {loading ? (
@@ -862,7 +877,7 @@ export default function LeaderboardPage() {
                       key={item.id}
                       type="button"
                       onClick={() => openTraderCard(item)}
-                      className={`w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                      className={`w-full px-4 sm:px-6 py-3 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_90px_100px_135px] items-center gap-3 text-left transition-colors cursor-pointer ${
                         isSelf ? "bg-emerald-500/[0.06] hover:bg-emerald-500/10" : "hover:bg-secondary/45"
                       }`}
                     >
@@ -898,24 +913,22 @@ export default function LeaderboardPage() {
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                            <span>
-                              {getTierLabel(item.tier)} · {item.activeDays ?? 0} active days
-                            </span>
-                            {item.dataConfidence === "provisional" && (
-                              <span
-                                className="px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[9.5px] font-semibold"
-                                title="Provisional score based on limited trades/days"
-                              >
-                                Limited data
-                              </span>
-                            )}
+                          <p className="text-[11px] text-muted-foreground sm:hidden">
+                            {formatDisciplinePct(item.disciplineScore)} · {(item.assessableDays ?? item.activeDays ?? 0)} {(item.assessableDays ?? item.activeDays ?? 0) === 1 ? "day" : "days"} / {item.confidenceLabel || "Limited"}
                           </p>
                         </div>
                       </div>
 
-                      <span className={`text-lg sm:text-xl font-extrabold font-mono tabular-nums shrink-0 ${getScoreColorClass(item.disciplineScore)}`}>
-                        {formatScore(item.disciplineScore)}
+                      <span className="hidden sm:block text-right text-sm font-bold font-mono tabular-nums text-foreground">
+                        {formatDisciplinePct(item.disciplineScore)}
+                      </span>
+
+                      <span className={`text-right text-lg sm:text-xl font-extrabold font-mono tabular-nums shrink-0 ${getScoreColorClass(item.rankingScore ?? item.disciplineScore)}`}>
+                        {formatScore(item.rankingScore ?? item.disciplineScore)}
+                      </span>
+
+                      <span className="hidden sm:block text-right text-xs text-muted-foreground font-medium whitespace-nowrap">
+                        {(item.assessableDays ?? item.activeDays ?? 0)} {(item.assessableDays ?? item.activeDays ?? 0) === 1 ? "day" : "days"} / {item.confidenceLabel || "Limited"}
                       </span>
                     </button>
                   );
@@ -1309,24 +1322,6 @@ export default function LeaderboardPage() {
                                 <p className="text-[11px] text-muted-foreground leading-relaxed">
                                   Hidden according to this trader&apos;s privacy settings.
                                 </p>
-                              </div>
-                            ) : isViewerEssential ? (
-                              <div className="rounded-xl border border-dashed border-amber-500/40 bg-amber-500/5 p-4 text-center space-y-2.5">
-                                <Lock size={18} className="mx-auto text-amber-500" />
-                                <p className="text-xs font-semibold text-foreground">
-                                  Unlock Your Discipline Breakdown
-                                </p>
-                                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                                  Upgrade to Pro or Premium to see all 6 scoring pillars behind your rank.
-                                </p>
-                                <Link
-                                  href="/pricing"
-                                  onClick={() => setSelectedTrader(null)}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity"
-                                >
-                                  <span>Upgrade Plan</span>
-                                  <ArrowRight size={12} />
-                                </Link>
                               </div>
                             ) : breakdown.length > 0 ? (
                               breakdown.map((p) => {

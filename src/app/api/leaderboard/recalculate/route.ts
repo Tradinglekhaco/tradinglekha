@@ -10,11 +10,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const periods: Array<"daily" | "weekly" | "monthly" | "allTime"> = ["daily", "weekly", "monthly", "allTime"];
+    const periods: Array<"weekly" | "monthly" | "yearly"> = ["weekly", "monthly", "yearly"];
     const results: Record<string, number> = {};
 
     for (const p of periods) {
-      const calculated = await recomputeLeaderboardForPeriod(p, "unified");
+      const calculated = await recomputeLeaderboardForPeriod(p);
       results[p] = calculated.length;
     }
 

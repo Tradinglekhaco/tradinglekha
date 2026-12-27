@@ -181,6 +181,12 @@ export async function PATCH(req: Request) {
     });
 
     invalidateUserSessionCache(session.userId as string);
+    if (safeLeaderboardPrivacy === "PRIVATE") {
+      await prisma.disciplineLeaderboardSnapshot.updateMany({
+        where: { userId: session.userId as string },
+        data: { visibility: "PRIVATE", rank: null },
+      });
+    }
     if (
       safeLeaderboardPrivacy !== undefined ||
       fullName !== undefined ||

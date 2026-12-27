@@ -7,6 +7,7 @@ export interface CsvSecurityCheckResult {
   rejectReason?: string;
   flaggedReasons: string[];
   isDemoSuspect: boolean;
+  isRetrospectiveReview: boolean;
   detectedBroker?: string;
   fileHash: string;
 }
@@ -39,6 +40,7 @@ export async function validateCsvForLeaderboard(
         rejectReason: `Rejected: File contains demo/simulation indicators ("${keyword}"). Only real accounts may be submitted.`,
         flaggedReasons: [`Demo account detected: ${keyword}`],
         isDemoSuspect: true,
+        isRetrospectiveReview: true,
         fileHash: "",
       };
     }
@@ -124,6 +126,7 @@ export async function validateCsvForLeaderboard(
     passed: true,
     flaggedReasons,
     isDemoSuspect,
+    isRetrospectiveReview: true,
     detectedBroker,
     fileHash,
   };

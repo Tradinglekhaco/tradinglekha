@@ -137,3 +137,56 @@ model UserReferral {
   @@index([referrerId])
   @@map("user_referrals")
 }
+
+model LeaderboardUnlock {
+  id                   String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId               String   @map("user_id") @db.Uuid
+  periodType           String   @map("period_type") @db.VarChar(20) // "weekly", "monthly", "yearly"
+  unlockedAt           DateTime @default(now()) @map("unlocked_at") @db.Timestamptz
+  lifetimeActiveDays   Int      @default(0) @map("lifetime_active_days")
+  lifetimeClosedTrades Int      @default(0) @map("lifetime_closed_trades")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodType])
+  @@index([userId])
+  @@map("leaderboard_unlocks")
+}
+
+model DisciplineLeaderboardSnapshot {
+  id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  periodType            String    @map("period_type") @db.VarChar(20) // "weekly", "monthly", "yearly"
+  periodKey             String    @map("period_key") @db.VarChar(30)  // e.g. "2026-12-21", "2026-12", "2026"
+  periodStart           DateTime  @map("period_start") @db.Timestamptz
+  periodEnd             DateTime  @map("period_end") @db.Timestamptz
+  unlockedAt            DateTime? @map("unlocked_at") @db.Timestamptz
+  validTradeCount       Int       @default(0) @map("valid_trade_count")
+  activeDays            Int       @default(0) @map("active_days")
+  assessableDays        Int       @default(0) @map("assessable_days")
+  rawScore              Decimal   @default(0) @map("raw_score") @db.Decimal(10, 4)
+  dScore                Decimal   @default(0) @map("d_score") @db.Decimal(10, 4)
+  hScore                Decimal   @default(75) @map("h_score") @db.Decimal(10, 4)
+  kWeight               Int       @default(3) @map("k_weight")
+  rScore                Decimal   @default(0) @map("r_score") @db.Decimal(10, 6)
+  rank                  Int?      // Standard competition rank (1, 1, 3); null if unranked/provisional/private
+  evidenceCoverage      Decimal   @default(0) @map("evidence_coverage") @db.Decimal(5, 2)
+  confidenceLabel       String    @default("Limited") @map("confidence_label") @db.VarChar(20) // "Limited", "Moderate", "Established"
+  hasMissingReview      Boolean   @default(false) @map("has_missing_review")
+  scoreVersion          Int       @default(1) @map("score_version")
+  visibility            String    @default("PRIVATE") @db.VarChar(20) // "PUBLIC", "ANONYMOUS", "PRIVATE"
+  verificationStatus    String    @default("SELF_REPORTED") @map("verification_status") @db.VarChar(20) // "SELF_REPORTED", "VERIFIED", "HOLD"
+  isFrozen              Boolean   @default(false) @map("is_frozen")
+  adminCorrectionReason String?   @map("admin_correction_reason") @db.Text
+  snapshotAt            DateTime  @default(now()) @map("snapshot_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodType, periodKey])
+  @@index([periodType, periodKey, rScore(sort: Desc)])
+  @@index([userId])
+  @@map("discipline_leaderboard_snapshots")
+}

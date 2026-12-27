@@ -12,7 +12,7 @@ model User {
   disciplineScore    Int?     @default(50) @map("discipline_score")
   avatarUrl          String?  @map("avatar_url")
   defaultCurrency    String?  @default("USD") @map("default_currency") @db.VarChar(10)
-  leaderboardPrivacy String?  @default("PUBLIC") @map("leaderboard_privacy") @db.VarChar(20)
+  leaderboardPrivacy String?  @default("PRIVATE") @map("leaderboard_privacy") @db.VarChar(20)
   twoFactorEnabled   Boolean  @default(false) @map("two_factor_enabled")
   twoFactorSecret    String?  @map("two_factor_secret") @db.VarChar(255)
   isVerifiedTrader   Boolean  @default(false) @map("is_verified_trader")
@@ -35,6 +35,8 @@ model User {
   tags          Tag[]
   mistakes      Mistake[]
   leaderboardEntries             LeaderboardEntry[]
+  leaderboardUnlocks             LeaderboardUnlock[]
+  disciplineLeaderboardSnapshots DisciplineLeaderboardSnapshot[]
   flaggedLeaderboardSubmissions  LeaderboardFlaggedUser[]
   leaderboardVerificationRequests LeaderboardVerificationRequest[]
   referralsGiven                 UserReferral[] @relation("ReferralsGiven")

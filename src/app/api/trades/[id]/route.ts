@@ -293,6 +293,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           : trade.holdMinutes,
         realizedPnl: pnl,
         syncedAt: new Date(),
+        checklistSubmittedAt: trade.checklistSubmittedAt ?? (body.followedPlan !== undefined ? new Date() : null),
+        checklistRuleVersion: 2,
+        isRetrospectiveReview:
+          trade.isRetrospectiveReview ||
+          Boolean(
+            trade.closedAt &&
+              new Date() > new Date(trade.closedAt) &&
+              (body.followedPlan !== undefined ||
+                body.brokenRuleIds !== undefined ||
+                body.entryReason !== undefined ||
+                body.exitReason !== undefined ||
+                body.lessonLearned !== undefined)
+          ),
       },
       include: {
         account: { select: { id: true, name: true } },

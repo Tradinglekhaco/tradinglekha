@@ -1,10 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateDisciplineEngine, calculateDataConfidence } from "@/lib/discipline-engine";
 import { extractUserCountry } from "@/lib/countries";
+import {
+  assignCompetitionRanks,
+  computeHistoricalScore,
+  computeRankScore,
+  deduplicateAndGroupTrades,
+  evaluateLifetimeUnlocks,
+  getActualCloseDate,
+  getConfidenceLabel,
+  getUtcPeriodBounds,
+  HISTORICAL_WEIGHT_K,
+  LeaderboardPeriodType,
+  LOOKBACK_DAYS,
+  scoreUtcDay,
+  toUtcDateKey,
+  UNLOCK_THRESHOLDS,
+} from "@/lib/leaderboard/discipline-scorer";
 
-// Shared community rankings pool cache (keyed ONLY by period+week, NOT userId -> <5ms hits for all users!)
 const communityPoolCache = new Map<
   string,
   { allRankedEntries: any[]; evaluatedById: Map<string, any>; sponsor: any; timestamp: number }
@@ -15,149 +29,217 @@ export function clearLeaderboardApiCache() {
   communityPoolCache.clear();
 }
 
-function getWeekBounds(weekInput?: string | null) {
-  let target = weekInput ? new Date(weekInput) : new Date();
-  if (isNaN(target.getTime())) target = new Date();
-  const d = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate()));
-  const day = d.getUTCDay();
-  const diffToMonday = (day === 0 ? -6 : 1) - day;
-  const start = new Date(d);
-  start.setUTCDate(d.getUTCDate() + diffToMonday);
-  start.setUTCHours(0, 0, 0, 0);
-
-  const end = new Date(start);
-  end.setUTCDate(start.getUTCDate() + 6);
-  end.setUTCHours(23, 59, 59, 999);
-
-  return { start, end, weekKey: start.toISOString().split("T")[0] };
-}
-
 const LEADERBOARD_START_YEAR = 2026;
 
-function getRangeForPeriod(period: string, weekParam?: string | null, yearParam?: string | null) {
+function normalizePeriodParam(
+  rawPeriod: string | null,
+  weekParam?: string | null,
+  yearParam?: string | null
+) {
+  const p = (rawPeriod || "weekly").toLowerCase();
   const now = new Date();
-  if (period === "weekly") {
-    return getWeekBounds(weekParam);
+
+  if (p === "lastweek" || p === "previousweek") {
+    const prevRef = weekParam ? new Date(weekParam) : new Date(now.getTime() - 7 * 86400000);
+    const safeRef = isNaN(prevRef.getTime()) ? new Date(now.getTime() - 7 * 86400000) : prevRef;
+    return {
+      uiPeriod: "lastWeek" as const,
+      periodType: "weekly" as LeaderboardPeriodType,
+      bounds: getUtcPeriodBounds("weekly", safeRef),
+    };
   }
-  if (period === "daily") {
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
-    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
-    return { start, end, weekKey: start.toISOString().split("T")[0] };
+
+  if (p === "monthly") {
+    return {
+      uiPeriod: "monthly" as const,
+      periodType: "monthly" as LeaderboardPeriodType,
+      bounds: getUtcPeriodBounds("monthly", now),
+    };
   }
-  if (period === "monthly") {
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999));
-    return { start, end, weekKey: `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}` };
-  }
-  if (period === "yearly") {
+
+  if (p === "yearly") {
     const currentYear = Math.max(LEADERBOARD_START_YEAR, now.getUTCFullYear());
     const parsedYear = parseInt(yearParam || String(currentYear), 10);
     const targetYear =
       !isNaN(parsedYear) && parsedYear >= LEADERBOARD_START_YEAR && parsedYear <= currentYear
         ? parsedYear
         : currentYear;
-    const start = new Date(Date.UTC(targetYear, 0, 1, 0, 0, 0, 0));
-    const end = new Date(Date.UTC(targetYear, 11, 31, 23, 59, 59, 999));
-    return { start, end, weekKey: String(targetYear) };
-  }
-  return { start: new Date(Date.UTC(LEADERBOARD_START_YEAR, 0, 1)), end: new Date(Date.UTC(2100, 0, 1)), weekKey: "allTime" };
-}
-
-function resolveTier(user: any): "basic" | "pro" | "premium" {
-  const activeSub = user?.subscriptions?.[0];
-  const rawPlan = String(activeSub?.planType || "").toLowerCase().trim();
-  if (rawPlan === "premium" || rawPlan === "yearly") return "premium";
-  if (rawPlan === "pro" || rawPlan === "monthly") return "pro";
-  if (user?.tier === "premium") return "premium";
-  if (user?.tier === "pro" || user?.isPro) return "pro";
-  return "basic";
-}
-
-function computePerfStats(trades: any[]) {
-  const totalTrades = trades.length;
-  if (totalTrades === 0) {
     return {
-      totalTrades: 0,
-      winningTrades: 0,
-      winRate: 0,
-      profitFactor: null as number | null,
-      returnPercent: 0,
-      totalProfitUsd: 0,
-      totalProfitInr: 0,
+      uiPeriod: "yearly" as const,
+      periodType: "yearly" as LeaderboardPeriodType,
+      bounds: getUtcPeriodBounds("yearly", now, targetYear),
     };
   }
-  let winningTrades = 0;
-  let grossProfitUsd = 0;
-  let grossLossUsd = 0;
-  let netPnlUsd = 0;
-  let netPnlInr = 0;
-  const accMap = new Map<string, { balance: number; currency: string }>();
 
-  trades.forEach((t) => {
-    const rawPnl = Number(t.realizedPnl ?? t.pnl ?? 0);
-    const fees = Number(t.fees ?? 0);
-    const netPnl = rawPnl - fees;
-    const isUsd = String(t.currency || "USD").toUpperCase() === "USD";
-    const pnlUsd = isUsd ? netPnl : netPnl / 95.0;
-    const pnlInr = isUsd ? netPnl * 95.0 : netPnl;
-    netPnlUsd += pnlUsd;
-    netPnlInr += pnlInr;
-    if (netPnl > 0) {
-      winningTrades++;
-      grossProfitUsd += pnlUsd;
-    } else if (netPnl < 0) {
-      grossLossUsd += Math.abs(pnlUsd);
-    }
-    if (t.account?.id) {
-      accMap.set(t.account.id, {
-        balance: Number(t.account.balance || 0),
-        currency: String(t.account.currency || "USD"),
-      });
-    }
-  });
+  const ref = weekParam ? new Date(weekParam) : now;
+  const safeRef = isNaN(ref.getTime()) ? now : ref;
+  return {
+    uiPeriod: "weekly" as const,
+    periodType: "weekly" as LeaderboardPeriodType,
+    bounds: getUtcPeriodBounds("weekly", safeRef),
+  };
+}
 
-  let initialCapitalUsd = 0;
-  if (accMap.size > 0) {
-    accMap.forEach((a) => {
-      const isAccUsd = a.currency.toUpperCase() === "USD";
-      const bal = a.balance > 0 ? (isAccUsd ? a.balance : a.balance / 95.0) : 1000;
-      initialCapitalUsd += bal;
-    });
-  } else {
-    initialCapitalUsd = 1000;
+function evaluateUserForPeriod(
+  u: any,
+  periodType: LeaderboardPeriodType,
+  bounds: { start: Date; end: Date; periodKey: string },
+  isSelf: boolean
+) {
+  const privacy = u.leaderboardPrivacy === "PUBLIC" || u.leaderboardPrivacy === "ANONYMOUS"
+    ? u.leaderboardPrivacy
+    : "PRIVATE";
+  const isAnon = privacy === "ANONYMOUS" && !isSelf;
+
+  const { logicalTrades } = deduplicateAndGroupTrades(u.trades || []);
+  const lifetimeUnlocks = evaluateLifetimeUnlocks(logicalTrades);
+  const existingUnlock = (u.leaderboardUnlocks || []).find(
+    (ul: any) => ul.periodType === periodType
+  );
+  const isUnlocked = Boolean(existingUnlock) || lifetimeUnlocks[periodType].unlocked;
+
+  const accountsById = new Map<string, { maxDailyDrawdown?: number | null }>(
+    (u.accounts || []).map((a: any) => [
+      a.id,
+      { maxDailyDrawdown: a.maxDailyDrawdown ? Number(a.maxDailyDrawdown) : null },
+    ])
+  );
+  const hasUserRules = (u.disciplineRules || []).length > 0;
+
+  const tradesByUtcDate = new Map<string, any[]>();
+  for (const t of logicalTrades) {
+    const closeDate = getActualCloseDate(t);
+    if (!closeDate) continue;
+    const key = toUtcDateKey(closeDate);
+    const arr = tradesByUtcDate.get(key) || [];
+    arr.push(t);
+    tradesByUtcDate.set(key, arr);
   }
 
+  const dailyScoreMap = new Map<string, number>();
+  const periodDayResults: ReturnType<typeof scoreUtcDay>[] = [];
+  let periodTrades = 0;
+  let periodActiveDays = 0;
+
+  const startMs = bounds.start.getTime();
+  const endMs = bounds.end.getTime();
+
+  for (const [dateKey, dayTrades] of tradesByUtcDate.entries()) {
+    const dayRes = scoreUtcDay(dateKey, dayTrades, accountsById, hasUserRules);
+    if (dayRes.assessable && dayRes.dailyScore !== null) {
+      dailyScoreMap.set(dateKey, dayRes.dailyScore);
+    }
+    const dayMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+    if (dayMs >= startMs && dayMs <= endMs) {
+      periodActiveDays++;
+      periodTrades += dayTrades.length;
+      periodDayResults.push(dayRes);
+    }
+  }
+
+  const assessableScores = periodDayResults
+    .filter((d) => d.assessable && d.dailyScore !== null)
+    .map((d) => d.dailyScore as number);
+  const assessableDays = assessableScores.length;
+  const hasMissingReview = periodDayResults.some((d) => d.hasMissingRequired);
+  const avgCoverage =
+    periodDayResults.length > 0
+      ? periodDayResults.reduce((s, d) => s + d.evidenceCoverage, 0) /
+        periodDayResults.length
+      : 0;
+
+  const dScore =
+    assessableDays > 0
+      ? assessableScores.reduce((s, v) => s + v, 0) / assessableDays
+      : 0;
+  const hScore = computeHistoricalScore(dailyScoreMap, bounds.start, periodType);
+  const kWeight = HISTORICAL_WEIGHT_K[periodType];
+  const canRank = isUnlocked && assessableDays > 0 && !hasMissingReview;
+  const rScore = canRank ? computeRankScore(dScore, assessableDays, hScore, kWeight) : null;
+  const confidenceLabel = getConfidenceLabel(periodType, assessableDays);
+
+  const isHeld = (u.flaggedLeaderboardSubmissions || []).some(
+    (f: any) => f.period === periodType && f.status === "PENDING"
+  );
+
+  let standingState: "PRIVATE" | "LOCKED" | "UNLOCKED_INACTIVE" | "MISSING_REVIEW" | "HOLD" | "RANKED";
+  if (privacy === "PRIVATE") {
+    standingState = "PRIVATE";
+  } else if (isHeld) {
+    standingState = "HOLD";
+  } else if (!isUnlocked) {
+    standingState = "LOCKED";
+  } else if (periodTrades === 0 || assessableDays === 0) {
+    standingState = hasMissingReview ? "MISSING_REVIEW" : "UNLOCKED_INACTIVE";
+  } else if (hasMissingReview) {
+    standingState = "MISSING_REVIEW";
+  } else {
+    standingState = "RANKED";
+  }
+
+  const displayName = isAnon
+    ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
+    : u.username || u.fullName || "Disciplined Trader";
+  const countryInfo = isAnon ? null : extractUserCountry(u);
+  const threshold = UNLOCK_THRESHOLDS[periodType];
+
+  // Public payload strictly omits P&L, win rate, profit factor, email, notes, screenshots, broker IDs
   return {
-    totalTrades,
-    winningTrades,
-    winRate: parseFloat(((winningTrades / totalTrades) * 100).toFixed(1)),
-    profitFactor: grossLossUsd > 0 ? parseFloat((grossProfitUsd / grossLossUsd).toFixed(2)) : grossProfitUsd > 0 ? 99.99 : null,
-    returnPercent: initialCapitalUsd > 0 ? parseFloat(((netPnlUsd / initialCapitalUsd) * 100).toFixed(2)) : 0,
-    totalProfitUsd: parseFloat(netPnlUsd.toFixed(2)),
-    totalProfitInr: parseFloat(netPnlInr.toFixed(2)),
+    id: u.id,
+    userId: u.id,
+    username: isAnon ? null : u.username || null,
+    rank: null as number | null,
+    name: displayName,
+    countryCode: countryInfo?.code || null,
+    countryName: countryInfo?.name || null,
+    avatarUrl: isAnon
+      ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
+      : u.avatarUrl ||
+        `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
+    disciplineScore: Number(dScore.toFixed(2)),
+    rScore,
+    rankingScore: rScore !== null ? Number(rScore.toFixed(2)) : null,
+    hScore: Number(hScore.toFixed(2)),
+    kWeight,
+    evidenceCoverage: Number(avgCoverage.toFixed(1)),
+    confidenceLabel,
+    activeDays: periodActiveDays,
+    assessableDays,
+    totalTrades: periodTrades,
+    lifetimeActiveDays: lifetimeUnlocks[periodType].activeDays,
+    lifetimeClosedTrades: lifetimeUnlocks[periodType].closedTrades,
+    requiredDays: threshold.activeDays,
+    requiredTrades: threshold.closedTrades,
+    isUnlocked,
+    hasMissingReview,
+    standingState,
+    leaderboardPrivacy: privacy,
+    verificationStatus: isHeld ? "HOLD" : "SELF_REPORTED",
+    isEligible: standingState === "RANKED",
+    bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
+    isCurrentUser: isSelf,
   };
 }
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const period = (searchParams.get("period") || "monthly") as "daily" | "weekly" | "monthly" | "yearly" | "allTime";
     const mode = (searchParams.get("mode") || "community").toLowerCase();
-    const weekParam = searchParams.get("week");
-    const yearParam = searchParams.get("year");
     const category = searchParams.get("category") || "unified";
     const forceRefresh = searchParams.get("refresh") === "true";
 
-    const currentUser = await getUser();
-    const range = getRangeForPeriod(period, weekParam, yearParam);
-    const poolKey = `${period}_${range.weekKey}_${category}`;
+    const { uiPeriod, periodType, bounds } = normalizePeriodParam(
+      searchParams.get("period"),
+      searchParams.get("week"),
+      searchParams.get("year")
+    );
 
-    // Verified Ranking is locked ("Coming soon") until broker sync launches
     if (mode === "verified") {
       return NextResponse.json({
         mode: "verified",
         comingSoon: true,
-        period,
+        period: uiPeriod,
+        periodType,
         category,
         entries: [],
         currentUser: null,
@@ -166,13 +248,11 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Community Ranking eligibility thresholds:
-    // Weekly: 5 trades & 3 active days (one-time unlock since signup unless trades are deleted)
-    // Monthly: 10 trades & 5 active days
-    // Yearly / All time: 30 trades & 15 active days
-    const isLongHorizon = period === "yearly" || period === "allTime";
-    const minTrades = period === "weekly" ? 5 : isLongHorizon ? 30 : 10;
-    const minActiveDays = period === "weekly" ? 3 : isLongHorizon ? 15 : 5;
+    const currentUser = await getUser();
+    const poolKey = `${periodType}_${bounds.periodKey}_${category}`;
+    const lookbackStart = new Date(
+      bounds.start.getTime() - LOOKBACK_DAYS[periodType] * 86400000
+    );
 
     let pool = communityPoolCache.get(poolKey);
     if (forceRefresh || !pool || Date.now() - pool.timestamp >= CACHE_TTL_MS) {
@@ -180,62 +260,65 @@ export async function GET(req: NextRequest) {
         prisma.user.findMany({
           where: {
             isBanned: false,
-            OR: [
-              { leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] } },
-              { leaderboardPrivacy: null },
-            ],
-            trades: {
-              some: {
-                status: "CLOSED",
-                ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
-              },
-            },
+            leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
           },
           select: {
             id: true,
             username: true,
             fullName: true,
-            email: true,
             avatarUrl: true,
             publicProfileConfig: true,
             bio: true,
             leaderboardPrivacy: true,
-            isVerifiedTrader: true,
-            subscriptions: {
-              where: { status: "active" },
-              orderBy: { createdAt: "desc" },
-              select: { planType: true },
-              take: 1,
+            accounts: {
+              select: { id: true, maxDailyDrawdown: true },
             },
             disciplineRules: {
-              select: { id: true, text: true },
+              select: { id: true },
+            },
+            leaderboardUnlocks: {
+              select: { periodType: true, unlockedAt: true },
+            },
+            flaggedLeaderboardSubmissions: {
+              where: { status: "PENDING" },
+              select: { period: true, status: true },
             },
             trades: {
               where: {
                 status: "CLOSED",
-                ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
               },
               select: {
                 id: true,
+                accountId: true,
+                symbol: true,
+                side: true,
+                size: true,
+                entryPrice: true,
                 realizedPnl: true,
+                pnl: true,
+                fees: true,
                 followedPlan: true,
                 brokenRuleIds: true,
                 stopLoss: true,
                 hasStop: true,
                 riskAmount: true,
-                size: true,
-                emotion: true,
                 entryReason: true,
                 exitReason: true,
                 lessonLearned: true,
+                mistakes: true,
                 setupId: true,
                 setupLegacy: true,
                 strategyId: true,
+                sourceTradeId: true,
+                brokerTradeId: true,
+                tradeMetadata: true,
                 openedAt: true,
+                entryTime: true,
                 closedAt: true,
+                exitTime: true,
               },
-              orderBy: { openedAt: "desc" },
-              take: 500,
+              orderBy: { closedAt: "desc" },
+              take: 1000,
             },
           },
           take: 1000,
@@ -250,212 +333,163 @@ export async function GET(req: NextRequest) {
 
       const evaluatedById = new Map<string, any>();
       const evaluated = users.map((u) => {
-        const isAnon = u.leaderboardPrivacy === "ANONYMOUS";
-        const tier = resolveTier(u);
-        const engine = calculateDisciplineEngine(u.trades, u.disciplineRules);
-        const totalTrades = u.trades.length;
-        const eligibilityTrades = totalTrades;
-        const eligibilityDays = engine.uniqueDays;
-        const isEligible = eligibilityTrades >= minTrades && eligibilityDays >= minActiveDays && engine.disciplineScore > 0;
-        const { confidenceScore, dataConfidence, rankingScore } = calculateDataConfidence(
-          u.trades,
-          engine,
-          period
-        );
-        const displayName = isAnon
-          ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
-          : u.fullName || u.email.split("@")[0];
-        const countryInfo = isAnon ? null : extractUserCountry(u);
-
-        const row = {
-          id: u.id,
-          userId: u.id,
-          username: isAnon ? null : u.username || null,
-          rank: "—" as number | string,
-          name: displayName,
-          countryCode: countryInfo?.code || null,
-          countryName: countryInfo?.name || null,
-          avatarUrl: isAnon
-            ? `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(u.id)}&backgroundColor=e2e8f0`
-            : u.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=e2e8f0`,
-          tier,
-          disciplineScore: engine.disciplineScore,
-          rankingScore,
-          confidenceScore,
-          dataConfidence,
-          daysSinceLastTrade: engine.daysSinceLastTrade,
-          consistencyScore: engine.journalScore,
-          activeDays: engine.uniqueDays,
-          totalTrades,
-          eligibilityTrades,
-          eligibilityDays,
-          winningTrades: 0,
-          winRate: 0,
-          profitFactor: null,
-          returnPercent: 0,
-          totalProfitUsd: 0,
-          totalProfitInr: 0,
-          isVerified: false,
-          verificationBadge: "UNVERIFIED" as const,
-          accountsIncluded: [],
-          bio: isAnon ? "Anonymous community trader on TradingLekha." : u.bio || "Disciplined community trader on TradingLekha.",
-          leaderboardPrivacy: u.leaderboardPrivacy || "PUBLIC",
-          isEligible,
-          tradesNeeded: Math.max(0, minTrades - eligibilityTrades),
-          daysNeeded: Math.max(0, minActiveDays - eligibilityDays),
-          breakdown: engine.pillars,
-          isCurrentUser: false,
-        };
+        const row = evaluateUserForPeriod(u, periodType, bounds, false);
         evaluatedById.set(u.id, row);
         return row;
       });
 
-      const allRankedEntries = evaluated
-        .filter((e) => e.isEligible)
-        .sort((a, b) => {
-          const aEst = a.dataConfidence === "established" ? 1 : 0;
-          const bEst = b.dataConfidence === "established" ? 1 : 0;
-          if (aEst !== bEst) return bEst - aEst;
-          return (
-            (b.rankingScore ?? b.disciplineScore) - (a.rankingScore ?? a.disciplineScore) ||
-            b.disciplineScore - a.disciplineScore ||
-            (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0) ||
-            b.activeDays - a.activeDays ||
-            b.totalTrades - a.totalTrades
-          );
-        })
-        .map((e, idx) => ({ ...e, rank: idx + 1 }));
+      // Persist newly unlocked periods asynchronously
+      for (const row of evaluated) {
+        if (row.isUnlocked) {
+          prisma.leaderboardUnlock
+            .upsert({
+              where: { userId_periodType: { userId: row.userId, periodType } },
+              update: {
+                lifetimeActiveDays: row.lifetimeActiveDays,
+                lifetimeClosedTrades: row.lifetimeClosedTrades,
+              },
+              create: {
+                userId: row.userId,
+                periodType,
+                lifetimeActiveDays: row.lifetimeActiveDays,
+                lifetimeClosedTrades: row.lifetimeClosedTrades,
+              },
+            })
+            .catch(() => {});
+        }
+      }
 
-      pool = { allRankedEntries, evaluatedById, sponsor: sponsorConfig || null, timestamp: Date.now() };
+      const rankable = evaluated.filter((e) => e.standingState === "RANKED");
+      const allRankedEntries = assignCompetitionRanks(rankable);
+
+      // Clean internal lookback fields before caching
+      const sanitizedRanked = allRankedEntries.map(({ rScore: _r, ...rest }) => rest);
+
+      pool = {
+        allRankedEntries: sanitizedRanked,
+        evaluatedById,
+        sponsor: sponsorConfig || null,
+        timestamp: Date.now(),
+      };
       communityPoolCache.set(poolKey, pool);
     }
 
     const { allRankedEntries, evaluatedById, sponsor } = pool;
 
-    // Public leaderboard listing is capped at Top 99; ranks 100+ appear on the user's own card
     const eligibleEntries = allRankedEntries
       .slice(0, 99)
       .map((e) => (currentUser?.id === e.userId ? { ...e, isCurrentUser: true } : e));
 
-    // Current user standing (always included with true rank even if #100+, private, or unranked)
     let userStanding: any = null;
     if (currentUser) {
-      const existing = allRankedEntries.find((e) => e.userId === currentUser.id);
-      if (existing) {
-        userStanding = { ...existing, isCurrentUser: true };
+      const rankedSelf = allRankedEntries.find((e) => e.userId === currentUser.id);
+      if (rankedSelf) {
+        userStanding = { ...rankedSelf, isCurrentUser: true };
       } else {
-        const evalSelf = evaluatedById.get(currentUser.id);
-        if (evalSelf) {
-          userStanding = { ...evalSelf, rank: "—", isCurrentUser: true };
-        } else {
-          // User is PRIVATE: fetch their personal stats only for their own card
-          const [selfTrades, selfRules] = await Promise.all([
-            prisma.trade.findMany({
-              where: {
-                userId: currentUser.id,
-                status: "CLOSED",
-                ...(period !== "allTime" ? { openedAt: { gte: range.start, lte: range.end } } : {}),
-              },
+        // Re-evaluate current user directly (supports PRIVATE, LOCKED, MISSING_REVIEW, UNLOCKED_INACTIVE, HOLD)
+        const selfRecord = await prisma.user.findUnique({
+          where: { id: currentUser.id },
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            avatarUrl: true,
+            publicProfileConfig: true,
+            bio: true,
+            leaderboardPrivacy: true,
+            accounts: { select: { id: true, maxDailyDrawdown: true } },
+            disciplineRules: { select: { id: true } },
+            leaderboardUnlocks: { select: { periodType: true, unlockedAt: true } },
+            flaggedLeaderboardSubmissions: {
+              where: { status: "PENDING" },
+              select: { period: true, status: true },
+            },
+            trades: {
+              where: { status: "CLOSED" },
               select: {
                 id: true,
+                accountId: true,
+                symbol: true,
+                side: true,
+                size: true,
+                entryPrice: true,
                 realizedPnl: true,
+                pnl: true,
+                fees: true,
                 followedPlan: true,
                 brokenRuleIds: true,
                 stopLoss: true,
                 hasStop: true,
                 riskAmount: true,
-                size: true,
-                emotion: true,
                 entryReason: true,
                 exitReason: true,
                 lessonLearned: true,
+                mistakes: true,
                 setupId: true,
                 setupLegacy: true,
                 strategyId: true,
+                sourceTradeId: true,
+                brokerTradeId: true,
+                tradeMetadata: true,
                 openedAt: true,
+                entryTime: true,
                 closedAt: true,
+                exitTime: true,
               },
-              orderBy: { openedAt: "desc" },
-              take: 500,
-            }),
-            prisma.disciplineRule.findMany({
-              where: { userId: currentUser.id },
-              select: { id: true, text: true },
-            }),
-          ]);
-          const engine = calculateDisciplineEngine(selfTrades, selfRules);
-          const selfEligTrades = selfTrades.length;
-          const selfEligDays = engine.uniqueDays;
-          const {
-            confidenceScore: selfConfidenceScore,
-            dataConfidence: selfDataConfidence,
-            rankingScore: selfRankingScore,
-          } = calculateDataConfidence(selfTrades, engine, period);
-          const displayName = currentUser.fullName || currentUser.email.split("@")[0];
-          const selfCountryInfo = extractUserCountry(currentUser);
-          userStanding = {
-            id: currentUser.id,
-            userId: currentUser.id,
-            username: (currentUser as any).username || null,
-            rank: "—",
-            name: displayName,
-            countryCode: selfCountryInfo?.code || null,
-            countryName: selfCountryInfo?.name || null,
-            avatarUrl: currentUser.avatarUrl || `https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=d1fae5`,
-            tier: resolveTier(currentUser),
-            disciplineScore: engine.disciplineScore,
-            rankingScore: selfRankingScore,
-            confidenceScore: selfConfidenceScore,
-            dataConfidence: selfDataConfidence,
-            daysSinceLastTrade: engine.daysSinceLastTrade,
-            consistencyScore: engine.journalScore,
-            activeDays: engine.uniqueDays,
-            totalTrades: selfTrades.length,
-            eligibilityTrades: selfEligTrades,
-            eligibilityDays: selfEligDays,
-            winningTrades: 0,
-            winRate: 0,
-            profitFactor: null,
-            returnPercent: 0,
-            totalProfitUsd: 0,
-            totalProfitInr: 0,
-            isVerified: false,
-            verificationBadge: "UNVERIFIED" as const,
-            accountsIncluded: [],
-            bio: currentUser.bio || "Disciplined trader on TradingLekha.",
-            leaderboardPrivacy: currentUser.leaderboardPrivacy || "PRIVATE",
-            isEligible: false,
-            tradesNeeded: Math.max(0, minTrades - selfEligTrades),
-            daysNeeded: Math.max(0, minActiveDays - selfEligDays),
-            breakdown: engine.pillars,
-            isCurrentUser: true,
-          };
+              orderBy: { closedAt: "desc" },
+              take: 1000,
+            },
+          },
+        });
+        if (selfRecord) {
+          const selfEval = evaluateUserForPeriod(selfRecord, periodType, bounds, true);
+          const { rScore: _r, ...rest } = selfEval;
+          userStanding = rest;
+        } else {
+          const fallbackEval = evaluatedById.get(currentUser.id);
+          if (fallbackEval) {
+            const { rScore: _r, ...rest } = fallbackEval;
+            userStanding = { ...rest, isCurrentUser: true };
+          }
         }
       }
     }
 
-    const currentYear = Math.max(LEADERBOARD_START_YEAR, new Date().getFullYear());
+    const currentYear = Math.max(LEADERBOARD_START_YEAR, new Date().getUTCFullYear());
     const availableYears: number[] = [];
     for (let y = currentYear; y >= LEADERBOARD_START_YEAR; y--) {
       availableYears.push(y);
     }
 
-    const responsePayload = {
+    const threshold = UNLOCK_THRESHOLDS[periodType];
+    return NextResponse.json({
       mode: "community",
-      period,
-      weekKey: range.weekKey,
+      period: uiPeriod,
+      periodType,
+      weekKey: bounds.periodKey,
+      periodBoundary: {
+        timezone: "UTC",
+        start: bounds.start.toISOString(),
+        end: bounds.end.toISOString(),
+        lookbackStart: lookbackStart.toISOString(),
+      },
       availableYears,
       category,
-      eligibility: { minTrades, minActiveDays },
+      eligibility: {
+        minTrades: threshold.closedTrades,
+        minActiveDays: threshold.activeDays,
+        kWeight: HISTORICAL_WEIGHT_K[periodType],
+      },
       entries: eligibleEntries,
       currentUser: userStanding,
       sponsor,
       lastUpdated: new Date(pool.timestamp).toISOString(),
-    };
-
-    return NextResponse.json(responsePayload);
+    });
   } catch (error: any) {
     console.error("Leaderboard API error:", error);
-    return NextResponse.json({ error: error.message || "Failed to load leaderboard" }, { status: 500 });
+    return NextResponse.json(
+      { error: error.message || "Failed to load leaderboard" },
+      { status: 500 }
+    );
   }
 }
