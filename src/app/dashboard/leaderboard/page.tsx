@@ -1237,18 +1237,23 @@ export default function LeaderboardPage() {
                         </div>
                       </div>
 
-                      {/* Data Confidence indicator */}
+                      {/* Evidence / Confidence indicator */}
                       <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-border/70 bg-secondary/25 text-xs">
-                        <span className="text-muted-foreground font-medium">Data Confidence</span>
-                        {selectedTrader.dataConfidence === "established" ? (
+                        <span className="text-muted-foreground font-medium">Evidence</span>
+                        {selectedTrader.confidenceLabel === "Established" ? (
                           <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Sufficient data · Established score
+                            {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0)} {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0) === 1 ? "day" : "days"} · Established
+                          </span>
+                        ) : selectedTrader.confidenceLabel === "Moderate" ? (
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                            {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0)} {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0) === 1 ? "day" : "days"} · Moderate
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            Limited data · Provisional score
+                            {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0)} {(selectedTrader.assessableDays ?? selectedTrader.activeDays ?? 0) === 1 ? "day" : "days"} · Limited
                           </span>
                         )}
                       </div>
