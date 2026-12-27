@@ -101,6 +101,7 @@ export async function computeUserDisciplineSnapshot(
       exitReason: true,
       lessonLearned: true,
       mistakes: true,
+      emotion: true,
       setupId: true,
       setupLegacy: true,
       strategyId: true,

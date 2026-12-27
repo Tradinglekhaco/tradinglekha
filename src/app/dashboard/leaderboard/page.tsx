@@ -1335,15 +1335,20 @@ export default function LeaderboardPage() {
                                 const noData = p.hasData === false;
                                 return (
                                   <div key={p.key} className="space-y-1">
-                                    <div className="flex items-center justify-between text-xs">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
                                       <span className="font-medium text-foreground">{p.label}</span>
                                       {noData ? (
-                                        <span className="text-[10.5px] font-medium px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
-                                          No data
+                                        <span className="text-[10.5px] font-medium font-mono tabular-nums px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
+                                          0 / {p.weight} pts · No data
                                         </span>
                                       ) : (
-                                        <span className={`font-bold font-mono tabular-nums ${getScoreColorClass(p.score)}`}>
-                                          {formatScore(p.score)}%
+                                        <span className="flex items-center gap-1.5 font-mono tabular-nums">
+                                          <span className="text-[11px] font-semibold text-muted-foreground">
+                                            {formatScore(p.earned)} / {p.weight} pts
+                                          </span>
+                                          <span className={`font-bold ${getScoreColorClass(p.score)}`}>
+                                            ({formatScore(p.score)}%)
+                                          </span>
                                         </span>
                                       )}
                                     </div>

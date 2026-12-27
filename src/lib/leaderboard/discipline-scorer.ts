@@ -1,3 +1,5 @@
+import { calculateDisciplineEngine } from "../discipline-engine.ts";
+
 export type LeaderboardPeriodType = "weekly" | "monthly" | "yearly";
 
 export type RuleStatus = "PASS" | "FAIL" | "MISSING" | "NOT_APPLICABLE";
@@ -363,6 +365,9 @@ export function scoreUtcDay(
       tradeEarnedSum += tEarned;
       tradeTotalSum += tTotal;
     }
+    if (typeof trade.emotion === "string" && trade.emotion.trim().length > 0) {
+      evidenceProvided++;
+    }
   }
 
   // Average trade-level rules within the day first (so 50 trades don't outweigh day-level rules)
@@ -408,10 +413,8 @@ export function scoreUtcDay(
     };
   }
 
-  const totalApplicable = avgTradeTotal + dayRuleTotal;
-  const earnedApplicable = avgTradeEarned + dayRuleEarned;
-  const dailyScore =
-    totalApplicable > 0 ? (earnedApplicable / totalApplicable) * 100 : null;
+  const engineResult = calculateDisciplineEngine(dayTrades);
+  const dailyScore = engineResult.rawDisciplineScore;
   const evidenceCoverage =
     applicableCount > 0 ? (evidenceProvided / applicableCount) * 100 : 0;
 

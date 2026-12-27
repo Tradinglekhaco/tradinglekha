@@ -34,6 +34,7 @@ function makeTrade(overrides = {}) {
     entryReason: "Breakout above VWAP",
     exitReason: "Target hit",
     lessonLearned: "Waited for confirmation",
+    emotion: "Calm",
     openedAt: "2026-12-21T04:00:00.000Z",
     closedAt: "2026-12-21T06:00:00.000Z",
     ...overrides,
@@ -104,10 +105,10 @@ describe("Discipline Leaderboard v2.0 — Daily Score & Evidence Rules", () => {
     assert.equal(dayPerfect.assessable, true);
     assert.equal(dayPerfect.dailyScore, 100);
 
-    // 50 trades on 1 day gives 1 day weight, not 50x
+    // 50 trades on 1 day gives 1 day weight (with overtrading rule applied once for the day)
     const fiftyTrades = Array.from({ length: 50 }, () => makeTrade());
     const dayFifty = scoreUtcDay("2026-12-21", fiftyTrades, accounts, false);
-    assert.equal(dayFifty.dailyScore, 100);
+    assert.equal(dayFifty.dailyScore, 99.8);
 
     // Zero evidence on a day -> Pending (assessable = false, dailyScore = null)
     const noEvidenceTrade = makeTrade({
@@ -121,6 +122,7 @@ describe("Discipline Leaderboard v2.0 — Daily Score & Evidence Rules", () => {
       entryReason: null,
       exitReason: null,
       lessonLearned: null,
+      emotion: null,
     });
     const dayPending = scoreUtcDay("2026-12-22", [noEvidenceTrade], accounts, true);
     assert.equal(dayPending.assessable, false);
