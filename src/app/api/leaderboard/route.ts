@@ -181,7 +181,7 @@ function evaluateUserForPeriod(
 
   const displayName = isAnon
     ? `Trader #${u.id.slice(0, 4).toUpperCase()}`
-    : u.username || u.fullName || "Disciplined Trader";
+    : u.fullName || u.username || "Disciplined Trader";
   const countryInfo = isAnon ? null : extractUserCountry(u);
   const threshold = UNLOCK_THRESHOLDS[periodType];
 
