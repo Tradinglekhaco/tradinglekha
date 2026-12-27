@@ -1221,6 +1221,11 @@ function JournalContent() {
                         ? "Month"
                         : "Custom"}
                     </span>
+                    {filterType !== "all" && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-mono font-bold tabular-nums">
+                        {filteredTrades.length}
+                      </span>
+                    )}
                     <ChevronDown size={12} className="text-muted-foreground shrink-0" />
                   </span>
                 }
@@ -1265,6 +1270,11 @@ function JournalContent() {
                         ? "Unverified"
                         : "Anomalies"}
                     </span>
+                    {verificationFilter !== "all" && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-primary/15 text-primary text-[10px] font-mono font-bold tabular-nums">
+                        {filteredTrades.length}
+                      </span>
+                    )}
                     <ChevronDown size={12} className="text-muted-foreground shrink-0" />
                   </span>
                 }

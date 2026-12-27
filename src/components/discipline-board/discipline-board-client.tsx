@@ -87,6 +87,67 @@ const RiskCalculatorInline = dynamic(
   }
 );
 
+function formatShortDate(d: Date): string {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function getActiveDateRangeLabel(
+  timeframe: string,
+  customStartDate?: string,
+  customEndDate?: string
+): string {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (timeframe === "today") return formatShortDate(today);
+  if (timeframe === "yesterday") {
+    const y = new Date(today);
+    y.setDate(y.getDate() - 1);
+    return formatShortDate(y);
+  }
+  if (timeframe === "week") {
+    const day = today.getDay();
+    const diff = day === 0 ? 6 : day - 1;
+    const start = new Date(today);
+    start.setDate(today.getDate() - diff);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "7d") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 6);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "30d") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 29);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "90d") {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 89);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "month") {
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "1y") {
+    const start = new Date(today);
+    start.setFullYear(today.getFullYear() - 1);
+    return `${formatShortDate(start)} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "ytd") {
+    const start = new Date(today.getFullYear(), 0, 1);
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${formatShortDate(today)}`;
+  }
+  if (timeframe === "custom") {
+    if (customStartDate && customEndDate) return `${customStartDate} – ${customEndDate}`;
+    if (customStartDate) return `From ${customStartDate}`;
+    if (customEndDate) return `Until ${customEndDate}`;
+    return "Custom Range";
+  }
+  return "All Time";
+}
+
 function formatWeekRangeLabel(weekKey: string): string {
   try {
     const parts = weekKey.split("-").map(Number);
@@ -1241,6 +1302,15 @@ export function DisciplineBoardClient() {
               ]}
             />
 
+            {/* Active Period / Date Range Indicator Pill */}
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-primary/10 border border-primary/25 text-[11px] font-medium text-foreground">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+              <span className="text-muted-foreground hidden sm:inline">Showing:</span>
+              <span className="font-semibold text-foreground whitespace-nowrap">
+                {getActiveDateRangeLabel(timeframe, customStartDate, customEndDate)}
+              </span>
+            </div>
+
             {timeframe === "custom" && (
               <div className="flex items-center gap-1.5 bg-secondary/80 px-2 py-1 rounded-xl border border-border text-xs animate-in fade-in">
                 <span className="text-[10px] text-muted-foreground uppercase font-bold">From</span>
@@ -1361,8 +1431,52 @@ export function DisciplineBoardClient() {
         </div>
       </div>
 
-      {/* High-Fidelity Skeleton Loading State (Shown only for the data/numbers sections below header & filters) */}
+      {/* Tab-Specific Skeleton Loading State (Shown only for the data/numbers sections below header & filters) */}
       {loading ? (
+        activeTab === "psychology" ? (
+          <div className="space-y-6 animate-pulse">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="p-4 rounded-2xl border border-border bg-card space-y-2.5">
+                  <div className="w-24 h-3 bg-secondary/70 rounded" />
+                  <div className="w-16 h-7 bg-secondary/80 rounded-lg" />
+                  <div className="w-28 h-2.5 bg-secondary/50 rounded" />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {[1, 2].map((i) => (
+                <div key={i} className="p-6 rounded-2xl border border-border bg-card space-y-4">
+                  <div className="w-40 h-4 bg-secondary/70 rounded" />
+                  <div className="h-56 w-full bg-secondary/40 rounded-xl" />
+                </div>
+              ))}
+            </div>
+            <div className="p-6 rounded-2xl border border-border bg-card space-y-3">
+              <div className="w-44 h-4 bg-secondary/70 rounded" />
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-14 rounded-xl bg-secondary/50" />
+              ))}
+            </div>
+          </div>
+        ) : activeTab === "calculator" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-pulse">
+            <div className="lg:col-span-5 p-6 rounded-2xl border border-border bg-card space-y-4">
+              <div className="w-36 h-4 bg-secondary/70 rounded" />
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-11 rounded-xl bg-secondary/50" />
+              ))}
+            </div>
+            <div className="lg:col-span-7 p-6 rounded-2xl border border-border bg-card space-y-4">
+              <div className="w-40 h-4 bg-secondary/70 rounded" />
+              <div className="grid grid-cols-2 gap-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-24 rounded-xl bg-secondary/50" />
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-6 animate-pulse">
           {/* Top Row: Score Card & Pillar Breakdown Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -1429,6 +1543,7 @@ export function DisciplineBoardClient() {
             </div>
           </div>
         </div>
+        )
       ) : (
         <AnimatePresence mode="wait">
           <motion.div

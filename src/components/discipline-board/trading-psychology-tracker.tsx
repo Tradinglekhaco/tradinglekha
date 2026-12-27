@@ -364,6 +364,9 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     if (tf === "today" || tf === "1d") {
       startMs = todayStart;
       endMs = todayStart + 86400000 - 1;
+    } else if (tf === "yesterday") {
+      startMs = todayStart - 86400000;
+      endMs = todayStart - 1;
     } else if (tf === "week" || tf === "this_week" || tf === "7d") {
       if (tf === "7d") {
         startMs = todayStart - 6 * 86400000;
@@ -382,6 +385,13 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
     } else if (tf === "90d") {
       startMs = todayStart - 89 * 86400000;
       endMs = now.getTime();
+    } else if (tf === "1y") {
+      const yrAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()).getTime();
+      startMs = yrAgo;
+      endMs = now.getTime();
+    } else if (tf === "ytd") {
+      startMs = new Date(now.getFullYear(), 0, 1).getTime();
+      endMs = now.getTime();
     } else if (tf === "custom") {
       if (customStartDate) {
         const s = new Date(customStartDate);
@@ -399,7 +409,14 @@ export function TradingPsychologyTracker(props: TradingPsychologyTrackerProps) {
         if (cat !== activeAcc) return false;
       }
       if (startMs !== null || endMs !== null) {
-        const rawDate = (t as any).entryDate || (t as any).tradeDate || (t as any).date || (t as any).createdAt;
+        const rawDate =
+          (t as any).closedAt ||
+          (t as any).openedAt ||
+          (t as any).entryTime ||
+          (t as any).entryDate ||
+          (t as any).tradeDate ||
+          (t as any).date ||
+          (t as any).createdAt;
         if (!rawDate) return true;
         const ts = new Date(rawDate).getTime();
         if (isNaN(ts)) return true;
