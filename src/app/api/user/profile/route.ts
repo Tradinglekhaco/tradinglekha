@@ -152,7 +152,7 @@ export async function PATCH(req: Request) {
               ...(existingCfg.moodCheckinLabel !== undefined ? { moodCheckinLabel: existingCfg.moodCheckinLabel } : {}),
               ...(existingCfg.countryCode !== undefined ? { countryCode: existingCfg.countryCode } : {}),
               ...(existingCfg.countryName !== undefined ? { countryName: existingCfg.countryName } : {}),
-              ...(existingCfg.renewalBannerDismissed !== undefined ? { renewalBannerDismissed: existingCfg.renewalBannerDismissed } : {}),
+              ...(existingCfg.renewalBannerDismissedDate !== undefined ? { renewalBannerDismissedDate: existingCfg.renewalBannerDismissedDate } : {}),
               ...publicProfileConfig,
             }
           : { ...existingCfg };
@@ -170,7 +170,12 @@ export async function PATCH(req: Request) {
         baseCfg.customAvatarSelected = Boolean(avatarUrl);
       }
       if (typeof renewalBannerDismissed === "boolean") {
-        baseCfg.renewalBannerDismissed = renewalBannerDismissed;
+        if (renewalBannerDismissed) {
+          const todayIstKey = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          baseCfg.renewalBannerDismissedDate = todayIstKey;
+        } else {
+          delete baseCfg.renewalBannerDismissedDate;
+        }
       }
       if (typeof countryCode === "string" && /^[A-Za-z]{2}$/.test(countryCode.trim())) {
         const cleanCode = countryCode.trim().toUpperCase();

@@ -23,11 +23,12 @@ export async function GET() {
       userPrefRow?.publicProfileConfig && typeof userPrefRow.publicProfileConfig === "object"
         ? (userPrefRow.publicProfileConfig as Record<string, any>)
         : {};
+    const todayIstKey = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
     return NextResponse.json(
       {
         ...retention,
-        renewalBannerDismissed: Boolean(cfg.renewalBannerDismissed),
+        renewalBannerDismissed: cfg.renewalBannerDismissedDate === todayIstKey,
       },
       {
         headers: {
