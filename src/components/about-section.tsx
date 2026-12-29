@@ -83,7 +83,7 @@ export function AboutSection() {
           
           <div className="flex gap-4 md:gap-6 mt-12 overflow-x-auto pb-4 scrollbar-hide">
             {[
-              { name: 'Vipul', role: 'Founder', seed: 'Felix' },
+              { name: 'Vipul Pangeni', role: 'Founder', seed: 'Felix' },
               { name: 'Vivek', role: 'Developer', seed: 'Aneka' },
               { name: 'Aditya', role: 'Financer', seed: 'Leo' },
               { name: 'Ritik', role: 'DA', seed: 'Oliver' },

@@ -6,9 +6,33 @@ import type { Metadata } from "next";
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
-  title: "Why TradingLekha Started | Tradinglekha",
+  title: "About Tradinglekha & Founder Vipul Pangeni | Trading Lekha",
   description:
-    "Every trader knows the cycle. Breaking that cycle begins with discipline — discover why Trading Lekha was born.",
+    "Trading Lekha (Tradinglekha) was founded by Vipul Pangeni to help traders break emotional cycles and build trading discipline with a free trading journal.",
+  keywords: [
+    "Vipul Pangeni",
+    "Founder of Trading Lekha",
+    "Founder of Tradinglekha",
+    "Trading Lekha",
+    "Tradinglekha",
+    "free trading journal",
+  ],
+  alternates: {
+    canonical: "https://tradinglekha.com/about",
+  },
+  openGraph: {
+    title: "About Tradinglekha & Founder Vipul Pangeni | Trading Lekha",
+    description:
+      "Vipul Pangeni is the founder of Trading Lekha (Tradinglekha), a free trading journal built to help traders eliminate emotional leaks and build discipline.",
+    url: "https://tradinglekha.com/about",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "About Tradinglekha & Founder Vipul Pangeni | Trading Lekha",
+    description:
+      "Vipul Pangeni is the founder of Trading Lekha (Tradinglekha), a free trading journal built to help traders eliminate emotional leaks and build discipline.",
+  },
 };
 
 export default function AboutPage() {
@@ -41,9 +65,10 @@ export default function AboutPage() {
                 You take another trade, risk a little more, and end up losing even more. And the cycle continues.
               </p>
               <p>
-                After five years of trading, the founder of Trading Lekha realized something that changed his
-                perspective forever. Trading is a never-ending game, but the cycle of undisciplined trading
-                doesn&rsquo;t have to be.
+                After five years of trading,{" "}
+                <strong className="font-semibold text-foreground">Vipul Pangeni</strong>, the founder of
+                Trading Lekha (Tradinglekha), realized something that changed his perspective forever. Trading is a
+                never-ending game, but the cycle of undisciplined trading doesn&rsquo;t have to be.
               </p>
               <p className="text-foreground/90">
                 The real challenge isn&rsquo;t always the market, the strategy, or the indicators. Sometimes,
@@ -69,9 +94,10 @@ export default function AboutPage() {
                 difficult to use. Something that should be accessible to every trader had become a premium expense.
               </p>
               <p className="text-foreground/90">
-                So, instead of searching for the perfect trading journal, he decided to build one. And that&rsquo;s
-                how Trading Lekha was born. Not just to solve his own problem, but to solve a problem faced by
-                traders around the world.
+                So, instead of searching for the perfect trading journal,{" "}
+                <strong className="font-semibold text-foreground">Vipul Pangeni</strong> decided to build one.
+                And that&rsquo;s how Trading Lekha was born. Not just to solve his own problem, but to solve a
+                problem faced by traders around the world.
               </p>
             </div>
           </section>
@@ -132,29 +158,78 @@ export default function AboutPage() {
             <h2 className="text-xl sm:text-2xl font-medium tracking-tight text-foreground">
               Frequently Asked Questions
             </h2>
-            <div className="rounded-xl border border-border/60 bg-background/60 p-4 sm:p-5 space-y-2">
-              <h3 className="text-sm sm:text-base font-semibold text-foreground">
-                Who is the founder of Trading Lekha?
-              </h3>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
-                Trading Lekha was founded by Vipul Pangeni with the vision of making trading journaling accessible,
-                simple, and discipline-focused for traders worldwide.
-              </p>
+            <div className="space-y-3">
+              <div className="rounded-xl border border-border/60 bg-background/60 p-4 sm:p-5 space-y-2">
+                <h3 className="text-sm sm:text-base font-semibold text-foreground">
+                  Who is the founder of Trading Lekha?
+                </h3>
+                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
+                  Trading Lekha (Tradinglekha) was founded by Vipul Pangeni with the vision of making trading
+                  journaling accessible, simple, and discipline-focused for traders worldwide.
+                </p>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/60 p-4 sm:p-5 space-y-2">
+                <h3 className="text-sm sm:text-base font-semibold text-foreground">
+                  Who is Vipul Pangeni?
+                </h3>
+                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed font-normal">
+                  Vipul Pangeni is the founder of Trading Lekha (Tradinglekha), a free trading journal and
+                  execution discipline platform built for traders across Indian and global markets.
+                </p>
+              </div>
             </div>
             <script
               type="application/ld+json"
               dangerouslySetInnerHTML={{
                 __html: JSON.stringify({
                   "@context": "https://schema.org",
-                  "@type": "FAQPage",
-                  mainEntity: [
+                  "@graph": [
                     {
-                      "@type": "Question",
-                      name: "Who is the founder of Trading Lekha?",
-                      acceptedAnswer: {
-                        "@type": "Answer",
-                        text: "Trading Lekha was founded by Vipul Pangeni with the vision of making trading journaling accessible, simple, and discipline-focused for traders worldwide.",
-                      },
+                      "@type": "AboutPage",
+                      url: "https://tradinglekha.com/about",
+                      name: "About Tradinglekha & Founder Vipul Pangeni",
+                      mainEntity: { "@id": "https://tradinglekha.com/#founder" },
+                    },
+                    {
+                      "@type": "Person",
+                      "@id": "https://tradinglekha.com/#founder",
+                      name: "Vipul Pangeni",
+                      jobTitle: "Founder",
+                      url: "https://tradinglekha.com/about",
+                      description:
+                        "Vipul Pangeni is the founder of Trading Lekha (Tradinglekha), a free trading journal and execution discipline platform for traders.",
+                      worksFor: { "@id": "https://tradinglekha.com/#organization" },
+                      affiliation: { "@id": "https://tradinglekha.com/#organization" },
+                    },
+                    {
+                      "@type": "Organization",
+                      "@id": "https://tradinglekha.com/#organization",
+                      name: "Tradinglekha",
+                      alternateName: ["Trading Lekha", "TradingLekha"],
+                      url: "https://tradinglekha.com",
+                      logo: "https://tradinglekha.com/icon.png",
+                      founder: { "@id": "https://tradinglekha.com/#founder" },
+                    },
+                    {
+                      "@type": "FAQPage",
+                      mainEntity: [
+                        {
+                          "@type": "Question",
+                          name: "Who is the founder of Trading Lekha?",
+                          acceptedAnswer: {
+                            "@type": "Answer",
+                            text: "Trading Lekha (Tradinglekha) was founded by Vipul Pangeni with the vision of making trading journaling accessible, simple, and discipline-focused for traders worldwide.",
+                          },
+                        },
+                        {
+                          "@type": "Question",
+                          name: "Who is Vipul Pangeni?",
+                          acceptedAnswer: {
+                            "@type": "Answer",
+                            text: "Vipul Pangeni is the founder of Trading Lekha (Tradinglekha), a free trading journal and execution discipline platform built for traders across Indian and global markets.",
+                          },
+                        },
+                      ],
                     },
                   ],
                 }),

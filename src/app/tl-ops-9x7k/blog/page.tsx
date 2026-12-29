@@ -55,6 +55,7 @@ const CATEGORIES = [
   "Playbooks & Setups",
   "Market Analytics",
   "Platform Guides",
+  "Others",
 ];
 
 function FieldNote({ children }: { children: React.ReactNode }) {

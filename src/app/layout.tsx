@@ -26,6 +26,10 @@ export const metadata: Metadata = {
   description: "Free Trading Journal for Traders. Track execution discipline, import broker CSVs, and uncover behavioral leaks across Indian & Global markets.",
   keywords: [
     "Tradinglekha",
+    "Trading Lekha",
+    "Vipul Pangeni",
+    "Founder of Tradinglekha",
+    "Founder of Trading Lekha",
     "free trading journal",
     "trading journal for traders",
     "AI trading journal",
@@ -40,6 +44,9 @@ export const metadata: Metadata = {
     "trading analytics",
     "trading playbook",
   ],
+  authors: [{ name: "Vipul Pangeni", url: "https://tradinglekha.com/about" }],
+  creator: "Vipul Pangeni",
+  publisher: "Tradinglekha",
   robots: {
     index: true,
     follow: true,

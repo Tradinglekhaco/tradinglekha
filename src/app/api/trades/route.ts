@@ -180,6 +180,54 @@ export async function GET(req: NextRequest) {
   }
   const etag = `W/"trades_${user.id}_${userTier}_${tradeCount}_${latestId}_${maxCreatedAt}_${maxSyncedAt}"`;
 
+  // For Essential ("basic") users, allow the earliest 10 screenshots per month and lock any extras added last.
+  const shotOverridesByTradeId = new Map<
+    string,
+    { screenshotUrl: string | null; screenshotUrls: string[]; screenshotsLocked: boolean; lockedScreenshotsCount: number }
+  >();
+  if (userTier === "basic") {
+    const monthShownShots = new Map<string, number>();
+    for (let i = trades.length - 1; i >= 0; i--) {
+      const t = trades[i];
+      const tMeta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
+      const rawUrls: string[] = [];
+      if (typeof t.screenshotUrl === "string" && t.screenshotUrl.trim()) {
+        rawUrls.push(t.screenshotUrl.trim());
+      }
+      if (Array.isArray(tMeta.screenshotUrls)) {
+        for (const u of tMeta.screenshotUrls) {
+          if (typeof u === "string" && u.trim() && !rawUrls.includes(u.trim())) {
+            rawUrls.push(u.trim());
+          }
+        }
+      }
+      if (rawUrls.length === 0) continue;
+
+      const mKey = getMonthKey(t.openedAt || t.createdAt);
+      const usedInMonth = monthShownShots.get(mKey) || 0;
+      const remaining = Math.max(0, ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT - usedInMonth);
+      if (remaining === 0) {
+        shotOverridesByTradeId.set(t.id, {
+          screenshotUrl: null,
+          screenshotUrls: [],
+          screenshotsLocked: true,
+          lockedScreenshotsCount: rawUrls.length,
+        });
+      } else if (rawUrls.length > remaining) {
+        const allowedUrls = rawUrls.slice(0, remaining);
+        shotOverridesByTradeId.set(t.id, {
+          screenshotUrl: allowedUrls[0] || null,
+          screenshotUrls: allowedUrls,
+          screenshotsLocked: true,
+          lockedScreenshotsCount: rawUrls.length - remaining,
+        });
+        monthShownShots.set(mKey, usedInMonth + remaining);
+      } else {
+        monthShownShots.set(mKey, usedInMonth + rawUrls.length);
+      }
+    }
+  }
+
   const mappedTrades = trades.map((t) => {
     let cat = "profile_1";
     const meta = (t.tradeMetadata && typeof t.tradeMetadata === "object" ? t.tradeMetadata : {}) as any;
@@ -215,8 +263,21 @@ export async function GET(req: NextRequest) {
 
     const setupName = typeof t.setup === "object" && t.setup !== null ? t.setup.name : (t.setup || t.setupLegacy || null);
 
+    const shotOverride = shotOverridesByTradeId.get(t.id);
+    const effectiveScreenshotUrl = shotOverride ? shotOverride.screenshotUrl : t.screenshotUrl;
+    const effectiveMeta = shotOverride
+      ? {
+          ...meta,
+          screenshotUrls: shotOverride.screenshotUrls,
+          screenshotsLocked: shotOverride.screenshotsLocked,
+          lockedScreenshotsCount: shotOverride.lockedScreenshotsCount,
+        }
+      : meta;
+
     return {
       ...t,
+      screenshotUrl: effectiveScreenshotUrl,
+      tradeMetadata: effectiveMeta,
       setup: setupName,
       setupRecord: t.setup,
       accountCategory: cat,
@@ -603,7 +664,9 @@ async function processAndCreateTrade(user: any, json: any, userAccounts: any[]) 
       return NextResponse.json(
         {
           error:
-            "Essential plan allows up to 10 screenshots per month (trades & study). Upgrade to Pro to unlock more.",
+            total > ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT
+              ? `You have exceeded your Essential monthly limit of ${ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT} screenshots (${total}/${ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT} used across trades & study). Upgrade to Pro to unlock more.`
+              : `Essential plan allows up to ${ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT} screenshots per month (${total}/${ESSENTIAL_MONTHLY_SCREENSHOT_LIMIT} used across trades & study). Upgrade to Pro to unlock more.`,
           code: "SCREENSHOT_LIMIT_REACHED",
         },
         { status: 403 }

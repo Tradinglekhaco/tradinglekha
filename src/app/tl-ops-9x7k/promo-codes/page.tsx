@@ -25,6 +25,7 @@ interface PromoReferralEntry {
 
 interface PromoCodeRow {
   id: string;
+  entryType?: "code" | "affiliate";
   partnerId?: string;
   code: string;
   discountType?: "percent" | "amount";
@@ -125,7 +126,7 @@ export default function AdminPromoCodesPage() {
       };
 
       if (!existing.partnerIds.includes(pid)) existing.partnerIds.push(pid);
-      if (!existing.codes.includes(row.code)) existing.codes.push(row.code);
+      if (row.code && !existing.codes.includes(row.code)) existing.codes.push(row.code);
 
       existing.paidUsersCount += row.usedCount || 0;
       existing.totalRevenueInr += Number(row.totalRevenueInr || 0);
@@ -151,6 +152,7 @@ export default function AdminPromoCodesPage() {
     return partnerSummaries.filter((p) => p.partnerName === selectedPartnerFilter);
   }, [partnerSummaries, selectedPartnerFilter]);
 
+  const [createMode, setCreateMode] = useState<"code" | "affiliate">("code");
   const [code, setCode] = useState("");
   const [discountType, setDiscountType] = useState<"percent" | "amount">("percent");
   const [discountPercent, setDiscountPercent] = useState("20");
@@ -200,7 +202,7 @@ export default function AdminPromoCodesPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) {
+    if (createMode === "code" && !code.trim()) {
       toast.error("Enter a promo code");
       return;
     }
@@ -209,20 +211,29 @@ export default function AdminPromoCodesPage() {
       const res = await fetch("/api/admin/promo-codes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: code.trim().toUpperCase(),
-          discountType,
-          discountPercent: discountType === "percent" ? Number(discountPercent) || 20 : 0,
-          discountAmountInr: discountType === "amount" ? Number(discountAmountInr) || 100 : 0,
-          assignedTo: assignedTo.trim() || "Unassigned",
-          commissionPercent: Number(commissionPercent) || 0,
-          applicablePlans,
-          maxUses: maxUses.trim() ? Number(maxUses) : null,
-        }),
+        body: JSON.stringify(
+          createMode === "affiliate"
+            ? {
+                entryType: "affiliate",
+                assignedTo: assignedTo.trim() || "Unassigned",
+                commissionPercent: commissionPercent.trim() ? Number(commissionPercent) || 0 : 0,
+              }
+            : {
+                entryType: "code",
+                code: code.trim().toUpperCase(),
+                discountType,
+                discountPercent: discountType === "percent" ? Number(discountPercent) || 20 : 0,
+                discountAmountInr: discountType === "amount" ? Number(discountAmountInr) || 100 : 0,
+                assignedTo: assignedTo.trim() || "Unassigned",
+                commissionPercent: Number(commissionPercent) || 0,
+                applicablePlans,
+                maxUses: maxUses.trim() ? Number(maxUses) : null,
+              }
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to create promo code");
+        toast.error(data.error || "Failed to create entry");
         return;
       }
       setCodes(data.codes || []);
@@ -230,7 +241,12 @@ export default function AdminPromoCodesPage() {
       setAssignedTo("");
       setMaxUses("");
       setApplicablePlans(["all"]);
-      toast.success(`Promo code ${data.code.code} created`);
+      if (createMode === "affiliate") {
+        setCommissionPercent("");
+        toast.success(`Affiliate link created (${data.code.partnerId})`);
+      } else {
+        toast.success(`Promo code ${data.code.code} created`);
+      }
     } finally {
       setSaving(false);
     }
@@ -245,16 +261,18 @@ export default function AdminPromoCodesPage() {
     if (res.ok) {
       const data = await res.json();
       setCodes(data.codes || []);
-      toast.success(`${row.code} ${!row.isActive ? "activated" : "paused"}`);
+      const label = row.code || row.partnerId || "Affiliate link";
+      toast.success(`${label} ${!row.isActive ? "activated" : "paused"}`);
     }
   };
 
   const handleDelete = async (row: PromoCodeRow) => {
+    const label = row.code || row.partnerId || "this affiliate link";
     const siblings = codes.filter((c) => c.id !== row.id && c.partnerId === row.partnerId).length;
     const msg =
-      `Permanently delete promo code ${row.code}? It will stop working immediately.` +
+      `Permanently delete ${row.code ? `promo code ${row.code}` : `affiliate link (${label})`}? It will stop working immediately.` +
       (siblings > 0
-        ? `\n\nNote: ${siblings} other code(s) share this partner's referral link, so the link stays live. Disable or regenerate the link to kill it.`
+        ? `\n\nNote: ${siblings} other entry(s) share this partner's referral link, so the link stays live. Disable or regenerate the link to kill it.`
         : `\n\nIts referral link will also stop working.`);
     if (!window.confirm(msg)) return;
     const res = await fetch(`/api/admin/promo-codes?id=${encodeURIComponent(row.id)}`, {
@@ -263,7 +281,7 @@ export default function AdminPromoCodesPage() {
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setCodes(data.codes || []);
-      toast.info(`${row.code} deleted`);
+      toast.info(`${label} deleted`);
     } else {
       toast.error(data.error || "Failed to delete");
     }
@@ -428,7 +446,7 @@ export default function AdminPromoCodesPage() {
                       <div>
                         <h3 className="text-base font-bold text-foreground">{p.partnerName}</h3>
                         <div className="text-[11px] font-mono text-muted-foreground">
-                          Partner ID: {p.partnerIds[0]} · Codes: {p.codes.join(", ")}
+                          Partner ID: {p.partnerIds[0]} · Codes: {p.codes.length > 0 ? p.codes.join(", ") : "Affiliate Link Only"}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
@@ -566,80 +584,122 @@ export default function AdminPromoCodesPage() {
       ) : (
         <div className="flex-1 min-h-0 flex flex-col gap-4">
 
-      {/* Create Promo Code Form */}
+      {/* Create Promo Code / Affiliate Link Form */}
       <form
         onSubmit={handleCreate}
         className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5 shadow-xs"
       >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/60">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Create Mode
+          </span>
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-secondary/70 border border-border self-start">
+            <button
+              type="button"
+              onClick={() => {
+                setCreateMode("code");
+                if (commissionPercent === "") setCommissionPercent("10");
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                createMode === "code"
+                  ? "bg-card text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Tag size={12} />
+              <span>Discount Code</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreateMode("affiliate");
+                if (commissionPercent === "10") setCommissionPercent("");
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                createMode === "affiliate"
+                  ? "bg-card text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Link2 size={12} />
+              <span>Affiliate Link Only</span>
+            </button>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-              Code
-            </label>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="VIVEK20"
-              required
-              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono uppercase text-foreground outline-none focus:border-primary"
-            />
-          </div>
-
-          <div className="lg:col-span-2">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold uppercase text-muted-foreground">
-                {discountType === "amount" ? "Amount (₹)" : "Discount %"}
-              </label>
-              <div className="inline-flex rounded-lg bg-secondary/70 border border-border p-0.5 text-[10px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setDiscountType("percent")}
-                  className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
-                    discountType === "percent"
-                      ? "bg-card text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  %
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDiscountType("amount")}
-                  className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
-                    discountType === "amount"
-                      ? "bg-card text-foreground shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  ₹
-                </button>
+          {createMode === "code" && (
+            <>
+              <div className="lg:col-span-2">
+                <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+                  Code
+                </label>
+                <input
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="VIVEK20"
+                  required
+                  className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono uppercase text-foreground outline-none focus:border-primary"
+                />
               </div>
-            </div>
-            {discountType === "amount" ? (
-              <input
-                type="number"
-                min={1}
-                value={discountAmountInr}
-                onChange={(e) => setDiscountAmountInr(e.target.value)}
-                required
-                placeholder="100"
-                className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
-              />
-            ) : (
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={discountPercent}
-                onChange={(e) => setDiscountPercent(e.target.value)}
-                required
-                className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
-              />
-            )}
-          </div>
 
-          <div className="lg:col-span-4">
+              <div className="lg:col-span-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold uppercase text-muted-foreground">
+                    {discountType === "amount" ? "Amount (₹)" : "Discount %"}
+                  </label>
+                  <div className="inline-flex rounded-lg bg-secondary/70 border border-border p-0.5 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType("percent")}
+                      className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                        discountType === "percent"
+                          ? "bg-card text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType("amount")}
+                      className={`px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
+                        discountType === "amount"
+                          ? "bg-card text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      ₹
+                    </button>
+                  </div>
+                </div>
+                {discountType === "amount" ? (
+                  <input
+                    type="number"
+                    min={1}
+                    value={discountAmountInr}
+                    onChange={(e) => setDiscountAmountInr(e.target.value)}
+                    required
+                    placeholder="100"
+                    className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(e.target.value)}
+                    required
+                    className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
+                  />
+                )}
+              </div>
+            </>
+          )}
+
+          <div className={createMode === "affiliate" ? "lg:col-span-6" : "lg:col-span-4"}>
             <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
               Assigned To (Partner / Email)
             </label>
@@ -652,9 +712,9 @@ export default function AdminPromoCodesPage() {
             />
           </div>
 
-          <div className="lg:col-span-2">
+          <div className={createMode === "affiliate" ? "lg:col-span-3" : "lg:col-span-2"}>
             <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-              Commission %
+              {createMode === "affiliate" ? "Commission % (Optional)" : "Commission %"}
             </label>
             <input
               type="number"
@@ -662,61 +722,76 @@ export default function AdminPromoCodesPage() {
               max={100}
               value={commissionPercent}
               onChange={(e) => setCommissionPercent(e.target.value)}
-              placeholder="10"
+              placeholder={createMode === "affiliate" ? "Optional (0%)" : "10"}
               title="Partner Commission %"
               className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
             />
           </div>
 
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
-              Max Uses
-            </label>
-            <input
-              type="number"
-              min={1}
-              value={maxUses}
-              onChange={(e) => setMaxUses(e.target.value)}
-              placeholder="Unlimited (∞)"
-              title="Max redemptions (leave blank for unlimited)"
-              className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
-            />
-          </div>
+          {createMode === "code" ? (
+            <div className="lg:col-span-2">
+              <label className="text-[11px] font-semibold uppercase text-muted-foreground block mb-1">
+                Max Uses
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={maxUses}
+                onChange={(e) => setMaxUses(e.target.value)}
+                placeholder="Unlimited (∞)"
+                title="Max redemptions (leave blank for unlimited)"
+                className="w-full h-9 px-3 rounded-xl bg-secondary/40 border border-border text-xs font-mono text-foreground outline-none focus:border-primary"
+              />
+            </div>
+          ) : (
+            <div className="lg:col-span-3 flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full h-9 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Link2 size={14} />
+                <span>{saving ? "Creating..." : "Create Affiliate Link"}</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-border/60">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-              Valid on plans:
-            </span>
-            {PLAN_OPTIONS.map((opt) => {
-              const active = applicablePlans.includes(opt.key);
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => togglePlanTarget(opt.key)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                    active
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+        {createMode === "code" && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-border/60">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                Valid on plans:
+              </span>
+              {PLAN_OPTIONS.map((opt) => {
+                const active = applicablePlans.includes(opt.key);
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => togglePlanTarget(opt.key)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="h-9 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-          >
-            <Plus size={14} />
-            <span>{saving ? "Creating..." : "Create Code"}</span>
-          </button>
-        </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="h-9 px-4 rounded-xl bg-foreground text-background text-xs font-bold hover:opacity-90 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <Plus size={14} />
+              <span>{saving ? "Creating..." : "Create Code"}</span>
+            </button>
+          </div>
+        )}
       </form>
 
       {/* Promo Codes Table with Sticky Header & Expandable Dropdowns */}
@@ -759,19 +834,29 @@ export default function AdminPromoCodesPage() {
                     <React.Fragment key={row.id}>
                       <tr className="hover:bg-secondary/20 transition-colors">
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-foreground text-sm">{row.code}</span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10.5px] font-bold">
-                              {row.discountType === "amount" ? (
-                                <>₹{Number(row.discountAmountInr || 0).toLocaleString("en-IN")} OFF</>
-                              ) : (
-                                <>
-                                  <Percent size={10} />
-                                  {row.discountPercent}% OFF
-                                </>
-                              )}
-                            </span>
-                          </div>
+                          {row.entryType === "affiliate" || !row.code ? (
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 text-primary font-mono text-[10.5px] font-bold">
+                                <Link2 size={10} />
+                                Affiliate Link
+                              </span>
+                              <span className="font-mono text-xs text-muted-foreground">/?ref={pid}</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-foreground text-sm">{row.code}</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10.5px] font-bold">
+                                {row.discountType === "amount" ? (
+                                  <>₹{Number(row.discountAmountInr || 0).toLocaleString("en-IN")} OFF</>
+                                ) : (
+                                  <>
+                                    <Percent size={10} />
+                                    {row.discountPercent}% OFF
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -1022,7 +1107,9 @@ export default function AdminPromoCodesPage() {
             className="w-full max-w-lg max-h-[90dvh] overflow-auto rounded-2xl border border-border bg-card p-5 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-foreground">Edit {editRow.code}</h2>
+              <h2 className="text-base font-bold text-foreground">
+                Edit {editRow.code || `Affiliate Link (${editRow.partnerId})`}
+              </h2>
               <button type="button" onClick={() => { setEditRow(null); setEditForm(null); }} className="p-1 rounded hover:bg-secondary cursor-pointer">
                 <X size={16} />
               </button>
@@ -1035,6 +1122,21 @@ export default function AdminPromoCodesPage() {
               const labelCls = "text-[11px] font-semibold uppercase text-muted-foreground block mb-1";
               return (
                 <>
+                  {editRow.entryType === "affiliate" || !editRow.code ? (
+                    <div className="space-y-3">
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-primary">Partner &amp; Commission</h3>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelCls}>Assigned To</label>
+                          <input className={inputCls} value={f.assignedTo} onChange={(e) => set({ assignedTo: e.target.value })} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Commission % (Optional)</label>
+                          <input type="number" min={0} max={100} className={inputCls} placeholder="0" value={f.commissionPercent} onChange={(e) => set({ commissionPercent: e.target.value })} />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="space-y-3">
                     <h3 className="text-[11px] font-bold uppercase tracking-wider text-primary">Promo Code</h3>
                     <div className="grid grid-cols-2 gap-3">
@@ -1101,6 +1203,7 @@ export default function AdminPromoCodesPage() {
                       })}
                     </div>
                   </div>
+                  )}
 
                   <div className="space-y-3 pt-3 border-t border-border/60">
                     <h3 className="text-[11px] font-bold uppercase tracking-wider text-primary">Referral Link</h3>

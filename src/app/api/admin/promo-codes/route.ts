@@ -37,34 +37,46 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const code = String(body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const entryType: "code" | "affiliate" =
+      body.entryType === "affiliate" ? "affiliate" : "code";
+    const isAffiliateOnly = entryType === "affiliate";
+    const code = isAffiliateOnly
+      ? ""
+      : String(body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     const discountType: "percent" | "amount" =
       body.discountType === "amount" ? "amount" : "percent";
-    const discountPercent =
-      discountType === "percent"
-        ? Math.min(100, Math.max(1, Number(body.discountPercent) || 0))
-        : 0;
-    const discountAmountInr =
-      discountType === "amount"
-        ? Math.max(1, Math.round(Number(body.discountAmountInr) || 0))
-        : 0;
+    const discountPercent = isAffiliateOnly
+      ? 0
+      : discountType === "percent"
+      ? Math.min(100, Math.max(1, Number(body.discountPercent) || 0))
+      : 0;
+    const discountAmountInr = isAffiliateOnly
+      ? 0
+      : discountType === "amount"
+      ? Math.max(1, Math.round(Number(body.discountAmountInr) || 0))
+      : 0;
     const assignedTo = String(body.assignedTo || "").trim() || "Unassigned";
-    const commissionPercent = Math.min(100, Math.max(0, Number(body.commissionPercent) || 0));
-    const maxUses =
-      body.maxUses === "" || body.maxUses === null || body.maxUses === undefined
-        ? null
-        : Math.max(1, Math.floor(Number(body.maxUses)));
+    const commissionPercent =
+      body.commissionPercent === "" || body.commissionPercent === null || body.commissionPercent === undefined
+        ? 0
+        : Math.min(100, Math.max(0, Number(body.commissionPercent) || 0));
+    const maxUses = isAffiliateOnly
+      ? null
+      : body.maxUses === "" || body.maxUses === null || body.maxUses === undefined
+      ? null
+      : Math.max(1, Math.floor(Number(body.maxUses)));
     const rawPlans = Array.isArray(body.applicablePlans)
       ? body.applicablePlans.map((p: any) => String(p).trim().toLowerCase()).filter(Boolean)
       : ["all"];
-    const applicablePlans = rawPlans.length === 0 || rawPlans.includes("all") ? ["all"] : rawPlans;
+    const applicablePlans =
+      isAffiliateOnly || rawPlans.length === 0 || rawPlans.includes("all") ? ["all"] : rawPlans;
 
-    if (!code || code.length < 3) {
+    if (!isAffiliateOnly && (!code || code.length < 3)) {
       return NextResponse.json({ error: "Promo code must be at least 3 characters." }, { status: 400 });
     }
 
     const existing = await getPromoCodes();
-    if (existing.some((c) => c.code.toUpperCase() === code)) {
+    if (!isAffiliateOnly && existing.some((c) => c.code && c.code.toUpperCase() === code)) {
       return NextResponse.json({ error: `Promo code "${code}" already exists.` }, { status: 409 });
     }
 
@@ -86,6 +98,7 @@ export async function POST(req: NextRequest) {
 
     const newRecord: PromoCodeRecord = {
       id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      entryType,
       partnerId: sharedPartnerId,
       code,
       discountType,
@@ -153,12 +166,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     let newCode: string | undefined;
-    if (body.code !== undefined) {
+    const isAffiliateRecord = codes[idx].entryType === "affiliate" || !codes[idx].code;
+    if (!isAffiliateRecord && body.code !== undefined) {
       newCode = String(body.code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
       if (newCode.length < 3) {
         return NextResponse.json({ error: "Promo code must be at least 3 characters." }, { status: 400 });
       }
-      if (codes.some((c, i) => i !== idx && c.code.toUpperCase() === newCode)) {
+      if (codes.some((c, i) => i !== idx && c.code && c.code.toUpperCase() === newCode)) {
         return NextResponse.json({ error: `Promo code "${newCode}" already exists.` }, { status: 409 });
       }
     }

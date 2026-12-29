@@ -436,14 +436,23 @@ export async function GET(req: NextRequest) {
       })),
       ...tableJournals.map((j) => {
         const ju = journalUserMap.get(j.userId);
+        const rawIsoDay = j.date.toISOString().slice(0, 10);
+        const isNotesSentinel = rawIsoDay === "1970-01-01";
+        const isScreenshotsSentinel = rawIsoDay === "1970-01-02";
         return {
           id: `jrn-${j.id}`,
           kind: "journals" as const,
           user: ju?.fullName || ju?.email?.split("@")[0] || "Trader",
           email: ju?.email || "",
-          action: "Updated daily journal / plan",
-          detail: `Date: ${toIstDayKey(j.date)}`,
-          meta: "JOURNAL",
+          action: isNotesSentinel
+            ? "Updated notebook notes"
+            : isScreenshotsSentinel
+            ? "Updated study screenshots"
+            : "Updated daily journal / plan",
+          detail: isNotesSentinel || isScreenshotsSentinel
+            ? `Date: ${toIstDayKey(j.updatedAt)}`
+            : `Date: ${toIstDayKey(j.date)}`,
+          meta: isNotesSentinel ? "NOTES" : isScreenshotsSentinel ? "SCREENSHOTS" : "JOURNAL",
           status: "info" as const,
           createdAt: j.updatedAt.toISOString(),
         };

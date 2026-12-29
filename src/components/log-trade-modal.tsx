@@ -1566,6 +1566,29 @@ export function LogTradeModal({
     attachSlotRef.current = 0;
 
     try {
+      // Check monthly screenshot quota before attaching for Essential users
+      try {
+        const targetMonth = (entryTime || new Date().toISOString().slice(0, 10)).slice(0, 7);
+        const quotaRes = await fetch(
+          `/api/uploads/screenshot?check=1&month=${encodeURIComponent(targetMonth)}`,
+          { cache: "no-store" }
+        );
+        if (quotaRes.ok) {
+          const quotaData = await quotaRes.json().catch(() => null);
+          if (quotaData?.tier === "basic" && quotaData?.exceeded) {
+            const used = Number(quotaData.used ?? 0);
+            const limit = Number(quotaData.limit ?? 10);
+            toast.error("Monthly screenshot limit reached", {
+              description:
+                used > limit
+                  ? `You have exceeded your Essential monthly limit of ${limit} screenshots (${used}/${limit} used across trades & study). Upgrade to Pro to unlock more.`
+                  : `Essential plan allows up to ${limit} screenshots per month (${used}/${limit} used across trades & study). Upgrade to Pro to unlock more.`,
+            });
+            return;
+          }
+        }
+      } catch {}
+
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
       const compressedBase64 = await compressImageForVision(file, 1200, 0.75);
 
@@ -1649,6 +1672,29 @@ export function LogTradeModal({
     setProcessStep("Compressing image...");
 
     try {
+      // Check monthly screenshot quota before attaching for Essential users
+      try {
+        const targetMonth = (entryTime || new Date().toISOString().slice(0, 10)).slice(0, 7);
+        const quotaRes = await fetch(
+          `/api/uploads/screenshot?check=1&month=${encodeURIComponent(targetMonth)}`,
+          { cache: "no-store" }
+        );
+        if (quotaRes.ok) {
+          const quotaData = await quotaRes.json().catch(() => null);
+          if (quotaData?.tier === "basic" && quotaData?.exceeded) {
+            const used = Number(quotaData.used ?? 0);
+            const limit = Number(quotaData.limit ?? 10);
+            toast.error("Monthly screenshot limit reached", {
+              description:
+                used > limit
+                  ? `You have exceeded your Essential monthly limit of ${limit} screenshots (${used}/${limit} used across trades & study). Upgrade to Pro to unlock more.`
+                  : `Essential plan allows up to ${limit} screenshots per month (${used}/${limit} used across trades & study). Upgrade to Pro to unlock more.`,
+            });
+            return;
+          }
+        }
+      } catch {}
+
       const { compressImageForVision } = await import("@/lib/ai-extraction-engine");
       const compressedBase64 = await compressImageForVision(file, 850, 0.72);
       setScreenshotUrl(compressedBase64);

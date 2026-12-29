@@ -39,6 +39,7 @@ export const PROMO_PLAN_LABELS: Record<string, string> = {
 
 export interface PromoCodeRecord {
   id: string;
+  entryType?: "code" | "affiliate";
   partnerId?: string;
   code: string;
   discountType?: "percent" | "amount";
@@ -162,6 +163,7 @@ export async function getPromoCodes(): Promise<PromoCodeRecord[]> {
 
     return parsed.map((c: PromoCodeRecord) => ({
       ...c,
+      entryType: c.entryType === "affiliate" || !c.code ? "affiliate" : "code",
       partnerId: resolvePartnerId(c),
       expiresAt: c.expiresAt || null,
       linkActive: c.linkActive !== false,
@@ -216,7 +218,7 @@ export async function validatePromoCode(
   if (!clean) return { valid: false, error: "Please enter a promo code." };
 
   const codes = await getPromoCodes();
-  const match = codes.find((c) => c.code.toUpperCase() === clean);
+  const match = codes.find((c) => c.entryType !== "affiliate" && c.code && c.code.toUpperCase() === clean);
   if (!match) return { valid: false, error: "Invalid promo code." };
   if (!match.isActive) return { valid: false, error: "This promo code is currently inactive." };
   if (isExpired(match.expiresAt)) return { valid: false, error: "This promo code has expired." };

@@ -1038,7 +1038,7 @@ export default function LeaderboardPage() {
                         : "text-orange-400"
                     }`}
                   >
-                    {formatScore(currentUserEntry.disciplineScore)}
+                    {formatScore(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}
                   </span>
                 </button>
               ) : (
@@ -1091,8 +1091,8 @@ export default function LeaderboardPage() {
 
                       {/* Mobile Score (no arrow button) */}
                       <div className="sm:hidden text-right shrink-0">
-                        <span className={`text-xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.disciplineScore)}`}>
-                          {formatScore(currentUserEntry.disciplineScore)}
+                        <span className={`text-xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}`}>
+                          {formatScore(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}
                         </span>
                         <span className="text-[9px] text-muted-foreground leading-none">Your score</span>
                       </div>
@@ -1122,8 +1122,8 @@ export default function LeaderboardPage() {
 
                     {/* Desktop Score (no arrow button) */}
                     <div className="hidden sm:block text-right shrink-0">
-                      <span className={`text-2xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.disciplineScore)}`}>
-                        {formatScore(currentUserEntry.disciplineScore)}
+                      <span className={`text-2xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}`}>
+                        {formatScore(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}
                       </span>
                       <span className="text-[10px] text-muted-foreground leading-none">Your score</span>
                     </div>
