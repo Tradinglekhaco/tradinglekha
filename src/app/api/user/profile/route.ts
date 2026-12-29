@@ -78,6 +78,7 @@ export async function PATCH(req: Request) {
       moodCheckinLabel,
       countryCode,
       countryName,
+      renewalBannerDismissed,
     } = body;
 
     let cleanUsername: string | null | undefined = undefined;
@@ -123,14 +124,15 @@ export async function PATCH(req: Request) {
       }
     }
 
-    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel, customAvatarSelected, countryCode, countryName) into publicProfileConfig
+    // Safely merge internal preferences (uiTheme, moodCheckinDate, moodCheckinLabel, customAvatarSelected, countryCode, countryName, renewalBannerDismissed) into publicProfileConfig
     let mergedPublicProfileConfig: Record<string, any> | undefined = undefined;
     const hasPreferenceUpdates =
       uiTheme !== undefined ||
       moodCheckinDate !== undefined ||
       moodCheckinLabel !== undefined ||
       avatarUrl !== undefined ||
-      countryCode !== undefined;
+      countryCode !== undefined ||
+      renewalBannerDismissed !== undefined;
 
     if (publicProfileConfig !== undefined || hasPreferenceUpdates) {
       const existingUser = await prisma.user.findUnique({
@@ -150,6 +152,7 @@ export async function PATCH(req: Request) {
               ...(existingCfg.moodCheckinLabel !== undefined ? { moodCheckinLabel: existingCfg.moodCheckinLabel } : {}),
               ...(existingCfg.countryCode !== undefined ? { countryCode: existingCfg.countryCode } : {}),
               ...(existingCfg.countryName !== undefined ? { countryName: existingCfg.countryName } : {}),
+              ...(existingCfg.renewalBannerDismissed !== undefined ? { renewalBannerDismissed: existingCfg.renewalBannerDismissed } : {}),
               ...publicProfileConfig,
             }
           : { ...existingCfg };
@@ -165,6 +168,9 @@ export async function PATCH(req: Request) {
       }
       if (avatarUrl !== undefined) {
         baseCfg.customAvatarSelected = Boolean(avatarUrl);
+      }
+      if (typeof renewalBannerDismissed === "boolean") {
+        baseCfg.renewalBannerDismissed = renewalBannerDismissed;
       }
       if (typeof countryCode === "string" && /^[A-Za-z]{2}$/.test(countryCode.trim())) {
         const cleanCode = countryCode.trim().toUpperCase();

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { getUserRetentionStatus, pruneUserOldTrades } from "@/lib/data-retention";
 
 export async function GET() {
@@ -9,12 +10,31 @@ export async function GET() {
       return NextResponse.json(null, { status: 200 });
     }
 
-    const retention = await getUserRetentionStatus(user.id);
-    return NextResponse.json(retention, {
-      headers: {
-        "Cache-Control": "private, max-age=60, stale-while-revalidate=120",
+    const [retention, userPrefRow] = await Promise.all([
+      getUserRetentionStatus(user.id),
+      prisma.user
+        .findUnique({
+          where: { id: user.id },
+          select: { publicProfileConfig: true },
+        })
+        .catch(() => null),
+    ]);
+    const cfg =
+      userPrefRow?.publicProfileConfig && typeof userPrefRow.publicProfileConfig === "object"
+        ? (userPrefRow.publicProfileConfig as Record<string, any>)
+        : {};
+
+    return NextResponse.json(
+      {
+        ...retention,
+        renewalBannerDismissed: Boolean(cfg.renewalBannerDismissed),
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        },
+      }
+    );
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Failed to fetch retention status" }, { status: 500 });
   }

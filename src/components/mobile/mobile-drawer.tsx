@@ -48,7 +48,7 @@ import {
 } from "@/lib/trade-accounts";
 import { performLogout } from "@/lib/auth-client";
 import { getActiveCurrency, getCurrencyBreakdown } from "@/lib/currency";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 import { useSound } from "@/hooks/use-sound";
 import { playSound } from "@/lib/sound";
 import { drawerVariants, scrimVariants } from "@/lib/motion";
@@ -70,6 +70,7 @@ export function MobileDrawer({
   const [isAccountsExpanded, setIsAccountsExpanded] = useState(false);
   const [isUpgradeExpanded, setIsUpgradeExpanded] = useState(false);
   const [expiryInfo, setExpiryInfo] = useState<{ daysUntilExpiry: number | null; renewalUrgent: boolean; isGracePeriod: boolean } | null>(null);
+  const [dismissedExpiryBanner, setDismissedExpiryBanner] = useState(false);
   const [profiles, setProfiles] = useState<UserProfileAccount[]>([]);
   const [activeAccountId, setActiveAccountId] = useState("profile_1");
   const [displayCurrency, setDisplayCurrency] = useState<"USD" | "INR">("USD");
@@ -89,10 +90,19 @@ export function MobileDrawer({
             renewalUrgent: Boolean(res.renewalUrgent),
             isGracePeriod: Boolean(res.isGracePeriod),
           });
+          if (res.renewalBannerDismissed) {
+            setDismissedExpiryBanner(true);
+          }
         }
       })
       .catch(() => {});
   }, [isOpen]);
+
+  useEffect(() => {
+    const onDismissed = () => setDismissedExpiryBanner(true);
+    window.addEventListener("renewalBannerDismissed", onDismissed);
+    return () => window.removeEventListener("renewalBannerDismissed", onDismissed);
+  }, []);
 
   useEffect(() => {
     const syncCurr = () => setDisplayCurrency(getActiveCurrency());
@@ -625,17 +635,39 @@ export function MobileDrawer({
               </div>
 
               {/* 7-Day Plan Expiry / Grace Period Card on Mobile */}
-              {expiryInfo && (expiryInfo.isGracePeriod || (expiryInfo.renewalUrgent && expiryInfo.daysUntilExpiry !== null)) && (
-                <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
-                  <div>
-                    <p className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                      {expiryInfo.isGracePeriod ? "Plan Expired" : "Renew your plan"}
-                    </p>
-                    <p className="text-[11px] text-amber-700/85 dark:text-amber-200/85">
-                      {expiryInfo.isGracePeriod
-                        ? "Your plan ended. Renew now to keep your data."
-                        : `Your plan ends in ${expiryInfo.daysUntilExpiry} ${expiryInfo.daysUntilExpiry === 1 ? "day" : "days"}.`}
-                    </p>
+              {!dismissedExpiryBanner && expiryInfo && (expiryInfo.isGracePeriod || (expiryInfo.renewalUrgent && expiryInfo.daysUntilExpiry !== null)) && (
+                <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 space-y-2 relative">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                        {expiryInfo.isGracePeriod ? "Plan Expired" : "Renew your plan"}
+                      </p>
+                      <p className="text-[11px] text-amber-700/85 dark:text-amber-200/85">
+                        {expiryInfo.isGracePeriod
+                          ? "Your plan ended. Renew now to keep your data."
+                          : `Your plan ends in ${expiryInfo.daysUntilExpiry} ${expiryInfo.daysUntilExpiry === 1 ? "day" : "days"}.`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDismissedExpiryBanner(true);
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("renewalBannerDismissed"));
+                        }
+                        invalidateClientCache(["retention", "subscription", "profile"]);
+                        fetch("/api/user/profile", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ renewalBannerDismissed: true }),
+                        }).catch(() => {});
+                      }}
+                      className="p-1 rounded-lg text-amber-700/70 dark:text-amber-300/70 hover:text-foreground hover:bg-amber-500/20 transition-colors cursor-pointer shrink-0"
+                      aria-label="Dismiss renewal banner"
+                      title="Dismiss"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <Link
                     href="/pricing"

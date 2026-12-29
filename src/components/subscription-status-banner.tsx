@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, Clock, ShieldAlert, Sparkles, X, ChevronRight, Database, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { dedupedFetch } from "@/lib/client-cache";
+import { dedupedFetch, invalidateClientCache } from "@/lib/client-cache";
 import { playSound } from "@/lib/sound";
 
 interface RetentionData {
@@ -18,6 +18,7 @@ interface RetentionData {
   tradesAtRiskCount: number;
   lockedTradesCount?: number;
   lockedScreenshotsCount?: number;
+  renewalBannerDismissed?: boolean;
 }
 
 export function SubscriptionStatusBanner() {
@@ -35,6 +36,9 @@ export function SubscriptionStatusBanner() {
         });
         if (json && typeof json === "object" && "tier" in json) {
           setData(json);
+          if (json.renewalBannerDismissed) {
+            setDismissed(true);
+          }
         } else {
           setData(null);
         }
@@ -50,7 +54,24 @@ export function SubscriptionStatusBanner() {
       }
     }
     fetchStatus();
+    const onDismissed = () => setDismissed(true);
+    window.addEventListener("renewalBannerDismissed", onDismissed);
+    return () => window.removeEventListener("renewalBannerDismissed", onDismissed);
   }, []);
+
+  const handleDismiss = () => {
+    playSound("click");
+    setDismissed(true);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("renewalBannerDismissed"));
+    }
+    invalidateClientCache(["retention", "subscription", "profile"]);
+    fetch("/api/user/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ renewalBannerDismissed: true }),
+    }).catch(() => {});
+  };
 
   if (loading || !data || dismissed) return null;
 
@@ -108,6 +129,15 @@ export function SubscriptionStatusBanner() {
               >
                 Policy FAQ
               </Link>
+              <button
+                type="button"
+                onClick={handleDismiss}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-manipulation"
+                aria-label="Dismiss renewal banner"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </motion.div>
@@ -152,11 +182,10 @@ export function SubscriptionStatusBanner() {
                 Renew Plan
               </Link>
               <button
-                onClick={() => {
-                  playSound("click");
-                  setDismissed(true);
-                }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-manipulation"
+                type="button"
+                onClick={handleDismiss}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-manipulation"
+                aria-label="Dismiss renewal banner"
                 title="Dismiss"
               >
                 <X className="w-4 h-4" />
@@ -210,11 +239,10 @@ export function SubscriptionStatusBanner() {
                 Unlock Data
               </Link>
               <button
-                onClick={() => {
-                  playSound("click");
-                  setDismissed(true);
-                }}
-                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-manipulation"
+                type="button"
+                onClick={handleDismiss}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-manipulation"
+                aria-label="Dismiss renewal banner"
                 title="Dismiss"
               >
                 <X className="w-4 h-4" />
