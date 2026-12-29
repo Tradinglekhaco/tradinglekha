@@ -7,7 +7,7 @@ import { BlogIndexClient } from "./blog-client";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Blog | Tradinglekha — Free Trading Journal for Traders",
+  title: "Blog | Tradinglekha | Free Trading Journal for Traders",
   description:
     "Actionable playbooks on trading discipline, risk management, broker CSV analytics, and eliminating emotional leaks.",
   keywords: [

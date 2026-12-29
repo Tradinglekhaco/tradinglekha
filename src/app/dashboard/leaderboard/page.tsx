@@ -1236,10 +1236,10 @@ export default function LeaderboardPage() {
                         </div>
                         <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Rank Score
+                            Discipline Score
                           </span>
-                          <span className={`text-xl font-extrabold block tabular-nums ${getScoreColorClass(selectedTrader.rankingScore ?? selectedTrader.disciplineScore)}`}>
-                            {formatScore(selectedTrader.rankingScore ?? selectedTrader.disciplineScore)}
+                          <span className={`text-xl font-extrabold block tabular-nums ${getScoreColorClass(selectedTrader.disciplineScore)}`}>
+                            {formatScore(selectedTrader.disciplineScore)}
                             <span className="text-xs font-medium text-muted-foreground">/100</span>
                           </span>
                         </div>

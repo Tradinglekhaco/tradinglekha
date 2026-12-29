@@ -58,6 +58,21 @@ const CATEGORIES = [
   "Others",
 ];
 
+const TOPIC_ATTRIBUTE_OPTIONS = [
+  "Discipline Score",
+  "Trading Psychology",
+  "Risk Management",
+  "Position Sizing",
+  "Execution Audit",
+  "Revenge Trading",
+  "Nifty F&O",
+  "Options Trading",
+  "Price Action",
+  "Broker CSV Sync",
+  "Forex",
+  "Crypto",
+];
+
 function FieldNote({ children }: { children: React.ReactNode }) {
   return (
     <p className="text-[11px] text-muted-foreground leading-relaxed mt-1">
@@ -572,17 +587,47 @@ export default function AdminBlogStudioPage() {
             <div>
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Tag size={12} className="text-emerald-500" />
-                7. Highlighted Tags / Attributes
+                7. Topics &amp; Attributes
               </label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {TOPIC_ATTRIBUTE_OPTIONS.map((topic) => {
+                  const currentList = tagsInput
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  const active = currentList.some(
+                    (t) => t.toLowerCase() === topic.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => {
+                        const next = active
+                          ? currentList.filter((t) => t.toLowerCase() !== topic.toLowerCase())
+                          : [...currentList, topic];
+                        setTagsInput(next.join(", "));
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40"
+                          : "bg-secondary/50 text-muted-foreground border-border hover:text-foreground"
+                      }`}
+                    >
+                      {topic}
+                    </button>
+                  );
+                })}
+              </div>
               <input
                 type="text"
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
-                placeholder="Discipline Score, Nifty F&O, Position Sizing, Execution Audit"
-                className="mt-1.5 w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-emerald-500"
+                placeholder="Click topics above or type custom ones (comma-separated)"
+                className="mt-2 w-full h-10 px-3 rounded-xl border border-border bg-background text-xs outline-none focus:border-emerald-500"
               />
               <FieldNote>
-                Write the most popular topic tags readers use to filter posts (comma-separated, 3–6 tags).
+                Choose preset topics &amp; attributes above or enter custom comma-separated ones.
               </FieldNote>
             </div>
 

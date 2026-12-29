@@ -12,10 +12,11 @@ import {
 export const dynamic = "force-dynamic";
 
 function normalizeList(input: unknown, prefixHash = false): string[] {
+  const splitPattern = prefixHash ? /[\s,\n]+/ : /[,\n]+/;
   const rawList = Array.isArray(input)
-    ? input.map((item) => String(item))
+    ? input.flatMap((item) => String(item).split(splitPattern))
     : typeof input === "string"
-    ? input.split(/[,\n]+/)
+    ? input.split(splitPattern)
     : [];
 
   const cleaned = rawList

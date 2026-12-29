@@ -169,18 +169,18 @@ export default async function BlogArticlePage({
 
           {/* Tags, Hashtags & Highlighted Keywords */}
           {(post.tags.length > 0 || post.hashtags.length > 0 || post.seoKeywords.length > 0) && (
-            <div className="rounded-2xl border border-border/70 bg-card/70 p-5 sm:p-6 space-y-4">
+            <div className="rounded-2xl border border-border/70 bg-card/70 p-4 sm:p-6 space-y-4 min-w-0 overflow-hidden">
               {post.tags.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                    <Tag size={11} className="text-emerald-500" />
+                    <Tag size={11} className="text-emerald-500 shrink-0" />
                     Topics &amp; Attributes
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 max-w-full">
                     {post.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="px-2.5 py-1 rounded-lg bg-secondary border border-border text-xs font-medium text-foreground"
+                        className="px-2.5 py-1 rounded-lg bg-secondary border border-border text-xs font-medium text-foreground max-w-full break-words [overflow-wrap:anywhere]"
                       >
                         {tag}
                       </span>
@@ -190,16 +190,16 @@ export default async function BlogArticlePage({
               )}
 
               {post.hashtags.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                    <Hash size={11} className="text-emerald-500" />
+                    <Hash size={11} className="text-emerald-500 shrink-0" />
                     Hashtags
                   </span>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-x-2.5 gap-y-1.5 max-w-full">
                     {post.hashtags.map((tag) => (
                       <span
                         key={tag}
-                        className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400"
+                        className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 max-w-full break-all [overflow-wrap:anywhere]"
                       >
                         {tag}
                       </span>
@@ -217,7 +217,7 @@ export default async function BlogArticlePage({
                 Ready to audit your own trading discipline?
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Start your Free Trading Journal for Traders — import broker CSVs and track your 6-pillar execution score.
+                Start your Free Trading Journal for Traders to import broker CSVs and track your 6-pillar execution score.
               </p>
             </div>
             <Link
