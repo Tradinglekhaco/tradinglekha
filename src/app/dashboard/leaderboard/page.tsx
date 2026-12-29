@@ -1094,7 +1094,9 @@ export default function LeaderboardPage() {
                         <span className={`text-xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}`}>
                           {formatScore(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}
                         </span>
-                        <span className="text-[9px] text-muted-foreground leading-none">Your score</span>
+                        <span className="text-[9px] text-muted-foreground leading-none">
+                          {currentUserEntry.rankingScore != null ? "Rank score" : "Discipline score"}
+                        </span>
                       </div>
                     </div>
 
@@ -1125,7 +1127,9 @@ export default function LeaderboardPage() {
                       <span className={`text-2xl font-extrabold font-mono leading-none tabular-nums block ${getScoreColorClass(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}`}>
                         {formatScore(currentUserEntry.rankingScore ?? currentUserEntry.disciplineScore)}
                       </span>
-                      <span className="text-[10px] text-muted-foreground leading-none">Your score</span>
+                      <span className="text-[10px] text-muted-foreground leading-none">
+                        {currentUserEntry.rankingScore != null ? "Rank score" : "Discipline score"}
+                      </span>
                     </div>
                   </div>
                 </button>
