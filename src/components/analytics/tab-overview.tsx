@@ -101,7 +101,8 @@ export function TabOverview({
     });
 
     const totalTrades = trades.length;
-    const winRate = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
+    const decidedTrades = winCount + lossCount;
+    const winRate = decidedTrades > 0 ? (winCount / decidedTrades) * 100 : 0;
     const profitFactor =
       grossLoss === 0
         ? grossProfit > 0

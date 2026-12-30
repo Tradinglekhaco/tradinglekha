@@ -239,8 +239,15 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         // Pro-rate fees
         const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 1;
         const fillFeeRatio = fillRemaining > 0 ? matchQty / fillRemaining : 1;
-        const matchFees = Number(((head.fees * headFeeRatio) + ((fill.fees || 0) * fillFeeRatio)).toFixed(2));
-        const netPnl = Number((grossPnl - matchFees).toFixed(2));
+        let matchFees = Number(((head.fees * headFeeRatio) + ((fill.fees || 0) * fillFeeRatio)).toFixed(2));
+        let netPnl = Number((grossPnl - matchFees).toFixed(2));
+        // If broker provides NetProfits (e.g. Bitget) without a separate Fee column, preserve NetProfits and derive fees
+        if (matchFees === 0 && fill.reportedNetPnl != null && fill.reportedNetPnl !== 0) {
+          netPnl = Number((fill.reportedNetPnl * (matchQty / fill.quantity)).toFixed(2));
+          if (grossPnl > netPnl) {
+            matchFees = Number((grossPnl - netPnl).toFixed(2));
+          }
+        }
 
         const combinedId = (head.tradeId || head.orderId) && (fill.tradeId || fill.orderId)
           ? `${head.tradeId || head.orderId}-${fill.tradeId || fill.orderId}`

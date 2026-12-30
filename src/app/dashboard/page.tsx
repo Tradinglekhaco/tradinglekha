@@ -671,7 +671,8 @@ export default function Home() {
     const winningTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) > 0);
     const losingTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) < 0);
     const breakEvenTrades = displayTrades.filter((t: any) => Number(t.realizedPnl) === 0);
-    const activeWinRate = displayTrades.length > 0 ? (winningTrades.length / displayTrades.length) * 100 : 0;
+    const decidedCount = winningTrades.length + losingTrades.length;
+    const activeWinRate = decidedCount > 0 ? (winningTrades.length / decidedCount) * 100 : 0;
     const activeGrossProfit = winningTrades.reduce((acc: number, t: any) => acc + Number(t.realizedPnl), 0);
     const activeGrossLoss = losingTrades.reduce((acc: number, t: any) => acc + Math.abs(Number(t.realizedPnl)), 0);
     const pfValue = activeGrossLoss > 0 ? Number((activeGrossProfit / activeGrossLoss).toFixed(2)) : (activeGrossProfit > 0 ? 99.99 : 0);

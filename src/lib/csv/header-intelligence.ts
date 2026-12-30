@@ -816,7 +816,10 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "netprofit" ||
       compact === "netprofits" ||
       compact === "netpl" ||
-      compact === "netresult" ||
+      compact === "netresult"
+    ) {
+      scores.netPnl[i] += 130;
+    } else if (
       compact === "realizedpnl" ||
       compact === "realisedpnl" ||
       compact === "realizedprofit" ||
@@ -824,7 +827,7 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "realizedpl" ||
       compact === "realisedpl"
     ) {
-      scores.netPnl[i] += 120;
+      scores.netPnl[i] += 115;
     } else if ((tokens.includes("net") || tokens.includes("realized") || tokens.includes("realised")) && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl") || tokens.includes("result"))) {
       scores.netPnl[i] += 110;
     }
