@@ -451,6 +451,24 @@ function run() {
   assert.equal(oandaMatched[0].grossPnl, 53.21);
   assert.equal(oandaMatched[0].realizedPnl, 52.53);
 
+  // 13. Partial-closure fee allocation (two 1-unit entries closed by one 2-unit fill with fee=2 -> total fees MUST be 2, not 3)
+  const partialCloseMatched = matchOrderExecutions([
+    { rowNumber: 1, symbol: "AAPL", side: "BUY", quantity: 1, price: 100, timestamp: "2026-11-01 10:00:00", fees: 0, accountTag: "A1" },
+    { rowNumber: 2, symbol: "AAPL", side: "BUY", quantity: 1, price: 102, timestamp: "2026-11-01 10:05:00", fees: 0, accountTag: "A1" },
+    { rowNumber: 3, symbol: "AAPL", side: "SELL", quantity: 2, price: 105, timestamp: "2026-11-01 10:10:00", fees: 2, accountTag: "A1" },
+  ]);
+  assert.equal(partialCloseMatched.length, 2);
+  assert.equal(partialCloseMatched[0].fees! + partialCloseMatched[1].fees!, 2);
+
+  // 14. Account isolation (same symbol on two different accounts never cross-matches)
+  const isoMatched = matchOrderExecutions([
+    { rowNumber: 1, symbol: "BTCUSDT", side: "BUY", quantity: 1, price: 90000, timestamp: "2026-11-01 10:00:00", accountTag: "ACCT-1" },
+    { rowNumber: 2, symbol: "BTCUSDT", side: "SELL", quantity: 1, price: 91000, timestamp: "2026-11-01 10:05:00", accountTag: "ACCT-2" },
+  ]);
+  assert.equal(isoMatched.length, 2);
+  assert.equal(isoMatched[0].exitPrice, null);
+  assert.equal(isoMatched[1].exitPrice, null);
+
   console.log("All TLParser tests passed!");
 }
 

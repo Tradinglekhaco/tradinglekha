@@ -139,21 +139,26 @@ interface OpenInventoryItem {
 export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[] {
   if (fills.length === 0) return [];
 
-  // Group fills by instrument symbol
+  // Group fills by account + broker + currency + instrument symbol so separate accounts never cross-match
   const symbolGroups = new Map<string, RawExecutionFill[]>();
   for (const fill of fills) {
     const sym = fill.symbol.toUpperCase().trim();
-    if (!symbolGroups.has(sym)) {
-      symbolGroups.set(sym, []);
+    const acct = (fill.accountTag || "").trim();
+    const ccy = (fill.currency || "").trim();
+    const brk = (fill.brokerName || "").trim();
+    const key = `${acct}|${brk}|${ccy}|${sym}`;
+    if (!symbolGroups.has(key)) {
+      symbolGroups.set(key, []);
     }
-    symbolGroups.get(sym)!.push(fill);
+    symbolGroups.get(key)!.push(fill);
   }
 
   const resultTrades: ParsedCsvTrade[] = [];
   let tradeIndex = 1;
 
-  // Process each symbol group independently
-  for (const [symbol, groupFills] of symbolGroups.entries()) {
+  // Process each isolated inventory group independently
+  for (const [, groupFills] of symbolGroups.entries()) {
+    const symbol = groupFills[0].symbol.toUpperCase().trim();
     // Sort chronologically by timestamp, then by original row order
     const sorted = [...groupFills].sort((a, b) => {
       const tA = new Date(a.timestamp || 0).getTime();
@@ -187,6 +192,9 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
       if (fill.quantity <= 0 || fill.price <= 0) continue;
 
       let fillRemaining = fill.quantity;
+      let fillRemainingFees = fill.fees || 0;
+      let reportedGrossRemaining = fill.reportedGrossPnl ?? null;
+      let reportedNetRemaining = fill.reportedNetPnl ?? null;
       const fillSide = fill.side;
 
       // If queue is empty or inventory is on the same side, accumulate position
@@ -198,7 +206,7 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           timestamp: fill.timestamp,
           orderId: fill.orderId,
           tradeId: fill.tradeId,
-          fees: fill.fees || 0,
+          fees: fillRemainingFees,
           rowNumber: fill.rowNumber,
           brokerName: fill.brokerName,
           assetClass: fill.assetClass,
@@ -229,23 +237,31 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           ? Number(((exitPrice - entryPrice) * matchQty * mult).toFixed(2))
           : Number(((entryPrice - exitPrice) * matchQty * mult).toFixed(2));
 
-        // Prefer broker-reported realized P&L on the closing fill when present (handles FX lot/quote conversions like Oanda)
-        const reportedGross =
-          fill.reportedGrossPnl != null && fill.reportedGrossPnl !== 0
-            ? Number((fill.reportedGrossPnl * (matchQty / fill.quantity)).toFixed(2))
-            : null;
+        // Allocate reported P&L and fees proportionally over remaining quantity (never overcharge on partial closes)
+        const fillShareRatio = fillRemaining > 0 ? matchQty / fillRemaining : 0;
+        const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 0;
+
+        let reportedGross: number | null = null;
+        if (reportedGrossRemaining != null && reportedGrossRemaining !== 0) {
+          const share = reportedGrossRemaining * fillShareRatio;
+          reportedGross = Number(share.toFixed(2));
+          reportedGrossRemaining -= share;
+        }
         const grossPnl = reportedGross !== null ? reportedGross : calcGrossPnl;
 
-        // Pro-rate fees
-        const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 1;
-        const fillFeeRatio = fillRemaining > 0 ? matchQty / fillRemaining : 1;
-        let matchFees = Number(((head.fees * headFeeRatio) + ((fill.fees || 0) * fillFeeRatio)).toFixed(2));
+        const headFeeShare = head.fees * headFeeRatio;
+        const fillFeeShare = fillRemainingFees * fillShareRatio;
+        let matchFees = Number((headFeeShare + fillFeeShare).toFixed(2));
         let netPnl = Number((grossPnl - matchFees).toFixed(2));
-        // If broker provides NetProfits (e.g. Bitget) without a separate Fee column, preserve NetProfits and derive fees
-        if (matchFees === 0 && fill.reportedNetPnl != null && fill.reportedNetPnl !== 0) {
-          netPnl = Number((fill.reportedNetPnl * (matchQty / fill.quantity)).toFixed(2));
-          if (grossPnl > netPnl) {
-            matchFees = Number((grossPnl - netPnl).toFixed(2));
+
+        if (reportedNetRemaining != null && reportedNetRemaining !== 0) {
+          const netShare = reportedNetRemaining * fillShareRatio;
+          reportedNetRemaining -= netShare;
+          if (matchFees === 0) {
+            netPnl = Number(netShare.toFixed(2));
+            if (grossPnl > netPnl) {
+              matchFees = Number((grossPnl - netPnl).toFixed(2));
+            }
           }
         }
 
@@ -286,8 +302,9 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         });
 
         head.remainingQty -= matchQty;
-        head.fees = Math.max(0, head.fees - (head.fees * headFeeRatio));
+        head.fees = Math.max(0, head.fees - headFeeShare);
         fillRemaining -= matchQty;
+        fillRemainingFees = Math.max(0, fillRemainingFees - fillFeeShare);
 
         if (head.remainingQty <= 0.000001) {
           openQueue.shift();
@@ -303,7 +320,7 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           timestamp: fill.timestamp,
           orderId: fill.orderId,
           tradeId: fill.tradeId,
-          fees: fill.fees ? fill.fees * (fillRemaining / fill.quantity) : 0,
+          fees: fillRemainingFees,
           rowNumber: fill.rowNumber,
           brokerName: fill.brokerName,
           assetClass: fill.assetClass,

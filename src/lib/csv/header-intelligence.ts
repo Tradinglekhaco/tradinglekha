@@ -595,7 +595,9 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 4. ENTRY_TIME Scoring (Full Datetime > Date > Generic Time)
-    if (
+    if (compact === "filledtime" || compact.startsWith("filledtimeutc")) {
+      scores.entryTime[i] += 125; // Prefer Filled Time over Placed Time (Webull)
+    } else if (
       compact === "entrydatetime" ||
       compact === "opendatetime" ||
       compact === "openingdatetime" ||
@@ -610,7 +612,6 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "orderexecutiontime" ||
       compact === "tradetime" ||
       compact === "placedtime" ||
-      compact === "filledtime" ||
       compact === "openedat" ||
       compact === "entryat" ||
       compact === "transactiontime" ||
@@ -621,7 +622,6 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "dateist" ||
       compact === "updatedatetimee" ||
       compact === "updatedatetime" ||
-      compact.startsWith("filledtimeutc") ||
       compact.startsWith("timeutc")
     ) {
       scores.entryTime[i] += 115;
@@ -828,6 +828,13 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "realisedpl"
     ) {
       scores.netPnl[i] += 115;
+    } else if (
+      compact === "pnl" &&
+      compactHeaders.includes("instrumentname") &&
+      compactHeaders.includes("positioncreatetime") &&
+      compactHeaders.includes("pnlratio")
+    ) {
+      scores.netPnl[i] += 125; // OKX Position History `Pnl` is already net of fees
     } else if ((tokens.includes("net") || tokens.includes("realized") || tokens.includes("realised")) && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl") || tokens.includes("result"))) {
       scores.netPnl[i] += 110;
     }
@@ -837,6 +844,13 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
 
     // 9b. GROSS PROFIT / PNL Scoring
     if (
+      compact === "pnl" &&
+      compactHeaders.includes("instrumentname") &&
+      compactHeaders.includes("positioncreatetime") &&
+      compactHeaders.includes("pnlratio")
+    ) {
+      scores.profitOrPnl[i] -= 1000;
+    } else if (
       compact === "profit" ||
       compact === "grosspnl" ||
       compact === "grossprofit" ||
@@ -888,14 +902,15 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "orderid" ||
       compact === "fillid" ||
       compact === "transactid" ||
-      compact === "position" ||
       compact === "positionid" ||
       compact === "ticketid" ||
       compact === "orderno" ||
       compact === "tradeno" ||
       compact === "tradenumber"
     ) {
-      scores.brokerTradeId[i] += 100;
+      scores.brokerTradeId[i] += 110;
+    } else if (compact === "position" && !(compactHeaders.includes("instrument") && compactHeaders.includes("cashflow"))) {
+      scores.brokerTradeId[i] += 95;
     } else if (compact === "id" && !tokens.includes("account")) {
       scores.brokerTradeId[i] += 80;
     }
@@ -967,7 +982,9 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 13. FEES Scoring
-    if (
+    if (compact === "feescharged" || compact === "totalcharges") {
+      scores.fees[i] += 115; // Prefer total/charged fees over Maker/Taker breakdown
+    } else if (
       compact === "fees" ||
       compact === "fee" ||
       compact === "commission" ||
@@ -977,12 +994,10 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "commfee" ||
       compact === "ibcommission" ||
       compact === "execfee" ||
-      compact === "totalcharges" ||
       compact === "feesandorspread" ||
       compact === "feeinr" ||
       compact === "feespaid" ||
       compact === "feecharged" ||
-      compact === "feescharged" ||
       compact === "feeamount" ||
       compact === "tradingfee" ||
       compact === "makerfees" ||

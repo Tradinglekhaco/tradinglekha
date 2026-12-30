@@ -1054,6 +1054,10 @@ export function parseTlBuffer(
       "Day/month order cannot be proven from this file (every date has day and month 12 or less). Choose DD/MM or MM/DD at the top and it will import."
     );
   }
+  if (map.entry_dt == null && map.entry_d == null && map.entry_t != null) {
+    map.entry_dt = map.entry_t;
+    delete map.entry_t;
+  }
   if (map.entry_dt == null && map.entry_d == null) {
     out.error = "No entry date/time column found";
     return out;
@@ -1109,7 +1113,8 @@ export function parseTlBuffer(
 
     if (
       !(sym || id) ||
-      /^(sub)?total|^grand total|^sum$/i.test(sym || id) ||
+      /^(sub)?total|^grand total|^sum$|^total net p&l/i.test(sym || id) ||
+      /^total net p&l/i.test(firstNonEmpty) ||
       (firstCol === "" && !ent.ok)
     ) {
       out.skipped.push({ row: row.row, text: r.join(delim).slice(0, 120), why: "summary or footer row" });
@@ -1175,9 +1180,15 @@ export function parseTlBuffer(
     row.result = normResult(g(r, "result"));
 
     const binary = /binary/i.test(row.market) || !!(N.stake && N.payout_rate);
+    const isExecutionFill =
+      map.exit_dt == null &&
+      map.exit_d == null &&
+      map.exit_price == null &&
+      map.gross_pnl == null &&
+      map.net_pnl == null;
     if (!binary && row.side !== "BUY" && row.side !== "SELL") E(`side not recognised: "${g(r, "side")}"`);
     if (!binary && !N.quantity) E("quantity missing");
-    if (!N.gross_pnl && !N.net_pnl) E("no profit/loss amount in this row");
+    if (!isExecutionFill && !N.gross_pnl && !N.net_pnl) E("no profit/loss amount in this row");
     if (!N.gross_pnl && N.net_pnl) {
       row.gross_pnl = { ...add(N.net_pnl, N.fees || ZERO), derived: true };
       W("gross_pnl derived exactly from net + fees (not in file)");
