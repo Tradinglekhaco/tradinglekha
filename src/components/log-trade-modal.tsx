@@ -54,6 +54,7 @@ import { TradeScreenshotModal } from "@/components/trade-screenshot-modal";
 import { detectBrokerFromHeadersAndSymbols, classifyCsvHeaders } from "@/lib/csv/header-intelligence";
 import { isExecutionLogCsv, matchOrderExecutions, RawExecutionFill } from "@/lib/csv/order-matcher";
 import JSZip from "jszip";
+import { extractXlsxRows, rowsToCsvText, extractPdfStatementRows } from "@/lib/csv/xlsx-reader";
 import {
   decodeBuffer,
   detectDelim,
@@ -1750,8 +1751,18 @@ export function LogTradeModal({
 
     const htmlMode = isHtmlStatement(content);
     const delimiter = htmlMode ? "\t" : detectDelim(content);
-    const allRows = htmlMode ? extractHtmlTableRows(content) : parseCSV(content, delimiter);
+    let allRows = htmlMode ? extractHtmlTableRows(content) : parseCSV(content, delimiter);
     if (allRows.length === 0) throw new Error("File is empty. No trades found.");
+
+    // Headerless Sterling Trader Pro (.txt): 11/02/2026,13:12:00,AAPL,25,234.15,Sell
+    if (
+      allRows[0].length === 6 &&
+      /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(tlCleanCell(allRows[0][0])) &&
+      /^\d{1,2}:\d{2}(:\d{2})?$/.test(tlCleanCell(allRows[0][1])) &&
+      /^(BUY|SELL|SS|SLD|BOT|BC|SLD SHRT)$/i.test(tlCleanCell(allRows[0][5]))
+    ) {
+      allRows = [["Date", "Time", "Symbol", "Quantity", "Price", "Side"], ...allRows];
+    }
 
     // Build TLParser normalized alias lookup for header discovery up to row 40
     const tlLook: Record<string, string> = {};
@@ -2041,6 +2052,10 @@ export function LogTradeModal({
         sideVal = cleanCell(row[compactHeaders.indexOf("action")]).toUpperCase();
       } else if (compactHeaders.includes("transcode")) {
         sideVal = cleanCell(row[compactHeaders.indexOf("transcode")]).toUpperCase();
+      } else if (compactHeaders.includes("botsld")) {
+        sideVal = cleanCell(row[compactHeaders.indexOf("botsld")]).toUpperCase();
+      } else if (compactHeaders.includes("transactiontype")) {
+        sideVal = cleanCell(row[compactHeaders.indexOf("transactiontype")]).toUpperCase();
       } else if (compactHeaders.includes("bs")) {
         sideVal = cleanCell(row[compactHeaders.indexOf("bs")]).toUpperCase();
       } else if (compactHeaders.includes("result") && fileName.toLowerCase().includes("iqoption")) {
@@ -2055,6 +2070,9 @@ export function LogTradeModal({
         sideVal.includes("BUY") ||
         sideVal === "1" ||
         sideVal === "B" ||
+        sideVal === "BOT" ||
+        sideVal === "BTO" ||
+        sideVal === "BTC" ||
         sideVal.includes("CALL") ||
         sideVal.includes("CE") ||
         sideVal.includes("UP")
@@ -2065,6 +2083,8 @@ export function LogTradeModal({
         sideVal.includes("SHORT") ||
         sideVal === "-1" ||
         sideVal === "S" ||
+        sideVal === "SLD" ||
+        sideVal === "SS" ||
         sideVal.includes("PUT") ||
         sideVal.includes("PE") ||
         sideVal.includes("DOWN") ||
@@ -2073,6 +2093,25 @@ export function LogTradeModal({
         sideVal.includes("STO")
       ) {
         detectedSide = "SHORT";
+      }
+
+      // MEXC / Position-Direction execution logs: Direction is Long/Short on BOTH open and close;
+      // Closing PNL != 0 (or Open/Close == Close) indicates the closing leg, which has the opposite execution side.
+      if (
+        (sideVal === "LONG" || sideVal === "SHORT") &&
+        colMap.exitPrice === -1 &&
+        colMap.exitTime === -1
+      ) {
+        const closingPnlIdx = compactHeaders.indexOf("closingpnl");
+        const openCloseIdx = compactHeaders.indexOf("openclose");
+        const isClosingLeg =
+          (closingPnlIdx !== -1 && (cleanNum(row[closingPnlIdx]) ?? 0) !== 0) ||
+          (openCloseIdx !== -1 && /close/i.test(cleanCell(row[openCloseIdx])));
+        if (isClosingLeg) {
+          detectedSide = sideVal === "LONG" ? "SHORT" : "LONG";
+        } else if (closingPnlIdx !== -1 || openCloseIdx !== -1) {
+          detectedSide = sideVal === "LONG" ? "LONG" : "SHORT";
+        }
       }
 
       // Extract symbol
@@ -2084,6 +2123,12 @@ export function LogTradeModal({
           rawSymbol = m[1];
           if (act.toUpperCase().startsWith("SELL")) detectedSide = "SHORT";
         }
+      }
+      // BitMEX WalletHistory: symbol is embedded in `text` ("Realised PNL for ETHUSDT")
+      if (!rawSymbol && compactHeaders.includes("text")) {
+        const txtVal = cleanCell(row[compactHeaders.indexOf("text")]);
+        const m = txtVal.match(/Realised\s+PNL\s+for\s+([A-Za-z0-9/_-]+)/i);
+        if (m) rawSymbol = m[1];
       }
       if (!rawSymbol) {
         for (let c = 0; c < row.length; c++) {
@@ -2181,10 +2226,14 @@ export function LogTradeModal({
       if (extractedEntryPrice === null && compactHeaders.includes("avgprice")) {
         extractedEntryPrice = cleanNum(row[compactHeaders.indexOf("avgprice")]);
       }
-      // Groww: Price = Value / Qty
-      if (extractedEntryPrice === null && compactHeaders.includes("value") && rawSize && rawSize > 0) {
-        const valNum = cleanNum(row[compactHeaders.indexOf("value")]);
-        if (valNum !== null) extractedEntryPrice = Number((valNum / rawSize).toFixed(2));
+      // Groww / Mudrex: Price = Value / Qty or Amount / Qty
+      if (extractedEntryPrice === null && rawSize && rawSize > 0) {
+        if (compactHeaders.includes("value")) {
+          const valNum = cleanNum(row[compactHeaders.indexOf("value")]);
+          if (valNum !== null) extractedEntryPrice = Number((valNum / rawSize).toFixed(6));
+        } else if (rawStake !== null && rawStake > 0) {
+          extractedEntryPrice = Number((rawStake / rawSize).toFixed(6));
+        }
       }
 
       // Fees, Commission, Swap & Taxes extraction
@@ -2271,7 +2320,11 @@ export function LogTradeModal({
       const decFees = tlMk(BigInt(Math.round(extractedFees * 1000000)), 6);
       const decSwap = tlMk(BigInt(Math.round(extractedSwap * 1000000)), 6);
 
-      if (compactHeaders.includes("realizedprofit")) {
+      if (compactHeaders.includes("transacttype") && compactHeaders.includes("walletbalance") && rawStake !== null) {
+        // BitMEX WalletHistory: `amount` is the realized P&L in XBT
+        extractedPnl = rawStake;
+        extractedGrossPnl = rawStake;
+      } else if (compactHeaders.includes("realizedprofit")) {
         extractedPnl = cleanNum(row[compactHeaders.indexOf("realizedprofit")]);
       } else if (compactHeaders.includes("netprofit")) {
         extractedPnl = cleanNum(row[compactHeaders.indexOf("netprofit")]);
@@ -2545,6 +2598,7 @@ export function LogTradeModal({
             h === "ordertime" ||
             h === "filltime" ||
             h === "executiontime" ||
+            h === "exectime" ||
             h === "opentime" ||
             h === "entrytime" ||
             h === "entrytimeonly")
@@ -2569,6 +2623,19 @@ export function LogTradeModal({
       }
 
       const isTimeOnly = (v: string) => /^\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\s*(?:AM|PM|am|pm))?$/.test(v.trim());
+      if (rawEntryTime && isTimeOnly(rawEntryTime)) {
+        for (let c = 0; c < row.length; c++) {
+          if (c === colMap.entryTime || c === colMap.exitTime) continue;
+          const h = compactHeaders[c] || "";
+          if (h === "date" || h === "tradedate" || h === "td" || h === "entrydate" || h === "opendate" || h === "transactiondate") {
+            const dVal = cleanCell(row[c]);
+            if (dVal) {
+              rawEntryTime = `${dVal} ${rawEntryTime}`;
+              break;
+            }
+          }
+        }
+      }
       let normalizedEntryTime = "";
       let normalizedExitTime = "";
 
@@ -2683,6 +2750,9 @@ export function LogTradeModal({
           orderId: t.brokerTradeId || null,
           tradeId: t.brokerTradeId || null,
           fees: t.fees ?? 0,
+          reportedGrossPnl: t.grossPnl,
+          reportedNetPnl: t.realizedPnl,
+          sideUnknown: colMap.side === -1,
           brokerName: t.brokerName || finalBroker,
           assetClass: t.assetClass,
           currency: t.currency,
@@ -3465,11 +3535,37 @@ export function LogTradeModal({
           for (const entryPath of names) {
             const zEntry = zip.files[entryPath];
             if (zEntry.dir || /(^|\/)(__MACOSX|\.)/.test(entryPath)) continue;
-            if (!/\.(csv|tsv|txt|html|htm)$/i.test(entryPath)) continue;
-            const entryBuf = await zEntry.async("arraybuffer");
-            entries.push({ name: entryPath, buf: entryBuf });
+            if (!/\.(csv|tsv|txt|html|htm|xlsx|pdf)$/i.test(entryPath)) continue;
+            let entryBuf = await zEntry.async("arraybuffer");
+            let entryName = entryPath;
+            if (/\.xlsx$/i.test(entryPath)) {
+              const xRows = await extractXlsxRows(entryBuf);
+              if (xRows.length > 0) {
+                entryBuf = new TextEncoder().encode(rowsToCsvText(xRows)).buffer;
+                entryName = entryPath.replace(/\.xlsx$/i, ".csv");
+              }
+            } else if (/\.pdf$/i.test(entryPath)) {
+              const pRows = await extractPdfStatementRows(entryBuf);
+              if (pRows.length > 0) {
+                entryBuf = new TextEncoder().encode(rowsToCsvText(pRows)).buffer;
+                entryName = entryPath.replace(/\.pdf$/i, ".csv");
+              }
+            }
+            entries.push({ name: entryName, buf: entryBuf });
             if (!validationText) validationText = decodeBuffer(entryBuf);
           }
+        } else if (/\.xlsx$/i.test(file.name)) {
+          const xRows = await extractXlsxRows(buf);
+          const csvText = rowsToCsvText(xRows);
+          const csvBuf = new TextEncoder().encode(csvText).buffer;
+          entries.push({ name: file.name, buf: csvBuf });
+          if (!validationText) validationText = csvText;
+        } else if (/\.pdf$/i.test(file.name)) {
+          const pRows = await extractPdfStatementRows(buf);
+          const csvText = rowsToCsvText(pRows);
+          const csvBuf = new TextEncoder().encode(csvText).buffer;
+          entries.push({ name: file.name, buf: csvBuf });
+          if (!validationText) validationText = csvText;
         } else if (/\.(csv|tsv|txt|html|htm)$/i.test(file.name)) {
           entries.push({ name: file.name, buf });
           if (!validationText) validationText = decodeBuffer(buf);
@@ -3477,7 +3573,7 @@ export function LogTradeModal({
       }
 
       if (entries.length === 0) {
-        throw new Error("No CSV, TSV, TXT, or HTML statement files found.");
+        throw new Error("No CSV, TSV, TXT, XLSX, PDF, or HTML statement files found.");
       }
 
       csvBatchBuffersRef.current = entries;
@@ -3617,10 +3713,10 @@ export function LogTradeModal({
     if (isProcessing) return;
     const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
     if (dropped.length === 0) return;
-    const supported = dropped.filter((f) => /\.(csv|tsv|txt|html|htm|zip)$/i.test(f.name));
+    const supported = dropped.filter((f) => /\.(csv|tsv|txt|html|htm|xlsx|pdf|zip)$/i.test(f.name));
     if (supported.length === 0) {
       toast.error("Unsupported File Type", {
-        description: "Drop .csv, .tsv, .txt, .html/.htm (MT4/MT5), or .zip archive files.",
+        description: "Drop .csv, .tsv, .txt, .xlsx, .pdf, .html/.htm (MT4/MT5), or .zip archive files.",
       });
       return;
     }
@@ -5271,7 +5367,7 @@ export function LogTradeModal({
                         ref={csvInputRef}
                         onChange={handleCSVChange}
                         multiple
-                        accept=".csv,.tsv,.txt,.html,.htm,.zip,text/csv,text/html,application/zip"
+                        accept=".csv,.tsv,.txt,.xlsx,.pdf,.html,.htm,.zip,text/csv,text/html,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
                         className="hidden"
                       />
                       {csvTrades.length === 0 ? (

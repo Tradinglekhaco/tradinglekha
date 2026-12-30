@@ -409,6 +409,48 @@ function run() {
   assert.equal(restoredDraft.csvTrades[1].realizedPnl, -500);
   assert.equal(restoredDraft.csvTrades[1].payoutPercent, 88);
 
+  // 12. 43-broker expansion: Binance Futures (Realized Profit on execution log), Bitget, eToro, Sterling headerless, IBKR unsigned, Oanda PL
+  const binanceHeaders = ["Date(UTC)", "Pair", "Side", "Price", "Quantity", "Amount", "Fee", "Realized Profit"];
+  const binanceSample = [
+    ["2026-11-02 03:19:53", "DOGEUSDT", "Sell", "0.32095", "2000", "641.90", "0.2903", "0.00"],
+    ["2026-11-02 03:30:53", "DOGEUSDT", "Buy", "0.32405", "2000", "648.10", "0.2903", "-6.20"],
+  ];
+  const binMap = classifyCsvHeaders(binanceHeaders, binanceSample).colMap;
+  assert.equal(isExecutionLogCsv(binMap, "Binance"), true);
+
+  const bitgetHeaders = ["Date", "Order ID", "Direction", "Coin", "Futures", "order source", "Transaction type", "Price", "Average Price", "Order amount", "Executed", "Trading volume", "Realized P/L", "NetProfits", "Status"];
+  const bitgetMap = classifyCsvHeaders(bitgetHeaders, [["2026-11-04", "883941119", "Long", "BNB", "BNBUSDT", "Web", "Buy", "692.27", "692.27", "2.5", "2.5", "1730.67", "0.00", "0.00", "Filled"]]).colMap;
+  assert.equal(bitgetMap.side, 6); // Transaction type (Buy/Sell) beats Direction (Long/Short)
+  assert.equal(isExecutionLogCsv(bitgetMap, "Bitget"), true);
+
+  const etoroHeaders = ["Position ID", "Action", "Long / Short", "Amount", "Units / Contracts", "Open Date", "Close Date", "Leverage", "Spread Fees (USD)", "Market Spread (USD)", "Profit(USD)", "FX rate at open (USD)", "FX rate at close (USD)", "Open Rate", "Close Rate"];
+  const etoroMap = classifyCsvHeaders(etoroHeaders, [["880123230", "Buy TSLA", "Long", "1677.00", "5", "11/02/2026", "11/02/2026", "10", "1.83", "0.00", "-12.23", "1.00", "1.00", "335.40", "333.32"]]).colMap;
+  assert.equal(etoroMap.entryPrice, 13); // Open Rate, NOT FX rate at open
+  assert.equal(etoroMap.exitPrice, 14); // Close Rate, NOT FX rate at close
+  assert.equal(isExecutionLogCsv(etoroMap, "eToro"), false);
+
+  const sterlingRaw = "11/02/2026,13:12:00,AAPL,25,234.15,Sell\n11/02/2026,13:36:00,AAPL,25,232.58,Buy";
+  const sterlingRes = parseTlBuffer("078_Sterling-Trader-Pro_TradeHistory.txt", sterlingRaw);
+  assert.equal(sterlingRes.rows.length, 2);
+  assert.equal(sterlingRes.rows[0].symbol, "AAPL");
+  assert.equal(sterlingRes.rows[0].side, "SELL");
+
+  const ibkrMatched = matchOrderExecutions([
+    { rowNumber: 1, symbol: "TSLA", side: "BUY", quantity: 25, price: 342.94, timestamp: "2026-11-16 11:52:41", fees: 0.79, reportedGrossPnl: 0, sideUnknown: true, brokerName: "Interactive Brokers" },
+    { rowNumber: 2, symbol: "TSLA", side: "BUY", quantity: 25, price: 345.16, timestamp: "2026-11-16 12:09:41", fees: 0.79, reportedGrossPnl: -55.50, sideUnknown: true, brokerName: "Interactive Brokers" },
+  ]);
+  assert.equal(ibkrMatched.length, 1);
+  assert.equal(ibkrMatched[0].side, "SHORT");
+  assert.equal(ibkrMatched[0].grossPnl, -55.5);
+
+  const oandaMatched = matchOrderExecutions([
+    { rowNumber: 1, symbol: "GBPUSD", side: "SELL", quantity: 0.1, price: 1.26873, timestamp: "2026-11-09 00:00:00", fees: 0.34, reportedGrossPnl: 0, brokerName: "Oanda" },
+    { rowNumber: 2, symbol: "GBPUSD", side: "BUY", quantity: 0.1, price: 1.26334, timestamp: "2026-11-09 00:00:00", fees: 0.34, reportedGrossPnl: 53.21, brokerName: "Oanda" },
+  ]);
+  assert.equal(oandaMatched.length, 1);
+  assert.equal(oandaMatched[0].grossPnl, 53.21);
+  assert.equal(oandaMatched[0].realizedPnl, 52.53);
+
   console.log("All TLParser tests passed!");
 }
 

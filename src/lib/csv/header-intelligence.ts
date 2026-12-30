@@ -282,11 +282,44 @@ export function detectBrokerFromHeadersAndSymbols(
       ["icmarkets", "IC Markets"],
       ["pepperstone", "Pepperstone"],
       ["binance", "Binance"],
+      ["bitget", "Bitget"],
+      ["bitmex", "BitMEX"],
       ["bybit", "Bybit"],
       ["okx", "OKX"],
       ["coindcx", "CoinDCX"],
       ["coinswitch", "CoinSwitch"],
       ["coinbase", "Coinbase"],
+      ["deltaexchange", "Delta Exchange"],
+      ["deribit", "Deribit"],
+      ["gateio", "Gate.io"],
+      ["kucoin", "KuCoin"],
+      ["mexc", "MEXC"],
+      ["mudrex", "Mudrex"],
+      ["wazirx", "WazirX"],
+      ["zebpay", "ZebPay"],
+      ["charlesschwab", "Charles Schwab"],
+      ["dastrader", "DAS Trader Pro"],
+      ["dxtrade", "DXtrade"],
+      ["poweretrade", "Power E*TRADE"],
+      ["etrade", "E*TRADE"],
+      ["etoro", "eToro"],
+      ["fidelity", "Fidelity"],
+      ["lightspeed", "Lightspeed"],
+      ["motivewave", "MotiveWave"],
+      ["oanda", "Oanda"],
+      ["questrade", "Questrade"],
+      ["refinitiv", "Refinitiv Redi"],
+      ["sierrachart", "Sierra Chart"],
+      ["silexx", "Silexx"],
+      ["sterlingtrader", "Sterling Trader Pro"],
+      ["tc2000", "TC2000"],
+      ["tddirect", "TD Direct Investments"],
+      ["thinkorswim", "thinkorswim"],
+      ["tickblaze", "Tickblaze"],
+      ["tradelocker", "TradeLocker"],
+      ["tradestation", "TradeStation"],
+      ["tradezero", "TradeZero"],
+      ["tradier", "Tradier"],
       ["deriv", "Deriv"],
       ["iqoption", "IQ Option"],
       ["olymptrade", "Olymp Trade"],
@@ -448,7 +481,9 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
   const SYMBOL_PRIMARY = [
     "symbol", "tradingsymbol", "scrip", "scripname", "ticker", "instrument", "instrumentname",
     "stock", "stockname", "item", "contract", "contractname", "pair", "currencypair",
-    "security", "securityname", "securitydescription", "underlying", "coin", "product"
+    "security", "securityname", "securitydescription", "underlying", "coin", "product",
+    "symb", "sym", "crypto", "futurestradingpair", "coinorcryptopackname", "ulsymbol",
+    "marketsymbol", "futures"
   ];
   const SYMBOL_ASSET = ["asset", "assetname"];
   const SYMBOL_FALLBACK = ["market", "info"];
@@ -501,25 +536,34 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "openingprice" ||
       compact === "buyprice" ||
       compact === "avgprice" ||
+      compact === "averageprice" ||
       compact === "avgentryprice" ||
+      compact === "averageopenprice" ||
+      compact === "avgfilledprice" ||
       compact === "tradeprice" ||
-      compact === "fillprice"
+      compact === "fillprice" ||
+      compact === "execprice" ||
+      compact === "tprice" ||
+      compact === "priceattransaction" ||
+      compact === "avgpriceinr" ||
+      compact === "priceinr" ||
+      compact === "openrate"
     ) {
       scores.entryPrice[i] += 100;
     } else if ((tokens.includes("open") || tokens.includes("opening")) && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.entryPrice[i] += 95;
     } else if (tokens.includes("entry") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
       scores.entryPrice[i] += 95;
-    } else if ((tokens.includes("exec") || tokens.includes("execution") || tokens.includes("fill") || tokens.includes("trade") || tokens.includes("order")) && tokens.includes("price") && !tokens.includes("close") && !tokens.includes("exit")) {
+    } else if ((tokens.includes("exec") || tokens.includes("execution") || tokens.includes("fill") || tokens.includes("filled") || tokens.includes("trade") || tokens.includes("order")) && tokens.includes("price") && !tokens.includes("close") && !tokens.includes("exit")) {
       scores.entryPrice[i] += 90;
     } else if (tokens.includes("buy") && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("avg"))) {
       scores.entryPrice[i] += 95;
     } else if (compact === "open" || compact === "entry") {
       scores.entryPrice[i] += 70;
-    } else if ((compact === "price" || compact === "rate") && !tokens.includes("close") && !tokens.includes("closing") && !tokens.includes("exit") && !tokens.includes("payout")) {
+    } else if ((compact === "price" || compact === "rate") && !tokens.includes("close") && !tokens.includes("closing") && !tokens.includes("exit") && !tokens.includes("payout") && !tokens.includes("fee") && !tokens.includes("fx")) {
       scores.entryPrice[i] += 50;
     }
-    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id") || tokens.includes("payout")) {
+    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id") || tokens.includes("payout") || tokens.includes("fx") || tokens.includes("fee")) {
       scores.entryPrice[i] -= 1000;
     }
 
@@ -530,9 +574,11 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "closingprice" ||
       compact === "sellprice" ||
       compact === "avgexitprice" ||
+      compact === "averagecloseprice" ||
       compact === "closedprice" ||
       compact === "squareoffprice" ||
-      compact === "settleprice"
+      compact === "settleprice" ||
+      compact === "closerate"
     ) {
       scores.exitPrice[i] += 100;
     } else if ((tokens.includes("close") || tokens.includes("closing")) && (tokens.includes("price") || tokens.includes("rate") || tokens.includes("quote"))) {
@@ -544,7 +590,7 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     } else if (compact === "close" || compact === "exit") {
       scores.exitPrice[i] += 70;
     }
-    if (tokens.includes("open") || tokens.includes("opening") || tokens.includes("entry") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id") || tokens.includes("payout")) {
+    if (tokens.includes("open") || tokens.includes("opening") || tokens.includes("entry") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id") || tokens.includes("payout") || tokens.includes("fx") || tokens.includes("fee")) {
       scores.exitPrice[i] -= 1000;
     }
 
@@ -559,13 +605,24 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "entrytime" ||
       compact === "filltime" ||
       compact === "executiontime" ||
+      compact === "exectime" ||
       compact === "timestamp" ||
       compact === "orderexecutiontime" ||
       compact === "tradetime" ||
       compact === "placedtime" ||
       compact === "filledtime" ||
       compact === "openedat" ||
-      compact === "entryat"
+      compact === "entryat" ||
+      compact === "transactiontime" ||
+      compact === "transacttime" ||
+      compact === "positioncreatetime" ||
+      compact === "dateutc" ||
+      compact === "timeutc" ||
+      compact === "dateist" ||
+      compact === "updatedatetimee" ||
+      compact === "updatedatetime" ||
+      compact.startsWith("filledtimeutc") ||
+      compact.startsWith("timeutc")
     ) {
       scores.entryTime[i] += 115;
     } else if (
@@ -573,7 +630,10 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "opendate" ||
       compact === "tradedate" ||
       compact === "orderdate" ||
-      compact === "transactiondate"
+      compact === "transactiondate" ||
+      compact === "rundate" ||
+      compact === "activitydate" ||
+      compact === "td"
     ) {
       scores.entryTime[i] += 100;
     } else if (
@@ -582,14 +642,14 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     ) {
       scores.entryTime[i] += 95;
     } else if (
-      (tokens.includes("entry") || tokens.includes("placed") || tokens.includes("filled") || tokens.includes("execution")) &&
+      (tokens.includes("entry") || tokens.includes("placed") || tokens.includes("filled") || tokens.includes("execution") || tokens.includes("create")) &&
       (tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("timestamp"))
     ) {
       scores.entryTime[i] += 95;
     } else if ((compact === "date" || compact === "time" || compact === "datetime") && !tokens.includes("close") && !tokens.includes("closing") && !tokens.includes("exit")) {
       scores.entryTime[i] += 50;
     }
-    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
+    if (tokens.includes("close") || tokens.includes("closing") || tokens.includes("exit") || tokens.includes("settle") || tokens.includes("settlement") || tokens.includes("process") || tokens.includes("transfer") || tokens.includes("expiration") || tokens.includes("price") || tokens.includes("amount") || tokens.includes("id")) {
       scores.entryTime[i] -= 1000;
     }
 
@@ -605,7 +665,8 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "closedat" ||
       compact === "exitat" ||
       compact === "squareofftime" ||
-      compact === "closedtime"
+      compact === "closedtime" ||
+      compact === "positionupdatetime"
     ) {
       scores.exitTime[i] += 115;
     } else if (
@@ -642,23 +703,31 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "tradeqty" ||
       compact === "executedqty" ||
       compact === "executed" ||
-      compact === "filled"
+      compact === "filled" ||
+      compact === "filledqty" ||
+      compact === "qtyfilled" ||
+      compact === "filledqtycrypto" ||
+      compact === "coinquantity" ||
+      compact === "maxpositionquantity" ||
+      compact === "totalclosequantity" ||
+      (compact === "orderamount" && compactHeaders.includes("amount")) ||
+      (compact === "position" && compactHeaders.includes("instrument") && compactHeaders.includes("cashflow"))
     ) {
       scores.size[i] += 100;
     } else if (tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("lots") || tokens.includes("shares") || tokens.includes("contracts") || tokens.includes("executed") || tokens.includes("filled")) {
       scores.size[i] += 90;
     }
-    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("id") || tokens.includes("income") || tokens.includes("val") || tokens.includes("turnover") || tokens.includes("multiplier")) {
+    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("id") || tokens.includes("income") || tokens.includes("val") || tokens.includes("turnover") || tokens.includes("multiplier") || tokens.includes("unfilled") || tokens.includes("trading")) {
       scores.size[i] -= 1000;
     }
 
     // 6b. STAKE / INVESTMENT / TRADE AMOUNT (Monetary Capital) Scoring
-    if (compact === "amount" || compact === "stake" || compact === "investment" || compact === "invest" || compact === "invested" || compact === "tradeamount" || compact === "tradevalue" || compact === "turnover" || compact === "totalamount" || compact === "ordervalue") {
+    if (compact === "amount" || compact === "amountusdt" || compact === "amountinr" || compact === "amountusd" || compact === "stake" || compact === "investment" || compact === "invest" || compact === "invested" || compact === "tradeamount" || compact === "tradevalue" || compact === "turnover" || compact === "totalamount" || compact === "ordervalue") {
       scores.stake[i] += 100;
     } else if (tokens.includes("amount") || tokens.includes("stake") || tokens.includes("investment") || tokens.includes("invest") || tokens.includes("invested") || tokens.includes("turnover")) {
       scores.stake[i] += 90;
     }
-    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("id") || tokens.includes("income") || tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("shares") || tokens.includes("lots")) {
+    if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("id") || tokens.includes("income") || tokens.includes("qty") || tokens.includes("quantity") || tokens.includes("shares") || tokens.includes("lots") || tokens.includes("product")) {
       scores.stake[i] -= 1000;
     }
 
@@ -680,9 +749,11 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     }
 
     // 7. SIDE / TYPE Scoring
-    if (compact === "action" || compact === "transcode") {
+    if (compact === "action" || compact === "transcode" || compact === "botsld") {
       scores.side[i] += 120; // Action (BUY_TO_OPEN / SELL_TO_CLOSE) takes precedence over generic Type
-    } else if (compact === "side" || compact === "direction" || compact === "buysell" || compact === "bs" || compact === "tradetype" || compact === "orderside" || compact === "transactiontype") {
+    } else if (compact === "transactiontype" || compact === "buysell" || compact === "orderside" || compact === "sidebuyorsell" || compact === "sidebuysell" || compact === "actiontype") {
+      scores.side[i] += 115; // Explicit Buy/Sell action beats Direction (Long/Short)
+    } else if (compact === "side" || compact === "direction" || compact === "bs" || compact === "tradetype") {
       scores.side[i] += 100;
     } else if (compact === "type" || compact === "trans") {
       scores.side[i] += 80;
@@ -743,12 +814,15 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "net" ||
       compact === "netpnl" ||
       compact === "netprofit" ||
+      compact === "netprofits" ||
       compact === "netpl" ||
       compact === "netresult" ||
       compact === "realizedpnl" ||
       compact === "realisedpnl" ||
       compact === "realizedprofit" ||
-      compact === "realisedprofit"
+      compact === "realisedprofit" ||
+      compact === "realizedpl" ||
+      compact === "realisedpl"
     ) {
       scores.netPnl[i] += 120;
     } else if ((tokens.includes("net") || tokens.includes("realized") || tokens.includes("realised")) && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl") || tokens.includes("result"))) {
@@ -765,11 +839,16 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "grossprofit" ||
       compact === "gross" ||
       compact === "pnl" ||
+      compact === "pl" ||
       compact === "profitloss" ||
+      compact === "profitlossc" ||
+      compact === "flattoflatprofitlossc" ||
       compact === "profitandloss" ||
       compact === "tradepnl" ||
       compact === "closedpnl" ||
+      compact === "closingpnl" ||
       compact === "totalpnl" ||
+      compact === "cashflow" ||
       compact === "yield"
     ) {
       scores.profitOrPnl[i] += 100;
@@ -804,6 +883,8 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "tradeid" ||
       compact === "dealid" ||
       compact === "orderid" ||
+      compact === "fillid" ||
+      compact === "transactid" ||
       compact === "position" ||
       compact === "positionid" ||
       compact === "ticketid" ||
@@ -888,11 +969,23 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "fee" ||
       compact === "commission" ||
       compact === "comm" ||
+      compact === "commision" ||
+      compact === "commissions" ||
+      compact === "commfee" ||
       compact === "ibcommission" ||
       compact === "execfee" ||
       compact === "totalcharges" ||
       compact === "feesandorspread" ||
       compact === "feeinr" ||
+      compact === "feespaid" ||
+      compact === "feecharged" ||
+      compact === "feescharged" ||
+      compact === "feeamount" ||
+      compact === "tradingfee" ||
+      compact === "makerfees" ||
+      compact === "takerfees" ||
+      compact === "estfee" ||
+      compact === "estcomm" ||
       compact === "brokerage" ||
       compact === "charges" ||
       compact === "taxes" ||
@@ -901,6 +994,9 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       scores.fees[i] += 100;
     } else if (tokens.includes("fee") || tokens.includes("fees") || tokens.includes("commission") || tokens.includes("charges") || tokens.includes("brokerage")) {
       scores.fees[i] += 95;
+    }
+    if (tokens.includes("rate") || tokens.includes("paid") && tokens.includes("in") || tokens.includes("currency") || tokens.includes("coin") || tokens.includes("balance")) {
+      scores.fees[i] -= 1000;
     }
 
     // 14. CURRENCY Scoring

@@ -24,6 +24,9 @@ export interface RawExecutionFill {
   orderId?: string | null;
   tradeId?: string | null;
   fees?: number;
+  reportedGrossPnl?: number | null;
+  reportedNetPnl?: number | null;
+  sideUnknown?: boolean;
   brokerName?: string | null;
   assetClass?: string;
   currency?: "USD" | "INR";
@@ -34,12 +37,14 @@ export interface RawExecutionFill {
 
 /**
  * Checks whether the CSV is an order execution log (individual buy/sell fills)
- * vs an already closed positions report (e.g. MT4/MT5, Prop firm closed trades).
+ * vs an already closed positions report (e.g. MT4/MT5, Prop firm closed trades, eToro, OKX, Sierra Chart).
  */
 export function isExecutionLogCsv(
   colMap: {
     entryPrice: number;
     exitPrice: number;
+    exitTime?: number;
+    stake?: number;
     profitOrPnl: number;
     netPnl: number;
     side: number;
@@ -47,19 +52,31 @@ export function isExecutionLogCsv(
   },
   detectedBroker?: string
 ): boolean {
-  // If the file already provides distinct exit prices or realized P&L columns, it's already a closed trade export
-  if (colMap.exitPrice !== -1 && (colMap.profitOrPnl !== -1 || colMap.netPnl !== -1)) {
+  // If the file already provides distinct exit price or exit time columns, it's already a closed trade export
+  if (colMap.exitPrice !== -1 || (colMap.exitTime !== undefined && colMap.exitTime !== -1)) {
     return false;
   }
+
+  // CoinSwitch / BitMEX WalletHistory style single-row P&L summaries have no execution fills to pair
+  if (detectedBroker && (detectedBroker.includes("CoinSwitch") || detectedBroker.includes("BitMEX"))) {
+    return false;
+  }
+
+  const hasSide = colMap.side !== -1;
+  const hasPrice = colMap.entryPrice !== -1 || (colMap.stake !== undefined && colMap.stake !== -1 && hasSide);
+  const hasSize = colMap.size !== -1;
+
+  // Execution logs with realized P&L column on closing rows (e.g. Binance Futures, MEXC, Bitget, IBKR, Oanda, Deribit)
+  // have entryPrice + size, and NO exitPrice / exitTime.
+  if (hasPrice && hasSize && (hasSide || detectedBroker?.includes("Interactive Brokers"))) {
+    return true;
+  }
+
   if (colMap.profitOrPnl !== -1 || colMap.netPnl !== -1) {
     return false;
   }
 
   // Must have order side (buy/sell), price, and size/quantity
-  const hasSide = colMap.side !== -1;
-  const hasPrice = colMap.entryPrice !== -1;
-  const hasSize = colMap.size !== -1;
-
   if (hasSide && hasPrice && hasSize && colMap.exitPrice === -1) {
     return true;
   }
@@ -145,6 +162,25 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
       return a.rowNumber - b.rowNumber;
     });
 
+    // Infer side for brokers without a Side column and unsigned Quantity (e.g. IBKR Activity Statement)
+    // by checking price direction vs reported Realized P/L between consecutive open (pnl=0) and close (pnl!=0) fills.
+    if (sorted.some((f) => f.sideUnknown)) {
+      let pendingOpen: RawExecutionFill | null = null;
+      for (const f of sorted) {
+        if (!f.sideUnknown) continue;
+        const rpnl = f.reportedGrossPnl ?? f.reportedNetPnl ?? 0;
+        if (!pendingOpen && rpnl === 0) {
+          pendingOpen = f;
+        } else if (pendingOpen && rpnl !== 0) {
+          const priceDiff = f.price - pendingOpen.price;
+          const isLongTrade = priceDiff * rpnl >= 0;
+          pendingOpen.side = isLongTrade ? "BUY" : "SELL";
+          f.side = isLongTrade ? "SELL" : "BUY";
+          pendingOpen = null;
+        }
+      }
+    }
+
     const openQueue: OpenInventoryItem[] = [];
 
     for (const fill of sorted) {
@@ -189,9 +225,16 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         const mult = futuresMult ?? 1;
 
         // Formula: LONG = (Sell - Buy) * Qty * Mult, SHORT = (Buy - Sell) * Qty * Mult
-        const grossPnl = isLong
+        const calcGrossPnl = isLong
           ? Number(((exitPrice - entryPrice) * matchQty * mult).toFixed(2))
           : Number(((entryPrice - exitPrice) * matchQty * mult).toFixed(2));
+
+        // Prefer broker-reported realized P&L on the closing fill when present (handles FX lot/quote conversions like Oanda)
+        const reportedGross =
+          fill.reportedGrossPnl != null && fill.reportedGrossPnl !== 0
+            ? Number((fill.reportedGrossPnl * (matchQty / fill.quantity)).toFixed(2))
+            : null;
+        const grossPnl = reportedGross !== null ? reportedGross : calcGrossPnl;
 
         // Pro-rate fees
         const headFeeRatio = head.remainingQty > 0 ? matchQty / head.remainingQty : 1;

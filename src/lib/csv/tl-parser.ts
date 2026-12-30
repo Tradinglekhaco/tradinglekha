@@ -7,11 +7,14 @@
  */
 
 export const TL_ALIAS: Record<string, readonly string[]> = {
-  id: ["tradeid", "id", "ticket", "orderid", "dealid", "positionid", "tradeno", "tradenumber"],
+  id: ["tradeid", "id", "ticket", "orderid", "dealid", "positionid", "tradeno", "tradenumber", "fillid", "transactid"],
   market: ["market", "assetclass", "segment", "category", "instrumenttype"],
   symbol: [
     "symbol",
+    "symb",
+    "sym",
     "instrument",
+    "instrumentname",
     "scrip",
     "scripname",
     "pair",
@@ -22,8 +25,15 @@ export const TL_ALIAS: Record<string, readonly string[]> = {
     "security",
     "item",
     "product",
+    "coin",
+    "crypto",
+    "futurestradingpair",
+    "coinorcryptopackname",
+    "ulsymbol",
+    "marketsymbol",
+    "futures",
   ],
-  side: ["side", "direction", "action", "buysell", "tradetype", "type", "position"],
+  side: ["action", "transcode", "botsld", "transactiontype", "buysell", "sidebuyorsell", "sidebuysell", "actiontype", "side", "direction", "tradetype", "type", "position"],
   entry_dt: [
     "entrydatetime",
     "opentime",
@@ -33,29 +43,100 @@ export const TL_ALIAS: Record<string, readonly string[]> = {
     "timestamp",
     "executiontime",
     "orderexecutiontime",
+    "dateutc",
+    "transactiontime",
+    "transacttime",
+    "timeutc",
+    "timeutc0800",
+    "filledtimeutc0800",
+    "ordertimeutc0800",
+    "dateist",
+    "positioncreatetime",
+    "updatedatetimee",
+    "updatedatetime",
+    "placedtime",
+    "filledtime",
   ],
-  entry_d: ["date", "tradedate", "entrydate", "opendate"],
-  entry_t: ["time", "tradetime", "entrytimeonly"],
-  exit_dt: ["exitdatetime", "closetime", "exittime", "closedatetime", "closingtime"],
+  entry_d: ["date", "tradedate", "entrydate", "opendate", "transactiondate", "rundate", "activitydate", "td"],
+  entry_t: ["time", "tradetime", "entrytimeonly", "exectime"],
+  exit_dt: ["exitdatetime", "closetime", "exittime", "closedatetime", "closingtime", "positionupdatetime"],
   exit_d: ["exitdate", "closedate"],
   exit_t: ["exittimeonly", "closetimeonly"],
-  entry_price: ["entryprice", "openprice", "buyprice", "avgentryprice", "price", "entry"],
-  exit_price: ["exitprice", "closeprice", "sellprice", "avgexitprice", "exit"],
-  quantity: ["quantity", "qty", "volume", "lots", "lotsize", "size", "units"],
+  entry_price: [
+    "entryprice",
+    "openprice",
+    "buyprice",
+    "avgentryprice",
+    "averageopenprice",
+    "avgfilledprice",
+    "averageprice",
+    "avgprice",
+    "execprice",
+    "tprice",
+    "priceattransaction",
+    "avgpriceinr",
+    "priceinr",
+    "openrate",
+    "price",
+    "entry",
+    "rate",
+  ],
+  exit_price: ["exitprice", "closeprice", "sellprice", "avgexitprice", "averagecloseprice", "closerate", "exit"],
+  quantity: [
+    "quantity",
+    "qty",
+    "volume",
+    "lots",
+    "lotsize",
+    "size",
+    "units",
+    "filledqty",
+    "qtyfilled",
+    "filledqtycrypto",
+    "coinquantity",
+    "maxpositionquantity",
+    "totalclosequantity",
+    "executed",
+    "filled",
+  ],
   multiplier: ["multiplier", "contractsize", "lotmultiplier"],
-  fees: ["fees", "fee", "commission", "charges", "brokerage", "totalcharges"],
+  fees: [
+    "fees",
+    "fee",
+    "commission",
+    "comm",
+    "commision",
+    "commissions",
+    "commfee",
+    "charges",
+    "brokerage",
+    "totalcharges",
+    "feespaid",
+    "feecharged",
+    "feescharged",
+    "feeamount",
+    "tradingfee",
+    "makerfees",
+    "feesandorspread",
+    "estfee",
+  ],
   gross_pnl: [
     "grosspnl",
     "grossprofit",
     "profit",
     "pnl",
+    "pl",
     "realizedpnl",
     "realisedpnl",
+    "closingpnl",
+    "profitlossc",
+    "flattoflatprofitlossc",
     "gross",
     "profitloss",
+    "cashflow",
   ],
-  net_pnl: ["netpnl", "netprofit", "net", "netresult", "netpl"],
-  currency: ["currency", "ccy"],
+  net_pnl: ["netpnl", "netprofit", "netprofits", "net", "netresult", "netpl", "realizedprofit", "realisedprofit"],
+  currency: ["currency", "ccy", "currencycode", "pricecurrency", "margincurrency"],
   result: ["result", "outcome", "status", "winloss"],
   stake: ["stake", "investment", "invested", "tradeamount", "amount"],
   income: ["income", "grossreturn"],
@@ -507,7 +588,7 @@ export function parseDT(raw: unknown, order: DateOrder): ParsedDT {
     };
   }
   const { date, tm, tz } = splitDT(r);
-  const dd = parseDateParts(date, order);
+  const dd = date ? parseDateParts(date, order) : tm ? ([2026, 1, 1] as [number, number, number]) : null;
   if (!dd) return { ok: false, bad: r };
   let h = 0;
   let mi = 0;
@@ -553,8 +634,8 @@ export function detectOrder(list: string[]): { order: DateOrder | null; note: st
 
 export const normSide = (s: unknown): string => {
   const u = cleanCell(s).toUpperCase();
-  if (/^(B|BUY|BOUGHT|LONG|BID)$/.test(u)) return "BUY";
-  if (/^(S|SELL|SOLD|SHORT|ASK)$/.test(u)) return "SELL";
+  if (/^(B|BOT|BTO|BTC|BUY|BOUGHT|LONG|BID)$/.test(u) || u.startsWith("BUY")) return "BUY";
+  if (/^(S|SLD|SS|STO|STC|SLD SHRT|SELL|SOLD|SHORT|ASK)$/.test(u) || u.startsWith("SELL")) return "SELL";
   if (/^(CALL|UP|HIGHER|RISE)$/.test(u)) return "CALL";
   if (/^(PUT|DOWN|LOWER|FALL)$/.test(u)) return "PUT";
   return u;
@@ -871,7 +952,17 @@ export function parseTlBuffer(
   const text = typeof buf === "string" ? buf.replace(/^\uFEFF/, "") : decodeBuffer(buf);
   const htmlMode = isHtmlStatement(text);
   const delim = htmlMode ? "\t" : detectDelim(text);
-  const all = htmlMode ? extractHtmlTableRows(text) : parseCSV(text, delim);
+  let all = htmlMode ? extractHtmlTableRows(text) : parseCSV(text, delim);
+  // Headerless Sterling Trader Pro (.txt): 11/02/2026,13:12:00,AAPL,25,234.15,Sell
+  if (
+    all.length > 0 &&
+    all[0].length === 6 &&
+    /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(cleanCell(all[0][0])) &&
+    /^\d{1,2}:\d{2}(:\d{2})?$/.test(cleanCell(all[0][1])) &&
+    /^(BUY|SELL|SS|SLD|BOT|BC|SLD SHRT)$/i.test(cleanCell(all[0][5]))
+  ) {
+    all = [["Date", "Time", "Symbol", "Quantity", "Price", "Side"], ...all];
+  }
   const out: TlParseResult = {
     file: name,
     folder: opts.folder || "",
