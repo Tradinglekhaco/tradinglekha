@@ -1824,7 +1824,11 @@ export function LogTradeModal({
       (compactHeaders.includes("profit") &&
         compactHeaders.includes("type") &&
         (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake"))) ||
-      compactHeaders.includes("contract") ||
+      (compactHeaders.includes("contract") &&
+        (compactHeaders.includes("referenceid") ||
+          compactHeaders.includes("payout") ||
+          compactHeaders.includes("payoutrate") ||
+          hasIncome)) ||
       compactHeaders.includes("invest");
 
     const cleanDec = (val: string): ExactDecimal | null => {
