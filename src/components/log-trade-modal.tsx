@@ -6510,49 +6510,51 @@ export function LogTradeModal({
                         />
                       </div>
 
-                      <div className="sm:col-span-2 lg:col-span-2">
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Planned R:R (Auto)
-                        </label>
-                        <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
-                          {canUseProMetrics ? (
-                            <span className="text-foreground">
-                              {plannedRrVal !== null ? `1 : ${plannedRrVal.toFixed(2)}` : "--"}
+                      <div className="sm:col-span-1 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                            Planned R:R (Auto)
+                          </label>
+                          <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
+                            {canUseProMetrics ? (
+                              <span className="text-foreground">
+                                {plannedRrVal !== null ? `1 : ${plannedRrVal.toFixed(2)}` : "--"}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
+                            )}
+                            <span className="text-[10px] font-sans font-normal opacity-60">
+                              {canUseProMetrics ? "Target / Risk" : "Locked"}
                             </span>
-                          ) : (
-                            <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
-                          )}
-                          <span className="text-[10px] font-sans font-normal opacity-60">
-                            {canUseProMetrics ? "Target / Risk" : "Locked"}
-                          </span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="sm:col-span-2 lg:col-span-2">
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
-                          Realized R-Multiple (Auto)
-                        </label>
-                        <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
-                          {canUseProMetrics ? (
-                            <span
-                              className={
-                                realizedRVal !== null
-                                  ? realizedRVal >= 0
-                                    ? "text-emerald-500"
-                                    : "text-rose-500"
-                                  : "text-muted-foreground"
-                              }
-                            >
-                              {realizedRVal !== null
-                                ? `${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R`
-                                : "--"}
+                        <div>
+                          <label className="block text-[11px] font-bold text-muted-foreground mb-1 uppercase tracking-wider">
+                            Realized R-Multiple (Auto)
+                          </label>
+                          <div className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-sm font-mono font-bold flex items-center justify-between h-[38px]">
+                            {canUseProMetrics ? (
+                              <span
+                                className={
+                                  realizedRVal !== null
+                                    ? realizedRVal >= 0
+                                      ? "text-emerald-500"
+                                      : "text-rose-500"
+                                    : "text-muted-foreground"
+                                }
+                              >
+                                {realizedRVal !== null
+                                  ? `${realizedRVal >= 0 ? "+" : ""}${realizedRVal.toFixed(2)}R`
+                                  : "--"}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
+                            )}
+                            <span className="text-[10px] font-sans font-normal opacity-60">
+                              {canUseProMetrics ? "Net P&L / Risk" : "Locked"}
                             </span>
-                          ) : (
-                            <span className="text-muted-foreground text-xs font-sans">Pro Plan</span>
-                          )}
-                          <span className="text-[10px] font-sans font-normal opacity-60">
-                            {canUseProMetrics ? "Net P&L / Risk" : "Locked"}
-                          </span>
+                          </div>
                         </div>
                       </div>
 
