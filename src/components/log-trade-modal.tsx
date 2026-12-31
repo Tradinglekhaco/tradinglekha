@@ -2379,7 +2379,7 @@ export function LogTradeModal({
           const grossDec = cleanDec(rawProfit);
           if (grossDec) {
             extractedGrossPnl = grossDec.v;
-            if (!tlWithin(tlSub(grossDec, decFees), netDec, TL_TOL)) {
+            if (!isExecutionLogCsv(colMap, fileName) && !tlWithin(tlSub(grossDec, decFees), netDec, TL_TOL)) {
               rowWarnings.push(`Row ${r + 1}: net_pnl (${netDec.s}) != gross (${grossDec.s}) - fees (${extractedFees})`);
             }
           }
