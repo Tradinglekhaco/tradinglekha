@@ -174,7 +174,6 @@ export async function findExistingDbTrades(
     const existingByTicket = await prismaClient.trade.findMany({
       where: {
         userId,
-        ...accountFilter,
         OR: [
           { brokerTradeId: { in: ticketKeys, mode: "insensitive" } },
           { brokerTradeId: { in: ticketKeys.map((k) => `#${k}`), mode: "insensitive" } },
