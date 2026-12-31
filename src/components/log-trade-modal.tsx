@@ -2329,8 +2329,6 @@ export function LogTradeModal({
         // BitMEX WalletHistory: `amount` is the realized P&L in XBT
         extractedPnl = rawStake;
         extractedGrossPnl = rawStake;
-      } else if (compactHeaders.includes("realizedprofit")) {
-        extractedPnl = cleanNum(row[compactHeaders.indexOf("realizedprofit")]);
       } else if (compactHeaders.includes("netprofit")) {
         extractedPnl = cleanNum(row[compactHeaders.indexOf("netprofit")]);
       } else if (compactHeaders.includes("profit") && compactHeaders.includes("amount") && compactHeaders.includes("result")) {
@@ -2756,7 +2754,7 @@ export function LogTradeModal({
           tradeId: t.brokerTradeId || null,
           fees: t.fees ?? 0,
           reportedGrossPnl: t.grossPnl,
-          reportedNetPnl: t.realizedPnl,
+          reportedNetPnl: colMap.netPnl !== -1 ? t.realizedPnl : null,
           sideUnknown: colMap.side === -1,
           brokerName: t.brokerName || finalBroker,
           assetClass: t.assetClass,

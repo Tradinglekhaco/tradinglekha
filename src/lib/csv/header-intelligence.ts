@@ -820,14 +820,11 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     ) {
       scores.netPnl[i] += 130;
     } else if (
-      compact === "realizedpnl" ||
-      compact === "realisedpnl" ||
-      compact === "realizedprofit" ||
-      compact === "realisedprofit" ||
-      compact === "realizedpl" ||
-      compact === "realisedpl"
+      compact === "cashflow" &&
+      compactHeaders.includes("instrument") &&
+      compactHeaders.includes("feecharged")
     ) {
-      scores.netPnl[i] += 115;
+      scores.netPnl[i] += 125; // Deribit `Cash Flow` already includes fees
     } else if (
       compact === "pnl" &&
       compactHeaders.includes("instrumentname") &&
@@ -835,8 +832,18 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compactHeaders.includes("pnlratio")
     ) {
       scores.netPnl[i] += 125; // OKX Position History `Pnl` is already net of fees
-    } else if ((tokens.includes("net") || tokens.includes("realized") || tokens.includes("realised")) && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl") || tokens.includes("result"))) {
+    } else if (tokens.includes("net") && (tokens.includes("pnl") || tokens.includes("profit") || tokens.includes("pl") || tokens.includes("result"))) {
       scores.netPnl[i] += 110;
+    } else if (
+      compact === "realizedpnl" ||
+      compact === "realisedpnl" ||
+      compact === "realizedprofit" ||
+      compact === "realisedprofit" ||
+      compact === "realizedpl" ||
+      compact === "realisedpl"
+    ) {
+      // Realized Profit/P&L (Binance, IBKR) is gross before opening+closing fees
+      scores.profitOrPnl[i] += 115;
     }
     if (tokens.includes("price") || tokens.includes("time") || tokens.includes("date") || tokens.includes("datetime") || tokens.includes("qty") || tokens.includes("amount") || tokens.includes("id")) {
       scores.netPnl[i] -= 1000;
@@ -844,6 +851,12 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
 
     // 9b. GROSS PROFIT / PNL Scoring
     if (
+      compact === "cashflow" &&
+      compactHeaders.includes("instrument") &&
+      compactHeaders.includes("feecharged")
+    ) {
+      scores.profitOrPnl[i] -= 1000;
+    } else if (
       compact === "pnl" &&
       compactHeaders.includes("instrumentname") &&
       compactHeaders.includes("positioncreatetime") &&

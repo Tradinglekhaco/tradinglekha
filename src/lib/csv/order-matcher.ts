@@ -257,11 +257,10 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         if (reportedNetRemaining != null && reportedNetRemaining !== 0) {
           const netShare = reportedNetRemaining * fillShareRatio;
           reportedNetRemaining -= netShare;
-          if (matchFees === 0) {
-            netPnl = Number(netShare.toFixed(2));
-            if (grossPnl > netPnl) {
-              matchFees = Number((grossPnl - netPnl).toFixed(2));
-            }
+          // If broker already gives an explicit Net P&L (e.g. Bitget NetProfits or Deribit Cash Flow), use it directly
+          netPnl = Number(netShare.toFixed(2));
+          if (matchFees === 0 && grossPnl > netPnl) {
+            matchFees = Number((grossPnl - netPnl).toFixed(2));
           }
         }
 
