@@ -2184,9 +2184,14 @@ export function LogTradeModal({
 
       let detectedCurrency: "USD" | "INR" = preambleCurrency || defaultCurrency;
       const rawCurr = getVal("currency").toUpperCase();
+      const headerCurrencyHint = rawHeaders.join(" ").toUpperCase();
       if (rawCurr.includes("INR") || rawCurr.includes("RS") || rawCurr.includes("₹")) {
         detectedCurrency = "INR";
       } else if (rawCurr.includes("USD") || rawCurr.includes("$")) {
+        detectedCurrency = "USD";
+      } else if (/\(INR\)|\bINR\b|₹/.test(headerCurrencyHint) || symbol.endsWith("/INR")) {
+        detectedCurrency = "INR";
+      } else if (/\(USDT?\)|\bUSDT?\b|\(\$\)/.test(headerCurrencyHint) || symbol.endsWith("USDT") || symbol.endsWith("USD")) {
         detectedCurrency = "USD";
       }
 
