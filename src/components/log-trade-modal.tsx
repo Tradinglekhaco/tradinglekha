@@ -2874,7 +2874,7 @@ export function LogTradeModal({
       setRiskAmount("");
     }
     setRiskReward(trade.riskReward !== null ? String(trade.riskReward) : "");
-    if (trade.timeframe) setTimeframe(trade.timeframe);
+    setTimeframe(trade.timeframe || "");
     if (trade.tradeType) setTradeType(String(trade.tradeType));
     if (trade.currency && !preserveBatchCurrency) setTradeCurrency(trade.currency);
     if (trade.assetClass) setMarketType(normMarket);
