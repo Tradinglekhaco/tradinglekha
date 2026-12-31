@@ -3018,10 +3018,16 @@ export function LogTradeModal({
     let anyAmbiguous = false;
     const notes: string[] = [];
 
-    for (const entry of entries) {
+    for (let entryIdx = 0; entryIdx < entries.length; entryIdx++) {
+      const entry = entries[entryIdx];
       try {
         const res = parseCSVText(entry.buf, entry.name, tradeCurrency, order);
-        allTrades.push(...res.trades);
+        allTrades.push(
+          ...res.trades.map((t, tIdx) => ({
+            ...t,
+            id: `${entryIdx}-${tIdx}-${t.id}`,
+          }))
+        );
         if (res.dateOrderAmbiguous) anyAmbiguous = true;
         if (res.dateFormatNote && !notes.includes(res.dateFormatNote)) notes.push(res.dateFormatNote);
         if (res.parserWarnings.length > 0) {
@@ -3099,7 +3105,7 @@ export function LogTradeModal({
     const matchedProf = profs.find((p) => p.id === targetAccount);
 
     const payloads = validTradesToSave.map((t) => {
-      const isCurrentTrade = Boolean(currentCsvTrade && t.id === currentCsvTrade.id);
+      const isCurrentTrade = Boolean(currentCsvTrade && t === currentCsvTrade);
       const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
       const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice ?? null);
 
