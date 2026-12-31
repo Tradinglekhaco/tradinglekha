@@ -34,7 +34,7 @@ async function getHistoricalUsdInrRate(dateInput?: Date | string | null): Promis
 
   const fetchRate = async (url: string): Promise<number> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1000);
+    const timer = setTimeout(() => controller.abort(), 400);
     try {
       const res = await fetch(url, {
         signal: controller.signal,

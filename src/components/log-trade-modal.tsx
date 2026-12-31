@@ -3099,7 +3099,7 @@ export function LogTradeModal({
     const matchedProf = profs.find((p) => p.id === targetAccount);
 
     const payloads = validTradesToSave.map((t) => {
-      const isCurrentTrade = t.id === currentCsvTrade?.id || t.rowNumber === currentCsvTrade?.rowNumber;
+      const isCurrentTrade = Boolean(currentCsvTrade && t.id === currentCsvTrade.id);
       const entry = isCurrentTrade && entryPrice ? parseFloat(entryPrice) : (t.entryPrice || 0);
       const exit = isCurrentTrade && exitPrice ? parseFloat(exitPrice) : (t.exitPrice ?? null);
 
@@ -3346,8 +3346,15 @@ export function LogTradeModal({
       );
     };
 
-    // Minimize the form immediately and track progress in the bottom-right notification bar
+    // Minimize the form immediately, push 0ms optimistic trades to dashboard, and track progress
     setIsOpen(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("tradesBatchLogged", {
+          detail: { count: optimisticTrades.length, trades: optimisticTrades },
+        })
+      );
+    }
     showBatchProgress(
       12,
       "Checking CSV calculations...",
@@ -3356,50 +3363,45 @@ export function LogTradeModal({
     );
 
     try {
-      const CLIENT_BATCH_CHUNK = 75;
+      const CLIENT_BATCH_CHUNK = 100;
       const confirmedTrades: any[] = [];
       let totalSkippedByServer = 0;
-      const totalChunks = Math.ceil(payloads.length / CLIENT_BATCH_CHUNK);
-
+      const chunks: any[][] = [];
       for (let c = 0; c < payloads.length; c += CLIENT_BATCH_CHUNK) {
-        const chunkPayloads = payloads.slice(c, c + CLIENT_BATCH_CHUNK);
-        const chunkIndex = Math.floor(c / CLIENT_BATCH_CHUNK) + 1;
-        const stepPct = Math.round(22 + (confirmedTrades.length / Math.max(1, totalToLog)) * 66);
-        const stepMsg =
-          totalChunks > 1
-            ? `Logging batch ${chunkIndex}/${totalChunks}...`
-            : `Logging ${totalToLog} trade${totalToLog === 1 ? "" : "s"}...`;
-        setProcessStep(`Saving batch ${chunkIndex}/${totalChunks} (${confirmedTrades.length}/${payloads.length} trades)...`);
-        showBatchProgress(
-          stepPct,
-          stepMsg,
-          "loading",
-          `${confirmedTrades.length}/${totalToLog} synced • verifying P&L`
-        );
+        chunks.push(payloads.slice(c, c + CLIENT_BATCH_CHUNK));
+      }
+      const totalChunks = chunks.length;
 
-        const res = await fetch("/api/trades", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ batch: true, trades: chunkPayloads }),
-        });
+      showBatchProgress(
+        35,
+        totalChunks > 1 ? `Syncing ${totalChunks} batches (${totalToLog} trades)...` : `Logging ${totalToLog} trade${totalToLog === 1 ? "" : "s"}...`,
+        "loading",
+        `${totalToLog} trades saving in parallel`
+      );
 
+      const responses = await Promise.all(
+        chunks.map((chunkPayloads) =>
+          fetch("/api/trades", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ batch: true, trades: chunkPayloads }),
+          })
+        )
+      );
+
+      for (let i = 0; i < responses.length; i++) {
+        const res = responses[i];
         if (!res.ok) {
           if (res.status === 401) {
             setIsBatchSaving(false);
-            showBatchProgress(
-              stepPct,
-              "Session expired. Please log in again.",
-              "error",
-              undefined,
-              5000
-            );
+            showBatchProgress(50, "Session expired. Please log in again.", "error", undefined, 5000);
             if (typeof window !== "undefined") {
               setTimeout(() => window.location.replace("/auth/login"), 1200);
             }
             return;
           }
           const rawText = await res.text().catch(() => "");
-          let errMsg = `Failed to save batch ${chunkIndex}/${totalChunks}. Please try again.`;
+          let errMsg = `Failed to save batch ${i + 1}/${totalChunks}. Please try again.`;
           try {
             const parsed = JSON.parse(rawText);
             if (parsed?.details && parsed?.error === "Internal Server Error") {
@@ -3409,24 +3411,15 @@ export function LogTradeModal({
             }
           } catch {}
           setIsBatchSaving(false);
-          showBatchProgress(stepPct, "Batch log failed", "error", errMsg, 5500);
+          showBatchProgress(50, "Batch log failed", "error", errMsg, 5500);
           return;
         }
-
         const data = await res.json();
         const chunkConfirmed = (data.trades || []).map((t: any) => ({ ...t, isOptimistic: false }));
         confirmedTrades.push(...chunkConfirmed);
         if (typeof data.skippedDuplicates === "number" && data.skippedDuplicates > 0) {
           totalSkippedByServer += data.skippedDuplicates;
         }
-
-        const afterPct = Math.round(22 + (confirmedTrades.length / Math.max(1, totalToLog)) * 68);
-        showBatchProgress(
-          afterPct,
-          "Checking if all calculations match...",
-          "loading",
-          `${confirmedTrades.length}/${totalToLog} trades saved`
-        );
       }
 
       showBatchProgress(
