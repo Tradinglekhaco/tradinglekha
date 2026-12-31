@@ -2815,7 +2815,7 @@ export function LogTradeModal({
   };
 
   // Helper to load a selected CSV trade into form state
-  const loadCsvTradeIntoForm = (trade: ParsedCsvTrade) => {
+  const loadCsvTradeIntoForm = (trade: ParsedCsvTrade, preserveBatchCurrency = false) => {
     if (!trade) return;
     const normMarket = normalizeMarketType(trade.assetClass);
     const isBinary = trade.tradeMode === "BINARY" || normMarket === "Binary";
@@ -2876,7 +2876,7 @@ export function LogTradeModal({
     setRiskReward(trade.riskReward !== null ? String(trade.riskReward) : "");
     if (trade.timeframe) setTimeframe(trade.timeframe);
     if (trade.tradeType) setTradeType(String(trade.tradeType));
-    if (trade.currency) setTradeCurrency(trade.currency);
+    if (trade.currency && !preserveBatchCurrency) setTradeCurrency(trade.currency);
     if (trade.assetClass) setMarketType(normMarket);
     if (trade.grade) {
       setGrade(String(trade.grade));
@@ -3597,7 +3597,8 @@ export function LogTradeModal({
       setSelectedCsvIndex(0);
       setMobileActiveTab("csv");
       setIngestionTab("CSV");
-      loadCsvTradeIntoForm(parsed.trades[0]);
+      const hasMixedBatchCurrencies = new Set(parsed.trades.map((t) => t.currency)).size > 1;
+      loadCsvTradeIntoForm(parsed.trades[0], hasMixedBatchCurrencies);
       playSound("success_extract");
       setIsProcessing(false);
       setProcessStep("");
@@ -5559,7 +5560,7 @@ export function LogTradeModal({
                         <span className="text-muted-foreground whitespace-nowrap">Batch Net P&amp;L:</span>
                         <span className={`font-mono font-bold whitespace-nowrap ${totalSelectedCsvPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                           {totalSelectedCsvPnl >= 0 ? "+" : ""}
-                          {formatNumberSystem(totalSelectedCsvPnl, currentCsvTrade?.currency || tradeCurrency)}
+                          {formatNumberSystem(totalSelectedCsvPnl, tradeCurrency)}
                         </span>
                       </div>
                     </div>
