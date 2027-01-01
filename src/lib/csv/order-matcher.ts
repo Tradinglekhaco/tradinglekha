@@ -228,8 +228,12 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
         const entryTime = head.timestamp;
         const exitTime = fill.timestamp;
 
-        // Apply contract multiplier for CME/US futures (e.g. ESZ6=50, MESZ6=5, NQZ6=20, MNQZ6=2)
-        const futuresMult = resolveFuturesMultiplier(symbol);
+        // Apply contract multiplier for CME/US futures (e.g. ESZ6=50, ES=50, MES=5, NQ=20, MNQ=2, GC=100, MGC=10, CL=1000, MCL=100)
+        const futuresMult = resolveFuturesMultiplier(symbol, {
+          assetClass: fill.assetClass || head.assetClass,
+          brokerName: fill.brokerName || head.brokerName,
+          price: entryPrice,
+        });
         const mult = futuresMult ?? 1;
 
         // Formula: LONG = (Sell - Buy) * Qty * Mult, SHORT = (Buy - Sell) * Qty * Mult
@@ -286,7 +290,15 @@ export function matchOrderExecutions(fills: RawExecutionFill[]): ParsedCsvTrade[
           brokerTradeId: combinedId,
           brokerName: fill.brokerName || head.brokerName || "Broker Execution Log",
           currency: futuresMult ? "USD" : (fill.currency || head.currency || "INR"),
-          assetClass: futuresMult ? "Futures" : (fill.assetClass || head.assetClass || "Indian Equities"),
+          assetClass: futuresMult
+            ? "Futures"
+            : fill.assetClass && fill.assetClass !== "Indian Equities"
+            ? fill.assetClass
+            : head.assetClass && head.assetClass !== "Indian Equities"
+            ? head.assetClass
+            : (fill.currency || head.currency) === "INR"
+            ? "Indian Equities"
+            : "Stocks",
           accountTag: fill.accountTag || head.accountTag || null,
           stopLoss: null,
           target: null,

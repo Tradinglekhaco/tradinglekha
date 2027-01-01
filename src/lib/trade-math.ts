@@ -57,10 +57,33 @@ const FUTURES_INDEX_MULTIPLIERS: Array<{ pattern: RegExp; multiplier: number }> 
 export const US_FUTURES_CONTRACT_PATTERN =
   /^(?:MES|MNQ|MYM|M2K|MCL|MGC|SIL|ES|NQ|YM|RTY|CL|GC|SI)[FGHJKMNQUVXZ]\d{1,2}$/i;
 
-export function resolveFuturesMultiplier(symbol?: string | null): number | null {
+export const US_FUTURES_ROOT_OR_CONTRACT_PATTERN =
+  /^(?:MES|MNQ|MYM|M2K|MCL|MGC|SIL|ES|NQ|YM|RTY|CL|GC|SI)(?:[FGHJKMNQUVXZ]\d{1,2})?$/i;
+
+const UNAMBIGUOUS_FUTURES_ROOTS =
+  /^(?:MES|MNQ|MYM|M2K|MCL|MGC|SIL|NQ|YM|RTY|GC)(?:[FGHJKMNQUVXZ]\d{1,2})?$/i;
+
+export function resolveFuturesMultiplier(
+  symbol?: string | null,
+  context?: { assetClass?: string | null; brokerName?: string | null; price?: number | null }
+): number | null {
   const sym = String(symbol || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!sym) return null;
-  if (!US_FUTURES_CONTRACT_PATTERN.test(sym)) return null;
+
+  const isContractCode = US_FUTURES_CONTRACT_PATTERN.test(sym);
+  if (!isContractCode) {
+    if (!US_FUTURES_ROOT_OR_CONTRACT_PATTERN.test(sym)) return null;
+    const isFuturesContext =
+      context?.assetClass === "Futures" ||
+      context?.assetClass === "Commodities" ||
+      /motivewave|tickblaze|sierra|tradovate|ninjatrader|rithmic|futures/i.test(context?.brokerName || "");
+    const isUnambiguous = UNAMBIGUOUS_FUTURES_ROOTS.test(sym);
+    const isEsPriceScale = sym === "ES" && (context?.price ?? 0) > 500;
+    if (!isFuturesContext && !isUnambiguous && !isEsPriceScale) {
+      return null;
+    }
+  }
+
   for (const entry of FUTURES_INDEX_MULTIPLIERS) {
     if (entry.pattern.test(sym)) return entry.multiplier;
   }

@@ -509,10 +509,17 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
     const tokens = tokenHeaders[i];
     const compact = compactHeaders[i];
 
+    const isActionWithSymbol =
+      !hasDedicatedSymbolCol &&
+      compact === "action" &&
+      sampleRows.some((r) => /^(?:buy|sell)\s+[A-Z0-9._-]+$/i.test(String(r[i] || "").trim()));
+
     // 1. SYMBOL Scoring (Strict: NEVER allow market/category or price/time/amount columns to overwrite real symbol)
     const hasNonSymbolWord = NON_SYMBOL_WORDS.some((w) => tokens.includes(w) || (w.length >= 4 && compact.includes(w)));
     if (hasDedicatedSymbolCol && MARKET_CLASS_COLS.has(compact)) {
       scores.symbol[i] -= 2000;
+    } else if (isActionWithSymbol) {
+      scores.symbol[i] += 90;
     } else if (!hasNonSymbolWord) {
       if (SYMBOL_PRIMARY.includes(compact)) {
         scores.symbol[i] += 140;
@@ -698,6 +705,7 @@ export function classifyCsvHeaders(rawHeaders: string[], sampleRows: string[][] 
       compact === "lots" ||
       compact === "shares" ||
       compact === "contracts" ||
+      compact === "unitscontracts" ||
       compact === "volume" ||
       compact === "units" ||
       compact === "tradeqty" ||

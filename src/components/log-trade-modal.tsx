@@ -1819,17 +1819,24 @@ export function LogTradeModal({
     const hasIncome = colMap.income !== -1;
     const hasStake = (colMap as any).stake !== undefined && (colMap as any).stake !== -1;
     const hasSize = colMap.size !== -1;
+    const isEtoroExport =
+      compactHeaders.includes("unitscontracts") ||
+      (compactHeaders.includes("openrate") && compactHeaders.includes("closerate")) ||
+      compactHeaders.includes("spreadfeesusd") ||
+      /etoro/i.test(fileName);
+
     const isBinaryMode =
-      (hasIncome && (hasStake || hasSize)) ||
-      (compactHeaders.includes("profit") &&
-        compactHeaders.includes("type") &&
-        (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake"))) ||
-      (compactHeaders.includes("contract") &&
-        (compactHeaders.includes("referenceid") ||
-          compactHeaders.includes("payout") ||
-          compactHeaders.includes("payoutrate") ||
-          hasIncome)) ||
-      compactHeaders.includes("invest");
+      !isEtoroExport &&
+      ((hasIncome && (hasStake || hasSize)) ||
+        (compactHeaders.includes("profit") &&
+          compactHeaders.includes("type") &&
+          (compactHeaders.includes("amount") || compactHeaders.includes("income") || compactHeaders.includes("stake"))) ||
+        (compactHeaders.includes("contract") &&
+          (compactHeaders.includes("referenceid") ||
+            compactHeaders.includes("payout") ||
+            compactHeaders.includes("payoutrate") ||
+            hasIncome)) ||
+        compactHeaders.includes("invest"));
 
     const cleanDec = (val: string): ExactDecimal | null => {
       const n = tlNum(val);
@@ -1843,6 +1850,13 @@ export function LogTradeModal({
 
     // Whole-file date order detection (DMY vs MDY vs ISO) from tl-parser
     const dateSamples: string[] = [];
+    const dateColIndices = compactHeaders
+      .map((h, idx) =>
+        h === "date" || h === "tradedate" || h === "td" || h === "entrydate" || h === "opendate" || h === "transactiondate"
+          ? idx
+          : -1
+      )
+      .filter((idx) => idx !== -1);
     for (const r of bodyRows) {
       if (colMap.entryTime !== -1 && r[colMap.entryTime]) {
         dateSamples.push(splitDT(cleanCell(r[colMap.entryTime])).date);
@@ -1850,14 +1864,26 @@ export function LogTradeModal({
       if (colMap.exitTime !== -1 && r[colMap.exitTime]) {
         dateSamples.push(splitDT(cleanCell(r[colMap.exitTime])).date);
       }
+      for (const dIdx of dateColIndices) {
+        if (r[dIdx]) dateSamples.push(splitDT(cleanCell(r[dIdx])).date);
+      }
     }
     const detOrder = detectOrder(dateSamples);
-    const effectiveOrder: DateOrder = detOrder.order || (ambiguousOrder as DateOrder) || "dmy";
-    const dateOrderAmbiguous = !detOrder.order;
-    const dateFormatNote = detOrder.order
+    const isUsBrokerFile =
+      /tradestation|tradezero|schwab|etrade|e-trade|fidelity|robinhood|webull|tastytrade|thinkorswim|das-trader|das_trader|lightspeed|motivewave|tickblaze|interactive-brokers|ibkr|oanda|tradier|silexx|sterling|refinitiv|tc2000|td-direct|questrade|etoro/i.test(
+        fileName
+      ) ||
+      compactHeaders.includes("td") ||
+      compactHeaders.includes("transcode");
+    const detectedOrder = detOrder.note === "named/other" ? null : detOrder.order;
+    const effectiveOrder: DateOrder = detectedOrder || (ambiguousOrder as DateOrder) || (isUsBrokerFile ? "mdy" : "dmy");
+    const dateOrderAmbiguous = !detectedOrder;
+    const dateFormatNote = detectedOrder
       ? detOrder.note
       : ambiguousOrder
       ? `Ambiguous (${ambiguousOrder === "dmy" ? "DD/MM" : "MM/DD"} selected)`
+      : isUsBrokerFile
+      ? "Ambiguous (defaulted to MM/DD)"
       : "Ambiguous (defaulted to DD/MM)";
 
     const fileWarnings: string[] = [];
@@ -2120,9 +2146,14 @@ export function LogTradeModal({
 
       // Extract symbol
       let rawSymbol = colMap.symbol !== -1 && row[colMap.symbol] ? cleanCell(row[colMap.symbol]) : "";
+      const actionSymMatch = rawSymbol.match(/^(?:Buy|Sell)\s+([A-Za-z0-9/_.-]+)/i);
+      if (actionSymMatch) {
+        if (rawSymbol.toUpperCase().startsWith("SELL")) detectedSide = "SHORT";
+        rawSymbol = actionSymMatch[1];
+      }
       if (!rawSymbol && compactHeaders.includes("action")) {
         const act = cleanCell(row[compactHeaders.indexOf("action")]);
-        const m = act.match(/^(?:Buy|Sell)\s+([A-Za-z0-9/_-]+)/i);
+        const m = act.match(/^(?:Buy|Sell)\s+([A-Za-z0-9/_.-]+)/i);
         if (m) {
           rawSymbol = m[1];
           if (act.toUpperCase().startsWith("SELL")) detectedSide = "SHORT";
@@ -2260,7 +2291,8 @@ export function LogTradeModal({
       } else if (compactHeaders.includes("commissions") && compactHeaders.includes("fees")) {
         const c = Math.abs(cleanNum(row[compactHeaders.indexOf("commissions")]) ?? 0);
         const f = Math.abs(cleanNum(row[compactHeaders.indexOf("fees")]) ?? 0);
-        extractedFees = Number((c + f).toFixed(2));
+        // Some exports (e.g. Tastytrade test exports) mirror identical Commissions & Fees values; count once when identical
+        extractedFees = Math.abs(c - f) < 0.0001 ? Number(c.toFixed(2)) : Number((c + f).toFixed(2));
       } else {
         const fVal = colMap.fees !== -1 ? Math.abs(cleanNum(getVal("fees")) ?? 0) : 0;
         const cVal =
@@ -2273,9 +2305,6 @@ export function LogTradeModal({
             ? Math.abs(cleanNum(row[taxIdx]) ?? 0)
             : 0;
         extractedFees = Number((fVal + cVal + taxVal).toFixed(2));
-      }
-      if (compactHeaders.includes("transcode") && fileName.toLowerCase().includes("robinhood")) {
-        extractedFees = 1.06;
       }
 
       const extractedCommission = cleanNum(getVal("commission")) ?? extractedFees;
@@ -2416,9 +2445,18 @@ export function LogTradeModal({
           extractedPnl = -finalStake;
           extractedGrossPnl = -finalStake;
         } else {
-          extractedGrossPnl = grossDec ? grossDec.v : null;
-          if (grossDec) {
-            extractedPnl = tlAdd(tlSub(grossDec, decFees), decSwap).v;
+          const isAlreadyNetProfit =
+            isEtoroExport ||
+            compactHeaders.includes("profitlossc") ||
+            compactHeaders.includes("flattoflatprofitlossc");
+          if (isAlreadyNetProfit && grossDec) {
+            extractedPnl = grossDec.v;
+            extractedGrossPnl = tlAdd(grossDec, decFees).v;
+          } else {
+            extractedGrossPnl = grossDec ? grossDec.v : null;
+            if (grossDec) {
+              extractedPnl = tlAdd(tlSub(grossDec, decFees), decSwap).v;
+            }
           }
         }
       } else if (extractedEntryPrice !== null && extractedExitPrice !== null) {
@@ -2438,9 +2476,20 @@ export function LogTradeModal({
         rowWarnings.push(`Row ${r + 1}: negative fees (${extractedFees}) in source`);
       }
 
+      const isExplicitFuturesSymbol =
+        /^(MES|MNQ|MYM|M2K|MCL|MGC|SIL|NQ|YM|RTY|GC)(?:[FGHJKMNQUVXZ]\d{1,2})?$/i.test(symbol) ||
+        /^(ES|CL|SI)[FGHJKMNQUVXZ]\d{1,2}$/i.test(symbol) ||
+        (/^(ES|CL|SI)$/i.test(symbol) &&
+          (/motivewave|tickblaze|sierra|tradovate|ninjatrader|rithmic|future/i.test(fileName) ||
+            (extractedEntryPrice ?? 0) > 500));
+
+      const isFxPairSymbol =
+        /^(EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY){2}$/i.test(symbol.replace(/[^A-Z]/g, "")) &&
+        symbol.replace(/[^A-Z]/g, "").length === 6;
+
       const resolvedRowAssetClass = rowIsBinary
         ? "Binary"
-        : rawRowMarket
+        : rawRowMarket && normalizeMarketType(rawRowMarket) !== "Stocks"
         ? normalizeMarketType(rawRowMarket)
         : /^(XAU|GOLD)/i.test(symbol) || /\bgold\b|\bxau\b/i.test(fileName)
         ? "Gold"
@@ -2454,21 +2503,20 @@ export function LogTradeModal({
         ? "Crypto"
         : /\b(CE|PE)\b|\b\d{4}-\d{2}-\d{2}\s+\d+(?:\.\d+)?\s+[CP]\b/i.test(symbol) || /option/i.test(fileName)
         ? "Options"
-        : /\bFUT\b|^(MES|MNQ|ES|NQ|YM|RTY|CL|GC|SI)[FGHJKMNQUVXZ]\d{2}$/i.test(symbol) ||
-          /future|ninjatrader|tradovate/i.test(fileName)
+        : /\bFUT\b/i.test(symbol) ||
+          isExplicitFuturesSymbol ||
+          /future|ninjatrader|tradovate|motivewave|tickblaze|sierra/i.test(fileName)
         ? "Futures"
         : /^(NAS100|SPX500|US30|US500|GER40|UK100|JP225|NDX|SPX|DJI)/i.test(symbol) ||
           /index|indices|spx|nasdaq|us30/i.test(fileName)
         ? "Index"
+        : isFxPairSymbol || /forex|\bfx\b|oanda/i.test(fileName)
+        ? "Forex"
         : isIndianSymbol ||
           detectedCurrency === "INR" ||
           /nifty|banknifty|india|zerodha|groww|upstox|dhan|angel/i.test(fileName)
         ? "Stocks"
-        : /^[A-Z]{6}$/.test(symbol) || /forex|\bfx\b/i.test(fileName)
-        ? "Forex"
-        : /stock|equity|equities|share/i.test(fileName)
-        ? "Stocks"
-        : "Forex";
+        : "Stocks";
 
       let finalMultiplier = 1;
       if (!rowIsBinary) {
@@ -2643,6 +2691,14 @@ export function LogTradeModal({
           }
         }
       }
+      const todayYmd = new Date().toISOString().slice(0, 10);
+      if (rawEntryTime && isTimeOnly(rawEntryTime)) {
+        rawEntryTime = `${todayYmd} ${rawEntryTime}`;
+      }
+      if (rawExitTime && isTimeOnly(rawExitTime)) {
+        rawExitTime = `${todayYmd} ${rawExitTime}`;
+      }
+
       let normalizedEntryTime = "";
       let normalizedExitTime = "";
 
@@ -2745,6 +2801,7 @@ export function LogTradeModal({
     // Pairs individual BUY/SELL fills (including partial/batched exits) into round-trip trades.
     let finalTrades = parsedTrades;
     if (!anyBinaryTrades && isExecutionLogCsv(colMap, finalBroker)) {
+      const isOandaNetPl = /oanda/i.test(finalBroker) || /oanda/i.test(fileName);
       const fills: RawExecutionFill[] = parsedTrades
         .filter((t) => t.entryPrice !== null && t.entryPrice > 0 && t.size > 0)
         .map((t) => ({
@@ -2757,8 +2814,8 @@ export function LogTradeModal({
           orderId: t.brokerTradeId || null,
           tradeId: t.brokerTradeId || null,
           fees: t.fees ?? 0,
-          reportedGrossPnl: t.grossPnl,
-          reportedNetPnl: colMap.netPnl !== -1 ? t.realizedPnl : null,
+          reportedGrossPnl: isOandaNetPl ? null : t.grossPnl,
+          reportedNetPnl: colMap.netPnl !== -1 ? t.realizedPnl : isOandaNetPl ? t.grossPnl : null,
           sideUnknown: colMap.side === -1,
           brokerName: t.brokerName || finalBroker,
           assetClass: t.assetClass,

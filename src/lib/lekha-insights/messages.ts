@@ -214,8 +214,16 @@ export const MESSAGES: Record<string, Msg[]> = {
   ],
 };
 
+const formatVar = (val: string | number): string => {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return '0';
+    return Number.isInteger(val) ? String(val) : Number(val.toFixed(2)).toString();
+  }
+  return String(val);
+};
+
 const fill = (s: string, v: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\}/g, (_, k) => (k in v ? String(v[k]) : `{${k}}`));
+  s.replace(/\{(\w+)\}/g, (_, k) => (k in v ? formatVar(v[k]) : `{${k}}`));
 
 export function render(key: string, vars: Record<string, string | number>, seed: number): Msg {
   const list = MESSAGES[key];
