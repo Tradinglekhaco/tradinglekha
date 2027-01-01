@@ -3352,18 +3352,18 @@ export function LogTradeModal({
       );
     };
 
-    // Minimize the form immediately, push 0ms optimistic trades to dashboard, and track progress
+    // Close the modal and hold journal list in importing state until 100% of trades are confirmed
     setIsOpen(false);
     if (typeof window !== "undefined") {
       window.dispatchEvent(
-        new CustomEvent("tradesBatchLogged", {
-          detail: { count: optimisticTrades.length, trades: optimisticTrades },
+        new CustomEvent("tradesBatchLoggingStart", {
+          detail: { count: totalToLog },
         })
       );
     }
     showBatchProgress(
-      12,
-      "Checking CSV calculations...",
+      10,
+      "Preparing CSV trades...",
       "loading",
       `${totalToLog} trade${totalToLog === 1 ? "" : "s"} queued`
     );
@@ -3377,12 +3377,13 @@ export function LogTradeModal({
         chunks.push(payloads.slice(c, c + CLIENT_BATCH_CHUNK));
       }
       const totalChunks = chunks.length;
+      let completedChunks = 0;
 
       showBatchProgress(
-        35,
-        totalChunks > 1 ? `Syncing ${totalChunks} batches (${totalToLog} trades)...` : `Logging ${totalToLog} trade${totalToLog === 1 ? "" : "s"}...`,
+        20,
+        totalChunks > 1 ? `Saving ${totalChunks} batches (${totalToLog} trades)...` : `Saving ${totalToLog} trade${totalToLog === 1 ? "" : "s"}...`,
         "loading",
-        `${totalToLog} trades saving in parallel`
+        `0/${totalChunks} batches completed`
       );
 
       const responses = await Promise.all(
@@ -3391,6 +3392,16 @@ export function LogTradeModal({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ batch: true, trades: chunkPayloads }),
+          }).then((res) => {
+            completedChunks += 1;
+            const pct = 20 + Math.round((completedChunks / totalChunks) * 65);
+            showBatchProgress(
+              pct,
+              `Saving trades (${completedChunks}/${totalChunks})...`,
+              "loading",
+              `${Math.min(completedChunks * CLIENT_BATCH_CHUNK, totalToLog)}/${totalToLog} trades processed`
+            );
+            return res;
           })
         )
       );
@@ -3400,6 +3411,9 @@ export function LogTradeModal({
         if (!res.ok) {
           if (res.status === 401) {
             setIsBatchSaving(false);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("tradesBatchLoggingEnd"));
+            }
             showBatchProgress(50, "Session expired. Please log in again.", "error", undefined, 5000);
             if (typeof window !== "undefined") {
               setTimeout(() => window.location.replace("/auth/login"), 1200);
@@ -3417,6 +3431,9 @@ export function LogTradeModal({
             }
           } catch {}
           setIsBatchSaving(false);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("tradesBatchLoggingEnd"));
+          }
           showBatchProgress(50, "Batch log failed", "error", errMsg, 5500);
           return;
         }
@@ -3448,15 +3465,11 @@ export function LogTradeModal({
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(
-          new CustomEvent("tradesBatchLogged", {
-            detail: { count: confirmedTrades.length, trades: confirmedTrades },
-          })
-        );
-        window.dispatchEvent(
           new CustomEvent("tradesBatchConfirmed", {
             detail: { tempIds, confirmedTrades },
           })
         );
+        window.dispatchEvent(new CustomEvent("tradesBatchLoggingEnd"));
       }
       if (onTradeLogged) onTradeLogged();
       if (onTradeSaved && confirmedTrades[0]) onTradeSaved(confirmedTrades[0]);
@@ -3498,6 +3511,9 @@ export function LogTradeModal({
     } catch (err: any) {
       console.error("Batch save error:", err);
       setIsBatchSaving(false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("tradesBatchLoggingEnd"));
+      }
       showBatchProgress(
         0,
         "Failed to save trades from CSV",

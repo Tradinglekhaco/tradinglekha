@@ -24,12 +24,19 @@ const communityPoolCache = new Map<
   string,
   { allRankedEntries: any[]; evaluatedById: Map<string, any>; sponsor: any; timestamp: number }
 >();
+const poolInFlight = new Map<
+  string,
+  Promise<{ allRankedEntries: any[]; evaluatedById: Map<string, any>; sponsor: any; timestamp: number }>
+>();
 let rawUsersCache: { users: any[]; sponsor: any; timestamp: number } | null = null;
-const CACHE_TTL_MS = 2 * 60 * 1000;
+let rawUsersInFlight: Promise<{ users: any[]; sponsor: any; timestamp: number }> | null = null;
+const CACHE_TTL_MS = 5 * 60 * 1000;
 
 export function clearLeaderboardApiCache() {
   communityPoolCache.clear();
+  poolInFlight.clear();
   rawUsersCache = null;
+  rawUsersInFlight = null;
 }
 
 const LEADERBOARD_START_YEAR = 2026;
@@ -134,13 +141,17 @@ function evaluateUserForPeriod(
 
   const startMs = bounds.start.getTime();
   const endMs = bounds.end.getTime();
+  const lookbackStartMs = startMs - LOOKBACK_DAYS[periodType] * 86400000;
 
   for (const [dateKey, dayTrades] of tradesByUtcDate.entries()) {
+    const dayMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
+    if (isNaN(dayMs) || dayMs < lookbackStartMs || dayMs > endMs) {
+      continue;
+    }
     const dayRes = scoreUtcDay(dateKey, dayTrades, accountsById, hasUserRules);
     if (dayRes.assessable && dayRes.dailyScore !== null) {
       dailyScoreMap.set(dateKey, dayRes.dailyScore);
     }
-    const dayMs = new Date(`${dateKey}T00:00:00.000Z`).getTime();
     if (dayMs >= startMs && dayMs <= endMs) {
       periodActiveDays++;
       periodTrades += dayTrades.length;
@@ -252,6 +263,7 @@ function evaluateUserForPeriod(
     requiredDays: threshold.activeDays,
     requiredTrades: threshold.closedTrades,
     isUnlocked,
+    hasExistingUnlock: Boolean(existingUnlock),
     hasMissingReview,
     standingState,
     leaderboardPrivacy: privacy,
@@ -296,8 +308,7 @@ export async function GET(req: NextRequest) {
       bounds.start.getTime() - LOOKBACK_DAYS[periodType] * 86400000
     );
 
-    let pool = communityPoolCache.get(poolKey);
-    if (forceRefresh || !pool || Date.now() - pool.timestamp >= CACHE_TTL_MS) {
+    const buildPool = async () => {
       let users: any[];
       let sponsorConfig: any;
 
@@ -305,92 +316,102 @@ export async function GET(req: NextRequest) {
         users = rawUsersCache.users;
         sponsorConfig = rawUsersCache.sponsor;
       } else {
-        const [fetchedUsers, fetchedSponsor] = await Promise.all([
-          prisma.user.findMany({
-            where: {
-              isBanned: false,
-              leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
-              trades: { some: { status: "CLOSED" } },
-            },
-            select: {
-              id: true,
-              username: true,
-              fullName: true,
-              avatarUrl: true,
-              publicProfileConfig: true,
-              bio: true,
-              leaderboardPrivacy: true,
-              subscriptions: {
-                where: { status: "active" },
-                orderBy: { createdAt: "desc" },
-                select: { planType: true },
-                take: 1,
+        if (forceRefresh || !rawUsersInFlight) {
+          rawUsersInFlight = Promise.all([
+            prisma.user.findMany({
+              where: {
+                isBanned: false,
+                leaderboardPrivacy: { in: ["PUBLIC", "ANONYMOUS"] },
+                trades: { some: { status: "CLOSED" } },
               },
-              accounts: {
-                select: { id: true, maxDailyDrawdown: true },
-              },
-              disciplineRules: {
-                select: { id: true },
-              },
-              leaderboardUnlocks: {
-                select: { periodType: true, unlockedAt: true },
-              },
-              flaggedLeaderboardSubmissions: {
-                where: { status: "PENDING" },
-                select: { period: true, status: true },
-              },
-              trades: {
-                where: {
-                  status: "CLOSED",
+              select: {
+                id: true,
+                username: true,
+                fullName: true,
+                avatarUrl: true,
+                publicProfileConfig: true,
+                bio: true,
+                leaderboardPrivacy: true,
+                subscriptions: {
+                  where: { status: "active" },
+                  orderBy: { createdAt: "desc" },
+                  select: { planType: true },
+                  take: 1,
                 },
-                select: {
-                  id: true,
-                  status: true,
-                  accountId: true,
-                  symbol: true,
-                  side: true,
-                  size: true,
-                  entryPrice: true,
-                  realizedPnl: true,
-                  pnl: true,
-                  fees: true,
-                  followedPlan: true,
-                  brokenRuleIds: true,
-                  stopLoss: true,
-                  hasStop: true,
-                  riskAmount: true,
-                  entryReason: true,
-                  exitReason: true,
-                  lessonLearned: true,
-                  mistakes: true,
-                  emotion: true,
-                  setupId: true,
-                  setupLegacy: true,
-                  strategyId: true,
-                  sourceTradeId: true,
-                  brokerTradeId: true,
-                  tradeMetadata: true,
-                  openedAt: true,
-                  entryTime: true,
-                  closedAt: true,
-                  exitTime: true,
+                accounts: {
+                  select: { id: true, maxDailyDrawdown: true },
                 },
-                orderBy: { closedAt: "desc" },
-                take: 1000,
+                disciplineRules: {
+                  select: { id: true },
+                },
+                leaderboardUnlocks: {
+                  select: { periodType: true, unlockedAt: true },
+                },
+                flaggedLeaderboardSubmissions: {
+                  where: { status: "PENDING" },
+                  select: { period: true, status: true },
+                },
+                trades: {
+                  where: {
+                    status: "CLOSED",
+                  },
+                  select: {
+                    id: true,
+                    status: true,
+                    accountId: true,
+                    symbol: true,
+                    side: true,
+                    size: true,
+                    entryPrice: true,
+                    realizedPnl: true,
+                    pnl: true,
+                    fees: true,
+                    followedPlan: true,
+                    brokenRuleIds: true,
+                    stopLoss: true,
+                    hasStop: true,
+                    riskAmount: true,
+                    entryReason: true,
+                    exitReason: true,
+                    lessonLearned: true,
+                    mistakes: true,
+                    emotion: true,
+                    setupId: true,
+                    setupLegacy: true,
+                    strategyId: true,
+                    sourceTradeId: true,
+                    brokerTradeId: true,
+                    tradeMetadata: true,
+                    openedAt: true,
+                    entryTime: true,
+                    closedAt: true,
+                    exitTime: true,
+                  },
+                  orderBy: { closedAt: "desc" },
+                  take: 1000,
+                },
               },
-            },
-            take: 1000,
-          }),
-          prisma.sponsorConfig.findFirst({
-            where: {
-              isActive: true,
-              category: { in: [category, "unified"] },
-            },
-          }),
-        ]);
-        users = fetchedUsers;
-        sponsorConfig = fetchedSponsor;
-        rawUsersCache = { users, sponsor: sponsorConfig, timestamp: Date.now() };
+              take: 1000,
+            }),
+            prisma.sponsorConfig.findFirst({
+              where: {
+                isActive: true,
+                category: { in: [category, "unified"] },
+              },
+            }),
+          ])
+            .then(([fetchedUsers, fetchedSponsor]) => {
+              const res = { users: fetchedUsers, sponsor: fetchedSponsor, timestamp: Date.now() };
+              rawUsersCache = res;
+              return res;
+            })
+            .finally(() => {
+              rawUsersInFlight = null;
+            });
+        }
+        const raw = await rawUsersInFlight;
+        users = raw.users;
+        sponsorConfig = raw.sponsor;
       }
 
       const evaluatedById = new Map<string, any>();
@@ -400,9 +421,9 @@ export async function GET(req: NextRequest) {
         return row;
       });
 
-      // Persist newly unlocked periods asynchronously
+      // Persist newly unlocked periods asynchronously (only when not already persisted)
       for (const row of evaluated) {
-        if (row.isUnlocked) {
+        if (row.isUnlocked && !row.hasExistingUnlock) {
           prisma.leaderboardUnlock
             .upsert({
               where: { userId_periodType: { userId: row.userId, periodType } },
@@ -425,15 +446,35 @@ export async function GET(req: NextRequest) {
       const allRankedEntries = assignCompetitionRanks(rankable);
 
       // Clean internal lookback fields before caching
-      const sanitizedRanked = allRankedEntries.map(({ rScore: _r, ...rest }) => rest);
+      const sanitizedRanked = allRankedEntries.map(({ rScore: _r, hasExistingUnlock: _heu, ...rest }) => rest);
 
-      pool = {
+      const builtPool = {
         allRankedEntries: sanitizedRanked,
         evaluatedById,
         sponsor: sponsorConfig || null,
         timestamp: Date.now(),
       };
-      communityPoolCache.set(poolKey, pool);
+      communityPoolCache.set(poolKey, builtPool);
+      return builtPool;
+    };
+
+    let pool = communityPoolCache.get(poolKey);
+    if (forceRefresh || !pool) {
+      let inFlight = !forceRefresh ? poolInFlight.get(poolKey) : undefined;
+      if (!inFlight) {
+        inFlight = buildPool().finally(() => {
+          poolInFlight.delete(poolKey);
+        });
+        poolInFlight.set(poolKey, inFlight);
+      }
+      pool = await inFlight;
+    } else if (Date.now() - pool.timestamp >= CACHE_TTL_MS && !poolInFlight.has(poolKey)) {
+      // Stale-while-revalidate: return cached pool immediately and refresh in background
+      const bg = buildPool().finally(() => {
+        poolInFlight.delete(poolKey);
+      });
+      poolInFlight.set(poolKey, bg);
+      bg.catch(() => {});
     }
 
     const { allRankedEntries, evaluatedById, sponsor } = pool;
@@ -447,8 +488,12 @@ export async function GET(req: NextRequest) {
       const rankedSelf = allRankedEntries.find((e) => e.userId === currentUser.id);
       if (rankedSelf) {
         userStanding = { ...rankedSelf, isCurrentUser: true };
+      } else if (evaluatedById.has(currentUser.id)) {
+        const cachedSelf = evaluatedById.get(currentUser.id);
+        const { rScore: _r, hasExistingUnlock: _heu, ...rest } = cachedSelf;
+        userStanding = { ...rest, isCurrentUser: true };
       } else {
-        // Re-evaluate current user directly (supports PRIVATE, LOCKED, MISSING_REVIEW, UNLOCKED_INACTIVE, HOLD)
+        // Re-evaluate current user directly (supports PRIVATE or 0-trade users)
         const selfRecord = await prisma.user.findUnique({
           where: { id: currentUser.id },
           select: {

@@ -207,6 +207,7 @@ export default function LeaderboardPage() {
   const lastFetchedAtRef = useRef<number>(Date.now());
 
   const [selectedTrader, setSelectedTrader] = useState<LeaderboardItem | null>(null);
+  const [showRankBreakdown, setShowRankBreakdown] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showScoringInfo, setShowScoringInfo] = useState(false);
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
@@ -270,15 +271,22 @@ export default function LeaderboardPage() {
   );
 
   useEffect(() => {
-    fetchLeaderboard(false);
-    // Warm the other periods quietly in background so switching dropdown options is instant
-    const timer = setTimeout(() => {
-      const candidates: Array<{ p: "weekly" | "monthly" | "yearly"; w?: string; y?: number }> = [
+    let cancelled = false;
+    fetchLeaderboard(false).then(() => {
+      if (cancelled) return;
+      // Warm the remaining periods quietly after primary load completes
+      const activeApiPeriod = period === "lastWeek" ? "weekly" : period;
+      const activeWeek = period === "lastWeek" ? prevWeekKey : period === "weekly" ? currentWeekKey : undefined;
+      const allCandidates: Array<{ p: "weekly" | "monthly" | "yearly"; w?: string; y?: number }> = [
         { p: "weekly", w: prevWeekKey },
         { p: "weekly", w: currentWeekKey },
         { p: "monthly" },
         { p: "yearly", y: selectedYear },
       ];
+      const candidates = allCandidates.filter(
+        (c) => !(c.p === activeApiPeriod && (c.w ?? undefined) === activeWeek)
+      );
+
       candidates.forEach((c) => {
         const params = new URLSearchParams({
           mode: "community",
@@ -292,9 +300,11 @@ export default function LeaderboardPage() {
           cacheTtlMs: 10_000,
         }).catch(() => {});
       });
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [fetchLeaderboard, prevWeekKey, currentWeekKey, selectedYear]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchLeaderboard, period, prevWeekKey, currentWeekKey, selectedYear]);
 
   // Real-time refresh when trades, rules, or profile/leaderboard privacy change
   useEffect(() => {
@@ -356,6 +366,7 @@ export default function LeaderboardPage() {
       : "this month";
 
   const openTraderCard = (trader: LeaderboardItem) => {
+    setShowRankBreakdown(false);
     setShowBreakdown(false);
     setSelectedTrader(trader);
   };
@@ -1228,14 +1239,45 @@ export default function LeaderboardPage() {
                         <p className="text-xs text-muted-foreground">Community Trader · Unverified</p>
                       </div>
 
-                      {/* 4 Core Tiles ONLY */}
-                      <div className="grid grid-cols-2 gap-3 font-mono">
-                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
+                      {/* Row 1: Compact Community Rank + Total Trades + Active Days */}
+                      <div className="grid grid-cols-3 gap-2.5 font-mono">
+                        <div className="p-3 rounded-2xl border border-border/80 bg-secondary/35 space-y-0.5">
                           <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
                             Community Rank
                           </span>
-                          <span className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 block tabular-nums tracking-tight">
+                          <span className="text-lg font-black font-mono text-amber-600 dark:text-amber-400 block tabular-nums tracking-tight">
                             {typeof selectedTrader.rank === "number" ? `#${selectedTrader.rank}` : "—"}
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-2xl border border-border/80 bg-secondary/35 space-y-0.5">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Total Trades
+                          </span>
+                          <span className="text-lg font-extrabold text-foreground block tabular-nums">
+                            {selectedTrader.totalTrades}
+                          </span>
+                        </div>
+                        <div className="p-3 rounded-2xl border border-border/80 bg-secondary/35 space-y-0.5">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Active Days
+                          </span>
+                          <span className="text-lg font-extrabold text-foreground block tabular-nums">
+                            {selectedTrader.activeDays ?? 0}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Rank Score + Discipline Score */}
+                      <div className="grid grid-cols-2 gap-3 font-mono">
+                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
+                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
+                            Rank Score
+                          </span>
+                          <span className={`text-xl font-extrabold block tabular-nums ${selectedTrader.rankingScore != null ? getScoreColorClass(selectedTrader.rankingScore) : "text-muted-foreground"}`}>
+                            {selectedTrader.rankingScore != null ? formatScore(selectedTrader.rankingScore) : "—"}
+                            {selectedTrader.rankingScore != null && (
+                              <span className="text-xs font-medium text-muted-foreground">/100</span>
+                            )}
                           </span>
                         </div>
                         <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
@@ -1245,22 +1287,6 @@ export default function LeaderboardPage() {
                           <span className={`text-xl font-extrabold block tabular-nums ${getScoreColorClass(selectedTrader.disciplineScore)}`}>
                             {formatScore(selectedTrader.disciplineScore)}
                             <span className="text-xs font-medium text-muted-foreground">/100</span>
-                          </span>
-                        </div>
-                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
-                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Total Trades
-                          </span>
-                          <span className="text-xl font-extrabold text-foreground block tabular-nums">
-                            {selectedTrader.totalTrades}
-                          </span>
-                        </div>
-                        <div className="p-3.5 rounded-2xl border border-border/80 bg-secondary/35 space-y-1">
-                          <span className="text-[10px] uppercase text-muted-foreground block font-sans font-semibold">
-                            Active Days
-                          </span>
-                          <span className="text-xl font-extrabold text-foreground block tabular-nums">
-                            {selectedTrader.activeDays ?? 0}
                           </span>
                         </div>
                       </div>
@@ -1340,6 +1366,88 @@ export default function LeaderboardPage() {
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Collapsible Rank Score Breakdown (above Discipline Breakdown) */}
+                      {(() => {
+                        const dVal = Number(selectedTrader.disciplineScore ?? 0);
+                        const nVal = selectedTrader.assessableDays ?? 0;
+                        const hVal = Number(selectedTrader.hScore ?? 75);
+                        const kVal = selectedTrader.kWeight ?? (period === "yearly" ? 15 : period === "monthly" ? 5 : 3);
+                        const lookbackLabel = period === "yearly" ? "365d" : "90d";
+                        const rankFactors = [
+                          {
+                            label: "Period Discipline (D)",
+                            value: `${formatScore(dVal)} / 100`,
+                            note: "Equal-weight average of assessable daily scores",
+                          },
+                          {
+                            label: "Assessable Days (n)",
+                            value: `${nVal} ${nVal === 1 ? "day" : "days"}`,
+                            note: "Days in this period with complete required review",
+                          },
+                          {
+                            label: `Prior History (H · ${lookbackLabel})`,
+                            value: `${formatScore(hVal)} / 100`,
+                            note: "Prior lookback average (75.00 neutral prior if fewer days)",
+                          },
+                          {
+                            label: "Smoothing Weight (k)",
+                            value: `${kVal}`,
+                            note: "Period stability constant (3 weekly · 5 monthly · 15 yearly)",
+                          },
+                          {
+                            label: "Evidence Coverage",
+                            value: `${selectedTrader.evidenceCoverage ?? 0}% (${selectedTrader.confidenceLabel ?? "Limited"})`,
+                            note: "Percentage of active trading days with assessable reviews",
+                          },
+                        ];
+                        return (
+                          <div className="rounded-2xl border border-border/80 bg-secondary/25 overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => setShowRankBreakdown((v) => !v)}
+                              className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-foreground cursor-pointer"
+                            >
+                              <span>Rank Score Breakdown</span>
+                              {showRankBreakdown ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                            </button>
+
+                            {showRankBreakdown && (
+                              <div className="px-4 pb-4 space-y-2.5 border-t border-border/60 pt-3">
+                                <div className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-background/60 border border-border/60 font-mono">
+                                  <span className="text-muted-foreground">R = (D &times; n + H &times; k) / (n + k)</span>
+                                  <span className={`font-bold ${selectedTrader.rankingScore != null ? getScoreColorClass(selectedTrader.rankingScore) : "text-muted-foreground"}`}>
+                                    {selectedTrader.rankingScore != null ? formatScore(selectedTrader.rankingScore) : "Unranked"}
+                                  </span>
+                                </div>
+                                <div className="space-y-2">
+                                  {rankFactors.map((f) => (
+                                    <div key={f.label} className="flex items-start justify-between gap-2 text-xs">
+                                      <div>
+                                        <div className="font-medium text-foreground">{f.label}</div>
+                                        <div className="text-[10.5px] text-muted-foreground">{f.note}</div>
+                                      </div>
+                                      <span className="font-mono font-semibold text-foreground shrink-0 tabular-nums">
+                                        {f.value}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                                {selectedTrader.rankingScore != null && nVal > 0 && (
+                                  <div className="pt-2 border-t border-border/50 text-[11px] font-mono text-muted-foreground flex items-center justify-between gap-2">
+                                    <span>
+                                      ({formatScore(dVal)} &times; {nVal} + {formatScore(hVal)} &times; {kVal}) / ({nVal} + {kVal})
+                                    </span>
+                                    <span className="font-bold text-foreground">
+                                      = {formatScore(selectedTrader.rankingScore)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })()}

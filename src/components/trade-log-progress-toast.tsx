@@ -37,7 +37,7 @@ export function TradeLogProgressToast({
 
   return (
     <div className="relative w-[320px] sm:w-[348px] max-w-[calc(100vw-24px)] rounded-2xl border border-border/80 bg-card/95 backdrop-blur-xl text-foreground shadow-2xl overflow-hidden">
-      <div className="flex items-center gap-3.5 px-4 py-3">
+      <div className="flex items-center gap-3.5 px-4 py-3.5">
         {/* Circular progress ring with numeric percentage */}
         <div className="relative shrink-0" style={{ width: size, height: size }}>
           <svg
@@ -80,59 +80,66 @@ export function TradeLogProgressToast({
             ) : isError ? (
               <AlertTriangle size={15} className="text-rose-500" />
             ) : (
-              <span className="text-[11px] font-mono font-bold tabular-nums text-foreground">
-                {clamped}
+              <span className="text-[10px] font-mono font-bold tabular-nums text-foreground">
+                {clamped}%
               </span>
             )}
           </div>
         </div>
 
-        {/* Animated cycling status text (AI-agent style shimmer while working) */}
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="overflow-hidden h-5 relative flex items-center">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.p
-                key={`${status}-${message}`}
-                initial={{ opacity: 0, y: 7 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -7 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className={`text-xs sm:text-[13px] font-semibold truncate ${
-                  isSuccess
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : isError
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "text-foreground"
-                }`}
-              >
-                {status === "loading" ? (
-                  <span className="bg-gradient-to-r from-foreground via-emerald-500 to-foreground bg-[length:200%_100%] bg-clip-text text-transparent animate-[lk-shimmer_2.2s_linear_infinite]">
-                    {message}
-                  </span>
-                ) : (
-                  message
-                )}
-              </motion.p>
-            </AnimatePresence>
+        {/* Status text + percentage pill */}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="overflow-hidden h-5 relative flex items-center min-w-0 flex-1">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p
+                  key={`${status}-${message}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className={`text-xs sm:text-[13px] font-semibold truncate ${
+                    isSuccess
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : isError
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-foreground"
+                  }`}
+                >
+                  {message}
+                </motion.p>
+              </AnimatePresence>
+            </div>
+            <span
+              className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 tabular-nums ${
+                isSuccess
+                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  : isError
+                  ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                  : "bg-secondary text-muted-foreground"
+              }`}
+            >
+              {clamped}%
+            </span>
           </div>
           {subtitle && (
             <p className="text-[11px] font-mono text-muted-foreground truncate">
               {subtitle}
             </p>
           )}
+          <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden relative">
+            <motion.div
+              className={`h-full rounded-full transition-all duration-300 ${
+                isError ? "bg-rose-500" : "bg-emerald-500"
+              }`}
+              style={{ width: `${clamped}%` }}
+            />
+            {status === "loading" && (
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-[lk-shimmer-bar_1.4s_ease-in-out_infinite]" />
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Subtle moving shimmer bar along the bottom while working */}
-      {status === "loading" && (
-        <div className="h-[2px] w-full bg-border/40 overflow-hidden relative">
-          <motion.div
-            className="h-full bg-emerald-500/80 transition-all duration-300"
-            style={{ width: `${clamped}%` }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent animate-[lk-shimmer-bar_1.4s_ease-in-out_infinite]" />
-        </div>
-      )}
 
       <style jsx>{`
         @keyframes lk-shimmer {

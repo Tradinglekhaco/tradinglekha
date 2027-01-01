@@ -104,6 +104,7 @@ function JournalContent() {
   const [verificationFilter, setVerificationFilter] = useState<"all" | "verified" | "unverified" | "anomalies">("all");
   const [displayCurrency, setDisplayCurrency] = useState<"ORIGINAL" | "USD" | "INR">("ORIGINAL");
   const [loading, setLoading] = useState<boolean>(true);
+  const [isBatchImporting, setIsBatchImporting] = useState<boolean>(false);
   const [isAccountSwitching, setIsAccountSwitching] = useState<boolean>(false);
   const accountSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -426,12 +427,20 @@ function JournalContent() {
       }
     };
 
+    const onBatchLoggingStart = () => {
+      setIsBatchImporting(true);
+    };
+
+    const onBatchLoggingEnd = () => {
+      setIsBatchImporting(false);
+    };
+
     const onBatchConfirmed = (e: any) => {
       if (e?.detail?.confirmedTrades && Array.isArray(e.detail.confirmedTrades)) {
         const tempIdSet = new Set(e.detail.tempIds || []);
         const confirmedList: any[] = e.detail.confirmedTrades.map((c: any) => ({ ...c, isOptimistic: false }));
         setTrades((current) => {
-          // 1. Remove the temporary optimistic IDs from this batch
+          // 1. Remove any temporary optimistic IDs from this batch
           const withoutTemp = current.filter((t: any) => !tempIdSet.has(t.id));
           // 2. Prepend confirmed trades while strictly preserving all existing journal records
           const confirmedIds = new Set(confirmedList.map((c: any) => c.id));
@@ -441,11 +450,11 @@ function JournalContent() {
           setTradesInMemory(combined);
           try {
             setStoredTrades(combined);
-            
           } catch {}
           return combined;
         });
       }
+      setIsBatchImporting(false);
     };
 
     const onBatchFailed = (e: any) => {
@@ -520,6 +529,8 @@ function JournalContent() {
     window.addEventListener('tradeDeleted', onTradeDeleted);
     window.addEventListener('tradesBatchDeleted', onTradesBatchDeleted);
     window.addEventListener('tradesBatchMoved', onTradesBatchMoved);
+    window.addEventListener('tradesBatchLoggingStart', onBatchLoggingStart);
+    window.addEventListener('tradesBatchLoggingEnd', onBatchLoggingEnd);
     window.addEventListener('tradesBatchLogged', onBatchLogged);
     window.addEventListener('tradesBatchConfirmed', onBatchConfirmed);
     window.addEventListener('tradesBatchFailed', onBatchFailed);
@@ -536,6 +547,8 @@ function JournalContent() {
       window.removeEventListener('tradeDeleted', onTradeDeleted);
       window.removeEventListener('tradesBatchDeleted', onTradesBatchDeleted);
       window.removeEventListener('tradesBatchMoved', onTradesBatchMoved);
+      window.removeEventListener('tradesBatchLoggingStart', onBatchLoggingStart);
+      window.removeEventListener('tradesBatchLoggingEnd', onBatchLoggingEnd);
       window.removeEventListener('tradesBatchLogged', onBatchLogged);
       window.removeEventListener('tradesBatchConfirmed', onBatchConfirmed);
       window.removeEventListener('tradesBatchFailed', onBatchFailed);
@@ -1404,7 +1417,7 @@ function JournalContent() {
 
       {/* Diary Entries List */}
       <div className="space-y-6 sm:space-y-10 transition-all duration-300 opacity-100">
-        {loading || isRefreshing || isAccountSwitching ? (
+        {(loading && trades.length === 0) || isBatchImporting || isAccountSwitching ? (
           <TradeSkeleton />
         ) : filteredTrades.length === 0 ? (
            <div className="flex flex-col items-center justify-center py-24 text-center">
